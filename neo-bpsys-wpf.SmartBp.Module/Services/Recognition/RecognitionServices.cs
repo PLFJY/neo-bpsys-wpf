@@ -207,7 +207,10 @@ internal sealed class SmartBpRecognitionFrameCropper(ISmartBpRecognitionRegionPr
         return new System.Windows.Size(pixelRect.Width, pixelRect.Height);
     }
 
-    public void Dispose()
+    public void Dispose() => ReleaseCachedSource();
+
+    /// <inheritdoc />
+    public void ReleaseCachedSource()
     {
         lock (_sourceGate)
         {

@@ -133,6 +133,8 @@ public interface ISmartBpRecognitionFrameCropper
     SmartBpCroppedFrame CropWithInfo(BitmapSource source, SmartBpRecognitionRegion region);
     /// <summary>将画面裁剪到请求的粗粒度区域。</summary>
     BitmapSource Crop(BitmapSource source, SmartBpRecognitionRegion region);
+    /// <summary>释放为整帧转换而缓存的中间画面；识别停止或捕获源切换后调用以回收原生内存。</summary>
+    void ReleaseCachedSource() { }
     /// <summary>获取区域相对于当前画面的像素尺寸，不创建裁剪位图。</summary>
     /// <param name="source">完整画面。</param>
     /// <param name="region">识别区域。</param>
@@ -167,6 +169,8 @@ public interface ISmartBpCropChangeDetector
 {
     /// <summary>分析一张裁剪图，并返回轻量变化结果。</summary>
     SmartBpCropChangeResult Analyze(SmartBpRecognitionRegion region, BitmapSource crop, long sequence);
+    /// <summary>清除上一帧采样与稳定计数，避免跨识别会话保留过期的变化判定状态。</summary>
+    void Reset() { }
 }
 /// <summary>根据多个 SmartBP 识别区域构建单张 OCR 拼接图。</summary>
 public interface ISmartBpOcrContactSheetBuilder

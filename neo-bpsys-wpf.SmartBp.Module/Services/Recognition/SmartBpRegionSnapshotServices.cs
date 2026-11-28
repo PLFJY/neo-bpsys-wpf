@@ -120,8 +120,29 @@ internal sealed class SmartBpFrameRingBuffer(
     }
 
     /// <inheritdoc />
-    public SmartBpBufferedFrame? GetBestFrameForRegion(SmartBpRecognitionRegion region, TimeSpan lookBehind) =>
-        GetRecentFrames(lookBehind).OrderByDescending(frame => frame.Sequence).FirstOrDefault();
+    public SmartBpBufferedFrame? GetBestFrameForRegion(SmartBpRecognitionRegion region, TimeSpan lookBehind)
+    {
+        var cutoff = DateTimeOffset.Now - lookBehind;
+        var game = shared.CurrentGame;
+        SmartBpBufferedFrame? best = null;
+        lock (_gate)
+        {
+            // 顺序扫描并保留序号最大的匹配帧，避免 LINQ 排序产生临时数组。
+            foreach (var frame in _frames)
+            {
+                if (frame.Timestamp < cutoff ||
+                    frame.GameGuid != game.Guid ||
+                    frame.GameProgress != game.GameProgress)
+                {
+                    continue;
+                }
+
+                if (best is null || frame.Sequence > best.Sequence)
+                    best = frame;
+            }
+        }
+        return best;
+    }
 
     /// <inheritdoc />
     public void Reset()
@@ -129,6 +150,7 @@ internal sealed class SmartBpFrameRingBuffer(
         lock (_gate)
         {
             _frames.Clear();
+            _frames.TrimExcess();
             _pixelBytes = 0;
         }
     }
@@ -196,6 +218,16 @@ internal sealed class SmartBpCropChangeDetector(ISmartBpRecognitionSettingsServi
             _stableCounts[region] = changed ? 0 : _stableCounts.GetValueOrDefault(region) + 1;
             _previous[region] = sample;
             return new(region, sequence, difference, changed, _stableCounts[region] >= settings.Settings.RecognitionCropStableFrames);
+        }
+    }
+
+    /// <inheritdoc />
+    public void Reset()
+    {
+        lock (_gate)
+        {
+            _previous.Clear();
+            _stableCounts.Clear();
         }
     }
 

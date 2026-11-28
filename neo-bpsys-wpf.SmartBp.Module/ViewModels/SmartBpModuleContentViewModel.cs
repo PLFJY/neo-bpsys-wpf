@@ -37,6 +37,8 @@ public partial class SmartBpModuleContentViewModel : ViewModelBase, IDisposable
     private readonly ISmartBpRecognitionSettingsService _recognitionSettingsService = null!;
     private readonly ISmartBpDebugLog _debugLog = null!;
     private readonly ISmartBpAutoRecognitionCoordinator _autoRecognitionCoordinator = null!;
+    private readonly ISmartBpRecognitionFrameCropper? _recognitionFrameCropper;
+    private readonly ISmartBpCropChangeDetector? _cropChangeDetector;
     private readonly IGameGuidanceService _gameGuidanceService = null!;
     private readonly ISmartBpCharacterResolver _smartBpCharacterResolver = null!;
     private readonly ISmartBpRecognitionRegionProfileService _aiRegionProfileService = null!;
@@ -91,6 +93,8 @@ public partial class SmartBpModuleContentViewModel : ViewModelBase, IDisposable
         ISmartBpRecognitionSettingsService recognitionSettingsService,
         ISmartBpDebugLog aiDebugLog,
         ISmartBpAutoRecognitionCoordinator autoRecognitionCoordinator,
+        ISmartBpRecognitionFrameCropper recognitionFrameCropper,
+        ISmartBpCropChangeDetector cropChangeDetector,
         IGameGuidanceService gameGuidanceService,
         ISmartBpCharacterResolver smartBpCharacterResolver,
         ISmartBpRecognitionRegionProfileService aiRegionProfileService,
@@ -118,6 +122,8 @@ public partial class SmartBpModuleContentViewModel : ViewModelBase, IDisposable
         _recognitionSettingsService = recognitionSettingsService;
         _debugLog = aiDebugLog;
         _autoRecognitionCoordinator = autoRecognitionCoordinator;
+        _recognitionFrameCropper = recognitionFrameCropper;
+        _cropChangeDetector = cropChangeDetector;
         _gameGuidanceService = gameGuidanceService;
         _smartBpCharacterResolver = smartBpCharacterResolver;
         _aiRegionProfileService = aiRegionProfileService;
@@ -209,7 +215,7 @@ public partial class SmartBpModuleContentViewModel : ViewModelBase, IDisposable
         catch (ObjectDisposedException) { }
         _autoRecognitionGlobalControl.Update(false);
         _autoRecognitionCoordinator.StopAsync().GetAwaiter().GetResult();
-        _autoRecognitionCoordinator.ResetCaptureContext();
+        ResetRecognitionCaptureContext();
         lock (_debugLogBufferLock) _debugLogBuffer.Clear();
         var debugWindow = _recognitionDebugLogWindow;
         _recognitionDebugLogWindow = null;
@@ -413,6 +419,16 @@ public partial class SmartBpModuleContentViewModel : ViewModelBase, IDisposable
     private WindowInfo? _selectedWindow;
 
     /// <summary>
+    /// 清空识别与捕获上下文，并释放仅对当前识别会话有效的画面缓存。
+    /// </summary>
+    private void ResetRecognitionCaptureContext()
+    {
+        _autoRecognitionCoordinator?.ResetCaptureContext();
+        _recognitionFrameCropper?.ReleaseCachedSource();
+        _cropChangeDetector?.Reset();
+    }
+
+    /// <summary>
     /// 当前选中的捕获窗口。
     /// </summary>
     public WindowInfo? SelectedWindow
@@ -420,7 +436,7 @@ public partial class SmartBpModuleContentViewModel : ViewModelBase, IDisposable
         get => _selectedWindow;
         set => SetPropertyWithAction(ref _selectedWindow, value, _ =>
         {
-            _autoRecognitionCoordinator?.ResetCaptureContext();
+            ResetRecognitionCaptureContext();
             StartCaptureCommand.NotifyCanExecuteChanged();
             if (_windowCaptureService.IsCapturing)
                 StartCapture();
@@ -439,7 +455,7 @@ public partial class SmartBpModuleContentViewModel : ViewModelBase, IDisposable
     [RelayCommand(CanExecute = nameof(CanCaptureStarted))]
     private void StartCapture()
     {
-        _autoRecognitionCoordinator.ResetCaptureContext();
+        ResetRecognitionCaptureContext();
         _ = _windowCaptureService.StartCapture(SelectedWindow, SelectedCaptureMethod);
         // 捕获状态变化会影响多个按钮的可用性。
         RefreshCommandStates();
@@ -458,7 +474,7 @@ public partial class SmartBpModuleContentViewModel : ViewModelBase, IDisposable
         }
 
         _windowCaptureService.StopCapture();
-        _autoRecognitionCoordinator.ResetCaptureContext();
+        ResetRecognitionCaptureContext();
         RefreshCommandStates();
     }
 
@@ -477,7 +493,7 @@ public partial class SmartBpModuleContentViewModel : ViewModelBase, IDisposable
     {
         if (await _windowCaptureService.StartCaptureWithPickerAsync())
         {
-            _autoRecognitionCoordinator.ResetCaptureContext();
+            ResetRecognitionCaptureContext();
             SelectedCaptureMethod = CaptureMethod.WGC;
         }
 

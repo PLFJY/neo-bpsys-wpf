@@ -455,7 +455,7 @@ public partial class SmartBpModuleContentViewModel
         {
             if (!_windowCaptureService.IsCapturing)
             {
-                _autoRecognitionCoordinator.ResetCaptureContext();
+                ResetRecognitionCaptureContext();
                 return;
             }
             if (!IsPreviewLoopRunning)
