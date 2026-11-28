@@ -312,14 +312,6 @@ public class FrontedV3DesignSelectionBuilder
         return registration?.PartCollections ?? Array.Empty<FrontedV3PartCollectionDefinition>();
     }
 
-    private IReadOnlyList<FrontedV3PropertyDefinition> ResolveRootProperties(FrontedControlConfigBase config)
-    {
-        ArgumentNullException.ThrowIfNull(config);
-
-        var registration = _v3Registry.GetRegistration(config.ControlType);
-        return registration?.Properties ?? Array.Empty<FrontedV3PropertyDefinition>();
-    }
-
     private static IReadOnlyList<FrontedV3PropertyDefinition> BuildRootSelectionProperties(
         IReadOnlyList<FrontedV3PropertyDefinition>? controlProperties)
     {

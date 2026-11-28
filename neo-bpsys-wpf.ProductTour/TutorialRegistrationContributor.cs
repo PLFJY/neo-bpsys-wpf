@@ -173,7 +173,6 @@ public sealed class TutorialRegistrationService : ITutorialRegistrationService
         private readonly Dictionary<string, string> _registeredPackageOwners;
         private readonly string _contributorId;
         private readonly object _syncRoot;
-        private readonly ILogger _logger;
         private readonly List<string> _packageIds = [];
 
         public ContributorAwareOwnerBuilder(
@@ -191,7 +190,6 @@ public sealed class TutorialRegistrationService : ITutorialRegistrationService
             _registeredPackageOwners = registeredPackageOwners;
             _contributorId = contributorId;
             _syncRoot = syncRoot;
-            _logger = logger;
         }
 
         public ITutorialPackageBuilder<TOwner> Package(TutorialPackageRef package) =>

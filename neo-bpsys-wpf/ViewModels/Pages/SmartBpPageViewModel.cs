@@ -27,8 +27,6 @@ public partial class SmartBpPageViewModel : ViewModelBase
 {
     private readonly SmartBpModuleManager _moduleManager = null!;
     private readonly IFilePickerService _filePickerService = null!;
-    private readonly IInfoBarService? _infoBarService;
-    private readonly ILogger<SmartBpPageViewModel>? _logger;
     private readonly IGlobalRestartService _globalRestartService = null!;
     private readonly ISettingsHostService _settingsHostService = null!;
     private readonly IPluginMarketService _pluginMarketService = null!;
@@ -71,8 +69,6 @@ public partial class SmartBpPageViewModel : ViewModelBase
     {
         _moduleManager = moduleManager;
         _filePickerService = filePickerService;
-        _infoBarService = infoBarService;
-        _logger = logger;
         _globalRestartService = globalRestartService;
         _settingsHostService = settingsHostService;
         _pluginMarketService = pluginMarketService;

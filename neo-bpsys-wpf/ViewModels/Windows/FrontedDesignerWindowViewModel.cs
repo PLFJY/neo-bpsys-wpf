@@ -87,7 +87,6 @@ public partial class FrontedDesignerWindowViewModel : ViewModelBase
     private readonly ISharedDataService _designerPreviewSharedDataService;
     private readonly IFrontedLocalResourceStore? _localResourceStore;
     private readonly IFrontedImageSafetyService? _imageSafetyService;
-    private readonly IFrontedWindowLayoutOptionsService? _windowLayoutOptionsService;
     private readonly IFrontedLayoutPackageManager? _packageManager;
     private readonly IFrontedWindowService? _frontedWindowService;
     private readonly IFrontedBehaviorService _behaviorService;
@@ -139,15 +138,12 @@ public partial class FrontedDesignerWindowViewModel : ViewModelBase
     private bool _isApplyingDesignSelection;
     private bool _isRefreshingWindowOptions;
     private bool _isApplyingSelectedTarget;
-    private FrontedControlDesignItem? _lastSelectedDesignItem;
     private DesignerLayerNode? _selectedLayerNode;
     private FrontedV3DesignSelection? _selectedTarget;
     private CancellationTokenSource? _reloadLayoutCancellation;
     private int _reloadLayoutVersion;
     private double _lastPreviewViewportWidth;
     private double _lastPreviewViewportHeight;
-    private double _designSurfaceContentWidth;
-    private double _designSurfaceContentHeight;
     private double _designSurfaceFitWidth;
     private double _designSurfaceFitHeight;
     private FrontedWindowSettings _currentWindowSettings = new();
@@ -173,7 +169,6 @@ public partial class FrontedDesignerWindowViewModel : ViewModelBase
         _localizationService = new FrontedDesignerLocalizationService();
         _designerPreviewSharedDataService = new DesignerPreviewSharedDataService();
         _localResourceStore = null;
-        _windowLayoutOptionsService = null;
         _packageManager = null;
         _frontedWindowService = null;
         _behaviorService = new NoopFrontedBehaviorService();
@@ -370,7 +365,6 @@ public partial class FrontedDesignerWindowViewModel : ViewModelBase
         _designerPreviewSharedDataService = designerPreviewSharedDataService;
         _localResourceStore = localResourceStore;
         _imageSafetyService = imageSafetyService;
-        _windowLayoutOptionsService = windowLayoutOptionsService;
         _packageManager = packageManager;
         _frontedWindowService = frontedWindowService;
         _behaviorService = behaviorService;

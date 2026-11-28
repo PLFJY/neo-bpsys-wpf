@@ -34,7 +34,6 @@ public partial class SmartBpModuleContentViewModel : ViewModelBase, IDisposable
 
     private readonly IWindowCaptureService _windowCaptureService = null!;
     private readonly IOcrService _ocrService = null!;
-    private readonly ILogger<SmartBpModuleContentViewModel> _logger;
     private readonly ISmartBpRecognitionSettingsService _recognitionSettingsService = null!;
     private readonly ISmartBpDebugLog _debugLog = null!;
     private readonly ISmartBpAutoRecognitionCoordinator _autoRecognitionCoordinator = null!;
@@ -114,7 +113,6 @@ public partial class SmartBpModuleContentViewModel : ViewModelBase, IDisposable
         IGlobalRestartService globalRestartService,
         ILogger<SmartBpModuleContentViewModel> logger)
     {
-        _logger = logger;
         _windowCaptureService = windowCaptureService;
         _ocrService = ocrService;
         _recognitionSettingsService = recognitionSettingsService;

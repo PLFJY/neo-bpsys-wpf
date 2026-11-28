@@ -217,22 +217,6 @@ public partial class FrontedDesignerWindowViewModel
     }
 
     /// <summary>
-    /// 更新设计表面实际内容尺寸（含拖到画布外的控件），供适应模式计算缩放和居中范围。
-    /// </summary>
-    /// <param name="width">设计表面内容宽度。</param>
-    /// <param name="height">设计表面内容高度。</param>
-    public void UpdateDesignSurfaceContentSize(double width, double height)
-    {
-        if (!double.IsFinite(width) || !double.IsFinite(height) || width <= 0D || height <= 0D)
-        {
-            return;
-        }
-
-        _designSurfaceContentWidth = width;
-        _designSurfaceContentHeight = height;
-    }
-
-    /// <summary>
     /// 更新适应模式使用的实际内容尺寸；不包含设计表面为拖拽预留的空白边距。
     /// </summary>
     /// <param name="width">实际内容宽度。</param>

@@ -496,27 +496,6 @@ public sealed partial class SmartBpModuleManager
     }
 
     /// <summary>
-    /// 切换到开发目录且不应继续此前移动时，删除待完成移动标记。
-    /// </summary>
-    private void DeleteMovePendingStateIfExists()
-    {
-        try
-        {
-            if (!File.Exists(MovePendingFilePath))
-            {
-                return;
-            }
-
-            File.Delete(MovePendingFilePath);
-            _logger.LogInformation("Deleted SmartBP module move marker while switching to development directory: {Marker}", MovePendingFilePath);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to delete SmartBP module move marker while switching to development directory: {Marker}", MovePendingFilePath);
-        }
-    }
-
-    /// <summary>
     /// 迁移后的目标根目录成功加载后清理旧模块根目录。
     /// </summary>
     /// <param name="loadedModuleRoot">刚刚完成加载的模块根目录。</param>

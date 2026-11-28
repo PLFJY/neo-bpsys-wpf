@@ -39,7 +39,6 @@ public partial class FrontManagePageViewModel : ViewModelBase, IRecipient<Fronte
     }
 
     private readonly IFrontedWindowService _frontedWindowService;
-    private readonly ISharedDataService _sharedDataService;
     private readonly IFilePickerService? _filePickerService;
     private readonly IServiceProvider? _serviceProvider;
     private readonly IFrontedLayoutPackageManager? _packageManager;
@@ -89,7 +88,6 @@ public partial class FrontManagePageViewModel : ViewModelBase, IRecipient<Fronte
         BpuiPackageImportState packageImportState)
     {
         _frontedWindowService = frontedWindowService;
-        _sharedDataService = sharedDataService;
         _filePickerService = filePickerService;
         _packageManager = packageManager;
         _packageExporter = packageExporter;

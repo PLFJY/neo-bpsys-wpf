@@ -26,7 +26,6 @@ public sealed class WebRendererSidecarService : IHostedService, IDisposable, IRe
     private WebRendererLaunchOptions _options;
     private readonly WebRendererRuntimeDetector _runtimeDetector;
     private readonly WebRendererPlugin _plugin;
-    private readonly ISnackbarService _snackbarService;
     private readonly ILogger<WebRendererSidecarService> _logger;
     private readonly WebRendererBootstrapBuilder? _bootstrapBuilder;
     private readonly WebRendererRuntimeStatePublisher? _runtimePublisher;
@@ -93,7 +92,7 @@ public sealed class WebRendererSidecarService : IHostedService, IDisposable, IRe
         IWebTransitionGateway? transitionGateway = null, WebRendererLifecycleOperationCoordinator? lifecycleCoordinator = null,
         ISettingsHostService? settingsHostService = null)
     {
-        _options = options; _runtimeDetector = runtimeDetector; _plugin = plugin; _snackbarService = snackbarService; _logger = logger;
+        _options = options; _runtimeDetector = runtimeDetector; _plugin = plugin; _logger = logger;
         _bootstrapBuilder = bootstrapBuilder; _runtimePublisher = runtimePublisher; _transitionGateway = transitionGateway;
         _lifecycleCoordinator = lifecycleCoordinator;
         _settingsHostService = settingsHostService;

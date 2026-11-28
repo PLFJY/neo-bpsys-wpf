@@ -425,29 +425,4 @@ public class FrontedCanvasConfigJsonConverter : JsonConverter<FrontedCanvasConfi
             throw new FrontedLayoutConfigException($"Property '{propertyName}' has invalid JSON shape.", ex);
         }
     }
-
-    private static Dictionary<string, T> ReadOptionalDictionary<T>(
-        JsonElement root,
-        string propertyName,
-        JsonSerializerOptions options)
-    {
-        if (!root.TryGetProperty(propertyName, out var property) || property.ValueKind == JsonValueKind.Null)
-        {
-            return [];
-        }
-
-        if (property.ValueKind != JsonValueKind.Object)
-        {
-            throw new FrontedLayoutConfigException($"Property '{propertyName}' must be a JSON object or null.");
-        }
-
-        try
-        {
-            return JsonSerializer.Deserialize<Dictionary<string, T>>(property.GetRawText(), options) ?? [];
-        }
-        catch (JsonException ex)
-        {
-            throw new FrontedLayoutConfigException($"Property '{propertyName}' has invalid JSON shape.", ex);
-        }
-    }
 }

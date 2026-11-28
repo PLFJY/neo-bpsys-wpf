@@ -198,7 +198,6 @@ public sealed class BehaviorPayloadFieldOptionViewModel : ObservableObject
 {
     private readonly string _displayNameKey;
     private readonly string _descriptionKey;
-    private readonly string _pathOrTypeFallback;
     private readonly string _displayNameFallback;
     private readonly string _descriptionFallback;
     private readonly Func<string, string, string> _localize;
@@ -254,7 +253,6 @@ public sealed class BehaviorPayloadFieldOptionViewModel : ObservableObject
         Path = path;
         _displayNameKey = displayNameKey;
         _descriptionKey = descriptionKey;
-        _pathOrTypeFallback = typeName;
         _displayNameFallback = displayNameFallback;
         _descriptionFallback = descriptionFallback;
         _localize = localize;

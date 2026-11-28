@@ -78,7 +78,6 @@ public class UpdaterService : IUpdaterService
     private string _pendingSha256DownloadUrl = string.Empty;
 
     private static ILogger<UpdaterService>? StaticLogger => IAppHost.TryGetService<ILogger<UpdaterService>>();
-    private UpdateDownloadStage _downloadStage = UpdateDownloadStage.None;
 
     /// <summary>
     /// 初始化更新服务。
@@ -135,7 +134,6 @@ public class UpdaterService : IUpdaterService
             DownloadBytesPerSecond = 0;
             _downloadCts = new CancellationTokenSource();
             _pendingSha256DownloadUrl = mirror + sha256Asset.BrowserDownloadUrl;
-            _downloadStage = UpdateDownloadStage.Installer;
         }
 
         RaiseDownloadStateChanged();
@@ -166,7 +164,6 @@ public class UpdaterService : IUpdaterService
                 cancellationToken);
             lock (_downloadLock)
             {
-                _downloadStage = UpdateDownloadStage.Sha256;
                 DownloadProgress = 0;
                 DownloadBytesPerSecond = 0;
             }
@@ -234,7 +231,6 @@ public class UpdaterService : IUpdaterService
         operation.StateChanged += OnCurrentDownloadStateChanged;
         lock (_downloadLock)
         {
-            _downloadStage = stage;
             _currentDownload = operation;
         }
         try
@@ -441,7 +437,6 @@ public class UpdaterService : IUpdaterService
             DownloadProgress = 0;
             DownloadBytesPerSecond = 0;
             _pendingSha256DownloadUrl = string.Empty;
-            _downloadStage = UpdateDownloadStage.None;
             _currentDownload = null;
             _downloadCts?.Dispose();
             _downloadCts = null;

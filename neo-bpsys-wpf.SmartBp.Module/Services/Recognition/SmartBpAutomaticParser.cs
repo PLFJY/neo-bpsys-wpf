@@ -32,41 +32,10 @@ internal static class SmartBpAutomaticParser
         return new() { Phase = phase };
     }
 
-    private static void RejectUnexpectedProperties(JsonObject value, IReadOnlyCollection<string> allowed, string context)
-    {
-        var unexpected = value.Select(property => property.Key).FirstOrDefault(name => !allowed.Contains(name));
-        if (unexpected != null)
-            throw new InvalidDataException($"Business OCR fusion output rejected: {context} contained unexpected property {unexpected}.");
-    }
-
-    private static void NormalizeLegacyDeltaSlotStates(List<SmartBpSnapshotDeltaSlot>? slots, JsonElement rawUpdate, string propertyName)
-    {
-        if (slots == null || rawUpdate.ValueKind != JsonValueKind.Object || !rawUpdate.TryGetProperty(propertyName, out var rawSlots) || rawSlots.ValueKind != JsonValueKind.Array) return;
-        var rawItems = rawSlots.EnumerateArray().ToArray();
-        for (var i = 0; i < slots.Count && i < rawItems.Length; i++)
-            NormalizeLegacyDeltaSlotState(slots[i], rawItems[i]);
-    }
-
-    private static void NormalizeLegacyDeltaSlotState(SmartBpSnapshotDeltaSlot slot, JsonElement rawUpdate, string propertyName)
-    {
-        if (rawUpdate.ValueKind == JsonValueKind.Object && rawUpdate.TryGetProperty(propertyName, out var rawSlot))
-            NormalizeLegacyDeltaSlotState(slot, rawSlot);
-    }
-
     private static void NormalizeLegacyDeltaSlotState(SmartBpSnapshotDeltaSlot slot, JsonElement rawSlot)
     {
         if (rawSlot.ValueKind == JsonValueKind.Object && !rawSlot.TryGetProperty("slot_state", out _))
             slot.SlotState = SmartBpBusinessStateParser.IsUnselected(slot.CharacterName) ? "empty" : "selected";
-    }
-
-    private static void ValidateDeltaSlots(List<SmartBpSnapshotDeltaSlot>? slots, int count, IReadOnlyCollection<string> allowed, string field)
-    {
-        if (slots == null) throw new InvalidDataException($"{field} update must contain slots.");
-        if (slots.Count != count) throw new InvalidDataException($"{field}.slots must contain exactly {count} entries.");
-        var expectedIndexes = Enumerable.Range(0, count).ToArray();
-        if (!slots.Select(x => x.Index).OrderBy(x => x).SequenceEqual(expectedIndexes))
-            throw new InvalidDataException($"{field}.slots contain invalid indexes.");
-        foreach (var slot in slots) ValidateDeltaSlot(slot, allowed, field);
     }
 
     private static void ValidateDeltaSlot(SmartBpSnapshotDeltaSlot slot, IReadOnlyCollection<string> allowed, string field)
