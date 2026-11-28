@@ -18,11 +18,13 @@ namespace neo_bpsys_wpf.SmartBp.Module.Services.Recognition;
 internal sealed class SmartBpRecognitionRegionProfileService(ISmartBpModuleStorageProvider storage) : ISmartBpRecognitionRegionProfileService
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true, WriteIndented = true };
+    private const long SnapshotValidationIntervalMilliseconds = 1000;
     private readonly object _cacheGate = new();
     private SmartBpRecognitionLayoutProfile? _cachedProfile;
     private string? _cachedPath;
     private DateTime _cachedWriteTimeUtc;
     private long _cachedLength;
+    private long _lastValidatedTimestamp;
     private string BundledPath => Path.Combine(storage.ModuleRoot, "Resources", "SmartBp", "BpRecognitionLayoutProfile.json");
     private static string UserPath => Path.Combine(AppConstants.AppDataPath, "SmartBp", "BpRecognitionLayoutProfile.json");
 
@@ -38,6 +40,7 @@ internal sealed class SmartBpRecognitionRegionProfileService(ISmartBpModuleStora
                 && _cachedLength == fileInfo.Length
                 && _cachedWriteTimeUtc == fileInfo.LastWriteTimeUtc)
             {
+                _lastValidatedTimestamp = Environment.TickCount64;
                 return _cachedProfile;
             }
         }
@@ -54,6 +57,67 @@ internal sealed class SmartBpRecognitionRegionProfileService(ISmartBpModuleStora
             _cachedPath = path;
             _cachedLength = fileInfo.Length;
             _cachedWriteTimeUtc = fileInfo.LastWriteTimeUtc;
+            _lastValidatedTimestamp = Environment.TickCount64;
+        }
+
+        return profile;
+    }
+
+    /// <summary>
+    /// 获取内存中的裁剪布局快照。识别热路径（每帧多区域裁剪）使用本方法，避免每帧同步等待文件读取。
+    /// </summary>
+    /// <remarks>
+    /// 缓存最多每 <see cref="SnapshotValidationIntervalMilliseconds" /> 毫秒复核一次文件标识；
+    /// 保存与重置会直接刷新缓存。因此手工修改配置档最多延迟约一秒生效。
+    /// </remarks>
+    public SmartBpRecognitionLayoutProfile GetSnapshot()
+    {
+        var now = Environment.TickCount64;
+        lock (_cacheGate)
+        {
+            if (_cachedProfile is not null && now - _lastValidatedTimestamp < SnapshotValidationIntervalMilliseconds)
+            {
+                return _cachedProfile;
+            }
+        }
+
+        var isUserLayout = File.Exists(UserPath);
+        var path = isUserLayout ? UserPath : BundledPath;
+        var fileInfo = new FileInfo(path);
+        lock (_cacheGate)
+        {
+            if (_cachedProfile is not null
+                && string.Equals(_cachedPath, path, StringComparison.OrdinalIgnoreCase)
+                && _cachedLength == fileInfo.Length
+                && _cachedWriteTimeUtc == fileInfo.LastWriteTimeUtc)
+            {
+                _lastValidatedTimestamp = now;
+                return _cachedProfile;
+            }
+        }
+
+        return LoadSnapshot(path, isUserLayout, fileInfo);
+    }
+
+    private SmartBpRecognitionLayoutProfile LoadSnapshot(string path, bool isUserLayout, FileInfo fileInfo)
+    {
+        SmartBpRecognitionLayoutProfile profile;
+        using (var stream = File.OpenRead(path))
+        {
+            profile = JsonSerializer.Deserialize<SmartBpRecognitionLayoutProfile>(stream, JsonOptions)
+                ?? throw new InvalidDataException("SmartBP recognition layout profile is empty.");
+        }
+
+        EnsureStatusRegions(profile);
+        Validate(profile);
+        profile.RuntimeSource = isUserLayout ? "user-layout" : "default";
+        lock (_cacheGate)
+        {
+            _cachedProfile = profile;
+            _cachedPath = path;
+            _cachedLength = fileInfo.Length;
+            _cachedWriteTimeUtc = fileInfo.LastWriteTimeUtc;
+            _lastValidatedTimestamp = Environment.TickCount64;
         }
 
         return profile;
@@ -76,6 +140,7 @@ internal sealed class SmartBpRecognitionRegionProfileService(ISmartBpModuleStora
             _cachedPath = UserPath;
             _cachedLength = fileInfo.Length;
             _cachedWriteTimeUtc = fileInfo.LastWriteTimeUtc;
+            _lastValidatedTimestamp = Environment.TickCount64;
         }
     }
 
@@ -87,6 +152,7 @@ internal sealed class SmartBpRecognitionRegionProfileService(ISmartBpModuleStora
         {
             _cachedProfile = null;
             _cachedPath = null;
+            _lastValidatedTimestamp = 0;
         }
 
         return Task.CompletedTask;
@@ -135,7 +201,7 @@ internal sealed class SmartBpRecognitionFrameCropper(ISmartBpRecognitionRegionPr
 
     public System.Windows.Size GetRegionPixelSize(BitmapSource source, SmartBpRecognitionRegion region)
     {
-        var profile = profileService.LoadAsync().GetAwaiter().GetResult();
+        var profile = profileService.GetSnapshot();
         var rect = profile.Regions[ToProfileKey(region)];
         var pixelRect = ToPixelRect(rect, source.PixelWidth, source.PixelHeight);
         return new System.Windows.Size(pixelRect.Width, pixelRect.Height);
@@ -153,7 +219,7 @@ internal sealed class SmartBpRecognitionFrameCropper(ISmartBpRecognitionRegionPr
 
     public SmartBpCroppedFrame CropWithInfo(BitmapSource source, SmartBpRecognitionRegion region)
     {
-        var profile = profileService.LoadAsync().GetAwaiter().GetResult();
+        var profile = profileService.GetSnapshot();
         var rect = profile.Regions[ToProfileKey(region)];
         lock (_sourceGate)
         {

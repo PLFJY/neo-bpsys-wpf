@@ -1255,26 +1255,26 @@ public partial class SmartBpModuleContentViewModel
     private async Task RunAutomaticCurrentFrameCoreAsync()
     {
         if (Volatile.Read(ref _disposed) != 0) return;
-        if (!_windowCaptureService.IsCapturing)
-        {
-            await StopAutomaticRecognitionForCaptureIssueAsync("SmartBpRecognitionPausedCaptureStopped");
-            return;
-        }
-
-        var frame = _windowCaptureService.GetCurrentFrame();
-        if (frame == null)
-        {
-            _automaticRecognitionUnavailableFrameCount++;
-            if (_automaticRecognitionUnavailableFrameCount >= 1)
-                await StopAutomaticRecognitionForCaptureIssueAsync("SmartBpRecognitionPausedFrameUnavailable");
-            return;
-        }
-
-        _automaticRecognitionUnavailableFrameCount = 0;
         if (Interlocked.CompareExchange(ref _recognitionBusy, 1, 0) != 0) return;
-        IsRecognizing = true; LastError = "";
         try
         {
+            if (!_windowCaptureService.IsCapturing)
+            {
+                await StopAutomaticRecognitionForCaptureIssueAsync("SmartBpRecognitionPausedCaptureStopped");
+                return;
+            }
+
+            var frame = _windowCaptureService.GetCurrentFrame();
+            if (frame == null)
+            {
+                _automaticRecognitionUnavailableFrameCount++;
+                if (_automaticRecognitionUnavailableFrameCount >= 1)
+                    await StopAutomaticRecognitionForCaptureIssueAsync("SmartBpRecognitionPausedFrameUnavailable");
+                return;
+            }
+
+            _automaticRecognitionUnavailableFrameCount = 0;
+            IsRecognizing = true; LastError = "";
             var result = await _autoRecognitionCoordinator.RunOneTickAsync(frame);
             ApplyRegionGatedResult(result);
             if (result.SceneGate?.ShouldPauseAutomaticRecognition == true && IsPreviewLoopRunning)

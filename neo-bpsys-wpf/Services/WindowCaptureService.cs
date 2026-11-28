@@ -85,10 +85,17 @@ public partial class WindowCaptureService(ILogger<WindowCaptureService> logger, 
     // _captureTargetHwnd: 当前捕获目标窗口句柄（用于在 WGC 帧上裁掉标题栏/边框）。
     private HWND _captureTargetHwnd = HWND.Zero;
 
+    // 可能在后台线程被读取（识别循环、帧回调），用 volatile 保证跨线程可见性。
+    private volatile bool _isCapturing;
+
     /// <summary>
     /// 当前是否正在捕获。
     /// </summary>
-    public bool IsCapturing { get; private set; }
+    public bool IsCapturing
+    {
+        get => _isCapturing;
+        private set => _isCapturing = value;
+    }
 
     /// <summary>
     /// 列出当前可用于捕获的窗口。

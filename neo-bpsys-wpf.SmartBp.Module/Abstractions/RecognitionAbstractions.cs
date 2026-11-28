@@ -122,6 +122,9 @@ public interface ISmartBpRecognitionRegionProfileService
     Task SaveUserOverrideAsync(SmartBpRecognitionLayoutProfile profile, CancellationToken cancellationToken = default);
     /// <summary>删除用户覆盖，使系统重新使用内置默认配置档。</summary>
     Task ResetUserOverrideAsync(CancellationToken cancellationToken = default);
+    /// <summary>获取内存中的裁剪布局快照，用于识别热路径，不在调用线程上执行同步文件统计。</summary>
+    /// <returns>当前生效的裁剪布局配置档。</returns>
+    SmartBpRecognitionLayoutProfile GetSnapshot() => LoadAsync().GetAwaiter().GetResult();
 }
 /// <summary>将 SmartBP 识别画面裁剪为粗粒度 BP 区域。</summary>
 public interface ISmartBpRecognitionFrameCropper
