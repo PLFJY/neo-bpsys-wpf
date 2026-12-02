@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 
 namespace neo_bpsys_wpf.Core.Services.FrontedLayout;
 
@@ -568,7 +569,10 @@ public sealed class FrontedAnimationRuntime(
             return;
         }
 
-        root.Dispatcher.Invoke(action);
+        // 后台线程调用重置/释放时不再同步等待 UI：UI 线程若正好在等待调用方持有的锁，
+        // 同步 Invoke 会形成死锁。排队到下一个 DataBind 时机执行，语义仍是"尽快重置"。
+        Rendering.FrontedRenderDiagnostics.RecordEvent("animationInvokeMarshaled", 0);
+        root.Dispatcher.BeginInvoke(DispatcherPriority.DataBind, action);
     }
 
     private sealed class RuntimeSession

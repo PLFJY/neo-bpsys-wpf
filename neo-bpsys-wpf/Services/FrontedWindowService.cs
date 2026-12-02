@@ -468,7 +468,7 @@ public class FrontedWindowService : IFrontedWindowService
         }
 
         FrontedOpenTrace.Mark(canonicalId, "settingsApplied");
-        ApplyWindowLayoutOptions(canonicalId, window);
+        await ApplyWindowLayoutOptionsAsync(canonicalId, window);
         window.Show();
         FrontedOpenTrace.Mark(canonicalId, "shown");
         _frontedWindowStates[canonicalId] = true;
@@ -496,7 +496,7 @@ public class FrontedWindowService : IFrontedWindowService
         }
     }
 
-    private void ApplyWindowLayoutOptions(string windowId, Window window)
+    private async Task ApplyWindowLayoutOptionsAsync(string windowId, Window window)
     {
         if (!_windowRegistry.TryGet(windowId, out var registration))
         {
@@ -508,12 +508,23 @@ public class FrontedWindowService : IFrontedWindowService
             return;
         }
 
-        if (!File.Exists(_windowLayoutOptionsService.GetUserOptionsPath(registration.Id)))
+        // 选项服务内部需要同步读取包状态与选项 JSON；放到池线程执行，
+        // 避免 XAML 前台窗口显示前在 UI 线程做文件 IO。
+        var options = await Task.Run(() =>
+        {
+            if (!File.Exists(_windowLayoutOptionsService.GetUserOptionsPath(registration.Id)))
+            {
+                return null;
+            }
+
+            return _windowLayoutOptionsService.LoadOptions(registration.Id);
+        });
+
+        if (options is null)
         {
             return;
         }
 
-        var options = _windowLayoutOptionsService.LoadOptions(registration.Id);
         try
         {
             window.AllowsTransparency = options.AllowTransparency;
@@ -692,7 +703,7 @@ public class FrontedWindowService : IFrontedWindowService
             await frontedWindow.EnsureInitialWindowSettingsAppliedAsync();
         }
 
-        ApplyWindowLayoutOptions(windowId, newWindow);
+        await ApplyWindowLayoutOptionsAsync(windowId, newWindow);
         newWindow.Show();
         _frontedWindowStates[windowId] = true;
         PublishWindowShown(windowId);

@@ -70,7 +70,15 @@ internal static class FrontedRenderScheduler
                 PendingActions.Remove(owner);
             }
 
-            action();
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                Rendering.FrontedRenderDiagnostics.RecordEvent("renderActionFailed", 0);
+                Debug.WriteLine($"[FrontedRenderScheduler] 渲染动作执行失败（无 Dispatcher 回退路径）: {ex}");
+            }
         }
     }
 
