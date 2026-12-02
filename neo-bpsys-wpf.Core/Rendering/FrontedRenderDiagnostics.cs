@@ -440,6 +440,27 @@ internal static class FrontedRenderDiagnostics
         EnsureEventFlusher();
     }
 
+    /// <summary>
+    /// 断言当前线程持有应用 Dispatcher；仅在诊断开启时记录违规点，不改变生产行为。
+    /// </summary>
+    /// <param name="site">调用点名称。</param>
+    internal static void AssertUiThread(string site)
+    {
+        if (!Enabled)
+        {
+            return;
+        }
+
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
+        {
+            return;
+        }
+
+        RecordEvent("threadViolation:" + site, 0);
+        Debug.WriteLine($"[FrontedPerf] UI thread violation at {site} (thread {Environment.CurrentManagedThreadId}).");
+    }
+
     private static void EnsureEventFlusher()
     {
         if (_eventFlushTimer is not null)

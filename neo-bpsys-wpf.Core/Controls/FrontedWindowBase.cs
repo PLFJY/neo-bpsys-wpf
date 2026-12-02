@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -338,6 +338,8 @@ public class FrontedWindowBase : Window
             return;
         }
 
+        FrontedRenderDiagnostics.AssertUiThread("FrontedWindowBase.LoadOrReloadContentAsync");
+
         var token = _windowLifetime.Token;
         var entered = false;
         try
@@ -481,6 +483,7 @@ public class FrontedWindowBase : Window
 
     private void ApplyWindowSettings(FrontedWindowSettings settings, bool includeSourceAffectingSettings)
     {
+        FrontedRenderDiagnostics.AssertUiThread("FrontedWindowBase.ApplyWindowSettings");
         if (IsPositiveFinite(settings.WindowWidth))
         {
             Width = settings.WindowWidth;
@@ -743,6 +746,7 @@ public class FrontedWindowBase : Window
 
     private void ApplyThemeOnDispatcher()
     {
+        FrontedRenderDiagnostics.AssertUiThread("FrontedWindowBase.ApplyThemeOnDispatcher");
         if (Application.Current is null || !IsVisible)
         {
             return;

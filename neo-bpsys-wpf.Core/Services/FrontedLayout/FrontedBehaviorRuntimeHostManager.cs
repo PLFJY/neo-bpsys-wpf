@@ -1,4 +1,4 @@
-using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.Logging;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Models.FrontedLayout;
 using neo_bpsys_wpf.Core.Models.FrontedLayout.Behaviors;
@@ -59,6 +59,7 @@ public sealed class FrontedBehaviorRuntimeHostManager : IDisposable
     public async Task AttachHostAsync(FrontedBehaviorRuntimeContext context, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        Rendering.FrontedRenderDiagnostics.AssertUiThread("FrontedBehaviorRuntimeHostManager.AttachHostAsync");
         lock (_gate)
         {
             if (_disposed) return;
