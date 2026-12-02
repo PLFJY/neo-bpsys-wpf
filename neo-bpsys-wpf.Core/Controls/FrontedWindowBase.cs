@@ -44,6 +44,7 @@ public class FrontedWindowBase : Window
     private Brush? _layoutBackgroundBrush;
     private FrontedWindowAlphaHost? _alphaHost;
     private FrontedWindowConfig? _lastRenderedConfig;
+    private FrontedWindowConfig? _initialConfig;
     private readonly SemaphoreSlim _layoutLoadGate = new(1, 1);
     private readonly SemaphoreSlim _behaviorLifecycleGate = new(1, 1);
     private readonly CancellationTokenSource _windowLifetime = new();
@@ -305,6 +306,7 @@ public class FrontedWindowBase : Window
                 return;
             }
 
+            _initialConfig = config;
             await RunOnDispatcherAsync(() =>
             {
                 ApplyWindowSettings(config.WindowSettings, includeSourceAffectingSettings: true);
@@ -357,7 +359,11 @@ public class FrontedWindowBase : Window
                 return;
             }
 
-            var config = await _layoutService.LoadWindowConfigAsync(_v3CanonicalWindowId, token);
+            var initialConfig = _initialConfig;
+            _initialConfig = null;
+            var config = !force && initialConfig is not null
+                ? initialConfig
+                : await _layoutService.LoadWindowConfigAsync(_v3CanonicalWindowId, token);
             FrontedOpenTrace.Mark(_v3CanonicalWindowId, "configLoaded");
             if (config is null)
             {

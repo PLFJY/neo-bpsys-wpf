@@ -1,4 +1,4 @@
-using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using neo_bpsys_wpf.Core;
 using neo_bpsys_wpf.Core.Abstractions.Services;
@@ -304,6 +304,47 @@ public class FrontedWindowService : IFrontedWindowService
     /// <returns>表示异步操作的任务。</returns>
     private async Task ShowAllWindowsSafelyAsync()
     {
+        // 先并行完成所有窗口“源创建前”的布局读取与设置应用，再逐个显示；
+        // 否则每个窗口的布局读取都会排在窗口 Show 之前，串行累加成明显的逐个出现。
+        var preparations = new List<Task>();
+        foreach (var registration in _windowRegistry.GetWindows())
+        {
+            try
+            {
+                if (EnsureWindowCreated(registration.Id) is FrontedWindowBase frontedWindow)
+                {
+                    preparations.Add(frontedWindow.EnsureInitialWindowSettingsAppliedAsync());
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to prepare window {WindowId}", registration.Id);
+            }
+        }
+
+        // 并行准备让所有窗口几乎同时出现；如遇低配机器反而更慢，可用环境变量回到逐个准备。
+        var sequentialStart = Environment.GetEnvironmentVariable("BPSYS_FRONTED_SEQUENTIAL_START") is "1" or "true";
+
+        if (!sequentialStart && preparations.Count > 0)
+        {
+            var prepareStopwatch = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                await Task.WhenAll(preparations);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to prepare fronted windows before showing.");
+            }
+            finally
+            {
+                prepareStopwatch.Stop();
+                Core.Rendering.FrontedRenderDiagnostics.RecordEvent(
+                    "frontedPrepareAll", prepareStopwatch.Elapsed.TotalMilliseconds);
+            }
+        }
+
+        var showStopwatch = System.Diagnostics.Stopwatch.StartNew();
         foreach (var registration in _windowRegistry.GetWindows())
         {
             try
@@ -316,6 +357,10 @@ public class FrontedWindowService : IFrontedWindowService
                 // 单窗口失败不阻止后续窗口。
             }
         }
+
+        showStopwatch.Stop();
+        Core.Rendering.FrontedRenderDiagnostics.RecordEvent(
+            "frontedShowAll", showStopwatch.Elapsed.TotalMilliseconds);
     }
 
     /// <summary>
@@ -480,8 +525,13 @@ public class FrontedWindowService : IFrontedWindowService
         }
     }
 
+    // 同时开启所有窗口时，内容渲染会争用 UI 线程；限制并发后各窗口按序填充，
+    // 既保证窗口立刻出现，又避免 9 份控件树同时布局导致整体完成时间退化。
+    private static readonly SemaphoreSlim ContentLoadGate = new(2, 2);
+
     private async Task LoadFrontedContentAfterShowAsync(string windowId, FrontedWindowBase frontedWindow)
     {
+        await ContentLoadGate.WaitAsync();
         try
         {
             await frontedWindow.LoadOrReloadContentAsync(force: false);
@@ -493,6 +543,10 @@ public class FrontedWindowService : IFrontedWindowService
                 ex,
                 "Failed to load v3 fronted window content after show. WindowId: {WindowId}",
                 windowId);
+        }
+        finally
+        {
+            ContentLoadGate.Release();
         }
     }
 
