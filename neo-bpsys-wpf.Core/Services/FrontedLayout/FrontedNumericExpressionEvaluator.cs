@@ -8,6 +8,11 @@ namespace neo_bpsys_wpf.Core.Services.FrontedLayout;
 public static class FrontedNumericExpressionEvaluator
 {
     /// <summary>
+    /// 表达式允许的最大字符数。超过该长度的表达式直接判定为非法，避免解析器被超长输入拖垮。
+    /// </summary>
+    private const int MaxExpressionLength = 4096;
+
+    /// <summary>
     /// 尝试计算以 <c>=</c> 开头的数值表达式。
     /// </summary>
     /// <param name="expression">表达式文本。</param>
@@ -22,6 +27,12 @@ public static class FrontedNumericExpressionEvaluator
         if (string.IsNullOrWhiteSpace(expression) || !expression.TrimStart().StartsWith('='))
         {
             error = "Numeric expressions must start with '='.";
+            return false;
+        }
+        // 表达式来自布局包中的行为文档，属不可信输入；长度上限同时限制了解析深度与栈消耗。
+        if (expression.Length > MaxExpressionLength)
+        {
+            error = $"Numeric expression is too long (max {MaxExpressionLength} characters).";
             return false;
         }
         try
@@ -40,11 +51,23 @@ public static class FrontedNumericExpressionEvaluator
 
     private sealed class Parser(string text, Func<string, (bool Found, double Value)> variables)
     {
+        /// <summary>
+        /// 允许的最大嵌套深度。递归下降解析器每层嵌套都会占用栈帧，必须显式限制以防栈溢出。
+        /// </summary>
+        private const int MaxNestingDepth = 64;
+
         private int _position;
+        private int _depth;
         public double Parse() { var value = Additive(); Skip(); if (_position != text.Length) throw new FormatException("Unexpected token in numeric expression."); return value; }
         private double Additive() { var value = Multiplicative(); while (true) { Skip(); if (Take('+')) value += Multiplicative(); else if (Take('-')) value -= Multiplicative(); else return Finite(value); } }
         private double Multiplicative() { var value = Unary(); while (true) { Skip(); if (Take('*')) value *= Unary(); else if (Take('/')) { var right = Unary(); if (right == 0) throw new DivideByZeroException("Division by zero."); value /= right; } else if (Take('%')) { var right = Unary(); if (right == 0) throw new DivideByZeroException("Division by zero."); value %= right; } else return Finite(value); } }
-        private double Unary() { Skip(); if (Take('+')) return Unary(); if (Take('-')) return -Unary(); return Primary(); }
+        private double Unary()
+        {
+            if (_depth >= MaxNestingDepth) throw new FormatException("Numeric expression nesting is too deep.");
+            _depth++;
+            try { Skip(); if (Take('+')) return Unary(); if (Take('-')) return -Unary(); return Primary(); }
+            finally { _depth--; }
+        }
         private double Primary()
         {
             Skip(); if (Take('(')) { var value = Additive(); Expect(')'); return value; }

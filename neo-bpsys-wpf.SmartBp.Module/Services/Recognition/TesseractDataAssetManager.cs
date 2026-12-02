@@ -1,4 +1,5 @@
 using System.IO;
+using System.Security.Cryptography;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Services;
 using neo_bpsys_wpf.SmartBp.Module.Abstractions;
@@ -17,9 +18,9 @@ public sealed class TesseractDataAssetManager(
 {
     private static readonly TesseractManagedLanguage[] Assets =
     [
-        new("chi_sim", "SmartBpTesseractLanguageChineseSimplified", "https://github.com/tesseract-ocr/tessdata/raw/main/chi_sim.traineddata"),
-        new("eng", "SmartBpTesseractLanguageEnglish", "https://github.com/tesseract-ocr/tessdata/raw/main/eng.traineddata"),
-        new("jpn", "SmartBpTesseractLanguageJapanese", "https://github.com/tesseract-ocr/tessdata/raw/main/jpn.traineddata")
+        new("chi_sim", "SmartBpTesseractLanguageChineseSimplified", "https://github.com/tesseract-ocr/tessdata/raw/ced78752cc61322fb554c280d13360b35b8684e4/chi_sim.traineddata", "fc05d89ab31d8b4e226910f16a8bcbf78e43bae3e2580bb5feefd052efdab363"),
+        new("eng", "SmartBpTesseractLanguageEnglish", "https://github.com/tesseract-ocr/tessdata/raw/ced78752cc61322fb554c280d13360b35b8684e4/eng.traineddata", "daa0c97d651c19fba3b25e81317cd697e9908c8208090c94c3905381c23fc047"),
+        new("jpn", "SmartBpTesseractLanguageJapanese", "https://github.com/tesseract-ocr/tessdata/raw/ced78752cc61322fb554c280d13360b35b8684e4/jpn.traineddata", "6f416b902d129d8cc28e99c33244034b1cf52549e8560f6320b06d317852159a")
     ];
     private CancellationTokenSource? _downloadCts;
     private IFileDownloadOperation? _currentDownload;
@@ -145,7 +146,38 @@ public sealed class TesseractDataAssetManager(
                     IsPaused: _currentDownload?.State == FileDownloadState.Paused));
             },
             operation => _currentDownload = operation).ConfigureAwait(false);
+        await VerifyDownloadedAssetAsync(asset, destination, token).ConfigureAwait(false);
         Raise(new(true, count == 0 ? 100 : (index + 1D) / count * 100, "SmartBpTesseractDataDownloading", fileName));
+    }
+
+    /// <summary>
+    /// 校验下载完成的语言数据文件：大小与 SHA-256 必须与内置清单一致，否则删除文件并终止安装，
+    /// 避免被篡改或损坏的模型文件进入 Tesseract 加载路径。
+    /// </summary>
+    /// <param name="asset">语言资产（含固定 URL 与期望哈希）。</param>
+    /// <param name="path">已下载文件路径。</param>
+    /// <param name="token">取消令牌。</param>
+    private static async Task VerifyDownloadedAssetAsync(TesseractManagedLanguage asset, string path, CancellationToken token)
+    {
+        if (!File.Exists(path))
+            throw new FileNotFoundException($"Downloaded Tesseract data file is missing: {path}", path);
+
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
+        var actual = Convert.ToHexString(await SHA256.HashDataAsync(stream, token).ConfigureAwait(false));
+        if (string.Equals(actual, asset.Sha256, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        try
+        {
+            File.Delete(path);
+        }
+        catch (IOException)
+        {
+            // 删除失败时仍抛出，文件保留但不会被引擎信任（下次安装会重新校验）。
+        }
+
+        throw new InvalidDataException(
+            $"SHA-256 mismatch for Tesseract data asset {asset.Language}. Expected={asset.Sha256}, Actual={actual}");
     }
 
     /// <summary>
@@ -191,5 +223,5 @@ public sealed class TesseractDataAssetManager(
         language.Length <= 64
         && language.All(character => char.IsAsciiLetterOrDigit(character) || character == '_');
 
-    private sealed record TesseractManagedLanguage(string Language, string DisplayNameKey, string Url);
+    private sealed record TesseractManagedLanguage(string Language, string DisplayNameKey, string Url, string Sha256);
 }

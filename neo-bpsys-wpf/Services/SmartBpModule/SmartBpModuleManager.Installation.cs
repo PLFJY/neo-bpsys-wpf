@@ -105,14 +105,26 @@ public sealed partial class SmartBpModuleManager
             }
 
             progress?.Report(70);
-            if (!canReuseArchive && !string.IsNullOrWhiteSpace(manifest.Asset.Sha256))
+            if (!canReuseArchive)
             {
-                var actual = await Task.Run(() => ComputeSha256(archivePath), cancellationToken);
-                if (!string.Equals(actual, manifest.Asset.Sha256, StringComparison.OrdinalIgnoreCase))
+                // 模块包会被宿主加载执行，完整性校验必须失败关闭：清单缺少哈希时拒绝安装。
+                var expectedHash = (manifest.Asset.Sha256 ?? string.Empty).Trim();
+                if (string.IsNullOrWhiteSpace(expectedHash))
                 {
-                    _logger.LogWarning("SmartBP module hash mismatch. Expected={Expected}, Actual={Actual}", manifest.Asset.Sha256, actual);
+                    _logger.LogError(
+                        "SmartBP module manifest does not provide a SHA-256 hash; refusing to install the downloaded archive. ArchivePath={ArchivePath}",
+                        archivePath);
+                    LastFailureMessage = "SmartBP module manifest is missing the SHA-256 hash.";
+                    TryDeleteDownloadedArchive(archivePath);
+                    return false;
+                }
+
+                var actual = await Task.Run(() => ComputeSha256(archivePath), cancellationToken);
+                if (!string.Equals(actual, expectedHash, StringComparison.OrdinalIgnoreCase))
+                {
+                    _logger.LogWarning("SmartBP module hash mismatch. Expected={Expected}, Actual={Actual}", expectedHash, actual);
                     LastFailureMessage = "Downloaded SmartBP module SHA-256 verification failed.";
-                    File.Delete(archivePath);
+                    TryDeleteDownloadedArchive(archivePath);
                     return false;
                 }
             }
@@ -139,5 +151,22 @@ public sealed partial class SmartBpModuleManager
 
     private void OnModuleDownloadStateChanged(object? sender, EventArgs e) =>
         DownloadStateChanged?.Invoke(this, EventArgs.Empty);
+
+
+    /// <summary>
+    /// 删除校验失败或不可用的下载归档，删除失败只记录日志，不覆盖原始错误。
+    /// </summary>
+    /// <param name="archivePath">归档文件路径。</param>
+    private void TryDeleteDownloadedArchive(string archivePath)
+    {
+        try
+        {
+            if (File.Exists(archivePath)) File.Delete(archivePath);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to delete rejected SmartBP module archive: {ArchivePath}", archivePath);
+        }
+    }
 
 }

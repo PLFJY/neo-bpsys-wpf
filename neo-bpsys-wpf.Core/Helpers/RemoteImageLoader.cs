@@ -15,13 +15,32 @@ internal sealed class RemoteImageLoader
 {
     private const long MaxImageBytes = 20L * 1024 * 1024;
     private const int MaxRedirects = 3;
-    private static readonly HttpClient Client = new(new HttpClientHandler
+    private static readonly HttpClient Client = CreateClient();
+
+    /// <summary>
+    /// 创建远程图片专用客户端：关闭自动跳转，并在直连时固定已校验的目标地址，
+    /// 避免「地址校验」与「建立连接」之间发生 DNS 重绑定。
+    /// </summary>
+    /// <returns>HTTP 客户端。</returns>
+    private static HttpClient CreateClient()
     {
-        AllowAutoRedirect = false
-    })
-    {
-        Timeout = TimeSpan.FromSeconds(30)
-    };
+        var handler = new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false
+        };
+
+        // 系统代理模式下连接目标是代理而非源站，无法固定源站 IP，保留请求前的地址校验。
+        if (!RemoteUriSafety.IsSystemProxyConfigured())
+        {
+            handler.ConnectCallback = RemoteUriSafety.ConnectPinnedAsync;
+        }
+
+        return new HttpClient(handler)
+        {
+            Timeout = TimeSpan.FromSeconds(30)
+        };
+    }
+
     private CancellationTokenSource? _request;
     private Uri? _currentUri;
     private bool _started;
