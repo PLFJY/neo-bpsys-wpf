@@ -8,6 +8,7 @@ using neo_bpsys_wpf.Core.Helpers;
 using neo_bpsys_wpf.Core.Models.FrontedLayout;
 using neo_bpsys_wpf.Core.Models.FrontedLayout.Behaviors;
 using neo_bpsys_wpf.Core.Models.FrontedLayout.Registrations;
+using neo_bpsys_wpf.Core.Rendering;
 using neo_bpsys_wpf.Core.Services.FrontedLayout;
 using neo_bpsys_wpf.Helpers;
 using System.Diagnostics;
@@ -440,6 +441,7 @@ public class FrontedWindowService : IFrontedWindowService
     {
         // 入口先规范化为 Canonical ID，整条调用链使用规范化后的值作为缓存键和事件 payload。
         var canonicalId = NormalizeWindowId(windowId);
+        FrontedOpenTrace.Start(canonicalId);
 
         var window = EnsureWindowCreated(canonicalId);
         if (window is null)
@@ -458,13 +460,17 @@ public class FrontedWindowService : IFrontedWindowService
             return;
         }
 
+        FrontedOpenTrace.Mark(canonicalId, "created");
+
         if (window is FrontedWindowBase frontedWindow)
         {
             await frontedWindow.EnsureInitialWindowSettingsAppliedAsync();
         }
 
+        FrontedOpenTrace.Mark(canonicalId, "settingsApplied");
         ApplyWindowLayoutOptions(canonicalId, window);
         window.Show();
+        FrontedOpenTrace.Mark(canonicalId, "shown");
         _frontedWindowStates[canonicalId] = true;
         PublishWindowShown(canonicalId);
 
@@ -479,6 +485,7 @@ public class FrontedWindowService : IFrontedWindowService
         try
         {
             await frontedWindow.LoadOrReloadContentAsync(force: false);
+            FrontedOpenTrace.Mark(windowId, "contentLoaded");
         }
         catch (Exception ex)
         {

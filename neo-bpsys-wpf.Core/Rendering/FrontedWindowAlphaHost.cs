@@ -55,7 +55,11 @@ internal sealed class FrontedWindowAlphaHost
     private WindowChrome? _previousChrome;
     private bool _keepLayeredStyle;
     private int _finalizeAttempts;
-    private const int MaxFinalizeAttempts = 24;
+    private const int MaxFinalizeAttempts = 120;
+    private const int FramesBeforeFinalize = 2;
+    private int _frameWaits;
+    private bool _waitingForFrames;
+    private bool _forceChromeOnNextFinalize;
     private bool _chromeInstalled;
     private long _upgradeStarted;
     private FrontedWindowAlphaHostState _state = FrontedWindowAlphaHostState.Idle;
@@ -115,6 +119,7 @@ internal sealed class FrontedWindowAlphaHost
 
         _state = FrontedWindowAlphaHostState.Upgrading;
         _upgradeStarted = Stopwatch.GetTimestamp();
+        FrontedOpenTrace.Mark(GetWindowId(), "upgradeStarted");
 
         // 必须先装钩子：WindowChrome 的创建与后续渲染都可能触发样式改写，
         // 钩子负责在升级完成后把 WS_EX_LAYERED 保留下来。
@@ -131,17 +136,11 @@ internal sealed class FrontedWindowAlphaHost
             return false;
         }
 
-        // 用 Render 优先级触发一次完整的渲染边界，然后在 ContextIdle（已提交呈现）
-        // 校验 clear color，保证加 WS_EX_LAYERED 时目标已经是 A8。
-        _window.Dispatcher.BeginInvoke(
-            System.Windows.Threading.DispatcherPriority.Render,
-            new Action(() =>
-            {
-                _window.InvalidateVisual();
-                _window.Dispatcher.BeginInvoke(
-                    System.Windows.Threading.DispatcherPriority.ContextIdle,
-                    new Action(FinalizeUpgrade));
-            }));
+        // 帧驱动的完成校验：CompositionTarget.Rendering 在每次呈现后触发，
+        // 正好对应"chrome 生效后的渲染已经提交"，避免把校验排到 ContextIdle
+        // 而与后续窗口的 Show/内容加载互相排队（曾导致 1 s 级延迟）。
+        _window.InvalidateVisual();
+        StartFrameWait();
 
         return true;
     }
@@ -157,9 +156,49 @@ internal sealed class FrontedWindowAlphaHost
             return;
         }
 
-        _window.Dispatcher.BeginInvoke(
-            System.Windows.Threading.DispatcherPriority.ContextIdle,
-            new Action(FinalizeUpgrade));
+        _forceChromeOnNextFinalize = true;
+        _frameWaits = 0;
+        _window.InvalidateVisual();
+        StartFrameWait();
+    }
+
+    private void StartFrameWait()
+    {
+        if (_waitingForFrames)
+        {
+            return;
+        }
+
+        _waitingForFrames = true;
+        CompositionTarget.Rendering += OnCompositionRendering;
+    }
+
+    private void StopFrameWait()
+    {
+        if (!_waitingForFrames)
+        {
+            return;
+        }
+
+        _waitingForFrames = false;
+        CompositionTarget.Rendering -= OnCompositionRendering;
+    }
+
+    private void OnCompositionRendering(object? sender, EventArgs e)
+    {
+        if (_state != FrontedWindowAlphaHostState.Upgrading)
+        {
+            StopFrameWait();
+            return;
+        }
+
+        // 升级后至少等两帧再校验，确保 chrome 生效后的渲染已经提交到合成器。
+        if (++_frameWaits < FramesBeforeFinalize)
+        {
+            return;
+        }
+
+        FinalizeUpgrade();
     }
 
     /// <summary>
@@ -167,6 +206,7 @@ internal sealed class FrontedWindowAlphaHost
     /// </summary>
     internal void Detach()
     {
+        StopFrameWait();
         _source.RemoveHook(_wndProcHook);
         _keepLayeredStyle = false;
     }
@@ -209,7 +249,8 @@ internal sealed class FrontedWindowAlphaHost
             return;
         }
 
-        EnsureChromeInstalled(force: _finalizeAttempts > 0);
+        EnsureChromeInstalled(force: _forceChromeOnNextFinalize);
+        _forceChromeOnNextFinalize = false;
 
         var clearColor = compositionTarget.BackgroundColor;
         if (clearColor.A != 0)
@@ -219,9 +260,7 @@ internal sealed class FrontedWindowAlphaHost
             _finalizeAttempts++;
             if (_finalizeAttempts < MaxFinalizeAttempts)
             {
-                _window.Dispatcher.BeginInvoke(
-                    System.Windows.Threading.DispatcherPriority.ContextIdle,
-                    new Action(FinalizeUpgrade));
+                // 下一帧由 OnCompositionRendering 继续校验。
                 return;
             }
 
@@ -246,8 +285,10 @@ internal sealed class FrontedWindowAlphaHost
             return;
         }
 
+        StopFrameWait();
         _state = FrontedWindowAlphaHostState.AlphaModeApplied;
         UpgradeDuration = Stopwatch.GetElapsedTime(_upgradeStarted);
+        FrontedOpenTrace.Mark(GetWindowId(), $"upgradeApplied(attempts={_finalizeAttempts})");
         _logger?.LogInformation(
             "Fronted window upgraded to A8 hardware alpha. Window: {WindowId}, Duration: {DurationMs} ms",
             GetWindowId(),
@@ -269,8 +310,10 @@ internal sealed class FrontedWindowAlphaHost
 
     private void Fault(string reason, Exception? exception = null)
     {
+        StopFrameWait();
         _state = FrontedWindowAlphaHostState.Faulted;
         FaultReason = reason;
+        FrontedOpenTrace.Mark(GetWindowId(), $"upgradeFaulted:{reason}");
         _keepLayeredStyle = false;
 
         if (exception is null)

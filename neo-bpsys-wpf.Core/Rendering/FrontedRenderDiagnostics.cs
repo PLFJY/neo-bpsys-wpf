@@ -54,6 +54,9 @@ internal static class FrontedRenderDiagnostics
     private static readonly Dictionary<string, Entry> Entries = new();
     private static readonly Dictionary<string, FrontedWindowPerfDescriptor> LastDescriptors = new();
     private static readonly List<double> Intervals = new();
+    private static readonly System.Collections.Concurrent.ConcurrentQueue<string> EventQueue = new();
+    private static readonly object EventFileGate = new();
+    private static Timer? _eventFlushTimer;
 
     private static readonly bool Enabled = ResolveEnabled();
     private static readonly string OutputDirectory = ResolveOutputDirectory();
@@ -327,6 +330,20 @@ internal static class FrontedRenderDiagnostics
 
         var windows = LastDescriptors.Values
             .OrderBy(x => x.WindowId, StringComparer.Ordinal)
+            .Select(x => new
+            {
+                x.WindowId,
+                x.Width,
+                x.Height,
+                x.PresentationMode,
+                x.AlphaState,
+                x.UpgradeMs,
+                x.DpiScale,
+                x.BackgroundText,
+                x.AllowsTransparency,
+                x.ChromeText,
+                openTrace = FrontedOpenTrace.Take(x.WindowId)
+            })
             .ToArray();
 
         var payload = new
@@ -370,6 +387,102 @@ internal static class FrontedRenderDiagnostics
         var path = Path.Combine(OutputDirectory, fileName);
         File.WriteAllText(path, JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
         return path;
+    }
+
+    private static DispatcherTimer? _heartbeatTimer;
+    private static long _lastHeartbeatTimestamp;
+
+    /// <summary>
+    /// 启动 UI 线程心跳，用于定位主题切换/批量开窗这类"整段卡住"的问题：
+    /// 心跳间隔超过 50 ms 就记一条 <c>uiStall</c> 事件。
+    /// </summary>
+    internal static void StartUiHeartbeat()
+    {
+        if (!Enabled || _heartbeatTimer is not null)
+        {
+            return;
+        }
+
+        var dispatcher = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
+        _lastHeartbeatTimestamp = Stopwatch.GetTimestamp();
+        _heartbeatTimer = new DispatcherTimer(DispatcherPriority.Input, dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(8)
+        };
+        _heartbeatTimer.Tick += (_, _) =>
+        {
+            var now = Stopwatch.GetTimestamp();
+            var gapMs = Stopwatch.GetElapsedTime(_lastHeartbeatTimestamp, now).TotalMilliseconds;
+            _lastHeartbeatTimestamp = now;
+            if (gapMs > 50D)
+            {
+                RecordEvent("uiStall", gapMs);
+            }
+        };
+        _heartbeatTimer.Start();
+    }
+
+    /// <summary>
+    /// 把一条带耗时的离散事件追加到性能目录下的 <c>fronted-events.log</c>。
+    /// </summary>
+    /// <param name="name">事件名。</param>
+    /// <param name="elapsedMs">耗时（毫秒）。</param>
+    internal static void RecordEvent(string name, double elapsedMs)
+    {
+        if (!Enabled)
+        {
+            return;
+        }
+
+        // 同步写盘会自我放大被观测的卡顿（Defender 实时扫描时单次可达 100 ms），
+        // 这里只入队，由后台定时器批量落盘。
+        EventQueue.Enqueue($"{DateTime.Now:HH:mm:ss.fff}	{name}	{elapsedMs:F1}");
+        EnsureEventFlusher();
+    }
+
+    private static void EnsureEventFlusher()
+    {
+        if (_eventFlushTimer is not null)
+        {
+            return;
+        }
+
+        lock (EventFileGate)
+        {
+            _eventFlushTimer ??= new Timer(_ => FlushEvents(), null, 400, 400);
+        }
+    }
+
+    private static void FlushEvents()
+    {
+        if (EventQueue.IsEmpty)
+        {
+            return;
+        }
+
+        var builder = new System.Text.StringBuilder();
+        while (EventQueue.TryDequeue(out var line))
+        {
+            builder.AppendLine(line);
+        }
+
+        if (builder.Length == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            lock (EventFileGate)
+            {
+                Directory.CreateDirectory(OutputDirectory);
+                File.AppendAllText(Path.Combine(OutputDirectory, "fronted-events.log"), builder.ToString());
+            }
+        }
+        catch
+        {
+            // 诊断写入失败不影响业务。
+        }
     }
 
     private static void CaptureDescriptor(string windowId)

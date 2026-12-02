@@ -59,12 +59,14 @@ AllowsTransparency 必须在 WPF source 初始化前设置。硬件透明模式�
 
 ## 呈现模式（硬件透明 A8 与旧分层窗口）
 
-前台输出窗默认走硬件透明（A8）呈现：窗口以 AllowsTransparency=false 的 X8 表面创建，OnSourceInitialized 后由 FrontedWindowAlphaHost 安装完整 WindowChrome，等一帧渲染边界把 HwndSource.CompositionTarget.BackgroundColor 的 alpha 置 0，再加 WS_EX_LAYERED，由 DWM 按逐像素 alpha 合成。窗口仍由 GPU 渲染，不再走 UpdateLayeredWindow 的软件位块路径。
+前台输出窗默认走硬件透明（A8）呈现：窗口以 AllowsTransparency=false 的 X8 表面创建，OnSourceInitialized 后由 FrontedWindowAlphaHost 安装完整 WindowChrome，由 CompositionTarget.Rendering 驱动、等两帧渲染边界把 HwndSource.CompositionTarget.BackgroundColor 的 alpha 置 0，再加 WS_EX_LAYERED，由 DWM 按逐像素 alpha 合成。窗口仍由 GPU 渲染，不再走 UpdateLayeredWindow 的软件位块路径。
 
 - 需要透明背景的 V3 宿主不设 AllowsTransparency；布局请求透明而硬件透明不可用时才回退 AllowsTransparency=true。
 - 不可用条件：Windows 低于 10.0.17134、渲染层为 Tier 0、升级校验失败。单个窗口失败会在本进程内熔断，后续窗口直接回退旧路径。
 - 开关：环境变量 BPSYS_FRONTED_HARDWARE_ALPHA=0 强制旧路径，1/true 或缺省为启用。
 - 诊断：BPSYS_FRONTED_PERF=1 开启帧节奏采样，BPSYS_FRONTED_PERF_DIR 指定 JSON 输出目录；BPSYS_FRONTED_PERF_STRESS=1 仅供压测（持续制造脏区），不要在生产会话开启。
+- 升级校验由渲染帧驱动而非 Dispatcher 空闲优先级排队，打开多个前台窗口时不会互相排队到秒级；布局与行为 JSON 的反序列化在池线程完成，不占 UI 线程。
+- 主题切换只由 Application 级资源字典替换传播，前台窗口不再逐窗调用 ApplicationThemeManager.Apply(this)，只重新断言 A8 依赖的透明背景。
 
 ## 关闭与资源收口
 

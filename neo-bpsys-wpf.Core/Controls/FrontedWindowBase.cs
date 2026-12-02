@@ -356,6 +356,7 @@ public class FrontedWindowBase : Window
             }
 
             var config = await _layoutService.LoadWindowConfigAsync(_v3CanonicalWindowId, token);
+            FrontedOpenTrace.Mark(_v3CanonicalWindowId, "configLoaded");
             if (config is null)
             {
                 _logger?.LogWarning(
@@ -384,10 +385,12 @@ public class FrontedWindowBase : Window
                     CanvasName = FrontedLayoutConstants.BaseCanvasName
                 });
 
+                FrontedOpenTrace.Mark(_v3CanonicalWindowId, "rendered");
                 _lastRenderedConfig = config;
                 IsContentRendered = true;
                 IsLayoutDirty = false;
                 await AttachBehaviorRuntimeAsync();
+                FrontedOpenTrace.Mark(_v3CanonicalWindowId, "behaviorsAttached");
             });
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -745,7 +748,10 @@ public class FrontedWindowBase : Window
             return;
         }
 
-        ApplicationThemeManager.Apply(this);
+        // 不再逐窗口调用 ApplicationThemeManager.Apply(this)：全局 Apply 已经替换了
+        // Application 资源字典，窗口内的 DynamicResource 会自动更新；逐窗口再扫一遍
+        // 资源字典会让每个前台窗口在主题切换时各阻塞一次 UI 线程（9 窗 = 数百 ms）。
+        // 这里只需要把 A8 呈现依赖的透明背景重新断言回来。
 
         // 主题应用可能把窗口背景改回不透明画刷，A8 呈现下必须重新断言透明背景。
         if (_useHardwareAlpha)

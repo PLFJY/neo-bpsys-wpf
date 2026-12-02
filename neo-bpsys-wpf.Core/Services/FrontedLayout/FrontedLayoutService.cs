@@ -154,7 +154,9 @@ public class FrontedLayoutService : IFrontedLayoutService
             throw new InvalidDataException("LayoutJsonTooLarge");
         }
 
-        var json = await File.ReadAllTextAsync(path, cancellationToken);
+        // 反序列化是纯 CPU 工作，不能排在 UI 线程上：前台窗口打开时 8 个布局
+        // 同时加载，UI 线程上解析会串成 100 ms 级的卡顿。
+        var json = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
         // JSON null 视为损坏，按 spec 不允许返回 Source=User/BuiltIn 且 Config=null。
         return JsonSerializer.Deserialize<FrontedWindowConfig>(json, _jsonSerializerOptions)
             ?? throw new InvalidDataException(

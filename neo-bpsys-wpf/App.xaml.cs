@@ -171,6 +171,8 @@ public partial class App : AppBase
         };
         //主题初始化为深色
         ApplicationThemeManager.Apply(ApplicationTheme.Dark, Wpf.Ui.Controls.WindowBackdropType.Mica);
+        //性能诊断开启时启动 UI 线程心跳，便于定位主题切换/批量开窗的卡顿
+        neo_bpsys_wpf.Core.Rendering.FrontedRenderDiagnostics.StartUiHeartbeat();
 
         //设置语言
         var settingService = IAppHost.Host.Services.GetRequiredService<ISettingsHostService>();

@@ -287,7 +287,16 @@ public partial class MainWindowViewModel :
             {
                 _themeChangePending = false;
                 await Task.Delay(60);
+                var themeStopwatch = System.Diagnostics.Stopwatch.StartNew();
                 ApplicationThemeManager.Apply(ApplicationTheme);
+                themeStopwatch.Stop();
+                neo_bpsys_wpf.Core.Rendering.FrontedRenderDiagnostics.RecordEvent(
+                    $"themeApply:{ApplicationTheme}",
+                    themeStopwatch.Elapsed.TotalMilliseconds);
+                _logger.LogInformation(
+                    "Theme switch applied: {Theme}, {ElapsedMs:F1} ms",
+                    ApplicationTheme,
+                    themeStopwatch.Elapsed.TotalMilliseconds);
             }
             while (_themeChangePending);
         }
