@@ -39,7 +39,7 @@ Id 是运行时字典身份；只有 v3 窗口进入布局、Designer 与 manife
 
 1. ShowWindow 首次仅创建目标窗口；AllWindowShow 才遍历所有 registration。
 2. HideWindow、名称查询、动画查找及 dirty 标记不创建窗口。
-3. v3 Show 前 await EnsureInitialWindowSettingsAppliedAsync，使尺寸、位置、Topmost、AllowsTransparency、背景及 ViewboxStretch 在 source 初始化前应用。
+3. v3 Show 前 await EnsureInitialWindowSettingsAppliedAsync，使尺寸、位置、Topmost、背景及 ViewboxStretch 在 source 初始化前应用。透明度由呈现模式决定：硬件透明（A8）模式下窗口以不透明表面创建，在 OnSourceInitialized 后升级；不支持或升级失败时回退 AllowsTransparency。
 4. 随后 Show；完整 CanvasSettings、控件、资源与 behavior 由 LoadOrReloadContentAsync 在 Show 后加载。
 5. 已渲染且未 dirty 的窗口再次 Show 不重建控件。Hide/Unloaded 导致 behavior detach 时，下次显示只重新 attach。
 
@@ -49,13 +49,22 @@ Id 是运行时字典身份；只有 v3 窗口进入布局、Designer 与 manife
 
 Designer 保存后标记窗口 dirty 并请求重载。BO3/BO5 切换使已创建 v3 窗口 dirty：可见窗口异步刷新，隐藏窗口下次 Show 刷新。活动包激活会完整刷新已创建窗口的窗口设置、画布、控件、资源和 behavior；不因此创建未打开的窗口。
 
-AllowsTransparency 必须在 WPF source 初始化前设置。Reload 检测到变化时，仅重建对应已创建窗口：
+AllowsTransparency 必须在 WPF source 初始化前设置。硬件透明模式下透明度变化不重建窗口（呈现模式在窗口生命周期内固定）；回退路径下 Reload 检测到变化时，仅重建对应已创建窗口：
 
 - 可见：发布 hidden，真正关闭并移出字典，创建新实例，Show 前应用新设置，显示后重载并发布 shown。
 - 隐藏：真正关闭并移除，下一次 Show 创建新实例。
 - 从未创建：无需操作。
 
 背景色、尺寸等可热应用选项不要求重启应用。调用方不能直接在已初始化窗口上设置 AllowsTransparency。
+
+## 呈现模式（硬件透明 A8 与旧分层窗口）
+
+前台输出窗默认走硬件透明（A8）呈现：窗口以 AllowsTransparency=false 的 X8 表面创建，OnSourceInitialized 后由 FrontedWindowAlphaHost 安装完整 WindowChrome，等一帧渲染边界把 HwndSource.CompositionTarget.BackgroundColor 的 alpha 置 0，再加 WS_EX_LAYERED，由 DWM 按逐像素 alpha 合成。窗口仍由 GPU 渲染，不再走 UpdateLayeredWindow 的软件位块路径。
+
+- 需要透明背景的 V3 宿主不设 AllowsTransparency；布局请求透明而硬件透明不可用时才回退 AllowsTransparency=true。
+- 不可用条件：Windows 低于 10.0.17134、渲染层为 Tier 0、升级校验失败。单个窗口失败会在本进程内熔断，后续窗口直接回退旧路径。
+- 开关：环境变量 BPSYS_FRONTED_HARDWARE_ALPHA=0 强制旧路径，1/true 或缺省为启用。
+- 诊断：BPSYS_FRONTED_PERF=1 开启帧节奏采样，BPSYS_FRONTED_PERF_DIR 指定 JSON 输出目录；BPSYS_FRONTED_PERF_STRESS=1 仅供压测（持续制造脏区），不要在生产会话开启。
 
 ## 关闭与资源收口
 

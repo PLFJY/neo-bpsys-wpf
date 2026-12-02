@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using Microsoft.Extensions.Logging;
 using neo_bpsys_wpf.Core.Abstractions.Services;
@@ -12,6 +13,7 @@ using neo_bpsys_wpf.Core.Enums;
 using neo_bpsys_wpf.Core.Helpers;
 using neo_bpsys_wpf.Core.Models.FrontedLayout;
 using neo_bpsys_wpf.Core.Models.FrontedLayout.Behaviors;
+using neo_bpsys_wpf.Core.Rendering;
 using neo_bpsys_wpf.Core.Services.FrontedLayout;
 using Wpf.Ui.Appearance;
 
@@ -37,6 +39,10 @@ public class FrontedWindowBase : Window
     private bool _isApplicationThemeSubscribed;
     private bool _hasInitialWindowSettingsApplied;
     private bool _allowServiceClose;
+    private bool _requestedAllowsTransparency;
+    private bool _useHardwareAlpha;
+    private Brush? _layoutBackgroundBrush;
+    private FrontedWindowAlphaHost? _alphaHost;
     private FrontedWindowConfig? _lastRenderedConfig;
     private readonly SemaphoreSlim _layoutLoadGate = new(1, 1);
     private readonly SemaphoreSlim _behaviorLifecycleGate = new(1, 1);
@@ -57,6 +63,15 @@ public class FrontedWindowBase : Window
     /// 获取已加载的 v3 布局在复用前是否需要重新渲染。
     /// </summary>
     public bool IsLayoutDirty { get; private set; }
+
+    /// <summary>
+    /// 获取窗口是否以 A8 硬件透明方式呈现。
+    /// </summary>
+    /// <remarks>
+    /// 该模式下 <see cref="Window.AllowsTransparency"/> 恒为 <see langword="false"/>，
+    /// 透明由 DWM 合成实现。布局重新加载时不应因透明度属性差异重建窗口。
+    /// </remarks>
+    public bool UsesHardwareAlphaPresentation => _useHardwareAlpha;
 
     /// <summary>
     /// 获取行为运行时是否已附加到此窗口。
@@ -208,6 +223,8 @@ public class FrontedWindowBase : Window
         Unloaded += OnV3HostUnloaded;
         Closed += OnV3HostClosed;
         IsVisibleChanged += OnV3HostIsVisibleChanged;
+
+        FrontedRenderDiagnostics.Register(_v3CanonicalWindowId, this, CreatePerfDescriptor);
         if (_settingsHostService is not null)
         {
             _settingsHostService.LanguageSettingChanged += OnLanguageSettingChanged;
@@ -487,7 +504,20 @@ public class FrontedWindowBase : Window
 
         if (includeSourceAffectingSettings && PresentationSource.FromVisual(this) is null)
         {
-            AllowsTransparency = settings.AllowsTransparency;
+            _requestedAllowsTransparency = settings.AllowsTransparency;
+
+            // 请求透明时优先走 A8 硬件透明路径：窗口本身保持 AllowsTransparency=false，
+            // 由 OnSourceInitialized 完成 X8→A8 的渲染目标重建与 WS_EX_LAYERED 升级。
+            // 升级不可用或失败时回退到旧的 AllowsTransparency=true（GDI 合成）路径。
+            if (settings.AllowsTransparency && FrontedRenderPolicy.CanUseHardwareAlpha())
+            {
+                _useHardwareAlpha = true;
+                AllowsTransparency = false;
+            }
+            else
+            {
+                AllowsTransparency = settings.AllowsTransparency;
+            }
         }
 
         if (!TryCreateBackgroundBrush(settings.BackgroundColor, out var brush))
@@ -501,6 +531,7 @@ public class FrontedWindowBase : Window
         // 背景是布局窗口设置的所有权值，必须写入本地值，不能保留主题样式的
         // Background 来源，否则主题字典切换时样式会重新覆盖透明背景。
         SetValue(BackgroundProperty, brush);
+        _layoutBackgroundBrush = brush;
 
         if (Content is Viewbox viewbox)
         {
@@ -528,6 +559,114 @@ public class FrontedWindowBase : Window
         TextOptions.SetTextRenderingMode(element, TextRenderingMode.ClearType);
         RenderOptions.SetClearTypeHint(element, ClearTypeHint.Enabled);
         RenderOptions.SetBitmapScalingMode(element, BitmapScalingMode.HighQuality);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+
+        if (!_useHardwareAlpha || _isClosed)
+        {
+            return;
+        }
+
+        if (PresentationSource.FromVisual(this) is not HwndSource source)
+        {
+            _logger?.LogWarning(
+                "Fronted window cannot start hardware alpha: no HwndSource. Window: {WindowId}",
+                _v3CanonicalWindowId);
+            FrontedRenderPolicy.DisableHardwareAlphaForSession();
+            return;
+        }
+
+        try
+        {
+            _alphaHost = new FrontedWindowAlphaHost(
+                this,
+                source,
+                _logger,
+                () => _v3CanonicalWindowId ?? GetType().Name);
+            _alphaHost.Failed += OnAlphaHostFailed;
+            _alphaHost.BeginUpgrade();
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(
+                ex,
+                "Fronted window hardware alpha setup threw; falling back to legacy transparency for this session. Window: {WindowId}",
+                _v3CanonicalWindowId);
+            FrontedRenderPolicy.DisableHardwareAlphaForSession();
+            _alphaHost = null;
+        }
+    }
+
+    private void OnAlphaHostFailed(object? sender, string reason)
+    {
+        _logger?.LogError(
+            "Fronted window hardware alpha failed; legacy transparency will be used for later windows. Window: {WindowId}, Reason: {Reason}",
+            _v3CanonicalWindowId,
+            reason);
+    }
+
+    private FrontedWindowPerfDescriptor CreatePerfDescriptor()
+    {
+        return new FrontedWindowPerfDescriptor(
+            _v3CanonicalWindowId ?? GetType().Name,
+            double.IsNaN(Width) ? 0D : Width,
+            double.IsNaN(Height) ? 0D : Height,
+            ResolvePresentationMode(),
+            DescribeAlphaState(),
+            _alphaHost?.UpgradeDuration.TotalMilliseconds ?? 0D,
+            1D,
+            DescribeBackground(),
+            AllowsTransparency,
+            DescribeChrome());
+    }
+
+    private string DescribeAlphaState()
+    {
+        if (_alphaHost is null)
+        {
+            return "None";
+        }
+
+        return _alphaHost.FaultReason is { Length: > 0 } reason
+            ? $"{_alphaHost.State}:{reason}"
+            : _alphaHost.State.ToString();
+    }
+
+    private string DescribeBackground()
+    {
+        return Background switch
+        {
+            SolidColorBrush solid => solid.Color.ToString(),
+            null => "null",
+            _ => Background.GetType().Name
+        };
+    }
+
+    private string DescribeChrome()
+    {
+        var chrome = System.Windows.Shell.WindowChrome.GetWindowChrome(this);
+        return chrome is null
+            ? "none"
+            : $"glass={chrome.GlassFrameThickness},caption={chrome.CaptionHeight}";
+    }
+
+    private string ResolvePresentationMode()
+    {
+        if (_alphaHost is { IsApplied: true })
+        {
+            return "HardwareAlpha";
+        }
+
+        if (_useHardwareAlpha)
+        {
+            return "HardwareAlphaFailed";
+        }
+
+        return _requestedAllowsTransparency ? "LegacyLayered" : "Opaque";
     }
 
     private void OnV3HostLoaded(object sender, RoutedEventArgs e)
@@ -567,6 +706,14 @@ public class FrontedWindowBase : Window
 
         DetachBehaviorRuntime(FrontedBehaviorStopReason.WindowHidden);
         IsVisibleChanged -= OnV3HostIsVisibleChanged;
+
+        if (_v3CanonicalWindowId is not null)
+        {
+            FrontedRenderDiagnostics.Unregister(_v3CanonicalWindowId);
+        }
+
+        _alphaHost?.Detach();
+        _alphaHost = null;
     }
 
     private void OnApplicationThemeChanged(ApplicationTheme currentApplicationTheme, Color systemAccent)
@@ -599,6 +746,13 @@ public class FrontedWindowBase : Window
         }
 
         ApplicationThemeManager.Apply(this);
+
+        // 主题应用可能把窗口背景改回不透明画刷，A8 呈现下必须重新断言透明背景。
+        if (_useHardwareAlpha)
+        {
+            SetValue(BackgroundProperty, _layoutBackgroundBrush ?? Brushes.Transparent);
+            _alphaHost?.RequestRetry();
+        }
     }
 
     private void OnLanguageSettingChanged(object? sender, LanguageChangedEventArgs e)

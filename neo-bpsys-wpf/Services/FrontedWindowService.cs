@@ -802,6 +802,7 @@ public class FrontedWindowService : IFrontedWindowService
             {
                 var requestedTransparency = await frontedWindow.GetRequestedAllowsTransparencyAsync();
                 if (requestedTransparency.HasValue
+                    && !frontedWindow.UsesHardwareAlphaPresentation
                     && requestedTransparency.Value != frontedWindow.AllowsTransparency)
                 {
                     await RestartWindowForTransparencyChangeAsync(registration.Id);
