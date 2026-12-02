@@ -33,4 +33,17 @@ public interface IFrontedRenderer
     /// 渲染以画布为中心的旧版 v3 配置，用于转换和过渡辅助。
     /// </summary>
     void RenderToCanvas(Canvas canvas, FrontedCanvasConfig config, FrontedRenderContext context);
+
+    /// <summary>
+    /// 在渲染前预解码布局引用的图片（背景与静态图片控件）。
+    /// </summary>
+    /// <remarks>
+    /// 解码在线程池执行，命中资源解析器缓存后 <see cref="RenderToCanvas(Canvas, FrontedWindowConfig, FrontedRenderContext)"/>
+    /// 不再在 UI 线程读盘与解码，从而避免开窗首帧的界面停顿。调用方应忽略失败：预解码是纯优化，
+    /// 未命中时渲染路径仍会按原逻辑同步解码。
+    /// </remarks>
+    /// <param name="config">以窗口为中心的配置。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>预解码完成时结束的任务。</returns>
+    Task PrewarmImagesAsync(FrontedWindowConfig config, CancellationToken cancellationToken = default);
 }

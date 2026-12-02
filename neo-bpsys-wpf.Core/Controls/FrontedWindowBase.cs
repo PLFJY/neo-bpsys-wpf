@@ -367,6 +367,22 @@ public class FrontedWindowBase : Window
                 return;
             }
 
+            // 预解码在线程池完成后再渲染：图片解码（大背景图约 15 ms、控件图各数 ms）
+            // 不再阻塞 UI 线程的首帧，避免开窗瞬间的界面停顿。失败时渲染路径会同步兜底。
+            try
+            {
+                await _renderer.PrewarmImagesAsync(config, token);
+                FrontedOpenTrace.Mark(_v3CanonicalWindowId, "imagesPrewarmed");
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogDebug(ex, "Fronted v3 图片预解码失败，回退为渲染时同步解码。Window: {WindowTypeName}", _v3CanonicalWindowId);
+            }
+
             await RunOnDispatcherAsync(async () =>
             {
                 token.ThrowIfCancellationRequested();
