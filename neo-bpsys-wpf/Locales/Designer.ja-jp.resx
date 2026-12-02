@@ -4111,4 +4111,7 @@
   <data name="Designer.PropertyDescription.StatusBadgeStatusText">
     <value>ステータスバッジに表示されるテキスト。</value>
   </data>
+  <data name="GlobalEvent" xml:space="preserve">
+    <value>グローバル</value>
+  </data>
 </root>

@@ -204,6 +204,7 @@ public sealed class FrontedBehaviorRuntimeHostManager : IDisposable
         {
             EventType = "ManualTrigger",
             WindowId = windowId,
+            WindowType = windowId,
             CanvasName = FrontedLayoutConstants.BaseCanvasName,
             Source = "Manual",
             Timestamp = DateTimeOffset.UtcNow,
