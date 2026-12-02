@@ -505,4 +505,10 @@
     <value>智慧 BP 强制同步对局状态</value>
   </data>
   <data name="UpdatePending" xml:space="preserve"><value>待更新</value></data>
+  <data name="HardwareAlphaFrontedEnabled" xml:space="preserve">
+    <value>启用 WPF-A8 优化</value>
+  </data>
+  <data name="HardwareAlphaFrontedEnabledDescription" xml:space="preserve">
+    <value>前台窗口改用 A8 硬件透明合成，可降低多窗口同时输出时的渲染开销；切换后会重建已打开的前台窗口。仅在支持的显卡驱动环境下生效，失败时自动回退。</value>
+  </data>
 </root>

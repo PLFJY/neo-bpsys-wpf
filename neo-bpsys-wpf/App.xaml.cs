@@ -135,6 +135,8 @@ public partial class App : AppBase
         //读取设置
         var settingsHostService = IAppHost.Host.Services.GetRequiredService<ISettingsHostService>();
         await settingsHostService.LoadConfig();
+        Core.Rendering.FrontedRenderPolicy.ConfigureHardwareAlphaSetting(
+            () => settingsHostService.Settings.IsHardwareAlphaFrontedEnabled);
         IAppHost.Host.Services
             .GetRequiredService<IBpuiFileAssociationService>()
             .EnsureAssociationState(settingsHostService.Settings.AssociateBpuiFiles);

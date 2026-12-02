@@ -706,6 +706,19 @@
                         VerticalAlignment="Center"
                         IsChecked="{Binding IsProductTourDebugEnabled, Mode=TwoWay}" />
                 </StackPanel>
+                <StackPanel Margin="0,0,10,10" Orientation="Horizontal">
+                    <TextBlock VerticalAlignment="Center" Text="{lex:Loc HardwareAlphaFrontedEnabled}" />
+                    <ui:ToggleSwitch
+                        Margin="10,0,0,0"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="{lex:Loc HardwareAlphaFrontedEnabled}"
+                        IsChecked="{Binding IsHardwareAlphaFrontedEnabled, Mode=TwoWay}" />
+                </StackPanel>
+                <TextBlock
+                    Margin="0,-4,10,10"
+                    Opacity="0.7"
+                    Text="{lex:Loc HardwareAlphaFrontedEnabledDescription}"
+                    TextWrapping="Wrap" />
                 <WrapPanel Orientation="Horizontal">
                     <Button
                         Margin="0,0,10,10"

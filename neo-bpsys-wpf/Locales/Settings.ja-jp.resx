@@ -505,4 +505,10 @@
     <value>スマートBP 対局状態を強制同期</value>
   </data>
   <data name="UpdatePending" xml:space="preserve"><value>更新待ち</value></data>
+  <data name="HardwareAlphaFrontedEnabled" xml:space="preserve">
+    <value>WPF-A8 最適化を有効にする</value>
+  </data>
+  <data name="HardwareAlphaFrontedEnabledDescription" xml:space="preserve">
+    <value>フロントウィンドウを A8 ハードウェア透過合成で描画し、複数ウィンドウ同時出力時の負荷を下げます。切り替えると開いているフロントウィンドウは再作成されます。対応グラフィックスドライバーが必要で、失敗時は自動的にフォールバックします。</value>
+  </data>
 </root>

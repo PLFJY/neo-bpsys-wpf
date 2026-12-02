@@ -21,23 +21,42 @@ internal enum FrontedWindowPresentationMode
 /// 前台窗口渲染策略：解析 A8 硬件透明窗口的开关与前置条件。
 /// </summary>
 /// <remarks>
-/// 默认启用；设置环境变量 <c>BPSYS_FRONTED_HARDWARE_ALPHA=0</c> 可回退到
-/// <c>AllowsTransparency=true</c> 的旧呈现路径。运行期一旦出现无法升级的窗口，
-/// 会通过 <see cref="DisableHardwareAlphaForSession"/> 在本次进程内整体回退，
-/// 避免每个窗口重复失败。
+/// 由设置页「启用 WPF-A8 优化」控制，默认关闭；环境变量 <c>BPSYS_FRONTED_HARDWARE_ALPHA=0/1</c>
+/// 可强制关闭/开启，便于支持与排查。运行期一旦出现无法升级的窗口，会通过
+/// <see cref="DisableHardwareAlphaForSession"/> 在本次进程内整体回退，避免每个窗口重复失败。
 /// </remarks>
 internal static class FrontedRenderPolicy
 {
     /// <summary>关闭 A8 硬件透明窗口的环境变量名。</summary>
     internal const string HardwareAlphaSwitchVariable = "BPSYS_FRONTED_HARDWARE_ALPHA";
 
-    private static readonly bool SwitchEnabled = ResolveSwitch();
+    private static readonly bool? EnvironmentOverride = ResolveSwitch();
+    private static Func<bool>? _settingProvider;
     private static volatile bool _disabledForSession;
+
+    /// <summary>
+    /// 注册“启用 WPF-A8 优化”设置的读取委托；由宿主在读取配置后调用。
+    /// </summary>
+    /// <param name="provider">返回设置当前值的委托。</param>
+    internal static void ConfigureHardwareAlphaSetting(Func<bool>? provider)
+    {
+        _settingProvider = provider;
+    }
+
+    /// <summary>
+    /// 清除本次进程内的失败回退标记，使设置切换后可以重新尝试 A8 升级。
+    /// </summary>
+    internal static void ResetHardwareAlphaForSession()
+    {
+        _disabledForSession = false;
+    }
 
     /// <summary>
     /// 获取当前进程是否启用 A8 硬件透明窗口。
     /// </summary>
-    internal static bool IsHardwareAlphaEnabled => SwitchEnabled && !_disabledForSession;
+    internal static bool IsHardwareAlphaEnabled =>
+        !_disabledForSession
+        && (EnvironmentOverride ?? (_settingProvider?.Invoke() ?? false));
 
     /// <summary>
     /// 在本次进程内禁用 A8 硬件透明窗口，后续窗口回退到 <c>AllowsTransparency=true</c>。
@@ -72,12 +91,12 @@ internal static class FrontedRenderPolicy
     /// <summary>
     /// 解析 <see cref="HardwareAlphaSwitchVariable"/> 开关。
     /// </summary>
-    private static bool ResolveSwitch()
+    private static bool? ResolveSwitch()
     {
         var raw = Environment.GetEnvironmentVariable(HardwareAlphaSwitchVariable);
         if (string.IsNullOrWhiteSpace(raw))
         {
-            return true;
+            return null;
         }
 
         return !(raw.Equals("0", StringComparison.OrdinalIgnoreCase)

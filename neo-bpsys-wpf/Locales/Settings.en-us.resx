@@ -505,4 +505,10 @@
     <value>Force Smart BP sync game state</value>
   </data>
   <data name="UpdatePending" xml:space="preserve"><value>Update available</value></data>
+  <data name="HardwareAlphaFrontedEnabled" xml:space="preserve">
+    <value>Enable WPF-A8 optimization</value>
+  </data>
+  <data name="HardwareAlphaFrontedEnabledDescription" xml:space="preserve">
+    <value>Render front windows with A8 hardware transparency to reduce the cost of outputting several windows at once. Open front windows are recreated when the option changes. Requires a supported GPU driver; falls back automatically on failure.</value>
+  </data>
 </root>

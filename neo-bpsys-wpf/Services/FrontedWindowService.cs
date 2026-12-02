@@ -770,6 +770,30 @@ public class FrontedWindowService : IFrontedWindowService
         return true;
     }
 
+    /// <inheritdoc />
+    public async Task RestartOpenWindowsForPresentationChangeAsync()
+    {
+        var openWindowIds = _frontedWindowStates
+            .Where(pair => pair.Value)
+            .Select(pair => pair.Key)
+            .ToArray();
+
+        foreach (var windowId in openWindowIds)
+        {
+            try
+            {
+                await RestartWindowForTransparencyChangeAsync(windowId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "Failed to restart fronted window after presentation mode change. WindowId: {WindowId}",
+                    windowId);
+            }
+        }
+    }
+
     private static void CloseFrontedWindowInstance(Window window)
     {
         if (window is FrontedWindowBase frontedWindow)

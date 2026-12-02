@@ -127,6 +127,12 @@ public partial class Settings : ObservableObjectBase
         false;
 #endif
 
+    /// <summary>
+    /// 是否启用 WPF-A8 硬件透明窗口（仅作用于 v3 前台窗口）。默认关闭。
+    /// 切换后由设置页重建已打开的前台窗口使其生效。
+    /// </summary>
+    public bool IsHardwareAlphaFrontedEnabled { get; set; }
+
     private LanguageKey _language = LanguageKey.System;
 
     private CultureInfo _cultureInfo = SystemCulture;
