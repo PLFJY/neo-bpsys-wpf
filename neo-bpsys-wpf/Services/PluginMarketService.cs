@@ -131,13 +131,40 @@ public class PluginMarketService : IPluginMarketService
             value.Url ??= string.Empty;
             value.DownloadUrl ??= string.Empty;
             value.Sha256 ??= string.Empty;
-            value.ResolvedIconUrl = await ResolveGitHubUrlAsync(value.Icon, cancellationToken).ConfigureAwait(false);
+            value.ResolvedIconUrl = await ResolveSafeIconUrlAsync(value.Icon, cancellationToken).ConfigureAwait(false);
             value.ResolvedReadmeUrl = await ResolveGitHubUrlAsync(value.Readme, cancellationToken).ConfigureAwait(false);
             value.ResolvedDownloadUrl = await ResolveGitHubUrlAsync(value.DownloadUrl, cancellationToken).ConfigureAwait(false);
             items.Add(value);
         }
 
         return items;
+    }
+
+    /// <summary>
+    /// 解析并校验远端市场索引中的图标地址。图标由 WPF <c>Image.Source</c> 自行下载，
+    /// 不经过 <see cref="RemoteUriSafety.ConnectPinnedAsync"/> 的下载链，因此必须在进入绑定前
+    /// 拒绝非 http(s)、UNC 与本机/内网目标。
+    /// </summary>
+    /// <param name="icon">市场索引提供的图标地址（不可信）。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>通过校验的绝对地址；拒绝时返回空字符串。</returns>
+    private async Task<string> ResolveSafeIconUrlAsync(string? icon, CancellationToken cancellationToken)
+    {
+        var resolved = await ResolveGitHubUrlAsync(icon ?? string.Empty, cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(resolved))
+        {
+            return string.Empty;
+        }
+
+        if (!Uri.TryCreate(resolved, UriKind.Absolute, out var uri)
+            || !RemoteUriSafety.IsSafeRemoteHttpUri(uri)
+            || !await RemoteUriSafety.IsPublicHostAsync(uri, cancellationToken).ConfigureAwait(false))
+        {
+            StaticLogger?.LogWarning("Rejected non-public plugin icon URL: {Url}", resolved);
+            return string.Empty;
+        }
+
+        return resolved;
     }
 
     /// <summary>

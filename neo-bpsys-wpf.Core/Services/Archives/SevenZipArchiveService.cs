@@ -324,7 +324,13 @@ public sealed class SevenZipArchiveService : IArchiveService
             if (archiveType is not null)
             {
                 // 归档自身的头块；Path 必须正是被解压的归档，否则就是被文件名伪造的头。
-                if (!string.Equals(Path.GetFullPath(entryPath), normalizedArchivePath, StringComparison.OrdinalIgnoreCase))
+                // 7-Zip 会按调用参数原样回显路径，相对路径需按归档所在目录解析后再比较。
+                var resolvedHeaderPath = Path.IsPathRooted(entryPath)
+                    ? Path.GetFullPath(entryPath)
+                    : Path.GetFullPath(Path.Combine(
+                        Path.GetDirectoryName(normalizedArchivePath) ?? string.Empty,
+                        entryPath));
+                if (!string.Equals(resolvedHeaderPath, normalizedArchivePath, StringComparison.OrdinalIgnoreCase))
                 {
                     throw new InvalidDataException(
                         $"7z listing header does not match the archive being extracted. Archive: {archivePath}");
@@ -400,6 +406,12 @@ public sealed class SevenZipArchiveService : IArchiveService
             throw new IOException("Archive entry path is empty.");
         }
 
+        if (entryKey.Any(char.IsControl))
+        {
+            // 含 CR/LF 的条目名会让 slt 解析与实际条目名不一致，直接失败关闭。
+            throw new IOException("Archive entry path contains control characters.");
+        }
+
         var normalizedEntryKey = entryKey.Replace('\\', Path.DirectorySeparatorChar)
             .Replace('/', Path.DirectorySeparatorChar);
         if (Path.IsPathRooted(normalizedEntryKey) || HasWindowsDrivePrefix(normalizedEntryKey))
@@ -410,7 +422,13 @@ public sealed class SevenZipArchiveService : IArchiveService
         var segments = normalizedEntryKey.Split(
             Path.DirectorySeparatorChar,
             StringSplitOptions.RemoveEmptyEntries);
-        if (segments.Any(segment => segment == ".."))
+        // Windows 会在 Win32 层裁剪段尾的点与空格、并解析冒号（ADS/驱动器相对）。
+        // 因此除了字面 ".."，还必须拒绝会被规范化成上跳或跨卷的段，避免 7z 解压逃逸目标目录。
+        if (segments.Any(static segment =>
+                segment == ".."
+                || segment.EndsWith('.')
+                || segment.EndsWith(' ')
+                || segment.Contains(':')))
         {
             throw new IOException($"Archive entry path contains traversal: {entryKey}");
         }

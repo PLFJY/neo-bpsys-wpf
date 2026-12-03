@@ -33,22 +33,80 @@ public sealed class FileDownloadService : IFileDownloadService
     }
 
     /// <summary>
-    /// 创建连接级固定的下载客户端；系统代理场景无法固定源站，退回默认工厂。
+    /// 创建受控下载客户端：禁止 HttpClient 自动跟随重定向（改由
+    /// <see cref="ResolveSafeRedirectChainAsync"/> 逐跳校验），非系统代理场景再固定连接地址。
     /// </summary>
     private HttpClient CreatePinnedHttpClient()
     {
-        if (RemoteUriSafety.IsSystemProxyConfigured())
-        {
-            return CreateDefaultHttpClient();
-        }
-
         var handler = new SocketsHttpHandler
         {
-            AllowAutoRedirect = true,
-            ConnectCallback = RemoteUriSafety.ConnectPinnedAsync
+            // 3xx 由 ResolveSafeRedirectChainAsync 手动解析并逐跳校验，避免盲跳内网。
+            AllowAutoRedirect = false
         };
+
+        if (!RemoteUriSafety.IsSystemProxyConfigured())
+        {
+            // 系统代理场景连接目标是代理，无法固定源站；此时仍保留逐跳地址校验。
+            handler.ConnectCallback = RemoteUriSafety.ConnectPinnedAsync;
+        }
+
         return new HttpClient(handler);
     }
+
+    /// <summary>
+    /// 在交给下载器前手动跟随重定向，并逐跳校验目标为公网 http(s) 地址；
+    /// 任何一跳落到本机/内网都会抛错，避免镜像或源站把下载引向内部网络。
+    /// </summary>
+    /// <param name="request">下载请求。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>通过校验的最终下载地址。</returns>
+    internal async Task<Uri> ResolveSafeRedirectChainAsync(
+        FileDownloadRequest request,
+        CancellationToken cancellationToken)
+    {
+        var current = request.SourceUri;
+        var client = _pinnedClient.Value;
+        for (var hop = 0; hop <= MaxSafeRedirectHops; hop++)
+        {
+            if (!RemoteUriSafety.IsSafeRemoteHttpUri(current)
+                || !await RemoteUriSafety.IsPublicHostAsync(current, cancellationToken).ConfigureAwait(false))
+            {
+                throw new InvalidOperationException($"Refused non-public download target: {current.Host}");
+            }
+
+            using var message = new HttpRequestMessage(HttpMethod.Get, current);
+            if (!string.IsNullOrWhiteSpace(request.UserAgent))
+                message.Headers.TryAddWithoutValidation("User-Agent", request.UserAgent);
+            if (request.Referer is not null)
+                message.Headers.Referrer = request.Referer;
+            foreach (var header in request.Headers)
+                message.Headers.TryAddWithoutValidation(header.Key, header.Value);
+
+            using var response = await client.SendAsync(
+                    message,
+                    HttpCompletionOption.ResponseHeadersRead,
+                    cancellationToken)
+                .ConfigureAwait(false);
+
+            if (!IsRedirect(response.StatusCode))
+            {
+                return current;
+            }
+
+            var location = response.Headers.Location
+                ?? throw new InvalidOperationException("Redirect response is missing a Location header.");
+            current = location.IsAbsoluteUri ? location : new Uri(current, location);
+        }
+
+        throw new InvalidOperationException("Too many redirects while resolving the download URL.");
+    }
+
+    private static bool IsRedirect(HttpStatusCode statusCode) =>
+        statusCode is HttpStatusCode.MovedPermanently
+            or HttpStatusCode.Found
+            or HttpStatusCode.SeeOther
+            or HttpStatusCode.TemporaryRedirect
+            or HttpStatusCode.PermanentRedirect;
 
     /// <inheritdoc />
     public IFileDownloadOperation CreateDownload(FileDownloadRequest request)
@@ -63,6 +121,8 @@ public sealed class FileDownloadService : IFileDownloadService
     private HttpClient CreateDefaultHttpClient() =>
         _httpClientFactory()
         ?? throw new InvalidOperationException("The HTTP client factory returned null.");
+
+    private const int MaxSafeRedirectHops = 5;
 
     private DownloadConfiguration CreateConfiguration(FileDownloadRequest request)
     {
@@ -250,12 +310,19 @@ public sealed class FileDownloadService : IFileDownloadService
             downloader.DownloadFileCompleted += OnCompleted;
             try
             {
-                await DiscardPartialFileWhenRangeIsUnavailableAsync(cancellationToken)
+                var downloadUri = Request.SourceUri;
+                if (Request.PreferPinnedConnections)
+                {
+                    downloadUri = await _owner.ResolveSafeRedirectChainAsync(Request, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+
+                await DiscardPartialFileWhenRangeIsUnavailableAsync(downloadUri, cancellationToken)
                     .ConfigureAwait(false);
                 using var cancellationRegistration =
                     cancellationToken.Register(static state => ((DownloadService)state!).CancelAsync(), downloader);
                 await downloader.DownloadFileTaskAsync(
-                    Request.SourceUri.AbsoluteUri,
+                    downloadUri.AbsoluteUri,
                     Request.DestinationFilePath).ConfigureAwait(false);
 
                 cancellationToken.ThrowIfCancellationRequested();
@@ -272,6 +339,7 @@ public sealed class FileDownloadService : IFileDownloadService
         }
 
         private async Task DiscardPartialFileWhenRangeIsUnavailableAsync(
+            Uri downloadUri,
             CancellationToken cancellationToken)
         {
             bool isResumed;
@@ -280,7 +348,7 @@ public sealed class FileDownloadService : IFileDownloadService
             if (!isResumed)
                 return;
 
-            if (await ServerSupportsRangeAsync(cancellationToken).ConfigureAwait(false))
+            if (await ServerSupportsRangeAsync(downloadUri, cancellationToken).ConfigureAwait(false))
                 return;
 
             File.Delete(Request.DestinationFilePath + PartialFileExtension);
@@ -288,10 +356,10 @@ public sealed class FileDownloadService : IFileDownloadService
                 _isResumed = false;
         }
 
-        private async Task<bool> ServerSupportsRangeAsync(CancellationToken cancellationToken)
+        private async Task<bool> ServerSupportsRangeAsync(Uri downloadUri, CancellationToken cancellationToken)
         {
             using var client = _owner.CreateHttpClient(Request);
-            using var request = new HttpRequestMessage(HttpMethod.Get, Request.SourceUri);
+            using var request = new HttpRequestMessage(HttpMethod.Get, downloadUri);
             request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(0, 0);
             if (!string.IsNullOrWhiteSpace(Request.UserAgent))
                 request.Headers.TryAddWithoutValidation("User-Agent", Request.UserAgent);

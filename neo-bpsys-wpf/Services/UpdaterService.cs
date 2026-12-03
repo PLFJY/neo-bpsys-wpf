@@ -151,6 +151,13 @@ public class UpdaterService : IUpdaterService
             DownloadProgress = 0;
             DownloadBytesPerSecond = 0;
             _downloadCts = new CancellationTokenSource();
+            if (!IsTrustedMirrorPrefix(mirror))
+            {
+                // 镜像前缀是不可信配置：只接受无用户信息的 https 绝对地址，否则退回 GitHub 直连。
+                StaticLogger?.LogWarning("Ignoring untrusted update mirror prefix.");
+                mirror = string.Empty;
+            }
+
             _pendingInstallerDownloadUrl = mirror + asset.BrowserDownloadUrl;
             _pendingInstallerDigestSha256 = expectedDigest ?? string.Empty;
             // 缺 digest 时，.sha256 必须直接取自 GitHub Release 资源地址（不经镜像）：
@@ -253,7 +260,9 @@ public class UpdaterService : IUpdaterService
             new Uri(sourceUrl, UriKind.Absolute),
             destinationPath)
         {
-            UserAgent = AppConstants.AppName
+            UserAgent = AppConstants.AppName,
+            // 下载地址含第三方镜像前缀、且 3xx 目标不可信：启用逐跳地址校验与连接固定。
+            PreferPinnedConnections = true
         });
         operation.StateChanged += OnCurrentDownloadStateChanged;
         lock (_downloadLock)
@@ -472,6 +481,19 @@ public class UpdaterService : IUpdaterService
         }
 
         RaiseDownloadStateChanged();
+    }
+
+    private static bool IsTrustedMirrorPrefix(string mirror)
+    {
+        if (string.IsNullOrEmpty(mirror))
+        {
+            return true;
+        }
+
+        return Uri.TryCreate(mirror, UriKind.Absolute, out var uri)
+               && uri.Scheme == Uri.UriSchemeHttps
+               && string.IsNullOrEmpty(uri.UserInfo)
+               && mirror.EndsWith('/');
     }
 
     private string NormalizeMirror(string mirror)
