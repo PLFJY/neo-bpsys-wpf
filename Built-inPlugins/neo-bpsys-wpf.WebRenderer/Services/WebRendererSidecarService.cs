@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.Messaging;
+using System.Security.Cryptography;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using neo_bpsys_wpf.Core;
@@ -49,6 +50,7 @@ public sealed class WebRendererSidecarService : IHostedService, IDisposable, IRe
     private long _bootstrapGeneration;
     private long _localizationRevision;
     private WebRendererBootstrapSnapshot? _confirmedSnapshot;
+    private string _accessToken = string.Empty;
     private WebRendererLifecycleState _state = WebRendererLifecycleState.Stopped;
     private string? _lastError;
     private bool _manualStopped;
@@ -70,7 +72,8 @@ public sealed class WebRendererSidecarService : IHostedService, IDisposable, IRe
         {
             lock (_gate) return new(_process is { HasExited: false }, _process?.Id, _options.Address, _options.Port,
                 _runtimePublisher?.ClientCount ?? 0, _bootstrapGeneration, _lastError, _options.LogProtocol,
-                _confirmedSnapshot?.ActivePackageId, _confirmedSnapshot?.Windows.Select(item => item.FullWindowType).ToArray() ?? [], _state);
+                _confirmedSnapshot?.ActivePackageId, _confirmedSnapshot?.Windows.Select(item => item.FullWindowType).ToArray() ?? [], _state,
+                _accessToken);
         }
     }
 
@@ -182,6 +185,7 @@ public sealed class WebRendererSidecarService : IHostedService, IDisposable, IRe
                 throw new TimeoutException("Web Renderer sidecar did not exit after forced termination.");
             if (!IsPortAvailable(_options.Address, _options.Port))
                 throw new TimeoutException("Web Renderer port was not released after stopping sidecar.");
+            _accessToken = string.Empty;
             SetState(WebRendererLifecycleState.Stopped, null);
         }
         finally
@@ -232,12 +236,17 @@ public sealed class WebRendererSidecarService : IHostedService, IDisposable, IRe
             var hostPath = Path.Combine(_plugin.Info.PluginFolderPath, "Host", "neo-bpsys-wpf.WebRenderer.Host.dll");
             if (!File.Exists(hostPath)) { SetState(WebRendererLifecycleState.Faulted, $"Web Renderer sidecar file missing: {hostPath}"); return; }
             var pipeName = $"neo-bpsys-wpf.web-renderer.{Environment.ProcessId}.{Guid.NewGuid():N}";
+            // 非回环监听（局域网模式）必须生成访问令牌：该端口对局域网可见，不能仅靠 Host/Origin 校验。
+            _accessToken = IPAddress.TryParse(_options.Address, out var boundAddress) && !IPAddress.IsLoopback(boundAddress)
+                ? Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16))
+                : string.Empty;
             _closingSession = false;
             _acceptCancellation = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token);
             _acceptLoop = AcceptLoopAsync(pipeName, _acceptCancellation.Token);
             var startInfo = new ProcessStartInfo(runtime.DotnetPath) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(hostPath)! };
             var parentStartTicks = Process.GetCurrentProcess().StartTime.ToUniversalTime().Ticks;
             startInfo.ArgumentList.Add(hostPath); startInfo.ArgumentList.Add("--pipe"); startInfo.ArgumentList.Add(pipeName); startInfo.ArgumentList.Add("--parent-pid"); startInfo.ArgumentList.Add(Environment.ProcessId.ToString()); startInfo.ArgumentList.Add("--parent-start-ticks"); startInfo.ArgumentList.Add(parentStartTicks.ToString(System.Globalization.CultureInfo.InvariantCulture)); startInfo.ArgumentList.Add("--address"); startInfo.ArgumentList.Add(_options.Address); startInfo.ArgumentList.Add("--port"); startInfo.ArgumentList.Add(_options.Port.ToString()); startInfo.ArgumentList.Add("--plugin-version"); startInfo.ArgumentList.Add(_plugin.Info.Manifest.Version);
+            if (!string.IsNullOrEmpty(_accessToken)) { startInfo.ArgumentList.Add("--token"); startInfo.ArgumentList.Add(_accessToken); }
             _sidecarJob = CreateSidecarJob();
             _process = Process.Start(startInfo) ?? throw new InvalidOperationException("Could not start Web Renderer sidecar.");
             try { _sidecarJob?.Assign(_process); }
@@ -564,7 +573,7 @@ public sealed class WebRendererSidecarService : IHostedService, IDisposable, IRe
 /// <summary>供后台管理页显示的 Web Renderer 权威状态。</summary>
 public sealed record WebRendererServiceStatus(bool IsRunning, int? ProcessId, string Address, int Port, int ClientCount,
     long BootstrapGeneration, string? LastError, bool LogProtocol, string? ActivePackageId, IReadOnlyList<string> Windows,
-    WebRendererLifecycleState LifecycleState);
+    WebRendererLifecycleState LifecycleState, string AccessToken);
 
 /// <summary>管理页使用的已确认 Web 前台窗口摘要。</summary>
 public sealed record WebRendererPublishedWindow(string FullWindowType, bool IsLayoutAvailable, double? CanvasWidth,

@@ -27,6 +27,7 @@ public class PluginMarketService : IPluginMarketService
         "https://bpsys-plugin-index.plfjy.top/";
 
     private readonly HttpClient _httpClient;
+    private readonly HttpClient _readmeHttpClient;
     private readonly ILogger<PluginMarketService> _logger;
     private static ILogger<PluginMarketService>? StaticLogger => IAppHost.TryGetService<ILogger<PluginMarketService>>();
     private readonly ISettingsHostService _settingsHostService;
@@ -59,6 +60,7 @@ public class PluginMarketService : IPluginMarketService
         _fileDownloadService = fileDownloadService;
         _httpClient = new HttpClient();
         _httpClient.DefaultRequestHeaders.Add("User-Agent", AppConstants.AppName);
+        _readmeHttpClient = CreateReadmeClient();
         DownloadQueue = new ReadOnlyObservableCollection<PluginDownloadQueueItem>(_downloadQueueInternal);
     }
 
@@ -148,13 +150,38 @@ public class PluginMarketService : IPluginMarketService
             return string.Empty;
         }
 
-        var response = await _httpClient.GetAsync(item.ResolvedReadmeUrl, cancellationToken);
+        if (!Uri.TryCreate(item.ResolvedReadmeUrl, UriKind.Absolute, out var readmeUri)
+            || !await RemoteUriSafety.IsPublicHostAsync(readmeUri, cancellationToken).ConfigureAwait(false))
+        {
+            // README 地址来自远端市场索引，属于不可信输入；拒绝本机/内网目标，避免被用作 SSRF 跳板。
+            StaticLogger?.LogWarning("Rejected non-public plugin README URL: {Url}", item.ResolvedReadmeUrl);
+            return string.Empty;
+        }
+
+        using var response = await _readmeHttpClient.GetAsync(readmeUri, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         var markdown = await response.Content.ReadAsStringAsync(cancellationToken);
         var baseReadmeUrl = Uri.TryCreate(item.Readme, UriKind.Absolute, out _)
             ? item.Readme
             : item.ResolvedReadmeUrl;
         return RewriteRelativeMarkdownLinks(markdown, baseReadmeUrl);
+    }
+
+    /// <summary>
+    /// 创建 README 拉取专用客户端：无系统代理时用连接级固定，避免 DNS 重绑定把请求带到内网。
+    /// </summary>
+    /// <returns>已配置的 <see cref="HttpClient"/>。</returns>
+    private static HttpClient CreateReadmeClient()
+    {
+        var handler = new SocketsHttpHandler { AllowAutoRedirect = false };
+        if (!RemoteUriSafety.IsSystemProxyConfigured())
+        {
+            handler.ConnectCallback = RemoteUriSafety.ConnectPinnedAsync;
+        }
+
+        var client = new HttpClient(handler);
+        client.DefaultRequestHeaders.Add("User-Agent", AppConstants.AppName);
+        return client;
     }
 
     /// <summary>
@@ -478,11 +505,19 @@ public class PluginMarketService : IPluginMarketService
         }
         Directory.CreateDirectory(downloadSessionPath);
         Directory.CreateDirectory(downloadCachePath);
+        if (!Uri.TryCreate(request.Item.ResolvedDownloadUrl, UriKind.Absolute, out var downloadUri)
+            || !await RemoteUriSafety.IsPublicHostAsync(downloadUri, request.CancellationToken).ConfigureAwait(false))
+        {
+            // 下载地址同样来自远端市场索引；非公网目标一律拒绝，避免内网探测/本地服务访问。
+            throw new InvalidOperationException($"Rejected non-public plugin download URL: {request.Item.ResolvedDownloadUrl}");
+        }
+
         var download = _fileDownloadService.CreateDownload(new FileDownloadRequest(
-            new Uri(request.Item.ResolvedDownloadUrl, UriKind.Absolute),
+            downloadUri,
             tempArchivePath)
         {
-            UserAgent = AppConstants.AppName
+            UserAgent = AppConstants.AppName,
+            PreferPinnedConnections = true
         });
         download.StateChanged += OnCurrentDownloadStateChanged;
 

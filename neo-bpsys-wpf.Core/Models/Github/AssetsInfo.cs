@@ -17,4 +17,10 @@ public record AssetsInfo
     /// </summary>
     [JsonPropertyName("browser_download_url")]
     public string BrowserDownloadUrl { get; set; } = string.Empty;
+    /// <summary>
+    /// 资源内容摘要，形如 <c>sha256:...</c>，由 GitHub Release API 提供。
+    /// 独立于 release 附件（.sha256 文件），用于校验镜像下载到的安装包。
+    /// </summary>
+    [JsonPropertyName("digest")]
+    public string? Digest { get; set; }
 }

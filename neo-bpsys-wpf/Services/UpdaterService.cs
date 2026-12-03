@@ -76,6 +76,8 @@ public class UpdaterService : IUpdaterService
     private IFileDownloadOperation? _currentDownload;
     private CancellationTokenSource? _downloadCts;
     private string _pendingSha256DownloadUrl = string.Empty;
+    private string _pendingInstallerDownloadUrl = string.Empty;
+    private string _pendingInstallerDigestSha256 = string.Empty;
 
     private static ILogger<UpdaterService>? StaticLogger => IAppHost.TryGetService<ILogger<UpdaterService>>();
 
@@ -112,13 +114,29 @@ public class UpdaterService : IUpdaterService
         mirror = NormalizeMirror(mirror);
         var asset = NewVersionInfo.Assets.FirstOrDefault(a => a.Name == InstallerFileName);
         var sha256Asset = NewVersionInfo.Assets.FirstOrDefault(a => a.Name == InstallerSha256FileName);
-        if (asset == null
-            || sha256Asset == null
-            || string.IsNullOrWhiteSpace(asset.BrowserDownloadUrl)
-            || string.IsNullOrWhiteSpace(sha256Asset.BrowserDownloadUrl))
+        if (asset == null || string.IsNullOrWhiteSpace(asset.BrowserDownloadUrl))
         {
             CleanupDownloadedUpdateFiles();
             return MessageBoxHelper.ShowErrorAsync(I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "AppUpdateHashFileMissing"));
+        }
+
+        // GitHub Release API 为每个附件提供 digest（sha256:...），它随 release JSON 经 TLS 来自
+        // api.github.com，与镜像下载的安装包彼此独立。优先用它校验，镜像无法同时伪造两者；
+        // 仅在 digest 缺失时回退到镜像提供的 .sha256 文件（此时仍是 TOFU，记日志告警）。
+        var expectedDigest = TryParseSha256Digest(asset.Digest);
+        if (expectedDigest is null
+            && (sha256Asset == null || string.IsNullOrWhiteSpace(sha256Asset.BrowserDownloadUrl)))
+        {
+            CleanupDownloadedUpdateFiles();
+            return MessageBoxHelper.ShowErrorAsync(I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "AppUpdateHashFileMissing"));
+        }
+
+        if (!IsTrustedReleaseAssetUrl(asset.BrowserDownloadUrl)
+            || (expectedDigest is null && !IsTrustedReleaseAssetUrl(sha256Asset!.BrowserDownloadUrl)))
+        {
+            CleanupDownloadedUpdateFiles();
+            StaticLogger?.LogError("Refused update asset URL outside GitHub release hosts.");
+            return MessageBoxHelper.ShowErrorAsync(I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "DownloadFails"));
         }
 
         lock (_downloadLock)
@@ -133,15 +151,20 @@ public class UpdaterService : IUpdaterService
             DownloadProgress = 0;
             DownloadBytesPerSecond = 0;
             _downloadCts = new CancellationTokenSource();
-            _pendingSha256DownloadUrl = mirror + sha256Asset.BrowserDownloadUrl;
+            _pendingInstallerDownloadUrl = mirror + asset.BrowserDownloadUrl;
+            _pendingInstallerDigestSha256 = expectedDigest ?? string.Empty;
+            // 缺 digest 时，.sha256 必须直接取自 GitHub Release 资源地址（不经镜像）：
+            // 镜像只负责安装包本体，哈希与安装包来自两个独立通道，镜像无法同时篡改两者。
+            _pendingSha256DownloadUrl = expectedDigest is null
+                ? sha256Asset!.BrowserDownloadUrl
+                : string.Empty;
         }
 
         RaiseDownloadStateChanged();
 
-        var downloadUrl = asset.BrowserDownloadUrl;
         try
         {
-            _ = DownloadUpdateFilesAsync(mirror + downloadUrl, _downloadCts.Token);
+            _ = DownloadUpdateFilesAsync(_pendingInstallerDownloadUrl, expectedDigest, _downloadCts.Token);
         }
         catch (Exception ex)
         {
@@ -153,7 +176,7 @@ public class UpdaterService : IUpdaterService
         return Task.CompletedTask;
     }
 
-    private async Task DownloadUpdateFilesAsync(string installerUrl, CancellationToken cancellationToken)
+    private async Task DownloadUpdateFilesAsync(string installerUrl, string? expectedDigest, CancellationToken cancellationToken)
     {
         try
         {
@@ -168,11 +191,14 @@ public class UpdaterService : IUpdaterService
                 DownloadBytesPerSecond = 0;
             }
             RaiseDownloadStateChanged();
-            await DownloadUpdateFileAsync(
-                _pendingSha256DownloadUrl,
-                Path.Combine(Path.GetTempPath(), InstallerSha256FileName),
-                UpdateDownloadStage.Sha256,
-                cancellationToken);
+            if (expectedDigest is null)
+            {
+                await DownloadUpdateFileAsync(
+                    _pendingSha256DownloadUrl,
+                    Path.Combine(Path.GetTempPath(), InstallerSha256FileName),
+                    UpdateDownloadStage.Sha256,
+                    cancellationToken);
+            }
 
             lock (_downloadLock)
             {
@@ -185,7 +211,8 @@ public class UpdaterService : IUpdaterService
             await Task.Run(
                 () => ValidateDownloadedInstaller(
                     Path.Combine(Path.GetTempPath(), InstallerFileName),
-                    Path.Combine(Path.GetTempPath(), InstallerSha256FileName)),
+                    Path.Combine(Path.GetTempPath(), InstallerSha256FileName),
+                    expectedDigest),
                 cancellationToken);
             ResetDownloadState(isDownloadFinished: true);
             await Application.Current.Dispatcher.InvokeAsync(async () =>
@@ -437,6 +464,8 @@ public class UpdaterService : IUpdaterService
             DownloadProgress = 0;
             DownloadBytesPerSecond = 0;
             _pendingSha256DownloadUrl = string.Empty;
+            _pendingInstallerDownloadUrl = string.Empty;
+            _pendingInstallerDigestSha256 = string.Empty;
             _currentDownload = null;
             _downloadCts?.Dispose();
             _downloadCts = null;
@@ -474,9 +503,51 @@ public class UpdaterService : IUpdaterService
         Application.Current.Shutdown();
     }
 
-    private static void ValidateDownloadedInstaller(string installerPath, string sha256FilePath)
+    /// <summary>
+    /// 解析 GitHub 附件的 <c>digest</c> 字段（形如 <c>sha256:...</c>）。
+    /// </summary>
+    /// <param name="digest">release JSON 中的 digest 值。</param>
+    /// <returns>小写十六进制 SHA-256；非 SHA-256 或格式非法时返回 <see langword="null"/>。</returns>
+    private static string? TryParseSha256Digest(string? digest)
     {
-        var expectedHash = ReadExpectedSha256(sha256FilePath);
+        if (string.IsNullOrWhiteSpace(digest)) return null;
+        var value = digest.Trim();
+        if (value.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
+        {
+            value = value["sha256:".Length..];
+        }
+        else
+        {
+            return null;
+        }
+
+        value = NormalizeSha256(value);
+        return value.Length == 64 ? value : null;
+    }
+
+    /// <summary>
+    /// 校验安装包与 .sha256 的下载地址确实来自 GitHub 发布域名，避免被篡改的 release JSON 指向任意主机。
+    /// </summary>
+    /// <param name="url">候选下载地址。</param>
+    /// <returns>是可信发布域名时返回 <see langword="true"/>。</returns>
+    private static bool IsTrustedReleaseAssetUrl(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
+        if (uri.Scheme != Uri.UriSchemeHttps) return false;
+        var host = uri.DnsSafeHost;
+        return string.Equals(host, "github.com", StringComparison.OrdinalIgnoreCase)
+               || host.EndsWith(".githubusercontent.com", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void ValidateDownloadedInstaller(string installerPath, string sha256FilePath, string? expectedDigest)
+    {
+        var expectedHash = expectedDigest ?? ReadExpectedSha256(sha256FilePath);
+        if (expectedDigest is null)
+        {
+            StaticLogger?.LogWarning(
+                "Release asset digest is unavailable; the .sha256 file is fetched directly from the GitHub release asset URL.");
+        }
+
         var actualHash = ComputeFileSha256(installerPath);
         if (!string.Equals(expectedHash, actualHash, StringComparison.OrdinalIgnoreCase))
         {

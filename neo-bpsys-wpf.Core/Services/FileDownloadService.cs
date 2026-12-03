@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Http;
 using Downloader;
 using neo_bpsys_wpf.Core.Abstractions.Services;
+using neo_bpsys_wpf.Core.Helpers;
 
 namespace neo_bpsys_wpf.Core.Services;
 
@@ -15,6 +16,7 @@ public sealed class FileDownloadService : IFileDownloadService
 {
     private const string PartialFileExtension = ".download.part";
     private readonly Func<HttpClient> _httpClientFactory;
+    private readonly Lazy<HttpClient> _pinnedClient;
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _destinationLocks =
         new(StringComparer.OrdinalIgnoreCase);
 
@@ -27,6 +29,25 @@ public sealed class FileDownloadService : IFileDownloadService
     {
         _httpClientFactory =
             httpClientFactory ?? throw new ArgumentNullException(nameof(httpClientFactory));
+        _pinnedClient = new Lazy<HttpClient>(CreatePinnedHttpClient);
+    }
+
+    /// <summary>
+    /// 创建连接级固定的下载客户端；系统代理场景无法固定源站，退回默认工厂。
+    /// </summary>
+    private HttpClient CreatePinnedHttpClient()
+    {
+        if (RemoteUriSafety.IsSystemProxyConfigured())
+        {
+            return CreateDefaultHttpClient();
+        }
+
+        var handler = new SocketsHttpHandler
+        {
+            AllowAutoRedirect = true,
+            ConnectCallback = RemoteUriSafety.ConnectPinnedAsync
+        };
+        return new HttpClient(handler);
     }
 
     /// <inheritdoc />
@@ -36,7 +57,10 @@ public sealed class FileDownloadService : IFileDownloadService
         return new FileDownloadOperation(this, request);
     }
 
-    private HttpClient CreateHttpClient() =>
+    private HttpClient CreateHttpClient(FileDownloadRequest request) =>
+        request.PreferPinnedConnections ? _pinnedClient.Value : CreateDefaultHttpClient();
+
+    private HttpClient CreateDefaultHttpClient() =>
         _httpClientFactory()
         ?? throw new InvalidOperationException("The HTTP client factory returned null.");
 
@@ -60,7 +84,7 @@ public sealed class FileDownloadService : IFileDownloadService
             ClearPackageOnCompletionWithFailure = false,
             FileExistPolicy = FileExistPolicy.Delete,
             HttpClientTimeout = timeoutMilliseconds,
-            CustomHttpClientFactory = CreateHttpClient,
+            CustomHttpClientFactory = () => CreateHttpClient(request),
             RequestConfiguration = new RequestConfiguration
             {
                 Accept = "*/*",
@@ -266,7 +290,7 @@ public sealed class FileDownloadService : IFileDownloadService
 
         private async Task<bool> ServerSupportsRangeAsync(CancellationToken cancellationToken)
         {
-            using var client = _owner.CreateHttpClient();
+            using var client = _owner.CreateHttpClient(Request);
             using var request = new HttpRequestMessage(HttpMethod.Get, Request.SourceUri);
             request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(0, 0);
             if (!string.IsNullOrWhiteSpace(Request.UserAgent))

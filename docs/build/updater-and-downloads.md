@@ -41,6 +41,12 @@ await UpdaterService.UpdateCheck(false, Mirror);
 
 为保持旧 updater 兼容，不得重命名这两个 asset，也不得让 `neo-bpsys-wpf_Installer.exe.sha256` 指向 full 安装包或 SmartBP 模块。
 
+校验顺序：
+
+1. 优先使用 GitHub Release API 为 asset 提供的 `digest`（形如 `sha256:...`）。它随 release JSON 经 TLS 来自 `api.github.com`，与安装包下载通道（可经 GhProxy 镜像）相互独立。
+2. 仅当 `digest` 缺失时才下载 `neo-bpsys-wpf_Installer.exe.sha256`；该文件直接从 GitHub release 资源地址获取，不经镜像，避免镜像同时替换安装包与哈希。
+3. 安装包与哈希地址必须是 https，且主机为 `github.com` 或 `*.githubusercontent.com`；不满足时拒绝下载。哈希不匹配则删除临时文件并提示校验失败。
+
 Release 中还会发布：
 
 | 文件 | 用途 |

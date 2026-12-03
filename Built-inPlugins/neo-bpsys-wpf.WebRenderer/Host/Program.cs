@@ -1,4 +1,5 @@
 using Microsoft.Extensions.FileProviders;
+using System.Security.Cryptography;
 using neo_bpsys_wpf.WebRenderer.Host;
 using neo_bpsys_wpf.WebRenderer.Protocol;
 using System.Diagnostics;
@@ -46,6 +47,24 @@ try
     state.ShutdownRequested += (_, _) => app.Lifetime.StopApplication();
     app.Use(async (context, next) =>
     {
+        // 拒绝 DNS 重绑定：攻击者页面把任意域名解析到本机回环地址时，Host 头仍是外部域名。
+        // 只接受 localhost、本机网卡地址或显式配置的监听地址，数据路由与 /ws 一视同仁。
+        if (!SidecarRequestHostPolicy.IsAllowed(context.Request.Host.Host, settings.Address))
+        {
+            context.Response.StatusCode = StatusCodes.Status421MisdirectedRequest;
+            return;
+        }
+
+        // 非回环监听（局域网模式）必须携带启动时生成的访问令牌：
+        // 局域网内任何人都能访问该端口，仅靠 Host/Origin 校验不足以保护实时布局数据。
+        if (!string.IsNullOrEmpty(context.Request.Path.Value)
+            && (context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments("/ws"))
+            && !SidecarAccessTokenPolicy.IsAuthorized(context, settings.Token))
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
+
         // 本地页面只加载自身资源：禁止外部脚本、插件对象与被嵌入，降低布局文本被注入后的影响面。
         context.Response.Headers["Content-Security-Policy"] =
             "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
@@ -109,18 +128,107 @@ static async Task StopWhenParentExitsAsync(int parentProcessId, long parentProce
     catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
 }
 
-internal sealed record SidecarSettings(string PipeName, int ParentProcessId, long ParentProcessStartTicks, IPAddress Address, int Port, string PluginVersion)
+internal sealed record SidecarSettings(string PipeName, int ParentProcessId, long ParentProcessStartTicks, IPAddress Address, int Port, string PluginVersion, string Token)
 {
     public static SidecarSettings Parse(string[] args)
     {
-        string? pipe = null; var parentProcessId = 0; long parentProcessStartTicks = 0; var address = "127.0.0.1"; var port = 19527; var pluginVersion = "unknown";
+        string? pipe = null; var parentProcessId = 0; long parentProcessStartTicks = 0; var address = "127.0.0.1"; var port = 19527; var pluginVersion = "unknown"; var token = string.Empty;
         for (var index = 0; index < args.Length; index++)
         {
             if (index + 1 >= args.Length) continue;
-            switch (args[index]) { case "--pipe": pipe = args[++index]; break; case "--parent-pid": parentProcessId = int.Parse(args[++index], System.Globalization.CultureInfo.InvariantCulture); break; case "--parent-start-ticks": parentProcessStartTicks = long.Parse(args[++index], System.Globalization.CultureInfo.InvariantCulture); break; case "--address": address = args[++index]; break; case "--port": port = int.Parse(args[++index], System.Globalization.CultureInfo.InvariantCulture); break; case "--plugin-version": pluginVersion = args[++index]; break; }
+            switch (args[index]) { case "--pipe": pipe = args[++index]; break; case "--parent-pid": parentProcessId = int.Parse(args[++index], System.Globalization.CultureInfo.InvariantCulture); break; case "--parent-start-ticks": parentProcessStartTicks = long.Parse(args[++index], System.Globalization.CultureInfo.InvariantCulture); break; case "--address": address = args[++index]; break; case "--port": port = int.Parse(args[++index], System.Globalization.CultureInfo.InvariantCulture); break; case "--plugin-version": pluginVersion = args[++index]; break; case "--token": token = args[++index]; break; }
         }
         if (string.IsNullOrWhiteSpace(pipe) || parentProcessId <= 0 || parentProcessStartTicks <= 0 || !IPAddress.TryParse(address, out var parsedAddress) || parsedAddress.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork || port is < 1 or > 65535) throw new ArgumentException("Invalid Web Renderer sidecar arguments.");
-        return new(pipe, parentProcessId, parentProcessStartTicks, parsedAddress, port, pluginVersion);
+        return new(pipe, parentProcessId, parentProcessStartTicks, parsedAddress, port, pluginVersion, token);
+    }
+}
+
+/// <summary>
+/// sidecar 的 Host 校验：本机 Kestrel 只应服务 localhost、本机网卡地址或显式配置的监听地址。
+/// 这样即便恶意域名被解析到 127.0.0.1，浏览器发出的 Host 头也会被拒绝（DNS 重绑定防护）。
+/// </summary>
+internal static class SidecarRequestHostPolicy
+{
+    private static readonly Lazy<HashSet<string>> LocalAddresses = new(LoadLocalAddresses);
+
+    /// <summary>
+    /// 判断请求 Host 是否允许访问 sidecar。
+    /// </summary>
+    /// <param name="host"><c>Host</c> 请求头中的主机名（不含端口）。</param>
+    /// <param name="listenAddress">sidecar 监听地址。</param>
+    /// <returns>允许时返回 <see langword="true"/>。</returns>
+    public static bool IsAllowed(string? host, IPAddress listenAddress)
+    {
+        if (string.IsNullOrWhiteSpace(host)) return false;
+
+        if (IPAddress.TryParse(host.Trim('[', ']'), out var parsed))
+        {
+            if (IPAddress.IsLoopback(parsed)) return true;
+            if (!listenAddress.Equals(IPAddress.Any) && !listenAddress.Equals(IPAddress.IPv6Any)
+                && parsed.Equals(listenAddress))
+                return true;
+            return LocalAddresses.Value.Contains(parsed.ToString());
+        }
+
+        return IsLocalHostName(host);
+    }
+
+    /// <summary>
+    /// 判断主机名是否指向本机（localhost 或本机网卡地址的字面量）。
+    /// </summary>
+    /// <param name="host">主机名。</param>
+    /// <returns>指向本机时返回 <see langword="true"/>。</returns>
+    public static bool IsLocalHostName(string host)
+    {
+        if (string.IsNullOrWhiteSpace(host)) return false;
+        if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)) return true;
+        return IPAddress.TryParse(host.Trim('[', ']'), out var parsed) && LocalAddresses.Value.Contains(parsed.ToString());
+    }
+
+    private static HashSet<string> LoadLocalAddresses()
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var nic in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (nic.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up) continue;
+                foreach (var unicast in nic.GetIPProperties().UnicastAddresses)
+                    set.Add(unicast.Address.ToString());
+            }
+        }
+        catch (System.Net.NetworkInformation.NetworkInformationException)
+        {
+            // 取不到网卡信息时退化为仅允许 localhost / 配置地址，宁可失败关闭。
+        }
+
+        return set;
+    }
+}
+
+/// <summary>
+/// sidecar 访问令牌校验：非回环监听时要求 <c>X-Bpsys-Token</c> 请求头或 <c>?token=</c> 查询参数匹配。
+/// WebSocket 握手无法设置自定义头，浏览器端统一使用查询参数。
+/// </summary>
+internal static class SidecarAccessTokenPolicy
+{
+    /// <summary>
+    /// 判断请求是否携带正确的访问令牌。
+    /// </summary>
+    /// <param name="context">当前 HTTP 上下文。</param>
+    /// <param name="token">sidecar 启动时生成的令牌；为空表示不启用令牌校验。</param>
+    /// <returns>令牌正确或未启用校验时返回 <see langword="true"/>。</returns>
+    public static bool IsAuthorized(HttpContext context, string token)
+    {
+        if (string.IsNullOrEmpty(token)) return true;
+        // 本机浏览器/本机采集器不需要令牌：回环地址等价于本机身份，局域网客户端才需要。
+        var remote = context.Connection.RemoteIpAddress;
+        if (remote is not null && IPAddress.IsLoopback(remote)) return true;
+        var provided = context.Request.Headers["X-Bpsys-Token"].ToString();
+        if (string.IsNullOrEmpty(provided)) provided = context.Request.Query["token"].ToString();
+        if (string.IsNullOrEmpty(provided)) return false;
+        return CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(provided), Encoding.UTF8.GetBytes(token));
     }
 }
 
@@ -143,8 +251,10 @@ internal static class WebSocketOriginPolicy
         if (!Uri.TryCreate(origin, UriKind.Absolute, out var parsed)) return false;
         if (parsed.Scheme is not ("http" or "https") || parsed.Port != port) return false;
 
-        // 通配绑定（局域网模式）下页面可能通过任意本机地址访问；仍要求端口一致。
-        if (listenAddress.Equals(IPAddress.Any) || listenAddress.Equals(IPAddress.IPv6Any)) return true;
+        // 通配绑定（局域网模式）下页面可能通过任意本机地址访问；仍要求目标主机是本机地址，
+        // 否则任意站点（只要端口相同）都能连上 /ws 读取实时布局数据。
+        if (listenAddress.Equals(IPAddress.Any) || listenAddress.Equals(IPAddress.IPv6Any))
+            return SidecarRequestHostPolicy.IsLocalHostName(parsed.DnsSafeHost);
 
         var host = parsed.DnsSafeHost;
         if (string.Equals(host, listenAddress.ToString(), StringComparison.OrdinalIgnoreCase)) return true;

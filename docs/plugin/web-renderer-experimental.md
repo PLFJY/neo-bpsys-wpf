@@ -61,7 +61,7 @@ BackgroundTint 使用独立 Web Worker 和 OffscreenCanvas 对当前 Canvas 背�
 
 ## 管理与排查
 
-插件启用并重启应用后会在后台导航中出现 **Web Renderer** 实验页面。页面可以启动、停止和重启 sidecar，显示与 `/health` 一致的生命周期状态、本机/局域网 URL、连接客户端、已确认活动包、已确认窗口和最近错误，也可以复制或在默认浏览器打开本机 URL。Host、Port、随应用启动、Transition fail-open timeout 与协议摘要日志保存在插件自己的 `PluginConfigs/top.plfjy.bpsys.WebRenderer/Settings.json`，不会修改主程序 `Config.json`。保存配置会重启 sidecar。
+插件启用并重启应用后会在后台导航中出现 **Web Renderer** 实验页面。页面可以启动、停止和重启 sidecar，显示与 `/health` 一致的生命周期状态、本机/局域网 URL、连接客户端、已确认活动包、已确认窗口和最近错误，也可以复制或在默认浏览器打开本机 URL。绑定非回环地址（局域网模式）时会为本次启动生成访问令牌：`/api/*` 与 `/ws` 对来自局域网的请求要求 `X-Bpsys-Token` 请求头或 `?token=` 查询参数（本机回环请求不需要），页面上的局域网 URL、窗口链接与浏览器源地址都会自动带上该令牌；`/health` 与静态资源不需要令牌，但仍受 Host 校验保护。Host、Port、随应用启动、Transition fail-open timeout 与协议摘要日志保存在插件自己的 `PluginConfigs/top.plfjy.bpsys.WebRenderer/Settings.json`，不会修改主程序 `Config.json`。保存配置会重启 sidecar。
 
 命令行参数优先于插件设置：`--web-host`（或 `--host`）、`--web-port`（或 `--port`）、`--web-no-start` 与 `--web-log-protocol`。协议日志只记录连接和消息摘要，不记录动画逐帧数据。
 

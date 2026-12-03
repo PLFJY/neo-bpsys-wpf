@@ -86,7 +86,7 @@ public sealed class SevenZipArchiveService : IArchiveService
 
         // 解压前安全列表检查
         var normalizedDestination = NormalizeDirectoryPath(destinationDirectory);
-        ValidateArchiveEntries(listOutput, normalizedDestination);
+        ValidateArchiveEntries(listOutput, normalizedDestination, archivePath);
 
         Directory.CreateDirectory(destinationDirectory);
 
@@ -289,25 +289,48 @@ public sealed class SevenZipArchiveService : IArchiveService
     /// <summary>
     /// 验证归档条目路径安全性。拒绝绝对路径、驱动器前缀、.. 穿越和符号链接条目。
     /// </summary>
-    private static void ValidateArchiveEntries(string listOutput, string normalizedDestination)
+    private static void ValidateArchiveEntries(string listOutput, string normalizedDestination, string archivePath)
     {
-        // 7z l -slt 输出按空行分块。归档级信息块(含 Type = 字段)和条目块混合在一起,
-        // 需要跳过归档级块(其 Path 字段是归档本身的绝对路径,不是条目路径)。
+        // 7z l -slt 的条目名是未转义的原始文本：攻击者可在文件名里塞入 CRLF + "Type = ..."，
+        // 让按空行分块的解析把真实条目拆开、或把条目块伪装成归档级信息块而跳过校验。
+        // 因此解析必须失败关闭：任何无法确定归属的块都直接拒绝，而不是 continue。
         var blocks = listOutput.Split(["\r\n\r\n", "\n\n"], StringSplitOptions.RemoveEmptyEntries);
+        var normalizedArchivePath = Path.GetFullPath(archivePath);
+        var entryCount = 0;
 
         foreach (var block in blocks)
         {
-            // 归档级信息块包含 Type = 字段(如 "Type = 7z"),跳过它
+            var entryPath = ExtractFieldValue(block, "Path");
             var archiveType = ExtractFieldValue(block, "Type");
-            if (archiveType is not null)
+
+            if (entryPath is null)
             {
+                // 归档级信息块之后的孤立 "Type = ..." 或任何字段块都说明列表被文件名污染，拒绝。
+                if (archiveType is not null || block.Contains(" = ", StringComparison.Ordinal))
+                {
+                    throw new InvalidDataException(
+                        $"Ambiguous 7z listing block; refusing to extract untrusted archive. Archive: {archivePath}");
+                }
+
                 continue;
             }
 
-            var entryPath = ExtractFieldValue(block, "Path");
-            if (entryPath is null)
+            if (entryPath.Any(char.IsControl))
             {
-                continue; // 不是条目块(可能是分隔符或其他信息)
+                throw new InvalidDataException(
+                    $"Archive entry path contains control characters and was rejected: {archivePath}");
+            }
+
+            if (archiveType is not null)
+            {
+                // 归档自身的头块；Path 必须正是被解压的归档，否则就是被文件名伪造的头。
+                if (!string.Equals(Path.GetFullPath(entryPath), normalizedArchivePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException(
+                        $"7z listing header does not match the archive being extracted. Archive: {archivePath}");
+                }
+
+                continue;
             }
 
             // 验证路径安全性(与原实现的 GetSafeDestinationPath 等价)
@@ -321,6 +344,14 @@ public sealed class SevenZipArchiveService : IArchiveService
                 throw new IOException(
                     $"Archive entry is a symbolic link or reparse point and was rejected: {entryPath}");
             }
+
+            entryCount++;
+        }
+
+        if (entryCount == 0 && !string.IsNullOrWhiteSpace(listOutput))
+        {
+            throw new InvalidDataException(
+                $"No archive entries could be validated; refusing to extract. Archive: {archivePath}");
         }
     }
 

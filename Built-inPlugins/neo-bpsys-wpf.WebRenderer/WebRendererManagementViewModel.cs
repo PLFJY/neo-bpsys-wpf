@@ -158,7 +158,10 @@ public sealed partial class WebRendererManagementViewModel : ViewModelBase
             ? $"{status.LifecycleState} (PID {status.ProcessId})"
             : status.LifecycleState.ToString();
         LocalUrl = $"http://127.0.0.1:{status.Port}/";
-        LanUrl = $"http://{status.Address}:{status.Port}/";
+        // 局域网绑定会启用访问令牌，URL 里带上它，用户复制的地址即可直接使用。
+        LanUrl = string.IsNullOrEmpty(status.AccessToken)
+            ? $"http://{status.Address}:{status.Port}/"
+            : $"http://{status.Address}:{status.Port}/?token={status.AccessToken}";
         ClientCount = status.ClientCount; ActivePackageId = status.ActivePackageId ?? "-";
         Windows = status.Windows.Count == 0 ? "-" : string.Join(", ", status.Windows); LastError = status.LastError ?? string.Empty;
         IsLifecycleOperationRunning = _lifecycleCoordinator.IsLifecycleOperationRunning;
@@ -229,6 +232,7 @@ public sealed partial class WebRendererManagementViewModel : ViewModelBase
                 published.TryGetValue(registration.Id, out var snapshot);
                 var name = FrontedWindowDisplayNameResolver.ResolveDisplayName(
                     registration, settings.Language, settings.CultureInfo);
+                // 窗口链接供本机打开：回环请求无需令牌，局域网访问请使用页面展示的局域网 URL。
                 var url = $"{LocalUrl.TrimEnd('/')}/render/{EncodeWindowType(registration.Id)}";
                 return new WebRendererWindowLink(
                     name,
