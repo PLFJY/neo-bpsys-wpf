@@ -788,6 +788,16 @@ public sealed partial class SmartBpModuleManager
             }
 
             var targetAssetRoot = Path.Combine(targetRoot, assetRootName);
+            if (string.Equals(assetRootName, "OCRModels", StringComparison.OrdinalIgnoreCase))
+            {
+                MergeOcrModelDirectories(
+                    sourceAssetRoot,
+                    targetAssetRoot,
+                    preferExistingOnCollision: !overwriteExisting);
+                SynchronizeOcrTopLevelFiles(sourceAssetRoot, targetAssetRoot, Guid.NewGuid().ToString("N"));
+                continue;
+            }
+
             CopyDirectory(sourceAssetRoot, targetAssetRoot, overwrite: overwriteExisting);
         }
 
@@ -864,7 +874,7 @@ public sealed partial class SmartBpModuleManager
             if (!Directory.Exists(modelDir))
                 continue;
 
-            if (!IsLegacyModelReady(modelDir))
+            if (!IsLegacyModelReady(modelDir, key))
             {
                 _logger.LogDebug("Skipping incomplete legacy OCR model. ModelKey={ModelKey}, ModelDir={ModelDir}", key, modelDir);
                 continue;
@@ -888,7 +898,7 @@ public sealed partial class SmartBpModuleManager
             try
             {
                 CopyDirectory(modelDir, staging);
-                if (!IsLegacyModelReady(staging))
+                if (!IsLegacyModelReady(staging, key))
                 {
                     _logger.LogWarning("Legacy OCR model copy verification failed. ModelKey={ModelKey}, Staging={Staging}", key, staging);
                     migration.PendingCleanupModelKeys.Add(key);
@@ -935,14 +945,45 @@ public sealed partial class SmartBpModuleManager
     /// </summary>
     /// <param name="modelRoot">旧版模型根目录。</param>
     /// <returns>当 det、cls 和 rec 组件都存在时返回 <see langword="true"/>。</returns>
-    private static bool IsLegacyModelReady(string modelRoot) =>
-        new[] { "det", "cls", "rec" }.All(component =>
+    private static bool IsLegacyModelReady(string modelRoot, string? modelKey = null)
+    {
+        try
         {
-            var dir = Path.Combine(modelRoot, component);
-            return File.Exists(Path.Combine(dir, "inference.pdiparams")) &&
-                   (File.Exists(Path.Combine(dir, "inference.pdmodel")) ||
-                    File.Exists(Path.Combine(dir, "inference.json")));
-        });
+            if (!Directory.Exists(modelRoot) ||
+                (File.GetAttributes(modelRoot) & FileAttributes.ReparsePoint) != 0 ||
+                ContainsReparsePoint(modelRoot))
+                return false;
+
+            var componentsReady = new[] { "det", "cls", "rec" }.All(component =>
+            {
+                var directory = Path.Combine(modelRoot, component);
+                return IsNonEmptyRegularFile(Path.Combine(directory, "inference.pdiparams")) &&
+                       (IsNonEmptyRegularFile(Path.Combine(directory, "inference.pdmodel")) ||
+                        IsNonEmptyRegularFile(Path.Combine(directory, "inference.json")));
+            });
+            if (!componentsReady) return false;
+
+            var selectedKey = modelKey ?? Path.GetFileName(modelRoot);
+            return string.Equals(selectedKey, "zh-cn-v5-mobile", StringComparison.OrdinalIgnoreCase) ||
+                   IsNonEmptyRegularFile(Path.Combine(modelRoot, "dict.txt"));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsNonEmptyRegularFile(string path)
+    {
+        try
+        {
+            return File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0 && new FileInfo(path).Length > 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>
     /// 递归复制目录树并保留相对路径。

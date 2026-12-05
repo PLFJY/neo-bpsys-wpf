@@ -121,6 +121,9 @@ public interface IOcrService
     /// <summary>获取当前显式选择的 OCR Provider。</summary>
     SmartBpOcrProviderKind SelectedProvider { get; }
 
+    /// <summary>获取最近一次成功识别实际使用的 Provider；尚无成功识别时为空。</summary>
+    SmartBpOcrProviderKind? LastUsedProvider { get; }
+
     /// <summary>获取指定Provider的运行时就绪状态。</summary>
     /// <param name="kind">Provider类型。</param>
     /// <returns>Provider状态。</returns>

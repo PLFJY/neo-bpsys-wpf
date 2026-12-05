@@ -233,25 +233,6 @@ public sealed partial class PaddleOcrProvider
     }
 
     /// <summary>
-    /// 清理模型下载失败后残留的目录与字典文件。
-    /// </summary>
-    /// <param name="modelKey">模型键。</param>
-    private static void CleanupModelDownloadResidue(string modelKey)
-    {
-        var modelDirectory = SmartBpOcrModelRegistry.GetModelDirectory(modelKey);
-        if (Directory.Exists(modelDirectory))
-        {
-            Directory.Delete(modelDirectory, recursive: true);
-        }
-
-        var dictPath = SmartBpOcrModelRegistry.GetRecDictPath(modelKey);
-        if (File.Exists(dictPath))
-        {
-            File.Delete(dictPath);
-        }
-    }
-
-    /// <summary>
     /// 处理下载进度变化并更新总体进度。
     /// </summary>
     /// <param name="progress">下载进度参数。</param>

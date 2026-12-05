@@ -104,7 +104,7 @@ public sealed class RapidOcrIntegrationTest : IDisposable
         Assert.False(currentStatus.HasUpdate);
         Assert.Equal("v3.8.0", currentStatus.InstalledVersion);
 
-        profile.Rec.Sha256 = "changed";
+        profile.Rec.Sha256 = new string('e', 64);
         Assert.True((await manager.GetStatusAsync(TestContext.Current.CancellationToken)).HasUpdate);
 
         await manager.DeleteAsync(profile.Id, TestContext.Current.CancellationToken);
@@ -182,11 +182,12 @@ public sealed class RapidOcrIntegrationTest : IDisposable
         {
             FileName = "det.onnx",
             RemotePath = "det.onnx",
-            DownloadUrl = "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.8.0/onnx/PP-OCRv5/det/ch_PP-OCRv5_det_mobile.onnx"
+            DownloadUrl = "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.8.0/onnx/PP-OCRv5/det/ch_PP-OCRv5_det_mobile.onnx",
+            Sha256 = new string('a', 64)
         },
-        Cls = new RapidOcrModelAsset { FileName = "cls.onnx", RemotePath = "cls.onnx", DownloadUrl = "https://example.test/cls.onnx" },
-        Rec = new RapidOcrModelAsset { FileName = "rec.onnx", RemotePath = "rec.onnx", DownloadUrl = "https://example.test/rec.onnx" },
-        Dict = new RapidOcrModelAsset { FileName = "dict.txt", RemotePath = "dict.txt", DownloadUrl = "https://example.test/dict.txt" }
+        Cls = new RapidOcrModelAsset { FileName = "cls.onnx", RemotePath = "cls.onnx", DownloadUrl = "https://example.test/cls.onnx", Sha256 = new string('b', 64) },
+        Rec = new RapidOcrModelAsset { FileName = "rec.onnx", RemotePath = "rec.onnx", DownloadUrl = "https://example.test/rec.onnx", Sha256 = new string('c', 64) },
+        Dict = new RapidOcrModelAsset { FileName = "dict.txt", RemotePath = "dict.txt", DownloadUrl = "https://example.test/dict.txt", Sha256 = new string('d', 64) }
     };
 
     public void Dispose()
@@ -233,6 +234,12 @@ public sealed class RapidOcrIntegrationTest : IDisposable
         public void Resume() => StateChanged?.Invoke(this, new SmartBpDownloadState(true, null, "resumed", null));
         public void Cancel() => StateChanged?.Invoke(this, new SmartBpDownloadState(false, null, "cancelled", null));
         public Task<RapidOcrInstalledPaths> GetInstalledPathsAsync(CancellationToken cancellationToken = default) => Task.FromResult(paths);
+        public IDisposable AcquireModelUse(string profileId) => new ModelUseLease();
+
+        private sealed class ModelUseLease : IDisposable
+        {
+            public void Dispose() { }
+        }
     }
 
     private sealed class CountingRapidOcrEngine : IRapidOcrEngine

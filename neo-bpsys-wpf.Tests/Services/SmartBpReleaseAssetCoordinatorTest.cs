@@ -16,6 +16,7 @@ using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Models;
 using neo_bpsys_wpf.Core.Models.SmartBpModule;
 using neo_bpsys_wpf.Helpers;
+using neo_bpsys_wpf.Services;
 using neo_bpsys_wpf.Services.SmartBpModule;
 using Xunit;
 
@@ -128,11 +129,12 @@ public sealed class SmartBpReleaseAssetCoordinatorTest
                 CancellationToken.None);
 
             Assert.NotNull(result);
-            Assert.Equal("user GitHub proxy", result.Value.Source);
+            Assert.Equal("user GitHub proxy", result.Source);
             Assert.Equal(new[] { "gitcode.com", "user-proxy.example" }, requests.Select(uri => uri.Host));
-            Assert.Equal(bytes, await File.ReadAllBytesAsync(result.Value.ArchivePath));
-            Assert.StartsWith(tempRoot, result.Value.ArchivePath, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain(Path.Combine("SmartBpModule", "OCRModels"), result.Value.ArchivePath, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(bytes, await File.ReadAllBytesAsync(result.ArchivePath));
+            Assert.StartsWith(tempRoot, result.ArchivePath, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(Path.Combine("SmartBpModule", "OCRModels"), result.ArchivePath, StringComparison.OrdinalIgnoreCase);
+            result.Dispose();
 
             var previousAttemptCount = downloader.Requests.Count;
             var cached = await coordinator.DownloadArchiveAsync(
@@ -147,6 +149,7 @@ public sealed class SmartBpReleaseAssetCoordinatorTest
                 CancellationToken.None);
             Assert.Equal(previousAttemptCount, downloader.Requests.Count);
             Assert.Equal("verified cache", cached?.Source);
+            cached?.Dispose();
         }
         finally
         {
@@ -235,17 +238,87 @@ public sealed class SmartBpReleaseAssetCoordinatorTest
                 CancellationToken.None);
 
             Assert.NotNull(result);
-            Assert.Equal("user GitHub proxy", result.Value.Source);
+            Assert.Equal("user GitHub proxy", result.Source);
             Assert.Equal(new[] { true, false, true }, downloader.Requests.Select(request => request.ParallelDownload));
             Assert.Equal(new[] { "gitcode.com", "gitcode.com", "user-proxy.example" }, downloader.Requests.Select(request => request.SourceUri.Host));
             Assert.NotEqual(
                 Path.GetDirectoryName(downloader.Requests[0].DestinationFilePath),
                 Path.GetDirectoryName(downloader.Requests[2].DestinationFilePath));
-            Assert.Equal(bytes, await File.ReadAllBytesAsync(result.Value.ArchivePath));
+            Assert.NotEqual(
+                Path.GetDirectoryName(downloader.Requests[0].DestinationFilePath),
+                Path.GetDirectoryName(downloader.Requests[1].DestinationFilePath));
+            Assert.Equal(bytes, await File.ReadAllBytesAsync(result.ArchivePath));
+            result.Dispose();
         }
         finally
         {
             Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    /// <summary>验证旧版归档与续传目录按来源保留上限回收。</summary>
+    [Fact]
+    public async Task DownloadArchiveAsync_PrunesOldVerifiedAndPartialCacheEntries()
+    {
+        var bytes = Encoding.UTF8.GetBytes("verified module archive");
+        var tag = AppConstants.AppVersion;
+        var manifest = CreateManifest(tag, bytes);
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"smartbp-release-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        var targetRoot = Path.Combine(tempRoot, "SmartBpModule");
+        var coordinator = CreateCoordinator(
+            new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound)),
+            "zh-CN",
+            new RecordingDownloadService(_ => bytes));
+        try
+        {
+            var cacheRoot = coordinator.EnsureCacheRoot(targetRoot);
+            var verifiedDirectory = Path.Combine(cacheRoot, "verified");
+            var partialDirectory = Path.Combine(cacheRoot, "partials");
+            var assetIdentity = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+                $"{tag}\n{manifest.Asset.Name}\n{manifest.Asset.Size}\n{manifest.Asset.Sha256.ToUpperInvariant()}"))).ToLowerInvariant();
+            Directory.CreateDirectory(verifiedDirectory);
+            Directory.CreateDirectory(partialDirectory);
+
+            for (var index = 0; index < 6; index++)
+            {
+                var identity = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"verified-{index}"))).ToLowerInvariant();
+                var path = Path.Combine(verifiedDirectory, $"{identity}-SmartBpModule.7z");
+                await File.WriteAllTextAsync(path, "stale");
+                File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-index - 1));
+            }
+
+            var sourceUrl = ReleaseAssetUrlBuilder.GitCode(tag, manifest.Asset.Name);
+            var sourceKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sourceUrl))).ToLowerInvariant()[..16];
+            var sourceDirectory = Path.Combine(partialDirectory, sourceKey);
+            for (var index = 0; index < 6; index++)
+            {
+                var identity = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"partial-{index}"))).ToLowerInvariant();
+                var path = Path.Combine(sourceDirectory, identity);
+                Directory.CreateDirectory(path);
+                await File.WriteAllTextAsync(Path.Combine(path, "SmartBpModule.7z.download.part"), "stale partial");
+                Directory.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-index - 1));
+            }
+
+            using var archive = await coordinator.DownloadArchiveAsync(
+                manifest,
+                tag,
+                targetRoot,
+                "cache-pruning-test",
+                progress: null,
+                _ => { },
+                _ => { },
+                _ => { },
+                CancellationToken.None);
+
+            Assert.NotNull(archive);
+            Assert.True(Directory.EnumerateFiles(verifiedDirectory).Count() <= 3);
+            Assert.True(Directory.EnumerateDirectories(sourceDirectory).Count() <= 3);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
         }
     }
 

@@ -808,15 +808,26 @@ public sealed partial class SmartBpModuleManager
         foreach (var modelDirectory in Directory.EnumerateDirectories(sourceRoot))
         {
             var destination = Path.Combine(destinationRoot, Path.GetFileName(modelDirectory));
+            var modelDirectoryName = Path.GetFileName(modelDirectory);
+            if (string.Equals(modelDirectoryName, "RapidOCR", StringComparison.OrdinalIgnoreCase))
+            {
+                MergeRapidOcrDirectories(modelDirectory, destination, preferSource: true);
+                continue;
+            }
+            if (string.Equals(modelDirectoryName, "Tesseract", StringComparison.OrdinalIgnoreCase))
+            {
+                MergeTesseractDirectories(modelDirectory, destination, preferSource: true);
+                continue;
+            }
             if (!Directory.Exists(destination))
             {
                 CopyDirectory(modelDirectory, destination, overwrite: false);
                 continue;
             }
-            var sourceComplete = IsLegacyModelReady(modelDirectory);
-            var destinationComplete = IsLegacyModelReady(destination);
+            var sourceComplete = IsProviderManagedModelDirectoryComplete(modelDirectory);
+            var destinationComplete = IsProviderManagedModelDirectoryComplete(destination);
             // SourceRoot is the still-active user directory during restart synchronization.
-            // Select it as one whole model directory when completeness is tied; never merge its files.
+            // Select the same provider's whole model directory when completeness is tied.
             if ((sourceComplete && !destinationComplete) || sourceComplete == destinationComplete)
             {
                 DeleteFileSystemEntry(destination);
@@ -887,20 +898,230 @@ public sealed partial class SmartBpModuleManager
         {
             cancellationToken.ThrowIfCancellationRequested();
             var destination = Path.Combine(destinationRoot, Path.GetFileName(source));
+            var modelDirectoryName = Path.GetFileName(source);
+            if (string.Equals(modelDirectoryName, "RapidOCR", StringComparison.OrdinalIgnoreCase))
+            {
+                MergeRapidOcrDirectories(source, destination, preferExistingOnCollision, cancellationToken);
+                continue;
+            }
+            if (string.Equals(modelDirectoryName, "Tesseract", StringComparison.OrdinalIgnoreCase))
+            {
+                MergeTesseractDirectories(source, destination, preferExistingOnCollision, cancellationToken);
+                continue;
+            }
             if (!Directory.Exists(destination))
             {
                 CopyDirectory(source, destination, overwrite: false, cancellationToken: cancellationToken);
                 continue;
             }
-            var sourceComplete = IsLegacyModelReady(source);
-            var destinationComplete = IsLegacyModelReady(destination);
-            var useSourceDirectory = (sourceComplete && !destinationComplete) ||
-                                     (sourceComplete == destinationComplete && preferExistingOnCollision);
+            var sourceComplete = IsProviderManagedModelDirectoryComplete(source);
+            var destinationComplete = IsProviderManagedModelDirectoryComplete(destination);
+            var useSourceDirectory = sourceComplete &&
+                                     (!destinationComplete || !preferExistingOnCollision);
             if (useSourceDirectory)
             {
                 DeleteFileSystemEntry(destination);
                 CopyDirectory(source, destination, overwrite: false, cancellationToken: cancellationToken);
             }
+        }
+    }
+
+    private static bool IsProviderManagedModelDirectoryComplete(string directory)
+    {
+        var directoryName = Path.GetFileName(directory);
+        if (KnownOcrModelKeys.Contains(directoryName, StringComparer.OrdinalIgnoreCase))
+            return IsLegacyModelReady(directory);
+
+        try
+        {
+            if (!Directory.Exists(directory) || (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0 || ContainsReparsePoint(directory))
+                return false;
+            return Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
+                .Any(path => (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0 && new FileInfo(path).Length > 0);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static void MergeRapidOcrDirectories(
+        string sourceRoot,
+        string destinationRoot,
+        bool preferSource,
+        CancellationToken cancellationToken = default)
+    {
+        CopyDirectory(sourceRoot, destinationRoot, overwrite: preferSource,
+            skipRelativePath: relativePath => string.Equals(relativePath, "Models", StringComparison.OrdinalIgnoreCase) ||
+                                              relativePath.StartsWith("Models/", StringComparison.OrdinalIgnoreCase),
+            cancellationToken: cancellationToken);
+
+        var sourceModelsRoot = Path.Combine(sourceRoot, "Models");
+        if (!Directory.Exists(sourceModelsRoot)) return;
+        var destinationModelsRoot = Path.Combine(destinationRoot, "Models");
+        Directory.CreateDirectory(destinationModelsRoot);
+        foreach (var sourceProfile in Directory.EnumerateDirectories(sourceModelsRoot))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var destinationProfile = Path.Combine(destinationModelsRoot, Path.GetFileName(sourceProfile));
+            if (Path.GetFileName(sourceProfile).StartsWith(".", StringComparison.Ordinal))
+            {
+                if (!Directory.Exists(destinationProfile) || preferSource)
+                {
+                    if (Directory.Exists(destinationProfile)) DeleteFileSystemEntry(destinationProfile);
+                    CopyDirectory(sourceProfile, destinationProfile, overwrite: false, cancellationToken: cancellationToken);
+                }
+                continue;
+            }
+            if (!Directory.Exists(destinationProfile))
+            {
+                CopyDirectory(sourceProfile, destinationProfile, overwrite: false, cancellationToken: cancellationToken);
+                continue;
+            }
+
+            var sourceComplete = IsRapidOcrProfileDirectoryComplete(sourceProfile);
+            var destinationComplete = IsRapidOcrProfileDirectoryComplete(destinationProfile);
+            if ((sourceComplete && !destinationComplete) || (sourceComplete == destinationComplete && preferSource))
+            {
+                DeleteFileSystemEntry(destinationProfile);
+                CopyDirectory(sourceProfile, destinationProfile, overwrite: false, cancellationToken: cancellationToken);
+            }
+        }
+    }
+
+    private static bool IsRapidOcrProfileDirectoryComplete(string profileDirectory)
+    {
+        try
+        {
+            if (!Directory.Exists(profileDirectory) ||
+                (File.GetAttributes(profileDirectory) & FileAttributes.ReparsePoint) != 0 ||
+                ContainsReparsePoint(profileDirectory))
+                return false;
+
+            var manifestPath = Path.Combine(profileDirectory, ".smartbp-install.json");
+            if (File.Exists(manifestPath))
+            {
+                using var document = JsonDocument.Parse(File.ReadAllBytes(manifestPath));
+                var root = document.RootElement;
+                if (!TryGetJsonProperty(root, "ProfileId", out var profileId) ||
+                    !string.Equals(profileId.GetString(), Path.GetFileName(profileDirectory), StringComparison.Ordinal) ||
+                    !TryGetJsonProperty(root, "Files", out var files) || files.ValueKind != JsonValueKind.Array)
+                    return false;
+
+                var fileNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var onnxCount = 0;
+                var dictionaryCount = 0;
+                foreach (var file in files.EnumerateArray())
+                {
+                    if (!TryGetJsonProperty(file, "FileName", out var nameElement) ||
+                        !TryGetJsonProperty(file, "Length", out var lengthElement) ||
+                        !TryGetJsonProperty(file, "Sha256", out var hashElement))
+                        return false;
+                    var fileName = nameElement.GetString();
+                    var expectedHash = hashElement.GetString();
+                    if (!IsSafeModelFileName(fileName) || !lengthElement.TryGetInt64(out var expectedLength) || expectedLength <= 0 ||
+                        expectedHash is not { Length: 64 } || !expectedHash.All(Uri.IsHexDigit) || !fileNames.Add(fileName))
+                        return false;
+
+                    var path = Path.Combine(profileDirectory, fileName);
+                    if (!File.Exists(path) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                        return false;
+                    using var stream = File.OpenRead(path);
+                    if (stream.Length != expectedLength ||
+                        !string.Equals(Convert.ToHexString(SHA256.HashData(stream)), expectedHash, StringComparison.OrdinalIgnoreCase))
+                        return false;
+                    if (Path.GetExtension(fileName).Equals(".onnx", StringComparison.OrdinalIgnoreCase)) onnxCount++;
+                    if (Path.GetExtension(fileName).Equals(".txt", StringComparison.OrdinalIgnoreCase)) dictionaryCount++;
+                }
+                return fileNames.Count >= 4 && onnxCount >= 3 && dictionaryCount >= 1;
+            }
+
+            var onnxFiles = Directory.EnumerateFiles(profileDirectory, "*.onnx", SearchOption.TopDirectoryOnly).ToArray();
+            var dictionaryFiles = Directory.EnumerateFiles(profileDirectory, "*.txt", SearchOption.TopDirectoryOnly).ToArray();
+            return onnxFiles.Length >= 3 && dictionaryFiles.Length > 0 &&
+                   onnxFiles.Concat(dictionaryFiles).All(path =>
+                       (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0 && new FileInfo(path).Length > 0);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsSafeModelFileName(string? fileName) =>
+        !string.IsNullOrWhiteSpace(fileName) && string.Equals(Path.GetFileName(fileName), fileName, StringComparison.Ordinal) &&
+        fileName is not "." and not "..";
+
+    private static bool TryGetJsonProperty(JsonElement element, string name, out JsonElement value)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                if (!string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase)) continue;
+                value = property.Value;
+                return true;
+            }
+        }
+        value = default;
+        return false;
+    }
+
+    private static void MergeTesseractDirectories(
+        string sourceRoot,
+        string destinationRoot,
+        bool preferSource,
+        CancellationToken cancellationToken = default)
+    {
+        CopyDirectory(sourceRoot, destinationRoot, overwrite: preferSource,
+            skipRelativePath: IsTesseractLanguageDataPath,
+            cancellationToken: cancellationToken);
+
+        var sourceDataRoot = Path.Combine(sourceRoot, "tessdata");
+        if (!Directory.Exists(sourceDataRoot)) return;
+        if (ContainsReparsePoint(sourceDataRoot))
+            throw new IOException($"Tesseract language data contains a reparse point: {sourceDataRoot}");
+        var destinationDataRoot = Path.Combine(destinationRoot, "tessdata");
+        foreach (var sourceFile in Directory.EnumerateFiles(sourceDataRoot, "*.traineddata", SearchOption.TopDirectoryOnly))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!IsTesseractLanguageFileUsable(sourceFile)) continue;
+            var destinationFile = Path.Combine(destinationDataRoot, Path.GetFileName(sourceFile));
+            if (IsTesseractLanguageFileUsable(destinationFile) && !preferSource) continue;
+            CopyFileAtomically(sourceFile, destinationFile);
+        }
+    }
+
+    private static bool IsTesseractLanguageDataPath(string relativePath) =>
+        relativePath.StartsWith("tessdata/", StringComparison.OrdinalIgnoreCase) &&
+        !relativePath["tessdata/".Length..].Contains('/') &&
+        relativePath.EndsWith(".traineddata", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsTesseractLanguageFileUsable(string path)
+    {
+        try
+        {
+            return File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0 &&
+                   new FileInfo(path).Length >= 1024;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static void CopyFileAtomically(string source, string destination)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        var temporary = destination + $".{Guid.NewGuid():N}.sync";
+        try
+        {
+            File.Copy(source, temporary, overwrite: false);
+            File.Move(temporary, destination, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporary)) File.Delete(temporary);
         }
     }
 

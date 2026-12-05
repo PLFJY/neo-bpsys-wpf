@@ -18,6 +18,8 @@ public sealed class TesseractOcrProvider : IOcrProvider, IDisposable
     private readonly Lock _engineLock = new();
     private TesseractEngine? _engine;
     private string? _engineKey;
+    private string? _initializationError;
+    private string? _lastReportedInitializationError;
 
     /// <summary>初始化 Tesseract OCR Provider。</summary>
     /// <param name="settingsService">识别设置服务。</param>
@@ -49,7 +51,42 @@ public sealed class TesseractOcrProvider : IOcrProvider, IDisposable
     }
 
     /// <inheritdoc />
-    public bool IsReady => _settingsService.Settings.EnableTesseractOcr && GetMissingLanguages().Count == 0;
+    public bool IsReady
+    {
+        get
+        {
+            if (!IsEnabled) return false;
+            var missing = GetMissingLanguages();
+            if (missing.Count != 0)
+            {
+                _initializationError = $"Missing or invalid traineddata: {string.Join(", ", missing)}";
+                return false;
+            }
+
+            lock (_engineLock)
+            {
+                try
+                {
+                    _ = GetOrCreateEngineUnsafe();
+                    _initializationError = null;
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    _initializationError = ex.Message;
+                    if (!string.Equals(_lastReportedInitializationError, ex.Message, StringComparison.Ordinal))
+                    {
+                        _lastReportedInitializationError = ex.Message;
+                        _logger.LogError(ex, "Tesseract native runtime or language data initialization failed. DataPath={DataPath}", EffectiveDataPath);
+                    }
+                    return false;
+                }
+            }
+        }
+    }
+
+    /// <summary>获取最近一次 Tesseract Runtime 或语言数据初始化错误。</summary>
+    internal string? InitializationError => _initializationError;
 
     /// <summary>获取识别设置中是否启用了 Tesseract。</summary>
     public bool IsEnabled => _settingsService.Settings.EnableTesseractOcr;
@@ -57,7 +94,7 @@ public sealed class TesseractOcrProvider : IOcrProvider, IDisposable
     /// <summary>获取已配置但尚未安装的语言数据文件。</summary>
     /// <returns>缺失的语言标识列表。</returns>
     public IReadOnlyList<string> GetMissingLanguages() => ParseLanguages(_settingsService.Settings.TesseractLanguages)
-        .Where(language => !File.Exists(Path.Combine(EffectiveDataPath, $"{language}.traineddata")))
+        .Where(language => !IsLanguageDataFileUsable(Path.Combine(EffectiveDataPath, $"{language}.traineddata")))
         .ToArray();
 
     /// <inheritdoc />
@@ -109,8 +146,9 @@ public sealed class TesseractOcrProvider : IOcrProvider, IDisposable
         }
         catch (Exception ex)
         {
+            _initializationError = ex.Message;
             _logger.LogError(ex, "Tesseract recognition failed.");
-            return new([], string.Empty, "Tesseract");
+            throw new InvalidOperationException($"Tesseract recognition is unavailable: {ex.Message}", ex);
         }
 
         var lines = MergeVariantLines(allLines);
@@ -125,6 +163,7 @@ public sealed class TesseractOcrProvider : IOcrProvider, IDisposable
             _engine?.Dispose();
             _engine = null;
             _engineKey = null;
+            _initializationError = null;
         }
     }
 
@@ -135,8 +174,12 @@ public sealed class TesseractOcrProvider : IOcrProvider, IDisposable
         if (_engine != null && string.Equals(_engineKey, key, StringComparison.Ordinal))
             return _engine;
         _engine?.Dispose();
-        _engine = new TesseractEngine(EffectiveDataPath, languages, EngineMode.Default);
+        _engine = null;
+        _engineKey = null;
+        var engine = new TesseractEngine(EffectiveDataPath, languages, EngineMode.Default);
+        _engine = engine;
         _engineKey = key;
+        _initializationError = null;
         return _engine;
     }
 
@@ -258,6 +301,13 @@ public sealed class TesseractOcrProvider : IOcrProvider, IDisposable
         && language.All(character => char.IsAsciiLetterOrDigit(character) || character == '_');
 
     private static string NormalizeLanguageExpression(string? languages) => string.Join('+', ParseLanguages(languages));
+
+    private static bool IsLanguageDataFileUsable(string path)
+    {
+        try { return File.Exists(path) && new FileInfo(path).Length >= 1024; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
 
     private sealed record TesseractVariant(string Name, Mat Image, double ScaleX, double ScaleY);
 }

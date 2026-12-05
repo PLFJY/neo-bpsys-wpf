@@ -95,6 +95,12 @@ public sealed partial class PaddleOcrProvider
     /// <param name="definition">模型定义。</param>
     /// <returns>可用于推理的完整 OCR 模型。</returns>
     private FullOcrModel BuildLocalFullModel(string modelKey, SmartBpOcrModelDefinition definition)
+        => BuildLocalFullModelFromRoot(modelKey, definition, SmartBpOcrModelRegistry.GetModelDirectory(modelKey));
+
+    private FullOcrModel BuildLocalFullModelFromRoot(
+        string modelKey,
+        SmartBpOcrModelDefinition definition,
+        string modelRoot)
     {
         if (definition.DetModel == null)
         {
@@ -117,27 +123,21 @@ public sealed partial class PaddleOcrProvider
         }
         var onlineRec = definition.RecModel;
 
-        var detModel = DetectionModel.FromDirectory(
-            SmartBpOcrModelRegistry.GetDetDirectory(modelKey),
-            onlineDet.Version);
-        var clsModel = ClassificationModel.FromDirectory(
-            SmartBpOcrModelRegistry.GetClsDirectory(modelKey),
-            onlineCls.Version);
+        var detDirectory = Path.Combine(modelRoot, "det");
+        var clsDirectory = Path.Combine(modelRoot, "cls");
+        var recDirectory = Path.Combine(modelRoot, "rec");
+        var recDictPath = Path.Combine(modelRoot, "dict.txt");
+        var detModel = DetectionModel.FromDirectory(detDirectory, onlineDet.Version);
+        var clsModel = ClassificationModel.FromDirectory(clsDirectory, onlineCls.Version);
 
         RecognizationModel recModel = onlineRec.Version switch
         {
-            ModelVersion.V5 => RecognizationModel.FromDirectoryV5(SmartBpOcrModelRegistry.GetRecDirectory(modelKey)),
-            _ => RecognizationModel.FromDirectory(
-                SmartBpOcrModelRegistry.GetRecDirectory(modelKey),
-                SmartBpOcrModelRegistry.GetRecDictPath(modelKey),
-                onlineRec.Version)
+            ModelVersion.V5 => RecognizationModel.FromDirectoryV5(recDirectory),
+            _ => RecognizationModel.FromDirectory(recDirectory, recDictPath, onlineRec.Version)
         };
 
         // Paddle 的文件路径接口依赖 ANSI 编码，切换界面语言后可能无法表示模块目录。
         // 非 ASCII 目录由 .NET 读取模型，再通过官方内存接口创建 Predictor；不搬移或改写模型文件。
-        var detDirectory = SmartBpOcrModelRegistry.GetDetDirectory(modelKey);
-        var clsDirectory = SmartBpOcrModelRegistry.GetClsDirectory(modelKey);
-        var recDirectory = SmartBpOcrModelRegistry.GetRecDirectory(modelKey);
         if (detDirectory.Any(character => character > 127))
             detModel = new MemoryDetectionModel(detModel, detDirectory);
         if (clsDirectory.Any(character => character > 127))

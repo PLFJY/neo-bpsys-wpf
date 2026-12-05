@@ -253,7 +253,8 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
             CopyTestDirectory(CreateTestModuleDirectory("1.0.0", includePackagedAssetDirectories: false), targetRoot);
             var tesseractData = Path.Combine(targetRoot, "OCRModels", "Tesseract", "tessdata", "chi_sim.traineddata");
             Directory.CreateDirectory(Path.GetDirectoryName(tesseractData)!);
-            await File.WriteAllTextAsync(tesseractData, "downloaded-tesseract");
+            var downloadedTesseractData = Enumerable.Repeat((byte)0xD4, 2048).ToArray();
+            await File.WriteAllBytesAsync(tesseractData, downloadedTesseractData);
             var cudaDependency = Path.Combine(targetRoot, "Runtime", "Paddle", "Dependencies", "cuda11.8-cudnn8.9.6.50", "native", "cudart64_110.dll");
             Directory.CreateDirectory(Path.GetDirectoryName(cudaDependency)!);
             await File.WriteAllTextAsync(cudaDependency, "downloaded-cuda");
@@ -279,7 +280,7 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
             Assert.True(await CreateManager().TryLoadPersistedModuleAsync());
 
             Assert.Contains("\"ModuleVersion\": \"2.0.0\"", await File.ReadAllTextAsync(Path.Combine(targetRoot, "component.json")));
-            Assert.Equal("downloaded-tesseract", await File.ReadAllTextAsync(tesseractData));
+            Assert.Equal(downloadedTesseractData, await File.ReadAllBytesAsync(tesseractData));
             Assert.Equal("downloaded-cuda", await File.ReadAllTextAsync(cudaDependency));
             Assert.False(File.Exists(SmartBpModuleManager.MovePendingFilePath));
         }, TimeSpan.FromSeconds(30));
@@ -292,9 +293,27 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
         {
             var sourceRoot = CreateTestModuleDirectory("1.0.0", includePackagedAssetDirectories: false);
             var targetRoot = CreateTestModuleDirectory("2.0.0", includePackagedAssetDirectories: false);
-            var sourceModel = Path.Combine(sourceRoot, "OCRModels", "RapidOCR", "Models", "profile", "model.onnx");
-            Directory.CreateDirectory(Path.GetDirectoryName(sourceModel)!);
-            await File.WriteAllTextAsync(sourceModel, "downloaded-model");
+            var sourceProfile = Path.Combine(sourceRoot, "OCRModels", "RapidOCR", "Models", "profile");
+            Directory.CreateDirectory(sourceProfile);
+            await File.WriteAllTextAsync(Path.Combine(sourceProfile, "det.onnx"), "active-det");
+            await File.WriteAllTextAsync(Path.Combine(sourceProfile, "cls.onnx"), "active-cls");
+            await File.WriteAllTextAsync(Path.Combine(sourceProfile, "rec.onnx"), "downloaded-model");
+            await File.WriteAllTextAsync(Path.Combine(sourceProfile, "dict.txt"), "active-dictionary");
+            var incompleteProfile = Path.Combine(targetRoot, "OCRModels", "RapidOCR", "Models", "profile");
+            Directory.CreateDirectory(incompleteProfile);
+            await File.WriteAllTextAsync(Path.Combine(incompleteProfile, "det.onnx"), "stale-det-only");
+            await File.WriteAllTextAsync(Path.Combine(incompleteProfile, "target-only.txt"), "stale profile residue");
+
+            var activeEnglishData = Enumerable.Repeat((byte)0xA1, 2048).ToArray();
+            var targetChineseData = Enumerable.Repeat((byte)0xB2, 2048).ToArray();
+            var staleEnglishData = Enumerable.Repeat((byte)0xC3, 2048).ToArray();
+            var sourceTessdata = Path.Combine(sourceRoot, "OCRModels", "Tesseract", "tessdata");
+            var targetTessdata = Path.Combine(targetRoot, "OCRModels", "Tesseract", "tessdata");
+            Directory.CreateDirectory(sourceTessdata);
+            Directory.CreateDirectory(targetTessdata);
+            await File.WriteAllBytesAsync(Path.Combine(sourceTessdata, "eng.traineddata"), activeEnglishData);
+            await File.WriteAllBytesAsync(Path.Combine(targetTessdata, "chi_sim.traineddata"), targetChineseData);
+            await File.WriteAllBytesAsync(Path.Combine(targetTessdata, "eng.traineddata"), staleEnglishData);
             Directory.CreateDirectory(AppConstants.AppDataPath);
             await File.WriteAllTextAsync(
                 SmartBpModuleManager.StateFilePath,
@@ -310,9 +329,10 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
 
             Assert.True(await CreateManager().TryLoadPersistedModuleAsync());
 
-            Assert.Equal(
-                "downloaded-model",
-                await File.ReadAllTextAsync(Path.Combine(targetRoot, "OCRModels", "RapidOCR", "Models", "profile", "model.onnx")));
+            Assert.Equal("downloaded-model", await File.ReadAllTextAsync(Path.Combine(targetRoot, "OCRModels", "RapidOCR", "Models", "profile", "rec.onnx")));
+            Assert.False(File.Exists(Path.Combine(targetRoot, "OCRModels", "RapidOCR", "Models", "profile", "target-only.txt")));
+            Assert.Equal(activeEnglishData, await File.ReadAllBytesAsync(Path.Combine(targetTessdata, "eng.traineddata")));
+            Assert.Equal(targetChineseData, await File.ReadAllBytesAsync(Path.Combine(targetTessdata, "chi_sim.traineddata")));
             Assert.False(Directory.Exists(sourceRoot));
             Assert.False(File.Exists(SmartBpModuleManager.MovePendingFilePath));
         }, TimeSpan.FromSeconds(30));
@@ -875,7 +895,7 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
     {
         var moduleRoot = moduleRootOverride ?? Path.Combine(_root, "module-source", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(moduleRoot);
-        var testAssemblyPath = typeof(TestSmartBpModuleEntryPoint).Assembly.Location;
+        var testAssemblyPath = typeof(neo_bpsys_wpf.SmartBp.Module.SmartBpModuleEntryPoint).Assembly.Location;
         File.Copy(
             testAssemblyPath,
             Path.Combine(moduleRoot, SmartBpModuleConstants.EntryAssemblyName),
@@ -988,16 +1008,4 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
             File.Copy(file, destination, overwrite: true);
         }
     }
-}
-
-public sealed class TestSmartBpModuleEntryPoint : ISmartBpModuleEntryPoint
-{
-    public object CreateSmartBpContent(IServiceProvider hostServices)
-    {
-        return new object();
-    }
-
-    public IReadOnlyList<SmartBpFeatureCommand> GetFeatureCommands() => [];
-
-    public ISmartBpPostGameRecognitionProgressSource? GetPostGameRecognitionProgressSource() => null;
 }

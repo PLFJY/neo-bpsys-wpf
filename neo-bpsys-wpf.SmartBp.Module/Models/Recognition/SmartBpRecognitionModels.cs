@@ -795,6 +795,8 @@ public sealed class SmartBpOcrRegionText
     public SmartBpRecognitionRegion Region { get; init; }
     /// <summary>获取使用区域局部坐标的 OCR 文本行。</summary>
     public IReadOnlyList<OcrTextLine> Lines { get; init; } = [];
+    /// <summary>获取本次区域识别实际使用的 Provider。</summary>
+    public string? Provider { get; init; }
 }
 
 /// <summary>基于 OCR 的 SmartBP BP 识别结果。</summary>

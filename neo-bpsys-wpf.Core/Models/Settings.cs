@@ -93,6 +93,12 @@ public partial class Settings : ObservableObjectBase
     public string? LastCudaFailureRuntimeVersion { get; set; }
 
     /// <summary>
+    /// 最近一次 CUDA 初始化失败对应的设备、驱动、Paddle 与 CUDA 依赖组合标识。
+    /// 相同组合启动时跳过重复失败；用户主动重测或身份变化后可再次尝试。
+    /// </summary>
+    public string? LastCudaFailureIdentity { get; set; }
+
+    /// <summary>
     /// 一次性 CPU 强制标记。CUDA 推理失败时设置为 <see langword="true"/>，
     /// 下次启动 Bootstrap 检测到此标记后强制使用 CPU 并立即消费（置回 <see langword="false"/>），
     /// 避免永久锁死 CPU。与 <see cref="LastCudaFailure"/>（仅诊断）分离。

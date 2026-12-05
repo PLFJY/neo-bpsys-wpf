@@ -1,8 +1,12 @@
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
 using Microsoft.Extensions.Logging;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.SmartBp.Module.Abstractions;
 using neo_bpsys_wpf.SmartBp.Module.Models.Recognition;
 using OpenCvSharp;
+using System;
 
 namespace neo_bpsys_wpf.Services;
 
@@ -17,6 +21,10 @@ public sealed class OcrService : IOcrService
     private readonly IRapidOcrModelAssetManager _rapidAssets;
     private readonly SmartBpOcrProviderSelector _selector;
     private readonly ILogger<OcrService> _logger;
+    private readonly ConcurrentDictionary<SmartBpOcrProviderKind, DateTimeOffset> _failedUntil = new();
+    private readonly ConcurrentDictionary<SmartBpOcrProviderKind, (bool Ready, DateTimeOffset ExpiresAt)> _readinessCache = new();
+    private readonly ConcurrentDictionary<string, byte> _reportedStates = new(StringComparer.Ordinal);
+    private SmartBpOcrProviderKind? _lastUsedProvider;
 
     /// <summary>初始化基于已选Provider的 OCR 外观服务。</summary>
     /// <param name="paddle">Paddle OCR Provider。</param>
@@ -43,6 +51,9 @@ public sealed class OcrService : IOcrService
 
     /// <inheritdoc />
     public SmartBpOcrProviderKind SelectedProvider => _selector.SelectedProvider;
+
+    /// <inheritdoc />
+    public SmartBpOcrProviderKind? LastUsedProvider => _lastUsedProvider;
 
     /// <inheritdoc />
     public string? CurrentOcrModelKey => _paddle.CurrentOcrModelKey;
@@ -78,22 +89,37 @@ public sealed class OcrService : IOcrService
     /// <inheritdoc />
     public SmartBpOcrProviderStatus GetProviderStatus(SmartBpOcrProviderKind kind)
     {
-        if (kind == SmartBpOcrProviderKind.Paddle)
-            return new(kind, _paddle.IsReady, null, _paddle.IsReady ? "installed" : "missing");
-        if (kind == SmartBpOcrProviderKind.Rapid)
+        try
         {
-            var status = _rapidAssets.GetStatusAsync().GetAwaiter().GetResult();
-            var runtimeReady = status.IsInstalled && _rapid.IsReady;
-            var details = $"profile={status.ProfileId}; directory={status.ModelDirectory}; missing=[{string.Join(", ", status.MissingFiles)}]; fallback={status.IsUsingFallback}; installedVersion={status.InstalledVersion ?? "unknown"}; latestVersion={status.LatestVersion ?? "unknown"}; update={status.HasUpdate}";
-            if (!runtimeReady && !string.IsNullOrWhiteSpace(_rapid.InitializationError)) details += $"; runtime={_rapid.InitializationError}";
-            return new(kind, runtimeReady, status.ModelDirectory, details);
+            if (kind == SmartBpOcrProviderKind.Paddle)
+            {
+                var ready = _paddle.IsReady;
+                var runtime = _paddle.RuntimeState;
+                var details = ready ? "ready" : runtime.RuntimeLoadError ?? "Paddle model or runtime is not ready.";
+                return new(kind, ready, runtime.LoadedNativeModulePath, details);
+            }
+            if (kind == SmartBpOcrProviderKind.Rapid)
+            {
+                var status = _rapidAssets.GetStatusAsync().GetAwaiter().GetResult();
+                var runtimeReady = status.IsInstalled && _rapid.IsReady;
+                var details = $"profile={status.ProfileId}; directory={status.ModelDirectory}; missing=[{string.Join(", ", status.MissingFiles)}]; fallback={status.IsUsingFallback}; installedVersion={status.InstalledVersion ?? "unknown"}; latestVersion={status.LatestVersion ?? "unknown"}; update={status.HasUpdate}";
+                if (!runtimeReady && !string.IsNullOrWhiteSpace(_rapid.InitializationError)) details += $"; runtime={_rapid.InitializationError}";
+                return new(kind, runtimeReady, status.ModelDirectory, details);
+            }
+            var missing = _tesseract.GetMissingLanguages();
+            var tesseractReady = _tesseract.IsReady;
+            return new(
+                kind,
+                tesseractReady,
+                _tesseract.EffectiveDataPath,
+                !_tesseract.IsEnabled ? "disabled" : tesseractReady ? "ready" :
+                    _tesseract.InitializationError ?? (missing.Count == 0 ? "native initialization failed" : $"missing or invalid: {string.Join(", ", missing)}"));
         }
-        var missing = _tesseract.GetMissingLanguages();
-        return new(
-            kind,
-            _tesseract.IsReady,
-            _tesseract.EffectiveDataPath,
-            !_tesseract.IsEnabled ? "disabled" : missing.Count == 0 ? "installed" : $"missing: {string.Join(", ", missing)}");
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to inspect OCR provider status. Provider={Provider}", kind);
+            return new(kind, false, null, ex.Message);
+        }
     }
 
     /// <inheritdoc />
@@ -119,14 +145,20 @@ public sealed class OcrService : IOcrService
     /// <inheritdoc />
     public string? RecognizeText(Mat img)
     {
-        if (SelectedProvider == SmartBpOcrProviderKind.Paddle)
+        ArgumentNullException.ThrowIfNull(img);
+        if (img.Empty()) return null;
+        if (SelectedProvider == SmartBpOcrProviderKind.Paddle && IsProviderReady(_paddle))
         {
-            if (!_paddle.IsReady)
+            try
             {
-                _logger.LogWarning("Selected OCR provider Paddle is not ready; recognition was not downgraded.");
-                return null;
+                var paddleResult = _paddle.RecognizeText(img);
+                RecordProviderUsed(SmartBpOcrProviderKind.Paddle);
+                return paddleResult;
             }
-            return _paddle.RecognizeText(img);
+            catch (Exception ex)
+            {
+                MarkProviderFailed(_paddle, ex);
+            }
         }
         var result = RecognizeTextLines(img);
         return string.IsNullOrWhiteSpace(result.FullText) ? null : result.FullText;
@@ -135,17 +167,15 @@ public sealed class OcrService : IOcrService
     /// <inheritdoc />
     public OcrTextBlockResult RecognizeTextLines(Mat img)
     {
-        var provider = _selector.GetSelectedProvider();
-        if (!provider.IsReady)
-        {
-            _logger.LogWarning("Selected OCR provider {Provider} is not ready; recognition was not downgraded.", provider.Kind);
-            return new([], string.Empty, provider.Kind.ToString());
-        }
-        return provider.RecognizeTextLines(img, new OcrRecognitionOptions
+        ArgumentNullException.ThrowIfNull(img);
+        if (img.Empty()) return OcrTextBlockResult.Empty;
+        var options = new OcrRecognitionOptions
         {
             Psm = _selector.Settings.TesseractDefaultPsm,
             UsePreprocessingVariants = true
-        });
+        };
+        return RecognizeWithFallback(img, options, singleTextOnly: false)?.BlockResult ??
+               new OcrTextBlockResult([], string.Empty, "Unavailable");
     }
 
     /// <inheritdoc />
@@ -155,16 +185,6 @@ public sealed class OcrService : IOcrService
         if (img.Empty())
             return null;
 
-        var provider = _selector.GetSelectedProvider();
-        if (!provider.IsReady)
-        {
-            _logger.LogWarning("Selected OCR provider {Provider} is not ready; single-text recognition was not downgraded.", provider.Kind);
-            return null;
-        }
-
-        if (provider.Kind == SmartBpOcrProviderKind.Paddle)
-            return _paddle.RecognizeSingleText(img);
-
         options ??= new OcrRecognitionOptions
         {
             Psm = 10,
@@ -172,15 +192,111 @@ public sealed class OcrService : IOcrService
             PreferEnglish = false,
             UsePreprocessingVariants = false
         };
-        var result = provider.RecognizeTextLines(img, options);
-        var best = result.Lines.OrderByDescending(line => line.Confidence).FirstOrDefault();
-        return best == null
-            ? null
-            : new OcrSingleTextResult(best.Text, best.Confidence, best.Provider ?? provider.Kind.ToString());
+        return RecognizeWithFallback(img, options, singleTextOnly: true)?.SingleResult;
     }
+
+    private ProviderRecognition? RecognizeWithFallback(Mat img, OcrRecognitionOptions options, bool singleTextOnly)
+    {
+        foreach (var provider in _selector.GetProviderOrder())
+        {
+            if (IsCoolingDown(provider.Kind))
+                continue;
+            if (!IsProviderReady(provider))
+            {
+                ReportStateOnce($"not-ready:{_selector.SelectedProvider}:{provider.Kind}",
+                    "OCR provider is not ready; checking the next enabled provider. Preferred={Preferred}, Provider={Provider}",
+                    _selector.SelectedProvider,
+                    provider.Kind);
+                continue;
+            }
+
+            try
+            {
+                if (singleTextOnly && provider.Kind == SmartBpOcrProviderKind.Paddle)
+                {
+                    var single = _paddle.RecognizeSingleText(img);
+                    RecordProviderUsed(provider.Kind);
+                    return new(null, single);
+                }
+
+                var raw = provider.RecognizeTextLines(img, options);
+                var lines = raw.Lines.Select(line => line with { Provider = provider.Kind.ToString() }).ToArray();
+                var block = new OcrTextBlockResult(lines, string.Join(Environment.NewLine, lines.Select(line => line.Text)), provider.Kind.ToString());
+                var best = lines.OrderByDescending(line => line.Confidence).FirstOrDefault();
+                var singleResult = best is null ? null : new OcrSingleTextResult(best.Text, best.Confidence, provider.Kind.ToString());
+                RecordProviderUsed(provider.Kind);
+                return new(block, singleResult);
+            }
+            catch (Exception ex)
+            {
+                MarkProviderFailed(provider, ex);
+            }
+        }
+
+        ReportStateOnce($"all-unavailable:{_selector.SelectedProvider}",
+            "No enabled OCR provider is ready for the current request. Preferred={Preferred}",
+            _selector.SelectedProvider);
+        return null;
+    }
+
+    private bool IsProviderReady(IOcrProvider provider)
+    {
+        if (IsCoolingDown(provider.Kind))
+            return false;
+        if (_readinessCache.TryGetValue(provider.Kind, out var cached) && cached.ExpiresAt > DateTimeOffset.UtcNow)
+            return cached.Ready;
+        try
+        {
+            var ready = provider.IsReady;
+            if (!ready && provider.Kind == SmartBpOcrProviderKind.Tesseract &&
+                !string.IsNullOrWhiteSpace(_tesseract.InitializationError))
+            {
+                MarkProviderFailed(provider, new InvalidOperationException(_tesseract.InitializationError));
+                return false;
+            }
+            _readinessCache[provider.Kind] = (ready, DateTimeOffset.UtcNow.AddSeconds(1));
+            return ready;
+        }
+        catch (Exception ex)
+        {
+            MarkProviderFailed(provider, ex);
+            return false;
+        }
+    }
+
+    private bool IsCoolingDown(SmartBpOcrProviderKind kind) =>
+        _failedUntil.TryGetValue(kind, out var until) && until > DateTimeOffset.UtcNow;
+
+    private void MarkProviderFailed(IOcrProvider provider, Exception exception)
+    {
+        _failedUntil[provider.Kind] = DateTimeOffset.UtcNow.AddSeconds(30);
+        _readinessCache[provider.Kind] = (false, DateTimeOffset.UtcNow.AddSeconds(30));
+        if (_reportedStates.TryAdd($"failed:{provider.Kind}", 0))
+            _logger.LogWarning(exception, "OCR provider failed and entered a 30-second cooldown. Provider={Provider}, Preferred={Preferred}", provider.Kind, _selector.SelectedProvider);
+    }
+
+    private void RecordProviderUsed(SmartBpOcrProviderKind kind)
+    {
+        _failedUntil.TryRemove(kind, out _);
+        _readinessCache.TryRemove(kind, out _);
+        _reportedStates.Clear();
+        if (_lastUsedProvider != kind)
+        {
+            _lastUsedProvider = kind;
+            _logger.LogInformation("OCR recognition provider active. Preferred={Preferred}, Actual={Actual}", _selector.SelectedProvider, kind);
+        }
+    }
+
+    private void ReportStateOnce(string key, string message, params object?[] values)
+    {
+        if (_reportedStates.TryAdd(key, 0))
+            _logger.LogWarning(message, values);
+    }
+
+    private sealed record ProviderRecognition(OcrTextBlockResult? BlockResult, OcrSingleTextResult? SingleResult);
 }
 
-/// <summary>选择唯一一个已配置的 OCR Provider，不做自动降级。</summary>
+/// <summary>按持久化偏好排序可用 Provider；偏好本身不会因临时回退而改变。</summary>
 public sealed class SmartBpOcrProviderSelector
 {
     private readonly IReadOnlyDictionary<SmartBpOcrProviderKind, IOcrProvider> _providers;
@@ -208,9 +324,21 @@ public sealed class SmartBpOcrProviderSelector
         _ => SmartBpOcrProviderKind.Paddle
     };
 
-    /// <summary>获取当前选中的Provider，且绝不替换为其他Provider。</summary>
+    /// <summary>获取用户偏好对应的 Provider。</summary>
     /// <returns>用户显式选择的 OCR Provider。</returns>
     public IOcrProvider GetSelectedProvider() => _providers.TryGetValue(SelectedProvider, out var provider)
         ? provider
         : throw new InvalidOperationException($"OCR provider {SelectedProvider} is not registered.");
+
+    /// <summary>获取以用户偏好开头的可用性检查顺序。</summary>
+    /// <returns>偏好 Provider 在前、其他已注册 Provider 随后的稳定顺序。</returns>
+    public IReadOnlyList<IOcrProvider> GetProviderOrder()
+    {
+        var order = new[] { SelectedProvider, SmartBpOcrProviderKind.Paddle, SmartBpOcrProviderKind.Rapid, SmartBpOcrProviderKind.Tesseract }
+            .Distinct()
+            .Where(_providers.ContainsKey)
+            .Select(kind => _providers[kind])
+            .ToArray();
+        return order;
+    }
 }

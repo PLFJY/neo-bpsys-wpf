@@ -71,6 +71,7 @@ public sealed partial class SmartBpModuleManager
             return false;
         }
 
+        SmartBpVerifiedArchive? verifiedArchive = null;
         try
         {
             string archivePath;
@@ -86,7 +87,7 @@ public sealed partial class SmartBpModuleManager
                     DownloadStateChanged?.Invoke(this, EventArgs.Empty);
                 });
                 var operationId = _currentLifecycleOperationId ?? Guid.NewGuid().ToString("N");
-                var downloaded = await _releaseAssetCoordinator.DownloadArchiveAsync(
+                verifiedArchive = await _releaseAssetCoordinator.DownloadArchiveAsync(
                     manifest,
                     AppConstants.AppVersion,
                     targetRoot,
@@ -104,13 +105,13 @@ public sealed partial class SmartBpModuleManager
                     SetModuleDownloadSource,
                     SetModuleDownloadPhase,
                     cancellationToken);
-                if (downloaded is null)
+                if (verifiedArchive is null)
                 {
                     LastFailureMessage = "All configured SmartBP release sources failed verification or download.";
                     return false;
                 }
-                archivePath = downloaded.Value.ArchivePath;
-                workingRoot = downloaded.Value.WorkingRoot;
+                archivePath = verifiedArchive.ArchivePath;
+                workingRoot = verifiedArchive.WorkingRoot;
             }
             else
             {
@@ -137,8 +138,8 @@ public sealed partial class SmartBpModuleManager
             }
 
             SetModuleDownloadPhase("SmartBpModuleDownloadPhaseVerify");
-            var actualLength = new FileInfo(archivePath).Length;
-            var actualHash = await ComputeSha256Async(archivePath, cancellationToken);
+            var actualLength = verifiedArchive?.Size ?? new FileInfo(archivePath).Length;
+            var actualHash = verifiedArchive?.Sha256 ?? await ComputeSha256Async(archivePath, cancellationToken);
             if (actualLength != manifest.Asset.Size || !string.Equals(actualHash, manifest.Asset.Sha256, StringComparison.OrdinalIgnoreCase))
             {
                 LastFailureMessage = "Downloaded SmartBP module size or SHA-256 verification failed.";
@@ -156,7 +157,8 @@ public sealed partial class SmartBpModuleManager
                 extractionProgress,
                 manifest,
                 cancellationToken,
-                workingRoot);
+                workingRoot,
+                archiveAlreadyCached: verifiedArchive?.ReusedCache == true);
             _logger.LogInformation("SmartBP module download install completed. OperationId={OperationId}, Installed={Installed}", _currentLifecycleOperationId, installed);
             progress?.Report(installed ? 100 : 80);
             return installed;
@@ -173,6 +175,7 @@ public sealed partial class SmartBpModuleManager
         }
         finally
         {
+            verifiedArchive?.Dispose();
             if (!IsDownloading && !IsRestartRequiredForPendingModuleImport)
             {
                 SetModuleDownloadPhase("SmartBpModuleDownloadPhaseIdle");

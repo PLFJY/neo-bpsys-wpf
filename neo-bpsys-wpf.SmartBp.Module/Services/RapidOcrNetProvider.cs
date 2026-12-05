@@ -39,8 +39,6 @@ internal sealed class RapidOcrEngine : IRapidOcrEngine
         catch
         {
             replacement.Dispose();
-            _ocr?.Dispose();
-            _ocr = null;
             throw;
         }
     }
@@ -93,6 +91,7 @@ public sealed class RapidOcrNetProvider : IOcrProvider, IDisposable
     private string? _initializedKey;
     private string? _initializationError;
     private bool _disposed;
+    private IDisposable? _modelUseLease;
 
     /// <summary>初始化 RapidOCR Provider。</summary>
     /// <param name="assets">托管模型资产管理器。</param>
@@ -263,16 +262,20 @@ public sealed class RapidOcrNetProvider : IOcrProvider, IDisposable
         var paths = _assets.GetInstalledPathsAsync().GetAwaiter().GetResult();
         var key = string.Join('|', paths.DetPath, paths.ClsPath, paths.RecPath, paths.DictPath);
         if (string.Equals(_initializedKey, key, StringComparison.Ordinal)) return;
+        IDisposable? modelUseLease = _assets.AcquireModelUse(paths.ProfileId);
         try
         {
             _engine.Initialize(paths.DetPath, paths.ClsPath, paths.RecPath, paths.DictPath);
+            _modelUseLease?.Dispose();
+            _modelUseLease = modelUseLease;
+            modelUseLease = null;
             _initializedKey = key;
             _initializationError = null;
             _logger.LogInformation("RapidOCR runtime initialized. Profile={ProfileId}, Directory={Directory}", paths.ProfileId, paths.Directory);
         }
         catch (Exception ex)
         {
-            _initializedKey = null;
+            modelUseLease?.Dispose();
             _initializationError = ex.Message;
             _logger.LogError(ex, "RapidOCR initialization failed. Profile={ProfileId}, Directory={Directory}", paths.ProfileId, paths.Directory);
             throw new InvalidOperationException($"RapidOCR runtime is not available: {ex.Message}", ex);
@@ -337,6 +340,8 @@ public sealed class RapidOcrNetProvider : IOcrProvider, IDisposable
             if (_disposed) return;
             _disposed = true;
             _engine.Dispose();
+            _modelUseLease?.Dispose();
+            _modelUseLease = null;
             _initializedKey = null;
         }
     }

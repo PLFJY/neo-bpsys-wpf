@@ -413,6 +413,7 @@ public partial class SmartBpModuleContentViewModel
         {
             _settingsHostService.Settings.LastCudaFailure = null;
             _settingsHostService.Settings.LastCudaFailureRuntimeVersion = null;
+            _settingsHostService.Settings.LastCudaFailureIdentity = null;
         }
         _settingsHostService.Settings.ForceCpuForNextLaunch = false;
         _ = _settingsHostService.SaveConfigAsync();
@@ -470,6 +471,12 @@ public partial class SmartBpModuleContentViewModel
                 // runtime DLL 已加载且 probe 通过，但真实 OCR 模型尚未在 GPU 上验证。
                 statusKey = "CudaStatusPendingVerify";
             }
+        }
+        else if (runtimeState.ActiveBackend == OcrInferenceBackend.Unavailable
+                 && runtimeState.RuntimeLoaded
+                 && runtimeState.RestartRequired)
+        {
+            statusKey = "CudaStatusRestartRequired";
         }
         else if (runtimeState.ActiveBackend == OcrInferenceBackend.Cpu
                  && _settingsHostService.Settings.PreferredOcrBackend == OcrInferenceBackend.Cuda

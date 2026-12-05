@@ -81,7 +81,8 @@ public sealed partial class SmartBpModuleManager
         IProgress<ArchiveProgress>? progress,
         SmartBpModuleManifest? expectedRemoteManifest,
         CancellationToken cancellationToken = default,
-        string? stagingParentOverride = null)
+        string? stagingParentOverride = null,
+        bool archiveAlreadyCached = false)
     {
         IsRestartRequiredForPendingModuleImport = false;
         if (string.IsNullOrWhiteSpace(targetRoot))
@@ -110,7 +111,7 @@ public sealed partial class SmartBpModuleManager
             : Path.Combine(stagingParentOverride, "extraction");
         var staging = Path.Combine(stagingParent, Guid.NewGuid().ToString("N"));
         if (_releaseAssetCoordinator is not null && expectedRemoteManifest is not null)
-            _releaseAssetCoordinator.EnsureExtractionSpace(normalizedTargetRoot, expectedRemoteManifest.Asset.Size);
+            _releaseAssetCoordinator.EnsureExtractionSpace(normalizedTargetRoot, expectedRemoteManifest.Asset.Size, archiveAlreadyCached);
         if (HasReparsePointInPath(stagingParent))
         {
             LastFailureMessage = "The SmartBP archive staging path contains a reparse point.";

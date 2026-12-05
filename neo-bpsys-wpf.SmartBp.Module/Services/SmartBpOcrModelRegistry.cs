@@ -2,6 +2,7 @@ using System.IO;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core;
 using Sdcb.PaddleOCR.Models.Online;
+using Sdcb.PaddleOCR.Models;
 
 namespace neo_bpsys_wpf.Services;
 
@@ -150,10 +151,32 @@ public static class SmartBpOcrModelRegistry
     /// </summary>
     /// <param name="modelKey">模型键。</param>
     /// <returns>完整可用返回 <see langword="true"/>，否则返回 <see langword="false"/>。</returns>
-    public static bool IsModelInstalled(string modelKey) =>
-        IsModelComponentReady(GetDetDirectory(modelKey)) &&
-        IsModelComponentReady(GetClsDirectory(modelKey)) &&
-        IsModelComponentReady(GetRecDirectory(modelKey));
+    public static bool IsModelInstalled(string modelKey)
+    {
+        if (!TryGet(modelKey, out var definition)) return false;
+        RecoverInterruptedInstall(modelKey);
+        return IsModelComponentReady(GetDetDirectory(modelKey)) &&
+               IsModelComponentReady(GetClsDirectory(modelKey)) &&
+               IsModelComponentReady(GetRecDirectory(modelKey)) &&
+               (definition.RecModel.Version == ModelVersion.V5 || IsFileUsable(GetRecDictPath(modelKey)));
+    }
+
+    private static void RecoverInterruptedInstall(string modelKey)
+    {
+        var finalDirectory = GetModelDirectory(modelKey);
+        if (Directory.Exists(finalDirectory)) return;
+        var root = Path.GetDirectoryName(finalDirectory)!;
+        if (!Directory.Exists(root)) return;
+
+        var backup = Directory.EnumerateDirectories(root, $".{modelKey}.backup-*", SearchOption.TopDirectoryOnly)
+            .OrderByDescending(Directory.GetLastWriteTimeUtc)
+            .FirstOrDefault(directory =>
+                IsModelComponentReady(Path.Combine(directory, "det")) &&
+                IsModelComponentReady(Path.Combine(directory, "cls")) &&
+                IsModelComponentReady(Path.Combine(directory, "rec")));
+        if (backup is not null)
+            Directory.Move(backup, finalDirectory);
+    }
 
     /// <summary>
     /// 判断单个模型组件目录是否包含可用推理文件。
@@ -161,7 +184,14 @@ public static class SmartBpOcrModelRegistry
     /// <param name="modelDirectory">组件目录。</param>
     /// <returns>可用返回 <see langword="true"/>，否则返回 <see langword="false"/>。</returns>
     private static bool IsModelComponentReady(string modelDirectory) =>
-        File.Exists(Path.Combine(modelDirectory, "inference.pdiparams")) &&
-        (File.Exists(Path.Combine(modelDirectory, "inference.pdmodel")) ||
-         File.Exists(Path.Combine(modelDirectory, "inference.json")));
+        IsFileUsable(Path.Combine(modelDirectory, "inference.pdiparams")) &&
+        (IsFileUsable(Path.Combine(modelDirectory, "inference.pdmodel")) ||
+         IsFileUsable(Path.Combine(modelDirectory, "inference.json")));
+
+    private static bool IsFileUsable(string path)
+    {
+        try { return File.Exists(path) && new FileInfo(path).Length > 0; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
 }

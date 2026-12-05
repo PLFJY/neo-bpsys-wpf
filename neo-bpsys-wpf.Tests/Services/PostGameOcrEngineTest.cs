@@ -48,6 +48,7 @@ public sealed class CountingOcrService : IOcrService
     private readonly Queue<OcrSingleTextResult?> _singleTextResults = new();
 
     public SmartBpOcrProviderKind SelectedProvider { get; set; } = SmartBpOcrProviderKind.Paddle;
+    public SmartBpOcrProviderKind? LastUsedProvider { get; set; }
     public string? CurrentOcrModelKey { get; set; } = "test-model";
     public int RecognizeTextLinesCallCount { get; private set; }
     public int RecognizeSingleTextCallCount { get; private set; }

@@ -252,55 +252,8 @@ public sealed partial class SmartBpModuleManager
         {
             _hasRuntimeLoadStarted = true;
             ModuleRoot = moduleRoot;
-            var loadContext = new AssemblyLoadContext($"SmartBpModule-{Guid.NewGuid():N}", isCollectible: false);
+            var loadContext = new SmartBpModuleLoadContext(moduleRoot, entryAssembly, _logger);
             RegisterModuleNativeSearchDirectories(moduleRoot, _logger);
-            loadContext.Resolving += (_, name) =>
-            {
-                _logger.LogDebug("Resolving SmartBP module assembly: {AssemblyName}", name.FullName);
-
-                // 卫星资源程序集（.resources）的 culture 回退探测会遍历数百种
-                // culture，每次都会触发 Resolving 回调。对这类程序集直接走文件探测，
-                // 跳过 LoadFromAssemblyName 调用——后者必然抛出 FileNotFoundException
-                // 并被 catch 吞掉，但 first-chance exception 会被调试器输出，在
-                // Visual Studio 中造成严重卡顿。
-                var isResourceSatellite = name.Name.EndsWith(".resources", StringComparison.OrdinalIgnoreCase);
-
-                if (!isResourceSatellite)
-                {
-                    var sharedAssembly = AssemblyLoadContext.Default.Assemblies.FirstOrDefault(assembly =>
-                        AssemblyName.ReferenceMatchesDefinition(assembly.GetName(), name));
-                    if (sharedAssembly != null)
-                    {
-                        _logger.LogDebug("Resolved SmartBP module assembly from host context: {AssemblyName}", name.FullName);
-                        return sharedAssembly;
-                    }
-
-                    try
-                    {
-                        var hostAssembly = AssemblyLoadContext.Default.LoadFromAssemblyName(name);
-                        _logger.LogDebug("Loaded SmartBP module assembly from default context: {AssemblyName}", name.FullName);
-                        return hostAssembly;
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogDebug(ex, "SmartBP module assembly was not available from default context: {AssemblyName}", name.FullName);
-                        // 对 SmartBP 自有依赖继续使用模块内探测。
-                    }
-                }
-
-                var candidate = string.IsNullOrWhiteSpace(name.CultureName)
-                    ? Path.Combine(moduleRoot, $"{name.Name}.dll")
-                    : Path.Combine(moduleRoot, name.CultureName, $"{name.Name}.dll");
-                if (!File.Exists(candidate))
-                {
-                    if (!isResourceSatellite)
-                        _logger.LogWarning("SmartBP module dependency was not found. AssemblyName={AssemblyName}, Candidate={Candidate}", name.FullName, candidate);
-                    return null;
-                }
-
-                _logger.LogDebug("Loading SmartBP module dependency from module root: {Candidate}", candidate);
-                return loadContext.LoadFromAssemblyPath(candidate);
-            };
             loadContext.ResolvingUnmanagedDll += (_, libraryName) =>
             {
                 var candidate = FindModuleUnmanagedLibraryPath(moduleRoot, libraryName);
@@ -349,12 +302,23 @@ public sealed partial class SmartBpModuleManager
             var entryPoint = await Task.Run(() =>
             {
                 var assembly = loadContext.LoadFromAssemblyPath(entryAssembly);
-                var entryType = assembly.GetTypes()
-                    .FirstOrDefault(t => typeof(ISmartBpModuleEntryPoint).IsAssignableFrom(t) && !t.IsAbstract);
-                if (entryType == null)
+                var declaredEntryTypeName = manifest?.EntryType;
+                if (string.IsNullOrWhiteSpace(declaredEntryTypeName))
                 {
-                    LastFailureMessage = "Module entry type was not found.";
-                    _logger.LogWarning("SmartBP module entry type was not found in assembly: {EntryAssembly}", entryAssembly);
+                    LastFailureMessage = "Module manifest does not declare an entry type.";
+                    _logger.LogWarning("SmartBP module manifest does not declare an entry type. EntryAssembly={EntryAssembly}", entryAssembly);
+                    return (ISmartBpModuleEntryPoint?)null;
+                }
+
+                var entryType = assembly.GetType(declaredEntryTypeName, throwOnError: false, ignoreCase: false);
+                if (entryType is null || !typeof(ISmartBpModuleEntryPoint).IsAssignableFrom(entryType) ||
+                    entryType.IsAbstract || entryType.ContainsGenericParameters || entryType.GetConstructor(Type.EmptyTypes) is null)
+                {
+                    LastFailureMessage = $"Declared module entry type is invalid: {declaredEntryTypeName}.";
+                    _logger.LogWarning(
+                        "Declared SmartBp module entry type is invalid. EntryType={EntryType}, EntryAssembly={EntryAssembly}",
+                        declaredEntryTypeName,
+                        entryAssembly);
                     return (ISmartBpModuleEntryPoint?)null;
                 }
 

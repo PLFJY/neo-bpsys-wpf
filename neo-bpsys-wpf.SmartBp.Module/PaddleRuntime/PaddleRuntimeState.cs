@@ -14,7 +14,7 @@ public sealed class PaddleRuntimeState : IPaddleRuntimeState
     private readonly IGlobalRestartService _globalRestartService;
 
     // volatile 不支持 Nullable<T>，故 _selectedCudaDevice 改用 Volatile.Read / Volatile.Write
-    private volatile OcrInferenceBackend _activeBackend = OcrInferenceBackend.Cpu;
+    private volatile OcrInferenceBackend _activeBackend = OcrInferenceBackend.Unavailable;
     private volatile int _activeCudaDeviceId = 0;
     private volatile string? _loadedNativeModulePath;
     private volatile IReadOnlyList<CudaDeviceInfo> _detectedCudaDevices = Array.Empty<CudaDeviceInfo>();
@@ -36,6 +36,9 @@ public sealed class PaddleRuntimeState : IPaddleRuntimeState
 
     /// <inheritdoc/>
     public OcrInferenceBackend ActiveBackend => _activeBackend;
+
+    /// <inheritdoc/>
+    public bool RuntimeLoaded => _loadedNativeModulePath is not null;
 
     /// <inheritdoc/>
     public int ActiveCudaDeviceId => _activeCudaDeviceId;
@@ -86,8 +89,23 @@ public sealed class PaddleRuntimeState : IPaddleRuntimeState
         _activeBackend = backend;
         _activeCudaDeviceId = cudaDeviceId;
         _loadedNativeModulePath = modulePath;
+        _paddleBackendVerified = false;
         RaiseStateChanged();
     }
+
+    /// <summary>记录不可用的 Paddle 初始化状态，而不影响其他 OCR Provider。</summary>
+    /// <param name="error">初始化错误诊断。</param>
+    /// <param name="loadedModulePath">失败前已经加载的 Paddle Native 模块路径。</param>
+    internal void MarkUnavailable(string error, string? loadedModulePath = null)
+    {
+        SetActiveBackend(OcrInferenceBackend.Unavailable, -1, loadedModulePath);
+        SetRuntimeLoadError(error);
+        SetPaddleBackendVerified(false);
+    }
+
+    /// <summary>标记需要重启后才能切换 Paddle Native Runtime。</summary>
+    /// <param name="required">是否需要重启。</param>
+    internal void SetRestartRequired(bool required) => _globalRestartService.IsRestartRequired = required;
 
     /// <summary>
     /// 设置检测到的 CUDA 设备列表与当前选中的设备。

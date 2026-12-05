@@ -57,7 +57,7 @@ public sealed partial class SmartBpModuleManager
     }
 
     /// <summary>
-    /// 为 Windows DLL 解析注册 SmartBP native 目录，并预加载已知依赖锚点。
+    /// 为 Windows DLL 解析注册 SmartBP 固定 native 目录。
     /// </summary>
     /// <param name="moduleRoot">SmartBP 模块根目录。</param>
     /// <param name="logger">可选的 native 探测诊断日志记录器。</param>
@@ -69,7 +69,7 @@ public sealed partial class SmartBpModuleManager
         {
             foreach (var directory in GetModuleNativeSearchDirectories(moduleRoot).Where(Directory.Exists))
             {
-                if (!RegisteredNativeSearchDirectories.Add(directory)) continue;
+                if (RegisteredNativeSearchDirectories.ContainsKey(directory)) continue;
 
                 var cookie = AddDllDirectory(directory);
                 if (cookie == IntPtr.Zero)
@@ -81,43 +81,11 @@ public sealed partial class SmartBpModuleManager
                 }
                 else
                 {
+                    // Native DLLs are process-lifetime resources. Retain each cookie for
+                    // the same lifetime so a future removal cannot invalidate resolution.
+                    RegisteredNativeSearchDirectories[directory] = cookie;
                     logger?.LogDebug("Added SmartBP module native search directory: {Directory}", directory);
                 }
-
-                // AddDllDirectory 帮助 P/Invoke；PATH 也能帮助仍使用旧版 Windows
-                // 搜索语义加载自身依赖的 native 库。
-                PrependProcessPath(directory);
-            }
-
-            PreloadModuleNativeLibraries(moduleRoot, logger);
-        }
-    }
-
-    /// <summary>
-    /// 预加载依赖解析顺序敏感的已知 native 库。
-    /// </summary>
-    /// <param name="moduleRoot">SmartBP 模块根目录。</param>
-    /// <param name="logger">可选的预加载诊断日志记录器。</param>
-    private static void PreloadModuleNativeLibraries(
-        string moduleRoot,
-        ILogger? logger)
-    {
-        foreach (var libraryPath in GetKnownModuleNativeLibrariesToPreload(moduleRoot))
-        {
-            if (PreloadedNativeLibraries.ContainsKey(libraryPath)) continue;
-
-            try
-            {
-                var handle = LoadModuleNativeLibrary(libraryPath);
-                PreloadedNativeLibraries[libraryPath] = handle;
-                logger?.LogDebug("Preloaded SmartBP module native library: {LibraryPath}", libraryPath);
-            }
-            catch (Exception ex)
-            {
-                logger?.LogDebug(
-                    ex,
-                    "Failed to preload SmartBP module native library. LibraryPath={LibraryPath}",
-                    libraryPath);
             }
         }
     }
@@ -133,34 +101,10 @@ public sealed partial class SmartBpModuleManager
         DllImportSearchPath.UseDllDirectoryForDependencies | DllImportSearchPath.UserDirectories | DllImportSearchPath.System32);
 
     /// <summary>
-    /// 枚举在托管模块代码运行前应提前加载的 native 库。
-    /// </summary>
-    /// <param name="moduleRoot">SmartBP 模块根目录。</param>
-    /// <returns>按依赖友好顺序排列的现有库路径。</returns>
-    private static IEnumerable<string> GetKnownModuleNativeLibrariesToPreload(string moduleRoot)
-    {
-        var nativeDirectories = GetModuleNativeSearchDirectories(moduleRoot).Where(Directory.Exists).ToArray();
-        var orderedNames = new[]
-        {
-            "onnxruntime_providers_shared.dll",
-            "onnxruntime.dll"
-        };
-
-        foreach (var name in orderedNames)
-        {
-            foreach (var directory in nativeDirectories)
-            {
-                var path = Path.Combine(directory, name);
-                if (File.Exists(path)) yield return path;
-            }
-        }
-    }
-
-    /// <summary>
     /// 构建 SmartBP 模块加载所需 native 探测目录的有序集合。
     /// </summary>
     /// <param name="moduleRoot">SmartBP 模块根目录。</param>
-    /// <returns>native 探测目录，包含 win-x64 RID、Tesseract x64 目录、模块自带 CPU Paddle runtime 和模块根目录。</returns>
+    /// <returns>模块通用 native 目录。具体 Paddle CPU/CUDA Runtime 由 Runtime bootstrapper 单独注册。</returns>
     internal static IReadOnlyList<string> GetModuleNativeSearchDirectories(string moduleRoot)
     {
         if (string.IsNullOrWhiteSpace(moduleRoot)) return [];
@@ -172,34 +116,9 @@ public sealed partial class SmartBpModuleManager
             Path.Combine(moduleRoot, "x64")
         };
 
-        var paddleCpuRoot = Path.Combine(moduleRoot, "Runtime", "Paddle", "cpu");
-        if (Directory.Exists(paddleCpuRoot))
-        {
-            foreach (var versionDirectory in Directory.EnumerateDirectories(paddleCpuRoot))
-            {
-                var nativeDirectory = Path.Combine(versionDirectory, "native");
-                if (!directories.Contains(nativeDirectory, StringComparer.OrdinalIgnoreCase))
-                    directories.Add(nativeDirectory);
-            }
-        }
-
         directories.Add(moduleRoot);
 
         return directories;
-    }
-
-    /// <summary>
-    /// 当 native 探测目录尚未存在于进程 PATH 中时，将其前置加入 PATH。
-    /// </summary>
-    /// <param name="directory">要添加的目录。</param>
-    private static void PrependProcessPath(string directory)
-    {
-        var current = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-        var paths = current.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (paths.Any(path => string.Equals(path, directory, StringComparison.OrdinalIgnoreCase))) return;
-        Environment.SetEnvironmentVariable("PATH", string.IsNullOrWhiteSpace(current)
-            ? directory
-            : $"{directory}{Path.PathSeparator}{current}");
     }
 
     [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)]

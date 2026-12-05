@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using System.IO;
 using System.Net.Http;
 using System.Net;
+using System.Net.Sockets;
+using System.Security;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
@@ -28,6 +30,7 @@ public sealed class SmartBpReleaseAssetCoordinator
     private readonly ILogger<SmartBpReleaseAssetCoordinator> _logger;
     private readonly Func<string> _cultureName;
     private readonly SemaphoreSlim _manifestGate = new(1, 1);
+    private readonly SemaphoreSlim _archiveCacheGate = new(1, 1);
     private readonly ConcurrentDictionary<string, SmartBpModuleManifest> _manifestCache = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DateTimeOffset> _manifestCacheExpiry = new(StringComparer.Ordinal);
 
@@ -187,10 +190,10 @@ public sealed class SmartBpReleaseAssetCoordinator
     /// <param name="setSource">更新当前活动来源标识。</param>
     /// <param name="setPhase">更新当前下载阶段。</param>
     /// <param name="cancellationToken">整个下载、重试、校验流程的取消令牌。</param>
-    /// <returns>已验证归档与工作缓存目录；全部来源失败时返回 <see langword="null"/>。</returns>
+    /// <returns>持有防替换只读句柄的已验证归档；全部来源失败时返回 <see langword="null"/>。</returns>
     /// <exception cref="InvalidDataException">发布清单中的归档身份无效。</exception>
     /// <exception cref="OperationCanceledException">下载或校验被取消。</exception>
-    public async Task<(string ArchivePath, string WorkingRoot, string Source)?> DownloadArchiveAsync(
+    public async Task<SmartBpVerifiedArchive?> DownloadArchiveAsync(
         SmartBpModuleManifest manifest,
         string tag,
         string targetRoot,
@@ -208,9 +211,11 @@ public sealed class SmartBpReleaseAssetCoordinator
 
         cancellationToken.ThrowIfCancellationRequested();
         var workingRoot = EnsureCacheRoot(targetRoot);
+        await _archiveCacheGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
         var assetIdentity = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
             $"{tag}\n{asset.Name}\n{asset.Size}\n{asset.Sha256.ToUpperInvariant()}"))).ToLowerInvariant();
-        EnsureTargetVolumeSpace(Path.GetDirectoryName(Path.GetFullPath(targetRoot))!, asset.Size, 2);
         cancellationToken.ThrowIfCancellationRequested();
         var verifiedDirectory = Path.Combine(workingRoot, "verified");
         var partialDirectory = Path.Combine(workingRoot, "partials");
@@ -218,12 +223,20 @@ public sealed class SmartBpReleaseAssetCoordinator
         Directory.CreateDirectory(partialDirectory);
         EnsurePathHasNoReparsePoints(verifiedDirectory);
         EnsurePathHasNoReparsePoints(partialDirectory);
+        PruneCache(verifiedDirectory, partialDirectory, assetIdentity);
         var verifiedPath = Path.Combine(verifiedDirectory, $"{assetIdentity}-{Path.GetFileName(asset.Name)}");
-        if (await IsVerifiedArchiveAsync(verifiedPath, asset, cancellationToken).ConfigureAwait(false))
+        var cached = await TryOpenVerifiedArchiveAsync(verifiedPath, workingRoot, asset, "verified cache", reusedCache: true, cancellationToken).ConfigureAwait(false);
+        if (cached.Archive is not null)
         {
             _logger.LogInformation("Reusing verified SmartBP archive cache. OperationId={OperationId}, Size={Size}, Sha256={Sha256}", operationId, asset.Size, asset.Sha256);
-            return (verifiedPath, workingRoot, "verified cache");
+            return cached.Archive;
         }
+        if (File.Exists(verifiedPath))
+            File.Delete(verifiedPath);
+
+        // A valid cache has already satisfied the download requirement. Only reserve
+        // download space after cache validation so an existing archive remains reusable.
+        EnsureTargetVolumeSpace(Path.GetDirectoryName(Path.GetFullPath(targetRoot))!, asset.Size, 2);
 
         foreach (var source in BuildArchiveSources(tag, asset.Name))
         {
@@ -233,11 +246,14 @@ public sealed class SmartBpReleaseAssetCoordinator
             var sourceDirectory = Path.Combine(partialDirectory, sourceKey, assetIdentity);
             Directory.CreateDirectory(sourceDirectory);
             EnsurePathHasNoReparsePoints(sourceDirectory);
-            var partialPath = Path.Combine(sourceDirectory, Path.GetFileName(asset.Name));
             for (var attempt = 0; attempt < 3; attempt++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var parallel = attempt == 0;
+                var configurationDirectory = Path.Combine(sourceDirectory, parallel ? "parallel-4" : "serial-1");
+                Directory.CreateDirectory(configurationDirectory);
+                EnsurePathHasNoReparsePoints(configurationDirectory);
+                var partialPath = Path.Combine(configurationDirectory, Path.GetFileName(asset.Name));
                 setPhase(attempt == 0 ? "SmartBpModuleDownloadPhaseDownload" : "SmartBpModuleDownloadPhaseRetry");
                 try
                 {
@@ -258,9 +274,9 @@ public sealed class SmartBpReleaseAssetCoordinator
                     setActiveDownload(null);
 
                     var actual = new FileInfo(partialPath).Length;
-                    if (actual != asset.Size || !string.Equals(await ComputeSha256Async(partialPath, cancellationToken).ConfigureAwait(false), asset.Sha256, StringComparison.OrdinalIgnoreCase))
+                    if (actual != asset.Size)
                     {
-                        _logger.LogWarning("SmartBP archive verification failed. OperationId={OperationId}, Source={Source}, ExpectedSize={ExpectedSize}, ActualSize={ActualSize}, Sha256Matched={Sha256Matched}", operationId, source.Label, asset.Size, actual, actual == asset.Size);
+                        _logger.LogWarning("SmartBP archive verification failed. OperationId={OperationId}, Source={Source}, ExpectedSize={ExpectedSize}, ActualSize={ActualSize}, Sha256Matched={Sha256Matched}", operationId, source.Label, asset.Size, actual, false);
                         DeletePartialIdentity(partialPath);
                         if (parallel && attempt < 2)
                         {
@@ -272,9 +288,21 @@ public sealed class SmartBpReleaseAssetCoordinator
 
                     cancellationToken.ThrowIfCancellationRequested();
                     File.Move(partialPath, verifiedPath, overwrite: true);
+                    var check = await TryOpenVerifiedArchiveAsync(verifiedPath, workingRoot, asset, source.Label, reusedCache: false, cancellationToken).ConfigureAwait(false);
+                    if (check.Archive is null)
+                    {
+                        _logger.LogWarning("SmartBP archive verification failed. OperationId={OperationId}, Source={Source}, ExpectedSize={ExpectedSize}, ActualSize={ActualSize}, Sha256Matched={Sha256Matched}", operationId, source.Label, asset.Size, check.ActualSize, string.Equals(check.ActualSha256, asset.Sha256, StringComparison.OrdinalIgnoreCase));
+                        File.Delete(verifiedPath);
+                        if (parallel && attempt < 2)
+                        {
+                            await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken).ConfigureAwait(false);
+                            continue;
+                        }
+                        break;
+                    }
                     setSource("verified cache");
-                    _logger.LogInformation("SmartBP archive verified. OperationId={OperationId}, Source={Source}, Size={Size}, Sha256={Sha256}", operationId, source.Label, actual, asset.Sha256);
-                    return (verifiedPath, workingRoot, source.Label);
+                    _logger.LogInformation("SmartBP archive verified. OperationId={OperationId}, Source={Source}, Size={Size}, Sha256={Sha256}", operationId, source.Label, check.ActualSize, check.ActualSha256);
+                    return check.Archive;
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -284,6 +312,11 @@ public sealed class SmartBpReleaseAssetCoordinator
                 catch (Exception ex)
                 {
                     setActiveDownload(null);
+                    if (IsLocalFileSystemFailure(ex))
+                    {
+                        _logger.LogError(ex, "SmartBP archive download stopped after a local file-system failure. OperationId={OperationId}, Source={Source}, Attempt={Attempt}", operationId, source.Label, attempt + 1);
+                        throw;
+                    }
                     var statusCode = ex is HttpRequestException requestException && requestException.StatusCode is { } status
                         ? (int?)status
                         : null;
@@ -297,6 +330,122 @@ public sealed class SmartBpReleaseAssetCoordinator
         }
 
         return null;
+        }
+        finally
+        {
+            _archiveCacheGate.Release();
+        }
+    }
+
+    private void PruneCache(string verifiedDirectory, string partialDirectory, string currentAssetIdentity)
+    {
+        const int maxVerifiedEntries = 3;
+        const int maxPartialIdentitiesPerSource = 3;
+
+        try
+        {
+            var verifiedFiles = Directory.EnumerateFiles(verifiedDirectory, "*", SearchOption.TopDirectoryOnly)
+                .Where(path => IsVerifiedCacheFileName(Path.GetFileName(path)))
+                .Select(path => new FileInfo(path))
+                .OrderByDescending(file => file.LastWriteTimeUtc)
+                .ToArray();
+            var currentFile = verifiedFiles.FirstOrDefault(file =>
+                file.Name.StartsWith(currentAssetIdentity + "-", StringComparison.OrdinalIgnoreCase));
+            var retained = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            retained.Add(currentFile?.FullName ?? Path.Combine(verifiedDirectory, $"{currentAssetIdentity}-SmartBpModule.7z"));
+            foreach (var file in verifiedFiles)
+            {
+                if (retained.Count >= maxVerifiedEntries) break;
+                retained.Add(file.FullName);
+            }
+
+            foreach (var file in verifiedFiles)
+            {
+                if (retained.Contains(file.FullName)) continue;
+                try
+                {
+                    if ((File.GetAttributes(file.FullName) & FileAttributes.ReparsePoint) != 0) continue;
+                    // On Windows, an archive lease opened with FileShare.Read prevents
+                    // deletion here, so an active install transaction keeps its file.
+                    File.Delete(file.FullName);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _logger.LogDebug(ex, "Could not prune a SmartBP verified archive still in use. Path={Path}", file.FullName);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Could not inspect the SmartBP verified archive cache. Directory={Directory}", verifiedDirectory);
+        }
+
+        try
+        {
+            foreach (var sourceDirectory in Directory.EnumerateDirectories(partialDirectory, "*", SearchOption.TopDirectoryOnly))
+            {
+                if ((File.GetAttributes(sourceDirectory) & FileAttributes.ReparsePoint) != 0) continue;
+                var identities = Directory.EnumerateDirectories(sourceDirectory, "*", SearchOption.TopDirectoryOnly)
+                    .Where(path => (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0)
+                    .OrderByDescending(Directory.GetLastWriteTimeUtc)
+                    .ToArray();
+                var currentIdentityDirectory = identities.FirstOrDefault(path =>
+                    string.Equals(Path.GetFileName(path), currentAssetIdentity, StringComparison.OrdinalIgnoreCase));
+                var retained = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                retained.Add(currentIdentityDirectory ?? Path.Combine(sourceDirectory, currentAssetIdentity));
+                foreach (var identityDirectory in identities)
+                {
+                    if (retained.Count >= maxPartialIdentitiesPerSource) break;
+                    retained.Add(identityDirectory);
+                }
+
+                foreach (var identityDirectory in identities)
+                {
+                    if (retained.Contains(identityDirectory)) continue;
+                    try
+                    {
+                        if (ContainsReparsePoint(identityDirectory) || HasLockedPartial(identityDirectory)) continue;
+                        Directory.Delete(identityDirectory, recursive: true);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        _logger.LogDebug(ex, "Could not prune an obsolete SmartBP partial download. Directory={Directory}", identityDirectory);
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Could not inspect SmartBP partial download cache. Directory={Directory}", partialDirectory);
+        }
+    }
+
+    private static bool IsVerifiedCacheFileName(string fileName) =>
+        fileName.Length > 65 && fileName[64] == '-' && fileName[..64].All(Uri.IsHexDigit);
+
+    private static bool ContainsReparsePoint(string root)
+    {
+        var pending = new Stack<string>();
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            foreach (var entry in Directory.EnumerateFileSystemEntries(pending.Pop()))
+            {
+                var attributes = File.GetAttributes(entry);
+                if ((attributes & FileAttributes.ReparsePoint) != 0) return true;
+                if ((attributes & FileAttributes.Directory) != 0) pending.Push(entry);
+            }
+        }
+        return false;
+    }
+
+    private static bool HasLockedPartial(string root)
+    {
+        foreach (var partialPath in Directory.EnumerateFiles(root, "*.download.part", SearchOption.AllDirectories))
+        {
+            using var stream = new FileStream(partialPath, FileMode.Open, FileAccess.Read, FileShare.None);
+        }
+        return false;
     }
 
     /// <summary>为当前目标创建带所有权标记的同卷 SmartBP 下载与解压工作目录。</summary>
@@ -493,23 +642,75 @@ public sealed class SmartBpReleaseAssetCoordinator
         return output.ToArray();
     }
 
-    private static async Task<bool> IsVerifiedArchiveAsync(string path, SmartBpModuleAsset asset, CancellationToken token)
+    private static async Task<ArchiveCheck> TryOpenVerifiedArchiveAsync(
+        string path,
+        string workingRoot,
+        SmartBpModuleAsset asset,
+        string source,
+        bool reusedCache,
+        CancellationToken token)
     {
-        if (!File.Exists(path) || new FileInfo(path).Length != asset.Size) return false;
+        if (!File.Exists(path)) return new ArchiveCheck(null, 0, string.Empty);
         if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
             throw new IOException("The verified SmartBP archive cache entry is a reparse point.");
-        return string.Equals(await ComputeSha256Async(path, token).ConfigureAwait(false), asset.Sha256, StringComparison.OrdinalIgnoreCase);
+
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1024 * 1024,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        try
+        {
+            var actualSize = stream.Length;
+            if (actualSize != asset.Size)
+            {
+                stream.Dispose();
+                return new ArchiveCheck(null, actualSize, string.Empty);
+            }
+
+            var actualSha256 = await ComputeSha256Async(stream, token).ConfigureAwait(false);
+            if (!string.Equals(actualSha256, asset.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                stream.Dispose();
+                return new ArchiveCheck(null, actualSize, actualSha256);
+            }
+
+            stream.Position = 0;
+            return new ArchiveCheck(
+                new SmartBpVerifiedArchive(path, workingRoot, source, actualSize, actualSha256, reusedCache, stream),
+                actualSize,
+                actualSha256);
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
     }
 
-    private static async Task<string> ComputeSha256Async(string path, CancellationToken token)
+    private static async Task<string> ComputeSha256Async(Stream stream, CancellationToken token)
     {
-        await using var stream = File.OpenRead(path);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var buffer = new byte[1024 * 1024];
         int read;
         while ((read = await stream.ReadAsync(buffer, token).ConfigureAwait(false)) > 0) hash.AppendData(buffer, 0, read);
         return Convert.ToHexString(hash.GetHashAndReset());
     }
+
+    private static bool IsLocalFileSystemFailure(Exception exception)
+    {
+        if (exception is AggregateException aggregate)
+            return aggregate.Flatten().InnerExceptions.Any(IsLocalFileSystemFailure);
+        if (exception is HttpRequestException or WebException or SocketException or TimeoutException or TaskCanceledException)
+            return false;
+        if (exception is UnauthorizedAccessException or SecurityException or DriveNotFoundException or DirectoryNotFoundException or FileNotFoundException or PathTooLongException)
+            return true;
+        if (exception is IOException ioException)
+        {
+            var win32Code = ioException.HResult & 0xffff;
+            return win32Code is 2 or 3 or 5 or 15 or 19 or 21 or 32 or 39 or 112 or 1117 or 1120;
+        }
+        return exception.InnerException is not null && IsLocalFileSystemFailure(exception.InnerException);
+    }
+
+    private readonly record struct ArchiveCheck(SmartBpVerifiedArchive? Archive, long ActualSize, string ActualSha256);
 
     private static void EnsureTargetVolumeSpace(string targetParent, long archiveSize, int copies)
     {
@@ -522,14 +723,15 @@ public sealed class SmartBpReleaseAssetCoordinator
     /// <summary>在开始解压前按同卷缓存、候选目录与事务副本估算剩余空间。</summary>
     /// <param name="targetRoot">模块安装目标。</param>
     /// <param name="archiveSize">已验证归档的字节数。</param>
-    public void EnsureExtractionSpace(string targetRoot, long archiveSize)
+    public void EnsureExtractionSpace(string targetRoot, long archiveSize, bool archiveAlreadyCached = false)
     {
         var target = Path.GetFullPath(targetRoot);
         var parent = Path.GetDirectoryName(target)!;
         EnsurePathHasNoReparsePoints(parent);
         var drive = new DriveInfo(Path.GetPathRoot(parent)!);
         long currentSize = Directory.Exists(target) ? GetDirectorySize(target) : 0;
-        var required = checked(archiveSize * 5 + currentSize + 256L * 1024 * 1024);
+        var additionalArchiveCopies = archiveAlreadyCached ? 4 : 5;
+        var required = checked(archiveSize * additionalArchiveCopies + currentSize + 256L * 1024 * 1024);
         if (drive.AvailableFreeSpace < required)
             throw new IOException($"Insufficient free space on target volume {drive.Name} before SmartBP extraction. Required about {required} bytes; available {drive.AvailableFreeSpace} bytes.");
     }

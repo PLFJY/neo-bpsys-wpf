@@ -46,9 +46,15 @@ internal sealed class RapidOcrModelManifestProvider(
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true }, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidDataException("RapidOCR model manifest is empty.");
         if (manifest.SchemaVersion != 1 || manifest.Models.Count == 0 ||
-            manifest.Models.Any(profile => string.IsNullOrWhiteSpace(profile.Id) || string.IsNullOrWhiteSpace(profile.Version) ||
-                GetAssets(profile).Any(asset => string.IsNullOrWhiteSpace(asset.FileName) ||
-                    !Uri.TryCreate(asset.DownloadUrl, UriKind.Absolute, out _))))
+            manifest.Models.Any(profile => profile is null ||
+                !RapidOcrModelAssetManager.IsSafeModelFileName(profile.Id) || string.IsNullOrWhiteSpace(profile.Version) ||
+                GetAssets(profile).Any(asset => asset is null ||
+                    !RapidOcrModelAssetManager.IsSafeModelFileName(asset.FileName) ||
+                    !Uri.TryCreate(asset.DownloadUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
+                    !RapidOcrModelAssetManager.IsSha256(asset.Sha256) ||
+                    string.IsNullOrWhiteSpace(asset.RemotePath) ||
+                    asset.Transform is not "Direct" and not "PaddleCharacterDictionaryYaml")) ||
+            manifest.Models.Select(profile => profile.Id).Distinct(StringComparer.Ordinal).Count() != manifest.Models.Count)
             throw new InvalidDataException("Unsupported or invalid RapidOCR model manifest.");
         lock (_cacheGate)
         {
@@ -87,6 +93,10 @@ internal sealed class RapidOcrModelAssetManager(
     private const string OfficialManifestUrl =
         "https://raw.githubusercontent.com/RapidAI/RapidOCR/refs/heads/main/python/rapidocr/default_models.yaml";
     private const string DownloadFailure = "RapidOCR model download failed. Please verify the official ModelScope URL and file integrity.";
+    private readonly SemaphoreSlim _operationLock = new(1, 1);
+    private readonly object _modelUseGate = new();
+    private readonly Dictionary<string, int> _activeModelUses = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _modelsBeingReplaced = new(StringComparer.Ordinal);
     private CancellationTokenSource? _downloadCts;
     private IFileDownloadOperation? _currentDownload;
 
@@ -137,9 +147,10 @@ internal sealed class RapidOcrModelAssetManager(
     public async Task<RapidOcrModelStatus> GetStatusAsync(CancellationToken cancellationToken = default)
     {
         var profile = await GetProfileAsync(settings.Settings.SelectedRapidOcrModelId, cancellationToken).ConfigureAwait(false);
+        RecoverInterruptedDirectoryCommit(profile);
         var paths = GetPaths(profile);
         var missing = GetAssets(profile)
-            .Where(item => !File.Exists(Path.Combine(paths.Directory, Path.GetFileName(item.Asset.FileName))))
+            .Where(item => !IsInstalledAssetUsable(Path.Combine(paths.Directory, Path.GetFileName(item.Asset.FileName))))
             .Select(item => item.Asset.FileName)
             .ToArray();
         var isInstalled = missing.Length == 0;
@@ -150,7 +161,8 @@ internal sealed class RapidOcrModelAssetManager(
         var hasUpdate = isInstalled && (installed == null ||
             !string.Equals(installed.ProfileId, profile.Id, StringComparison.Ordinal) ||
             !string.Equals(installed.Version, profile.Version, StringComparison.OrdinalIgnoreCase) ||
-            !string.Equals(installed.ManifestFingerprint, fingerprint, StringComparison.OrdinalIgnoreCase));
+            !string.Equals(installed.ManifestFingerprint, fingerprint, StringComparison.OrdinalIgnoreCase) ||
+            installed.Files is { Count: > 0 } && !InstalledFileLengthsMatch(paths.Directory, installed.Files));
         Status = new(profile.Id, paths.Directory, isInstalled, missing, false,
             installed?.Version, profile.Version, hasUpdate);
         return Status;
@@ -158,13 +170,25 @@ internal sealed class RapidOcrModelAssetManager(
 
     public async Task InstallAsync(string profileId, CancellationToken cancellationToken = default)
     {
-        if (_downloadCts != null) throw new InvalidOperationException("A RapidOCR model download is already active.");
-        var profile = await GetProfileAsync(profileId, cancellationToken).ConfigureAwait(false);
-        _downloadCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var finalRoot = GetPaths(profile).Directory;
-        var temporaryRoot = finalRoot + ".install-download";
+        await _operationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        CancellationTokenSource? installCts = null;
+        IDisposable? replacementLease = null;
+        string? temporaryRoot = null;
+        string? profileForLog = profileId;
         try
         {
+            var profile = await GetProfileAsync(profileId, cancellationToken).ConfigureAwait(false);
+            profileForLog = profile.Id;
+            RecoverInterruptedDirectoryCommit(profile);
+            replacementLease = BeginModelReplacement(profile.Id);
+            installCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            _downloadCts = installCts;
+            var fingerprint = ComputeProfileFingerprint(profile);
+            var finalRoot = GetPaths(profile).Directory;
+            var parentRoot = Path.GetDirectoryName(finalRoot)!;
+            temporaryRoot = Path.Combine(parentRoot, $".{profile.Id}.install-{fingerprint[..16]}");
+            var backupRoot = Path.Combine(parentRoot, $".{profile.Id}.backup-{Guid.NewGuid():N}");
+
             Directory.CreateDirectory(temporaryRoot);
             var assets = GetAssets(profile).ToArray();
             for (var index = 0; index < assets.Length; index++)
@@ -172,25 +196,57 @@ internal sealed class RapidOcrModelAssetManager(
                 var item = assets[index];
                 var from = index * 100D / assets.Length;
                 var to = (index + 1) * 100D / assets.Length;
-                await DownloadAssetAsync(item.Asset, temporaryRoot, from, to, _downloadCts.Token).ConfigureAwait(false);
+                await DownloadAssetAsync(item.Asset, temporaryRoot, from, to, installCts.Token).ConfigureAwait(false);
+            }
+
+            var installedFiles = new List<RapidOcrInstallFile>();
+            foreach (var item in assets)
+            {
+                var fileName = Path.GetFileName(item.Asset.FileName);
+                var path = Path.Combine(temporaryRoot, fileName);
+                if (!IsInstalledAssetUsable(path))
+                    throw new InvalidDataException($"RapidOCR asset '{fileName}' is missing or empty after download.");
+                await using var stream = File.OpenRead(path);
+                installedFiles.Add(new(fileName, stream.Length,
+                    Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, installCts.Token))));
             }
 
             var installManifest = new RapidOcrInstallManifest(
                 profile.Id,
                 profile.Version,
-                ComputeProfileFingerprint(profile),
-                DateTimeOffset.UtcNow);
+                fingerprint,
+                DateTimeOffset.UtcNow,
+                installedFiles);
             await File.WriteAllTextAsync(
                 Path.Combine(temporaryRoot, InstallManifestFileName),
                 JsonSerializer.Serialize(installManifest, new JsonSerializerOptions { WriteIndented = true }),
-                _downloadCts.Token).ConfigureAwait(false);
+                installCts.Token).ConfigureAwait(false);
 
-            Directory.CreateDirectory(Path.GetDirectoryName(finalRoot)!);
-            if (Directory.Exists(finalRoot)) Directory.Delete(finalRoot, true);
-            Directory.Move(temporaryRoot, finalRoot);
+            installCts.Token.ThrowIfCancellationRequested();
+            CommitProfileDirectory(temporaryRoot, finalRoot, backupRoot, profile.Id);
+            temporaryRoot = null;
+            var previousProfileId = settings.Settings.SelectedRapidOcrModelId;
             settings.Settings.SelectedRapidOcrModelId = profile.Id;
-            await settings.SaveAsync(_downloadCts.Token).ConfigureAwait(false);
-            await GetStatusAsync(_downloadCts.Token).ConfigureAwait(false);
+            try
+            {
+                await settings.SaveAsync(installCts.Token).ConfigureAwait(false);
+            }
+            catch
+            {
+                settings.Settings.SelectedRapidOcrModelId = previousProfileId;
+                RollBackProfileDirectory(finalRoot, backupRoot, profile.Id);
+                throw;
+            }
+            try
+            {
+                DeleteDirectoryIfExists(backupRoot);
+                CleanupProfileBackups(parentRoot, profile.Id, backupRoot);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "RapidOCR profile was committed but obsolete backup cleanup failed. Profile={ProfileId}, Backup={BackupDirectory}", profile.Id, backupRoot);
+            }
+            await GetStatusAsync(installCts.Token).ConfigureAwait(false);
             Raise(new(false, 100, "SmartBpOcrStatusInstalled"));
             logger.LogInformation("RapidOCR profile installed. Profile={ProfileId}, Directory={Directory}", profile.Id, finalRoot);
         }
@@ -201,7 +257,7 @@ internal sealed class RapidOcrModelAssetManager(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "RapidOCR profile installation failed. Profile={ProfileId}", profile.Id);
+            logger.LogError(ex, "RapidOCR profile installation failed. Profile={ProfileId}", profileForLog);
             Raise(new(false, null, "SmartBpDownloadFailedSimple", ErrorMessage: $"{DownloadFailure} {ex.Message}"));
             throw new InvalidOperationException(DownloadFailure, ex);
         }
@@ -209,26 +265,48 @@ internal sealed class RapidOcrModelAssetManager(
         {
             try
             {
-                if (Directory.Exists(temporaryRoot)
+                if (temporaryRoot is not null && Directory.Exists(temporaryRoot)
                     && !Directory.EnumerateFiles(temporaryRoot, "*.download.part", SearchOption.AllDirectories).Any())
                     Directory.Delete(temporaryRoot, true);
             }
             finally
             {
-                _downloadCts?.Dispose();
                 _downloadCts = null;
+                installCts?.Dispose();
+                replacementLease?.Dispose();
+                _operationLock.Release();
             }
         }
     }
 
     public async Task DeleteAsync(string profileId, CancellationToken cancellationToken = default)
     {
-        if (_downloadCts != null) throw new InvalidOperationException("Cannot delete RapidOCR models while downloading.");
-        var profile = await GetProfileAsync(profileId, cancellationToken).ConfigureAwait(false);
-        var directory = GetPaths(profile).Directory;
-        await Task.Run(() => { if (Directory.Exists(directory)) Directory.Delete(directory, true); }, cancellationToken).ConfigureAwait(false);
-        await GetStatusAsync(cancellationToken).ConfigureAwait(false);
-        Raise(new(false, null, "SmartBpOcrStatusMissing"));
+        await _operationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        IDisposable? replacementLease = null;
+        try
+        {
+            var profile = await GetProfileAsync(profileId, cancellationToken).ConfigureAwait(false);
+            replacementLease = BeginModelReplacement(profile.Id);
+            var directory = GetPaths(profile).Directory;
+            var trash = directory + $".delete-{Guid.NewGuid():N}";
+            if (Directory.Exists(directory))
+            {
+                Directory.Move(directory, trash);
+                try { Directory.Delete(trash, true); }
+                catch
+                {
+                    if (!Directory.Exists(directory) && Directory.Exists(trash)) Directory.Move(trash, directory);
+                    throw;
+                }
+            }
+            await GetStatusAsync(cancellationToken).ConfigureAwait(false);
+            Raise(new(false, null, "SmartBpOcrStatusMissing"));
+        }
+        finally
+        {
+            replacementLease?.Dispose();
+            _operationLock.Release();
+        }
     }
 
     public void Cancel() => _downloadCts?.Cancel();
@@ -242,8 +320,182 @@ internal sealed class RapidOcrModelAssetManager(
         var status = await GetStatusAsync(cancellationToken).ConfigureAwait(false);
         if (!status.IsInstalled) throw new FileNotFoundException($"Managed RapidOCR Chinese model is missing: {string.Join(", ", status.MissingFiles)}");
         var profile = await GetProfileAsync(status.ProfileId, cancellationToken).ConfigureAwait(false);
+        var manifest = await ReadInstallManifestAsync(status.ModelDirectory, cancellationToken).ConfigureAwait(false);
+        if (manifest?.Files is { Count: > 0 })
+        {
+            var expectedFileNames = GetAssets(profile).Select(item => Path.GetFileName(item.Asset.FileName))
+                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToArray();
+            var manifestFileNames = manifest.Files.Select(file => file.FileName)
+                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToArray();
+            if (!expectedFileNames.SequenceEqual(manifestFileNames, StringComparer.OrdinalIgnoreCase))
+                throw new InvalidDataException("RapidOCR installed-content manifest does not match the selected model bundle.");
+            await ValidateInstalledContentAsync(status.ModelDirectory, manifest, cancellationToken).ConfigureAwait(false);
+        }
         return GetPaths(profile);
     }
+
+    public IDisposable AcquireModelUse(string profileId)
+    {
+        lock (_modelUseGate)
+        {
+            if (_modelsBeingReplaced.Contains(profileId))
+                throw new IOException($"RapidOCR model '{profileId}' is being installed or deleted.");
+            _activeModelUses.TryGetValue(profileId, out var count);
+            _activeModelUses[profileId] = count + 1;
+            return new ModelUseLease(this, profileId);
+        }
+    }
+
+    private IDisposable BeginModelReplacement(string profileId)
+    {
+        lock (_modelUseGate)
+        {
+            if (_activeModelUses.GetValueOrDefault(profileId) > 0)
+                throw new InvalidOperationException($"RapidOCR model '{profileId}' is active in an ONNX session and cannot be changed until the session is released.");
+            if (!_modelsBeingReplaced.Add(profileId))
+                throw new InvalidOperationException($"RapidOCR model '{profileId}' is already being changed.");
+            return new ModelReplacementLease(this, profileId);
+        }
+    }
+
+    private void ReleaseModelUse(string profileId)
+    {
+        lock (_modelUseGate)
+        {
+            if (!_activeModelUses.TryGetValue(profileId, out var count)) return;
+            if (count <= 1) _activeModelUses.Remove(profileId);
+            else _activeModelUses[profileId] = count - 1;
+        }
+    }
+
+    private void EndModelReplacement(string profileId)
+    {
+        lock (_modelUseGate)
+            _modelsBeingReplaced.Remove(profileId);
+    }
+
+    private void RecoverInterruptedDirectoryCommit(RapidOcrModelProfile profile)
+    {
+        lock (_modelUseGate)
+        {
+            if (_modelsBeingReplaced.Contains(profile.Id) || _activeModelUses.GetValueOrDefault(profile.Id) > 0)
+                return;
+        }
+
+        var finalRoot = GetPaths(profile).Directory;
+        if (Directory.Exists(finalRoot)) return;
+        var parentRoot = Path.GetDirectoryName(finalRoot)!;
+        if (!Directory.Exists(parentRoot)) return;
+        var backup = Directory.EnumerateDirectories(parentRoot, $".{profile.Id}.backup-*", SearchOption.TopDirectoryOnly)
+            .OrderByDescending(Directory.GetLastWriteTimeUtc)
+            .FirstOrDefault(directory => GetAssets(profile).All(item =>
+            {
+                var path = Path.Combine(directory, Path.GetFileName(item.Asset.FileName));
+                return IsInstalledAssetUsable(path);
+            }));
+        if (backup is null) return;
+
+        Directory.Move(backup, finalRoot);
+        logger.LogWarning("Recovered a previous RapidOCR profile after an interrupted directory swap. Profile={ProfileId}, Directory={Directory}",
+            profile.Id, finalRoot);
+    }
+
+    private void CleanupProfileBackups(string parentRoot, string profileId, string keepPath)
+    {
+        foreach (var backup in Directory.EnumerateDirectories(parentRoot, $".{profileId}.backup-*", SearchOption.TopDirectoryOnly))
+        {
+            if (string.Equals(backup, keepPath, StringComparison.OrdinalIgnoreCase)) continue;
+            try { Directory.Delete(backup, recursive: true); }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Could not remove an obsolete RapidOCR backup. Profile={ProfileId}, Directory={Directory}", profileId, backup);
+            }
+        }
+    }
+
+    private void CommitProfileDirectory(string temporaryRoot, string finalRoot, string backupRoot, string profileId)
+    {
+        lock (_modelUseGate)
+        {
+            if (_activeModelUses.GetValueOrDefault(profileId) > 0)
+                throw new InvalidOperationException($"RapidOCR model '{profileId}' became active while the replacement was staged.");
+        }
+
+        var hadPrevious = Directory.Exists(finalRoot);
+        if (hadPrevious) Directory.Move(finalRoot, backupRoot);
+        try
+        {
+            Directory.Move(temporaryRoot, finalRoot);
+        }
+        catch
+        {
+            if (hadPrevious && !Directory.Exists(finalRoot) && Directory.Exists(backupRoot))
+                Directory.Move(backupRoot, finalRoot);
+            throw;
+        }
+    }
+
+    private void RollBackProfileDirectory(string finalRoot, string backupRoot, string profileId)
+    {
+        lock (_modelUseGate)
+        {
+            if (_activeModelUses.GetValueOrDefault(profileId) > 0)
+                throw new InvalidOperationException($"RapidOCR model '{profileId}' became active during rollback.");
+        }
+        DeleteDirectoryIfExists(finalRoot);
+        if (Directory.Exists(backupRoot)) Directory.Move(backupRoot, finalRoot);
+    }
+
+    private static bool IsInstalledAssetUsable(string path)
+    {
+        try { return File.Exists(path) && new FileInfo(path).Length > 0; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    private static bool InstalledFileLengthsMatch(string directory, IReadOnlyList<RapidOcrInstallFile> files)
+    {
+        foreach (var file in files)
+        {
+            if (!IsSafeModelFileName(file.FileName)) return false;
+            var path = Path.Combine(directory, file.FileName);
+            if (!File.Exists(path) || new FileInfo(path).Length != file.Length) return false;
+        }
+        return true;
+    }
+
+    private static async Task ValidateInstalledContentAsync(
+        string directory,
+        RapidOcrInstallManifest manifest,
+        CancellationToken cancellationToken)
+    {
+        foreach (var entry in manifest.Files!)
+        {
+            if (!IsSafeModelFileName(entry.FileName) || entry.Length <= 0 || !IsSha256(entry.Sha256))
+                throw new InvalidDataException("RapidOCR installed-content manifest contains an invalid file entry.");
+            var path = Path.Combine(directory, entry.FileName);
+            await using var stream = File.OpenRead(path);
+            if (stream.Length != entry.Length)
+                throw new InvalidDataException($"RapidOCR model asset size changed after installation: {entry.FileName}.");
+            var actual = Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, cancellationToken));
+            if (!string.Equals(actual, entry.Sha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"RapidOCR model asset integrity check failed: {entry.FileName}.");
+        }
+    }
+
+    private static void DeleteDirectoryIfExists(string path)
+    {
+        if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
+    }
+
+    internal static bool IsSafeModelFileName(string? fileName) =>
+        !string.IsNullOrWhiteSpace(fileName) &&
+        string.Equals(Path.GetFileName(fileName), fileName, StringComparison.Ordinal) &&
+        fileName is not "." and not ".." &&
+        fileName.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.');
+
+    internal static bool IsSha256(string? value) =>
+        value is { Length: 64 } && value.All(Uri.IsHexDigit);
 
     /// <summary>
     /// 按 profile ID 读取 RapidOCR 模型 profile。
@@ -251,8 +503,14 @@ internal sealed class RapidOcrModelAssetManager(
     private async Task<RapidOcrModelProfile> GetProfileAsync(string profileId, CancellationToken cancellationToken)
     {
         var profiles = await GetAvailableProfilesAsync(cancellationToken).ConfigureAwait(false);
-        return profiles.SingleOrDefault(profile => string.Equals(profile.Id, profileId, StringComparison.Ordinal))
+        var profile = profiles.SingleOrDefault(profile => string.Equals(profile.Id, profileId, StringComparison.Ordinal))
             ?? throw new InvalidDataException($"RapidOCR profile '{profileId}' is not present in the manifest.");
+        if (!IsSafeModelFileName(profile.Id) || GetAssets(profile).Any(item =>
+                !IsSafeModelFileName(item.Asset.FileName) ||
+                !Uri.TryCreate(item.Asset.DownloadUrl, UriKind.Absolute, out var uri) ||
+                uri.Scheme != Uri.UriSchemeHttps || !IsSha256(item.Asset.Sha256)))
+            throw new InvalidDataException($"RapidOCR profile '{profileId}' has invalid asset identity or integrity metadata.");
+        return profile;
     }
 
     /// <summary>
@@ -338,9 +596,9 @@ internal sealed class RapidOcrModelAssetManager(
 
     private static void ValidateSha256(byte[] bytes, string? expected, string path)
     {
-        if (string.IsNullOrWhiteSpace(expected)) return;
+        if (!IsSha256(expected)) throw new InvalidDataException($"RapidOCR asset '{path}' has no valid SHA-256 metadata.");
         var actual = Convert.ToHexStringLower(SHA256.HashData(bytes));
-        if (!string.Equals(actual, expected.Trim(), StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(actual, expected!.Trim(), StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException($"SHA256 validation failed for {path}.");
     }
 
@@ -399,9 +657,24 @@ internal sealed class RapidOcrModelAssetManager(
         catch (ObjectDisposedException) { }
     }
 
+    private sealed class ModelUseLease(RapidOcrModelAssetManager owner, string profileId) : IDisposable
+    {
+        private RapidOcrModelAssetManager? _owner = owner;
+        public void Dispose() => Interlocked.Exchange(ref _owner, null)?.ReleaseModelUse(profileId);
+    }
+
+    private sealed class ModelReplacementLease(RapidOcrModelAssetManager owner, string profileId) : IDisposable
+    {
+        private RapidOcrModelAssetManager? _owner = owner;
+        public void Dispose() => Interlocked.Exchange(ref _owner, null)?.EndModelReplacement(profileId);
+    }
+
     private sealed record RapidOcrInstallManifest(
         string ProfileId,
         string Version,
         string ManifestFingerprint,
-        DateTimeOffset InstalledAt);
+        DateTimeOffset InstalledAt,
+        IReadOnlyList<RapidOcrInstallFile>? Files = null);
+
+    private sealed record RapidOcrInstallFile(string FileName, long Length, string Sha256);
 }

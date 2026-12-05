@@ -94,8 +94,7 @@ public sealed partial class SmartBpModuleManager : IDisposable
     private readonly IFileDownloadService _fileDownloadService;
     private readonly SmartBpReleaseAssetCoordinator? _releaseAssetCoordinator;
     private static readonly object NativeSearchPathSync = new();
-    private static readonly HashSet<string> RegisteredNativeSearchDirectories = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly Dictionary<string, IntPtr> PreloadedNativeLibraries = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, IntPtr> RegisteredNativeSearchDirectories = new(StringComparer.OrdinalIgnoreCase);
     private ISmartBpModuleEntryPoint? _entryPoint;
     private IReadOnlyList<SmartBpFeatureCommand> _featureCommands = [];
     private ISmartBpPostGameRecognitionProgressSource? _postGameRecognitionProgressSource;

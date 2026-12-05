@@ -68,16 +68,22 @@ public sealed class SmartBpModuleNativeDependencyTest : IDisposable
     }
 
     [Fact]
-    public void FindModuleUnmanagedLibraryPath_FindsModuleOwnedPaddleCpuRuntime()
+    public void FindModuleUnmanagedLibraryPath_DoesNotSearchHistoricalPaddleCpuRuntimes()
     {
-        var nativeRoot = Path.Combine(_root, "Runtime", "Paddle", "cpu", "3.3.1.70", "native");
-        Directory.CreateDirectory(nativeRoot);
-        var expected = Path.Combine(nativeRoot, "paddle_inference_c.dll");
-        File.WriteAllBytes(expected, []);
+        var historicalRoots = new[] { "3.3.1.70", "3.2.2.0" }
+            .Select(version => Path.Combine(_root, "Runtime", "Paddle", "cpu", version, "native"))
+            .ToArray();
+        foreach (var nativeRoot in historicalRoots)
+        {
+            Directory.CreateDirectory(nativeRoot);
+            File.WriteAllBytes(Path.Combine(nativeRoot, "paddle_inference_c.dll"), []);
+        }
 
         var actual = SmartBpModuleManager.FindModuleUnmanagedLibraryPath(_root, "paddle_inference_c");
 
-        Assert.Equal(expected, actual);
+        Assert.Null(actual);
+        Assert.All(historicalRoots, nativeRoot =>
+            Assert.DoesNotContain(nativeRoot, SmartBpModuleManager.GetModuleNativeSearchDirectories(_root), StringComparer.OrdinalIgnoreCase));
     }
 
     [Fact]

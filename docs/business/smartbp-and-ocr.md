@@ -76,8 +76,8 @@ public interface ISmartBpService
 | --- | --- |
 | 赛后数据 OCR 自动回填 | 已经成熟且可用 |
 | PaddleOCR BP 状态识别 | 默认 OCR Provider；读取文字与边界框，本地解析阶段、禁用、选择与玩家 ID |
-| Tesseract BP 状态识别 | 可选 OCR Provider；可在 SmartBP 页面勾选下载 `chi_sim`/`eng`/`jpn` 到 SmartBP 模块目录，不会自动回退到 Paddle |
-| RapidOCR BP 状态识别 | 可选本地 OCR Provider；使用 SmartBP 托管的中文 det/cls/rec/dict 资产，不会自动回退到其他 Provider |
+| Tesseract BP 状态识别 | 可选 OCR Provider；可在 SmartBP 页面下载 `chi_sim`/`eng`/`jpn`。当前首选 Provider 未就绪或识别失败时会临时尝试其他已启用且就绪的 Provider |
+| RapidOCR BP 状态识别 | 可选本地 OCR Provider；使用 SmartBP 托管的 det/cls/rec/dict 资产；首选 Provider 未就绪或识别失败时会临时尝试其他已启用且就绪的 Provider |
 | 本地视觉模型 + llama.cpp BP 状态识别 | 已从 SmartBP 模块移除；BP 状态识别仅支持 OCR Provider |
 | GameGuidance 自动追赶 | 可选；按工作流槽位逐步前进，不跨过未完成的 Ban/Pick 步骤 |
 | 识别结果自动应用 | 可选；仅通过 `ICharacterSelectionService` 应用高置信度且已解析的当前帧角色证据，或在引导落后时由同局短时帧安全补充的遗漏证据 |
@@ -143,9 +143,9 @@ SmartBP 页面先显示宿主侧页面壳。模块未加载时，内容区域显
 
 旧包未声明完整性清单时，不补写或猜测摘要，只探测既有核心 OCR 托管依赖、CPU native 库和内置区域配置。该探针能识别常见残缺包，但无法证明所有旧文件的内容正确。发现模块残缺、清单损坏或恢复失败时，未加载状态提供“重新下载并修复”；已有 OCR 模型和用户配置保留，完整下载归档仍可按摘要复用，不会因为残缺目录存在就阻止重装。
 
-宿主使用独立 `AssemblyLoadContext` 加载模块。托管依赖优先复用宿主程序集，再从模块根目录解析；OpenCvSharp、PaddleInference 等原生依赖则从模块的 `runtimes/{Rid}/native/` 目录解析，并兼容位于模块根目录的原生 DLL。模块发布和迁移时必须保留 `runtimes` 目录结构，否则托管包装程序集存在也无法初始化对应 native runtime。
+宿主使用独立、不可卸载的 `AssemblyLoadContext` 加载模块。`AssemblyDependencyResolver` 按入口程序集的依赖清单解析模块私有依赖；宿主共享程序集来自显式共享清单，并逐项校验程序集身份。缺少私有依赖时不再无边界探测默认上下文。OpenCvSharp、PaddleInference 等原生依赖从模块的 `runtimes/{Rid}/native/` 目录解析，并兼容 Tesseract `x64` 和模块根目录中的原生 DLL。模块发布和迁移时必须保留 `runtimes` 目录结构，否则托管包装程序集存在也无法初始化对应 native runtime。
 
-模块可以与主程序位于不同磁盘，加载时先把模块根目录标准化为绝对路径，后续程序集、OCR 模型和资源都基于实际模块根目录解析，不修改进程工作目录。原生库搜索只加入支持的 `runtimes/win-x64/native`、Tesseract `x64`、模块自带 CPU Paddle runtime 及模块根目录，不枚举其他平台或架构的目录；加载原生库时显式包含该 DLL 所在目录，以解析同目录的传递依赖。Tesseract 通过自身的 `CustomSearchPath` 指向模块根目录，由包装库追加 `x64`；模型注册表在模块服务构建前绑定宿主提供的模块模型路径。识别设置仍属于用户配置，保存在 APPDATA，与模块所在盘无关。
+模块可以与主程序位于不同磁盘，加载时先把模块根目录标准化为绝对路径，后续程序集、OCR 模型和资源都基于实际模块根目录解析，不修改进程工作目录。通用 native 搜索只注册支持的 `runtimes/win-x64/native`、Tesseract `x64` 和模块根目录；Paddle Bootstrapper 只注册本次选定的 CPU 或 CUDA Runtime 及对应 CUDA/cuDNN 依赖，不枚举历史 CPU 版本、不预加载 ONNX DLL，也不修改进程 `PATH`。`AddDllDirectory` cookie 与已加载 native 句柄保留到进程结束；显式加载库时使用所在目录解析传递依赖。Tesseract 通过 `CustomSearchPath` 指向模块根目录，由包装库追加 `x64`；模型注册表在模块服务构建前绑定宿主提供的模块模型路径。识别设置仍属于用户配置，保存在 APPDATA，与模块所在盘无关。
 
 Paddle 文件路径接口依赖 ANSI 编码，模型目录含中文等非 ASCII 字符时，可能在 `PD_ConfigSetModel` 抛出原生异常。此时由 .NET 从原目录读取模型，通过 Paddle 官方内存接口创建 det/cls/rec Predictor，保留原来的版本、输入 Shape、识别字典及 PIR executor 设置；不复制到另一个模型缓存，也不重写用户路径或模型内容。ASCII 路径继续采用原文件加载流程。
 
@@ -159,7 +159,7 @@ Release 构建只检查当前应用版本对应的 tag，不会获取最新 rele
 
 归档每个来源最多尝试 3 次：首次使用 4 分片并发，失败后改为单连接重试，并按 500/1000 ms 退避；用户取消会结束清单、重试等待、来源切换、下载、校验、解压与安装准备。每个来源有独立 partial 目录，缓存身份包含 tag、文件名、大小和 SHA-256。完整归档只有大小和 SHA-256 均通过后才进入已验证缓存。下载缓存与解压工作区位于所选模块目标的同卷私有兄弟目录，不进入活动模块或所有权清单。解压前估算目标卷空间，候选目录准备时再按实际大小校验空间。
 
-下载页面显示当前阶段、来源和速度。事务提交开始前可以取消下载与准备；提交过程完成后，若取消阻止后续激活，则记录待激活目标，保留一致的事务供重启恢复。成功激活后的目录清理独立于 Runtime 激活；清理异常不释放已加载模块。安装失败且无兼容备份时，保留事务和诊断，下一次新候选完整准备后才能替换旧记录；目录迁移失败会校验并恢复原 `SourceRoot`。OCR 模型在迁移时按模型子目录整体选择，完整目录不会因文件修改时间较新而与另一份模型混合。
+下载页面显示当前阶段、来源和速度。事务提交开始前可以取消下载与准备；提交过程完成后，若取消阻止后续激活，则记录待激活目标，保留一致的事务供重启恢复。成功激活后的目录清理独立于 Runtime 激活；清理异常不释放已加载模块。安装失败且无兼容备份时，保留事务和诊断，下一次新候选完整准备后才能替换旧记录；目录迁移失败会校验并恢复原 `SourceRoot`。OCR 模型按 Provider 的资产契约同步：Paddle 以模型 bundle 为单位，RapidOCR 以带完整安装清单的 profile 为单位，Tesseract 按语言文件独立合并。损坏的旧资产不会覆盖完整目标；已加载 RapidOCR profile 持有租约期间禁止替换或删除。
 
 远程版本检查只作为更新提示，不阻塞本地模块加载：ABI 兼容性由 `component.json` 的 `RuntimeAbiVersion` 硬性校验保证，本地模块通过目录、RID、ABI、入口程序集及本地完整性校验后加载显示。加载成功后异步拉取远端 manifest，仅在本地版本低于要求版本时通过 `ModuleVersionOutdated` 事件触发 `IInfoBarService` 警告提示用户更新；拉取失败或网络不可达时静默跳过，不影响已加载模块使用。Preview 构建不进行在线检查，主要支持选择本地模块目录或导入 `SmartBpModule.7z` / 旧 `SmartBpModule.zip`。
 
@@ -331,7 +331,7 @@ BanSur[0,1] → PickSur[0,1] → BanSur[2] → PickSur[2]
 
 ### OCR Provider
 
-SmartBP 支持三种 OCR Provider，一次只运行所选 Provider，不提供自动 fallback 或跨 Provider ensemble：
+SmartBP 支持三种相互独立的 OCR Provider。每次请求按用户首选 Provider 排序，首选未启用、模型/Runtime 未就绪或识别抛错时，尝试其他已启用且就绪的 Provider；回退不会改写用户首选设置，也不会把结果拼成跨 Provider ensemble。成功识别时记录实际 Provider，BP 调试诊断包含首选、实际 Provider 和是否发生回退。失败 Provider 进入短时冷却，同一故障状态只记录一次，避免逐帧重复错误。
 
 | Provider | 接口 | 适用场景 | 依赖 |
 | --- | --- | --- | --- |
@@ -339,13 +339,15 @@ SmartBP 支持三种 OCR Provider，一次只运行所选 Provider，不提供�
 | Tesseract | `TesseractOcrProvider : IOcrProvider` | 可选引擎，手动切换 | Tesseract 原生库 + `traineddata` 语言文件 |
 | RapidOCR | `RapidOcrNetProvider : IOcrProvider` | 可选引擎，手动切换 | RapidOcrNet + 托管中文 det/cls/rec/dict |
 
-`SmartBpOcrProviderSelector` 根据 `SmartBpRecognitionSettings.OcrProviderMode` 显式选择当前 Provider。Tesseract 的 `traineddata` 通过 `ITesseractDataAssetManager` 管理。RapidOCR 资产由 `IRapidOcrModelAssetManager` 下载到 `{SmartBpModuleRoot}\OCRModels\RapidOCR\Models\{profileId}`；只有选中 profile 的 det、cls、rec、dict 均存在且 RapidOcrNet 能初始化时才为 ready，不隐式使用包内拉丁模型。
+`SmartBpOcrProviderSelector` 根据 `SmartBpRecognitionSettings.OcrProviderMode` 固定首选 Provider 并产生回退顺序。Provider 和 native 引擎按需初始化；一个 Provider 的构造或 native 初始化失败会记录状态，不阻断模块或其他 Provider。Paddle 的 Predictor 创建、识别、模型切换和释放由同一运行锁串行。Tesseract 首次就绪检查会在需要时初始化本地引擎以验证 native 库和语言数据。RapidOCR 持有活动模型租约，profile 在 ONNX 会话释放前不能删除或替换。Tesseract 的 `traineddata` 通过 `ITesseractDataAssetManager` 管理。RapidOCR 资产由 `IRapidOcrModelAssetManager` 下载到 `{SmartBpModuleRoot}\OCRModels\RapidOCR\Models\{profileId}`；只有选中 profile 的 det、cls、rec、dict 完整、匹配 SHA-256 清单且 RapidOcrNet 能初始化时才为 ready，不隐式使用包内拉丁模型。
 
-RapidOCR manifest 预置中、日、英三个官方组合。检测、分类、识别模型和匹配字典的完整 ModelScope URL 摘自 RapidOCR 官方 `python/rapidocr/default_models.yaml`，不在代码中推导或拼接；模型使用官方 SHA-256，字典固定校验官方文件内容。下载经 `SmartBpParallelDownload` 复用统一服务的暂停、续传、重试和取消能力，并使用稳定下载暂存目录和安装完成后的原子提升。RapidOCR 将 `Mat` 在内存中转换为 `SKBitmap`，输出统一映射到输入粗区域坐标；可选预处理变体只在同尺寸图像上运行并去重。
+RapidOCR manifest 预置中、日、英三个官方组合。检测、分类、识别模型和匹配字典的完整 ModelScope URL 摘自 RapidOCR 官方 `python/rapidocr/default_models.yaml`，不在代码中推导或拼接；四个资产都要求 SHA-256。下载经 `SmartBpParallelDownload` 复用统一服务的暂停、续传、重试和取消能力；在私有 profile 暂存目录校验完整后，按同卷目录换名提交并保留失败恢复所需的旧目录。安装清单记录实际文件名、大小和 SHA-256；ONNX 会话持有期间，安装/删除该 profile 会被拒绝。
 
-每次安装会在 profile 目录写入 `.smartbp-install.json`，记录 profile、上游版本和内置 manifest 指纹。普通状态刷新比较安装记录与当前内置 manifest；版本或任一资产 URL、文件名、SHA-256、转换声明变化时提示更新。“检查模型更新”还会通过统一下载器临时读取 RapidOCR 官方 `default_models.yaml`，按当前识别模型的官方 ONNX URL 比较上游版本。若官方版本已领先内置 manifest，UI 会要求先更新 SmartBP 模块，不会把旧模型误标为可安装更新。旧版安装没有记录时标为“未知（旧版安装）”并提示更新，但现有完整模型仍可继续使用。
+每次安装会在 profile 目录写入 `.smartbp-install.json`，记录 profile、上游版本、内置 manifest 指纹和实际安装文件摘要。普通状态刷新比较安装记录与当前内置 manifest；版本或任一资产 URL、文件名、SHA-256、转换声明变化时提示更新。创建 ONNX 会话前会复核新格式安装清单中的文件大小和 SHA-256。“检查模型更新”还会通过统一下载器临时读取 RapidOCR 官方 `default_models.yaml`，按当前识别模型的官方 ONNX URL 比较上游版本。若官方版本已领先内置 manifest，UI 会要求先更新 SmartBP 模块，不会把旧模型误标为可安装更新。旧版安装没有文件摘要清单时仍按四个文件完整性检查继续使用，并提示更新。
 
-RapidOCR 与其他 OCR Provider 没有依赖关系。SmartBP 自动识别只使用所选 OCR Provider 读取文字与坐标；本地解释器负责当前帧证据，`CharacterSelectionService` 和主程序槽位提交状态负责业务语义，场景门禁与 Reconciliation 负责安全应用。
+Paddle OCR 模型按一个完整 bundle 安装：det/cls/rec 归档和所需字典先写入独立暂存目录，检查每个推理组件后生成实际文件 SHA-256 清单，再在模型锁内提交目录。下载、解压、校验或提交失败时保留旧模型；如果旧模型正在作为活动 Predictor 使用，则拒绝覆盖，直到 Predictor 释放。Tesseract 每个语言文件独立安装：下载到语言专用暂存目录，检查文件长度并实际创建 Tesseract Engine 验证 native Runtime 与 traineddata，之后才原子替换目标语言，其他语言文件和配置不受影响。
+
+RapidOCR 与其他 OCR Provider 没有资产依赖关系。SmartBP 自动识别按首选及就绪顺序选用一个 Provider 读取当前请求的文字与坐标；本地解释器负责当前帧证据，`CharacterSelectionService` 和主程序槽位提交状态负责业务语义，场景门禁与 Reconciliation 负责安全应用。
 
 ### 旧 AI 字段兼容
 
@@ -479,5 +481,5 @@ SmartBP 自动识别曾提供 Pure AI、AI+OCR、AI+AI OCR、业务 AI 融合和
 | `%APPDATA%\neo-bpsys-wpf\SmartBp\BpRecognitionLayoutProfile.json` | BP 识别粗区域配置 |
 | `%APPDATA%\neo-bpsys-wpf\SmartBp\RecognitionSettings.json` | 识别引擎设置 |
 | `{SmartBpModuleRoot}\OCRModels\{modelKey}\` | PaddleOCR 模型文件（det/cls/rec） |
-| `{SmartBpModuleRoot}\tessdata\` | Tesseract traineddata 语言文件 |
+| `{SmartBpModuleRoot}\OCRModels\Tesseract\tessdata\` | Tesseract traineddata 语言文件 |
 | `{SmartBpModuleRoot}\Resources\` | 内置默认配置、prompt、测试帧等资源 |

@@ -48,7 +48,18 @@ public sealed class SmartBpModuleEntryPoint : ISmartBpModuleEntryPoint, ITutoria
             // 在创建任何 OCR 服务前完成 Paddle native runtime 的选择与加载。
             // 参照原 App.OnStartup 的 bootstrap，但所有权归 Module。
             // forceCpuOcr 恒为 false：移除 --force-cpu-ocr 强制机制，靠 bootstrap 探测回退。
-            _serviceProvider.GetRequiredService<IPaddleRuntimeBootstrapper>().Bootstrap(forceCpu: false);
+            try
+            {
+                _serviceProvider.GetRequiredService<IPaddleRuntimeBootstrapper>().Bootstrap(forceCpu: false);
+            }
+            catch (Exception ex)
+            {
+                // Paddle is optional to the module. A broken local native runtime must
+                // not prevent non-OCR SmartBP features or other providers from starting.
+                logger?.LogError(ex, "Paddle runtime bootstrap failed; other SmartBP OCR providers remain available.");
+                if (_serviceProvider.GetRequiredService<IPaddleRuntimeState>() is PaddleRuntime.PaddleRuntimeState runtimeState)
+                    runtimeState.MarkUnavailable(ex.Message);
+            }
             var view = ActivatorUtilities.CreateInstance<SmartBpModuleContentView>(_serviceProvider);
             view.DataContext = _serviceProvider.GetRequiredService<SmartBpModuleContentViewModel>();
             logger?.LogInformation("SmartBP module content created.");
