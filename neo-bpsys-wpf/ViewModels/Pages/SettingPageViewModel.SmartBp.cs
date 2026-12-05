@@ -102,7 +102,7 @@ public partial class SettingPageViewModel
         {
             if (!_smartBpModuleManager.PersistModuleRootPreference(normalizedRoot))
             {
-                SmartBpModulePathStatus = _smartBpModuleManager.LastOperationStatus == SmartBpModuleOperationStatus.Busy
+                SmartBpModulePathStatus = _smartBpModuleManager.LastRequestStatus == SmartBpModuleOperationStatus.Busy
                     ? I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "SmartBpModulePathOperationBusy")
                     : string.IsNullOrWhiteSpace(_smartBpModuleManager.LastFailureMessage)
                     ? I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "SmartBpModulePathMigrationFailed")
@@ -126,7 +126,7 @@ public partial class SettingPageViewModel
             return;
         }
 
-        SmartBpModulePathStatus = _smartBpModuleManager.LastOperationStatus == SmartBpModuleOperationStatus.Busy
+        SmartBpModulePathStatus = _smartBpModuleManager.LastRequestStatus == SmartBpModuleOperationStatus.Busy
             ? I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "SmartBpModulePathOperationBusy")
             : string.IsNullOrWhiteSpace(_smartBpModuleManager.LastFailureMessage)
             ? I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "SmartBpModulePathMigrationFailed")

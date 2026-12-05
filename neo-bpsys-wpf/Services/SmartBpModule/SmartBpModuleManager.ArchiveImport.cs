@@ -71,7 +71,7 @@ public sealed partial class SmartBpModuleManager
         CancellationToken cancellationToken = default) =>
         RunLifecycleOperationAsync(
             "archive import",
-            () => ImportArchiveCoreAsync(archivePath, targetRoot, installKind, progress, expectedRemoteManifest: null, cancellationToken),
+            token => ImportArchiveCoreAsync(archivePath, targetRoot, installKind, progress, expectedRemoteManifest: null, token),
             cancellationToken);
 
     private async Task<bool> ImportArchiveCoreAsync(
@@ -80,7 +80,8 @@ public sealed partial class SmartBpModuleManager
         string installKind,
         IProgress<ArchiveProgress>? progress,
         SmartBpModuleManifest? expectedRemoteManifest,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? stagingParentOverride = null)
     {
         IsRestartRequiredForPendingModuleImport = false;
         if (string.IsNullOrWhiteSpace(targetRoot))
@@ -104,8 +105,12 @@ public sealed partial class SmartBpModuleManager
             return false;
         }
 
-        var stagingParent = Path.Combine(AppConstants.AppTempPath, "SmartBpModule");
+        var stagingParent = stagingParentOverride is null
+            ? Path.Combine(AppConstants.AppTempPath, "SmartBpModule")
+            : Path.Combine(stagingParentOverride, "extraction");
         var staging = Path.Combine(stagingParent, Guid.NewGuid().ToString("N"));
+        if (_releaseAssetCoordinator is not null && expectedRemoteManifest is not null)
+            _releaseAssetCoordinator.EnsureExtractionSpace(normalizedTargetRoot, expectedRemoteManifest.Asset.Size);
         if (HasReparsePointInPath(stagingParent))
         {
             LastFailureMessage = "The SmartBP archive staging path contains a reparse point.";
@@ -153,21 +158,37 @@ public sealed partial class SmartBpModuleManager
                 return false;
             }
 
+            if (string.Equals(installKind, "LiteDownload", StringComparison.Ordinal))
+                SetModuleDownloadPhase("SmartBpModuleDownloadPhasePrepare");
+
             if (IsModulePhysicallyLoaded)
             {
-                await Task.Run(() => PrepareArchiveImportForRestart(candidateRoot, normalizedTargetRoot, installKind, manifest));
+                await Task.Run(() => PrepareArchiveImportForRestart(candidateRoot, normalizedTargetRoot, installKind, manifest, cancellationToken));
                 ModuleStateChanged?.Invoke(this, EventArgs.Empty);
                 return true;
             }
 
-            var restartPrepared = await Task.Run(() => ReplaceModuleRootPreservingManagedAssets(candidateRoot, normalizedTargetRoot));
+            var restartPrepared = await Task.Run(() => ReplaceModuleRootPreservingManagedAssets(candidateRoot, normalizedTargetRoot, cancellationToken: cancellationToken));
             if (restartPrepared)
             {
                 ModuleStateChanged?.Invoke(this, EventArgs.Empty);
                 return true;
             }
 
-            cancellationToken.ThrowIfCancellationRequested();
+            if (cancellationToken.IsCancellationRequested)
+            {
+                var transaction = ReadModuleTransactionState(out _);
+                if (transaction?.Phase == SmartBpModuleTransactionPhase.CandidateCommitted &&
+                    string.Equals(NormalizePath(transaction.TargetRoot), normalizedTargetRoot, StringComparison.OrdinalIgnoreCase))
+                {
+                    PersistPendingModuleRoot(normalizedTargetRoot, transaction);
+                    IsRestartRequiredForPendingModuleImport = true;
+                    SetModuleDownloadPhase("SmartBpModuleDownloadPhasePendingRestart");
+                    _logger.LogInformation("SmartBP installation committed after cancellation and was left pending activation. OperationId={OperationId}, TargetRoot={TargetRoot}", transaction.OperationId, normalizedTargetRoot);
+                    return true;
+                }
+                cancellationToken.ThrowIfCancellationRequested();
+            }
             return await LoadModuleUnderLifecycleGateAsync(normalizedTargetRoot, installKind);
         }
         finally

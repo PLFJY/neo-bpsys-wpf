@@ -63,7 +63,6 @@ public sealed partial class SmartBpModuleManager : IDisposable
         }
     }
 
-    private const string GitHubReleaseDownloadBaseUrl = "https://github.com/PLFJY/neo-bpsys-wpf/releases/download";
     private const string ModuleManifestAssetName = "SmartBpModuleManifest.json";
     private const string ModuleManifestFallbackBaseUrl = "https://smartbp-module-manifest.plfjy.top/";
     private const string ModuleRegistrySubKey = @"Software\neo-bpsys-wpf\SmartBpModule";
@@ -93,6 +92,7 @@ public sealed partial class SmartBpModuleManager : IDisposable
     private readonly ISettingsHostService _settingsHostService;
     private readonly IArchiveService _archiveService;
     private readonly IFileDownloadService _fileDownloadService;
+    private readonly SmartBpReleaseAssetCoordinator? _releaseAssetCoordinator;
     private static readonly object NativeSearchPathSync = new();
     private static readonly HashSet<string> RegisteredNativeSearchDirectories = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, IntPtr> PreloadedNativeLibraries = new(StringComparer.OrdinalIgnoreCase);
@@ -101,6 +101,7 @@ public sealed partial class SmartBpModuleManager : IDisposable
     private ISmartBpPostGameRecognitionProgressSource? _postGameRecognitionProgressSource;
     private bool _isModuleVersionOutdated;
     private IFileDownloadOperation? _currentModuleDownload;
+    private CancellationTokenSource? _currentCancellableOperation;
 
     /// <summary>
     /// 初始化 <see cref="SmartBpModuleManager"/> 类的新实例。
@@ -110,18 +111,21 @@ public sealed partial class SmartBpModuleManager : IDisposable
     /// <param name="settingsHostService">设置宿主服务。</param>
     /// <param name="archiveService">压缩包解压服务。</param>
     /// <param name="fileDownloadService">统一文件下载服务。</param>
+    /// <param name="releaseAssetCoordinator">可选的当前发布资产协调器。</param>
     public SmartBpModuleManager(
         IServiceProvider serviceProvider,
         ILogger<SmartBpModuleManager> logger,
         ISettingsHostService settingsHostService,
         IArchiveService archiveService,
-        IFileDownloadService fileDownloadService)
+        IFileDownloadService fileDownloadService,
+        SmartBpReleaseAssetCoordinator? releaseAssetCoordinator = null)
     {
         _serviceProvider = serviceProvider;
         _logger = logger;
         _settingsHostService = settingsHostService;
         _archiveService = archiveService;
         _fileDownloadService = fileDownloadService;
+        _releaseAssetCoordinator = releaseAssetCoordinator;
         ModuleRoot = ReadState()?.ModuleRoot is { Length: > 0 } activeRoot
             ? activeRoot
             : GetDefaultModuleRoot();
@@ -143,6 +147,9 @@ public sealed partial class SmartBpModuleManager : IDisposable
     public bool IsDownloading => _currentModuleDownload?.State
         is FileDownloadState.Downloading or FileDownloadState.Paused;
 
+    /// <summary>获取在线模块下载、清单获取或归档准备流程是否仍在运行。</summary>
+    public bool IsModuleDownloadWorkflowActive => _currentCancellableOperation is not null;
+
     /// <summary>
     /// 获取模块包下载是否已暂停。
     /// </summary>
@@ -153,6 +160,24 @@ public sealed partial class SmartBpModuleManager : IDisposable
     /// </summary>
     public FileDownloadProgress ModuleDownloadProgress =>
         _currentModuleDownload?.Progress ?? FileDownloadProgress.Empty;
+
+    /// <summary>获取正在使用的模块发布下载来源。</summary>
+    public string CurrentModuleDownloadSource { get; private set; } = string.Empty;
+
+    /// <summary>获取模块下载流程当前阶段的本地化资源键。</summary>
+    public string CurrentModuleDownloadPhaseKey { get; private set; } = "SmartBpModuleDownloadPhaseIdle";
+
+    private void SetModuleDownloadPhase(string phaseKey)
+    {
+        CurrentModuleDownloadPhaseKey = phaseKey;
+        DownloadStateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void SetModuleDownloadSource(string source)
+    {
+        CurrentModuleDownloadSource = source;
+        DownloadStateChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <summary>
     /// 暂停当前模块包下载。
@@ -167,7 +192,11 @@ public sealed partial class SmartBpModuleManager : IDisposable
     /// <summary>
     /// 取消当前模块包下载并保留部分文件以供下次续传。
     /// </summary>
-    public void CancelDownload() => _currentModuleDownload?.Cancel();
+    public void CancelDownload()
+    {
+        _currentCancellableOperation?.Cancel();
+        _currentModuleDownload?.Cancel();
+    }
 
     /// <summary>
     /// 已加载模块的本地版本低于远程发布标签要求的版本时触发。
@@ -244,6 +273,12 @@ public sealed partial class SmartBpModuleManager : IDisposable
 
     /// <summary>获取最近一次模块生命周期操作的明确结果状态。</summary>
     public SmartBpModuleOperationStatus LastOperationStatus { get; private set; }
+
+    /// <summary>获取最近一次被拒绝的生命周期请求结果；不改变当前运行操作状态。</summary>
+    public SmartBpModuleOperationStatus LastRequestStatus { get; private set; }
+
+    /// <summary>获取最近一次被拒绝请求的关联标识。</summary>
+    public string? LastRequestId { get; private set; }
 
     /// <summary>获取最近一次操作的关联标识；无操作时为空。</summary>
     public string? LastOperationId { get; private set; }
@@ -405,7 +440,7 @@ public sealed partial class SmartBpModuleManager : IDisposable
     /// <returns>目标目录准备完成且已持久化时返回 <see langword="true"/>。</returns>
     public async Task<bool> MigrateModuleRootPreferenceAsync(string targetRoot)
     {
-        return await RunLifecycleOperationAsync("path migration", () => MigrateModuleRootPreferenceCoreAsync(targetRoot));
+        return await RunLifecycleOperationAsync("path migration", _ => MigrateModuleRootPreferenceCoreAsync(targetRoot));
     }
 
     private async Task<bool> MigrateModuleRootPreferenceCoreAsync(string targetRoot)
@@ -529,8 +564,9 @@ public sealed partial class SmartBpModuleManager : IDisposable
 
     private async Task<bool> RunLifecycleOperationAsync(
         string operationName,
-        Func<Task<bool>> operation,
-        CancellationToken cancellationToken = default)
+        Func<CancellationToken, Task<bool>> operation,
+        CancellationToken cancellationToken = default,
+        bool cancellableByUser = false)
     {
         if (Volatile.Read(ref _disposed) != 0)
             return false;
@@ -544,18 +580,26 @@ public sealed partial class SmartBpModuleManager : IDisposable
         }
         catch (OperationCanceledException)
         {
-            SetOperationStatus(SmartBpModuleOperationStatus.Cancelled, operationName);
+            SetRequestStatus(SmartBpModuleOperationStatus.Cancelled, operationName);
             return false;
         }
 
         var operationId = BeginLifecycleOperation(operationName);
+        LastRequestStatus = SmartBpModuleOperationStatus.Idle;
+        LastRequestId = null;
+        using var operationCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        if (cancellableByUser)
+        {
+            _currentCancellableOperation = operationCancellation;
+            DownloadStateChanged?.Invoke(this, EventArgs.Empty);
+        }
         try
         {
-            var result = await operation();
+            var result = await operation(operationCancellation.Token);
             CompleteLifecycleOperation(operationId, result);
             return result;
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (operationCancellation.IsCancellationRequested)
         {
             LastFailureMessage = string.Empty;
             SetOperationStatus(SmartBpModuleOperationStatus.Cancelled, operationName, operationId);
@@ -570,6 +614,11 @@ public sealed partial class SmartBpModuleManager : IDisposable
         }
         finally
         {
+            if (ReferenceEquals(_currentCancellableOperation, operationCancellation))
+            {
+                _currentCancellableOperation = null;
+                DownloadStateChanged?.Invoke(this, EventArgs.Empty);
+            }
             if (string.Equals(_currentLifecycleOperationId, operationId, StringComparison.Ordinal))
                 _currentLifecycleOperationId = null;
             _moduleLifecycleGate.Release();
@@ -608,10 +657,19 @@ public sealed partial class SmartBpModuleManager : IDisposable
 
     private void SetBusyOperationStatus(string operationName)
     {
-        var operationId = Guid.NewGuid().ToString("N");
-        LastOperationId = operationId;
-        LastOperationStatus = SmartBpModuleOperationStatus.Busy;
-        _logger.LogInformation("SmartBP lifecycle operation is busy. OperationId={OperationId}, Operation={Operation}", operationId, operationName);
+        var requestId = Guid.NewGuid().ToString("N");
+        LastRequestId = requestId;
+        LastRequestStatus = SmartBpModuleOperationStatus.Busy;
+        _logger.LogInformation("SmartBP lifecycle request was rejected because another operation is active. RequestId={RequestId}, Operation={Operation}, ActiveOperationId={OperationId}", requestId, operationName, LastOperationId);
+        ModuleStateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void SetRequestStatus(SmartBpModuleOperationStatus status, string operationName)
+    {
+        var requestId = Guid.NewGuid().ToString("N");
+        LastRequestId = requestId;
+        LastRequestStatus = status;
+        _logger.LogInformation("SmartBP lifecycle request ended before it started. RequestId={RequestId}, Operation={Operation}, Status={Status}", requestId, operationName, status);
         ModuleStateChanged?.Invoke(this, EventArgs.Empty);
     }
 

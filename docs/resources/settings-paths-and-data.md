@@ -75,6 +75,8 @@ SmartBP 模块加载/安装目录可在设置页修改。`SmartBpModuleState.jso
 
 SmartBP 下载页“高级选项”的路径输入同样只更新候选值。点击下载或导入时才提交所选路径；纯编辑不会写 `ModuleRoot` 或 `SmartBpModuleMovePending.json`。迁移保留目标中的未知文件与 `OCRModels/`、`AI/` 等用户资产。pending 暂存必须是应用管理根目录下的直接 GUID 子目录且路径链无 reparse point；放弃或完成操作时，只有所有权清单证明目录内容可安全删除才会递归清理，否则保留文件并记录原因。
 
+SmartBP 在线归档缓存与解压工作区位于所选模块目标的同卷兄弟目录，目录名包含目标路径摘要并用所有权标记关联目标。partial 再按来源和发布身份隔离；完整归档经大小与 SHA-256 验证后保存在 `verified` 子目录，失败或取消不会污染活动模块目录与所有权清单。
+
 教程文件的 CompletedFlows/CompletedPackages、版本、会话跳过及永久跳过的准确语义见[ProductTour](../backend/product-tour-and-onboarding.md)。不要在设置路径文档复制另一份状态机。
 
 Debug 构建下编辑 SmartBP 模块目录不复制模块文件，也不写迁移标记；显式加载通过开发模块目录校验后，才以 `InstallKind = DevelopmentDirectory` 写入状态和注册表。

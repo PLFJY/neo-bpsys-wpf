@@ -27,7 +27,7 @@ public sealed partial class SmartBpModuleManager
     /// </summary>
     /// <returns>成功加载时返回 <see langword="true"/>。</returns>
     public Task<bool> TryLoadPersistedModuleAsync() =>
-        RunLifecycleOperationAsync("startup recovery", TryLoadPersistedModuleCoreAsync);
+        RunLifecycleOperationAsync("startup recovery", _ => TryLoadPersistedModuleCoreAsync());
 
     private async Task<bool> TryLoadPersistedModuleCoreAsync()
     {
@@ -79,6 +79,9 @@ public sealed partial class SmartBpModuleManager
         var candidates = new[]
         {
             preferredPendingRoot,
+            transactionRecovered && currentTransaction?.Phase == SmartBpModuleTransactionPhase.CandidateCommitted
+                ? currentTransaction.TargetRoot
+                : null,
             state?.ModuleRoot,
             pending?.SourceRoot
         }.Where(root => !string.IsNullOrWhiteSpace(root))
@@ -162,7 +165,7 @@ public sealed partial class SmartBpModuleManager
             if (_activeLoadRequest is { IsCompleted: false } existing &&
                 string.Equals(_activeLoadTarget, normalizedTarget, StringComparison.OrdinalIgnoreCase))
                 return existing;
-            var request = RunLifecycleOperationAsync("load module", () => LoadModuleFromDirectoryCoreAsync(normalizedTarget, installKind));
+            var request = RunLifecycleOperationAsync("load module", _ => LoadModuleFromDirectoryCoreAsync(normalizedTarget, installKind));
             _activeLoadTarget = normalizedTarget;
             _activeLoadRequest = request;
             return request;
@@ -236,7 +239,7 @@ public sealed partial class SmartBpModuleManager
             if (transactionReadError is null && failedTransaction is not null &&
                 failedTransaction.Phase == SmartBpModuleTransactionPhase.CandidateCommitted &&
                 failedTransaction.ActivationAttemptCount > 0 && TryRollbackFailedActivation(failedTransaction))
-                return await LoadModuleCoreAsync(moduleRoot, installKind);
+                return await LoadModuleCoreAsync(ReadState()?.ModuleRoot ?? moduleRoot, installKind);
             return false;
         }
         IsModuleRepairRequired = false;
@@ -392,40 +395,55 @@ public sealed partial class SmartBpModuleManager
                 _postGameRecognitionProgressSource.ProgressChanged += OnPostGameRecognitionProgressChanged;
             _logger.LogInformation("SmartBP module content created. FeatureCommandCount={FeatureCommandCount}", _featureCommands.Count);
             LastFailureMessage = string.Empty;
-            await Task.Run(() => MigrateLegacyOcrModelsOnceAsync(moduleRoot));
-            MarkModuleTransactionActivated(moduleRoot);
-            var state = ReadState() ?? new SmartBpModuleState();
-            var activatedAt = DateTimeOffset.UtcNow;
-            state.SchemaVersion = 2;
-            state.ModuleRoot = moduleRoot;
-            state.PendingModuleRoot = string.Equals(state.PendingModuleRoot, moduleRoot, StringComparison.OrdinalIgnoreCase)
-                ? null
-                : state.PendingModuleRoot;
-            state.ModuleVersion = manifest?.ModuleVersion;
-            state.RuntimeAbiVersion = manifest?.RuntimeAbiVersion;
-            state.Rid = manifest?.Rid;
-            state.InstallKind = installKind;
-            state.LastLoadedSuccessfully = true;
-            state.LastLoadedAt = activatedAt;
-            if (string.IsNullOrWhiteSpace(state.PreferredModuleRoot))
-                state.PreferredModuleRoot = moduleRoot;
-            state.LastKnownGoodInstallation = new SmartBpLastKnownGoodInstallation
+            try { await Task.Run(() => MigrateLegacyOcrModelsOnceAsync(moduleRoot)); }
+            catch (Exception ex) { _logger.LogWarning(ex, "SmartBP module activated, but legacy OCR model migration failed. ModuleRoot={ModuleRoot}", moduleRoot); }
+
+            try { MarkModuleTransactionActivated(moduleRoot); }
+            catch (Exception ex) { _logger.LogError(ex, "SmartBP module activated, but transaction activation state could not be recorded. ModuleRoot={ModuleRoot}", moduleRoot); }
+
+            try
             {
-                ModuleRoot = moduleRoot,
-                ModuleVersion = manifest?.ModuleVersion,
-                RuntimeAbiVersion = manifest?.RuntimeAbiVersion,
-                Rid = manifest?.Rid,
-                ContentFingerprint = ComputeModuleContentFingerprint(moduleRoot, manifest),
-                OwnedFiles = GetPublishedModuleFileList(manifest),
-                ActivatedAt = activatedAt
-            };
-            state.LegacyOcrModelMigration ??= new SmartBpLegacyOcrModelMigrationState { Completed = true, Reason = "Completed" };
-            WriteState(state);
-            var completedTransaction = ReadModuleTransactionState(out var transactionReadError);
-            if (transactionReadError is null && completedTransaction?.Phase == SmartBpModuleTransactionPhase.Activated &&
-                string.Equals(NormalizePath(completedTransaction.TargetRoot), moduleRoot, StringComparison.OrdinalIgnoreCase))
-                CleanupCompletedTransaction(completedTransaction);
-            await Task.Run(() => CompletePendingModuleRootMigration(moduleRoot));
+                var state = ReadState() ?? new SmartBpModuleState();
+                var activatedAt = DateTimeOffset.UtcNow;
+                state.SchemaVersion = 2;
+                state.ModuleRoot = moduleRoot;
+                state.PendingModuleRoot = string.Equals(state.PendingModuleRoot, moduleRoot, StringComparison.OrdinalIgnoreCase)
+                    ? null
+                    : state.PendingModuleRoot;
+                state.ModuleVersion = manifest?.ModuleVersion;
+                state.RuntimeAbiVersion = manifest?.RuntimeAbiVersion;
+                state.Rid = manifest?.Rid;
+                state.InstallKind = installKind;
+                state.LastLoadedSuccessfully = true;
+                state.LastLoadedAt = activatedAt;
+                if (string.IsNullOrWhiteSpace(state.PreferredModuleRoot))
+                    state.PreferredModuleRoot = moduleRoot;
+                state.LastKnownGoodInstallation = new SmartBpLastKnownGoodInstallation
+                {
+                    ModuleRoot = moduleRoot,
+                    ModuleVersion = manifest?.ModuleVersion,
+                    RuntimeAbiVersion = manifest?.RuntimeAbiVersion,
+                    Rid = manifest?.Rid,
+                    ContentFingerprint = ComputeModuleContentFingerprint(moduleRoot, manifest),
+                    OwnedFiles = GetPublishedModuleFileList(manifest),
+                    ActivatedAt = activatedAt
+                };
+                state.LegacyOcrModelMigration ??= new SmartBpLegacyOcrModelMigrationState { Completed = true, Reason = "Completed" };
+                WriteState(state);
+            }
+            catch (Exception ex) { _logger.LogError(ex, "SmartBP module activated, but durable last-known-good state could not be written. ModuleRoot={ModuleRoot}", moduleRoot); }
+
+            try
+            {
+                var completedTransaction = ReadModuleTransactionState(out var transactionReadError);
+                if (transactionReadError is null && completedTransaction?.Phase == SmartBpModuleTransactionPhase.Activated &&
+                    string.Equals(NormalizePath(completedTransaction.TargetRoot), moduleRoot, StringComparison.OrdinalIgnoreCase))
+                    CleanupCompletedTransaction(completedTransaction);
+            }
+            catch (Exception ex) { _logger.LogWarning(ex, "SmartBP module activated, but transaction cleanup failed. ModuleRoot={ModuleRoot}", moduleRoot); }
+
+            try { await Task.Run(() => CompletePendingModuleRootMigration(moduleRoot)); }
+            catch (Exception ex) { _logger.LogWarning(ex, "SmartBP module activated, but path migration finalization failed. ModuleRoot={ModuleRoot}", moduleRoot); }
             LoadedModuleVersion = manifest?.ModuleVersion;
             ModuleStateChanged?.Invoke(this, EventArgs.Empty);
             // 加载成功后异步检查远程版本是否过时；不阻塞加载流程，结果通过事件通知。

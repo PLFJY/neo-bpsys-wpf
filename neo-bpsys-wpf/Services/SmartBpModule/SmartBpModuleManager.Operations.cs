@@ -271,12 +271,12 @@ public sealed partial class SmartBpModuleManager
     /// 获取当前应用发布标签对应的 SmartBP 模块 manifest。
     /// </summary>
     /// <returns>要求的模块清单；离线、不可用或不需要时返回 <see langword="null"/>。</returns>
-    public async Task<SmartBpModuleManifest?> TryFetchRequiredModuleManifestAsync()
+    public async Task<SmartBpModuleManifest?> TryFetchRequiredModuleManifestAsync(CancellationToken cancellationToken = default)
     {
         if (IsDebugBuild() || IsPreviewBuild())
             return null;
 
-        return await TryFetchCurrentTagManifestAsync();
+        return await TryFetchCurrentTagManifestAsync(cancellationToken);
     }
 
     /// <summary>

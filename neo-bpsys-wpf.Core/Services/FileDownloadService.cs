@@ -51,9 +51,9 @@ public sealed class FileDownloadService : IFileDownloadService
             : (int)Math.Clamp(request.RequestTimeout.TotalMilliseconds, 1, int.MaxValue);
         var configuration = new DownloadConfiguration
         {
-            ChunkCount = 8,
-            ParallelDownload = true,
-            ParallelCount = 6,
+            ChunkCount = Math.Clamp(request.ChunkCount, 1, 32),
+            ParallelDownload = request.ParallelDownload,
+            ParallelCount = Math.Clamp(request.ParallelCount, 1, 16),
             MaxTryAgainOnFailure = Math.Max(0, request.MaxRetries),
             EnableAutoResumeDownload = true,
             DownloadFileExtension = PartialFileExtension,
@@ -288,9 +288,21 @@ public sealed class FileDownloadService : IFileDownloadService
                         HttpCompletionOption.ResponseHeadersRead,
                         timeoutCancellation.Token)
                     .ConfigureAwait(false);
-                response.EnsureSuccessStatusCode();
-                return response.StatusCode == HttpStatusCode.PartialContent
-                       && response.Content.Headers.ContentRange is not null;
+                if (response.StatusCode == HttpStatusCode.OK)
+                    return false;
+                if (response.StatusCode != HttpStatusCode.PartialContent)
+                {
+                    response.EnsureSuccessStatusCode();
+                    return false;
+                }
+
+                var range = response.Content.Headers.ContentRange;
+                if (range?.From != 0 || range.To != 0 || range.Length is null || range.Length <= 0 ||
+                    response.Content.Headers.ContentLength != 1)
+                    return false;
+                await using var stream = await response.Content.ReadAsStreamAsync(timeoutCancellation.Token).ConfigureAwait(false);
+                var probe = new byte[1];
+                return await stream.ReadAsync(probe.AsMemory(), timeoutCancellation.Token).ConfigureAwait(false) == 1;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {

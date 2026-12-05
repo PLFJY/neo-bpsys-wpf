@@ -60,6 +60,8 @@ manifest 中的 `Asset.Name`、`Asset.Url`、`Asset.Size` 和 `Asset.Sha256` 指
 %TEMP%\neo-bpsys-wpf_Installer.exe.sha256
 ```
 
+安装包和 `.sha256` 先下载到 `%TEMP%\neo-bpsys-update\partials\{source-hash}`，来源身份包含对应 tag 与两个资产 URL；不同来源不会共用 partial。两项校验通过后才移动到上面的安装位置。
+
 流程：
 
 1. 下载 installer。
@@ -77,9 +79,11 @@ full 安装包优先沿用状态文件中已有、可写且安全的模块根目
 
 ## 镜像设置
 
-应用更新、插件市场和 SmartBP 模块下载都使用 `DownloadMirrorPresets.GhProxyMirrorList` 作为 UI 候选；空字符串表示直连。设置页、插件市场设置和 SmartBP 模块下载高级选项共用 `Settings.GhProxyMirror` 持久化字段，切换后会重置插件市场镜像缓存。三个入口均可测试候选镜像延迟；测试完成后自动选中延迟最低的成功项，全部失败时保留原选择。
+应用更新和插件市场继续使用 `DownloadMirrorPresets.GhProxyMirrorList` 作为 UI 候选；SmartBP 在线发布下载由 `SmartBpReleaseAssetCoordinator` 自动按语言及故障状态选择来源。设置页、插件市场和 SmartBP 下载仍共用 `Settings.GhProxyMirror` 字段；SmartBP 简体中文来源序列为 GitCode、用户镜像、预设镜像、GitHub，其他语言为 GitHub、GitCode、备用镜像。空镜像不形成重复候选。
 
-应用更新下载会把 `mirror` 直接拼在 release asset URL 前。插件市场则只在中文环境且目标 URL 是 GitHub/GitHubusercontent 时自动应用镜像，并会探测候选镜像可用性。
+应用更新仍通过 GitHub API 或现有备用 API 获取 Release 元数据；资产下载使用该 Release 的 `TagName` 和固定资产名，不会改为 latest 资产路径。简体中文顺序为 GitCode、当前设置镜像、GitHub；其他语言保留已选镜像优先（该设置现仅在中文环境可用），再尝试 GitHub 和 GitCode。安装包和 `.sha256` 从同一来源成对下载、校验成功后才移入安装路径；下载 partial 按来源及 tag 分开存放，失败来源自动切换且不弹中间错误框。GitCode 与 GitHub 附件分别使用 `https://gitcode.com/PLFJY/neo-bpsys-wpf/releases/download/{tag}/{assetName}` 和 `https://github.com/PLFJY/neo-bpsys-wpf/releases/download/{tag}/{assetName}`；tag 和文件名作为独立路径段各编码一次。
+
+发布者手动同步 GitCode Release 时，应用更新至少需要上传 `neo-bpsys-wpf_Installer.exe` 与 `neo-bpsys-wpf_Installer.exe.sha256`；SmartBP 另需上传 `SmartBpModuleManifest.json` 和 `SmartBpModule.7z`。客户端不需要账号、Token 或修改 Manifest 中的 GitHub 地址。
 
 ## 三类下载的差异
 
@@ -87,7 +91,7 @@ full 安装包优先沿用状态文件中已有、可写且安全的模块根目
 | --- | --- | --- | --- |
 | 应用更新 | `UpdaterService` | 安装包和 `.sha256` | 必须校验 installer SHA-256 |
 | 插件市场 | `PluginMarketService` + `PluginPageViewModel` | 插件 `.zip` 或 `.7z` | 市场条目有 `Sha256` 时校验归档文件 |
-| SmartBP 模块 | `SmartBpModuleManager` | `SmartBpModuleManifest.json` 和 `SmartBpModule.7z`，兼容旧 `.zip` | manifest asset 有 `Sha256` 时校验归档文件 |
+| SmartBP 模块 | `SmartBpModuleManager` + `SmartBpReleaseAssetCoordinator` | 当前 tag 的 `SmartBpModuleManifest.json` 和 `SmartBpModule.7z`，兼容手动导入旧 `.zip` | 校验 Manifest 必需字段、归档大小和 SHA-256；已验证归档可复用 |
 | OCR 模型 | 模块内 `OcrService` | PaddleOCR det/cls/rec 模型归档 | 依赖下载/解压和模型文件完整性检查 |
 
 不要把这些下载的临时目录、状态字段或重启语义混在一起。插件安装/更新需要重启进入 DI；应用更新会运行安装包并关闭当前应用；SmartBP 模块在页面内动态加载；OCR 模型切换不需要重启。

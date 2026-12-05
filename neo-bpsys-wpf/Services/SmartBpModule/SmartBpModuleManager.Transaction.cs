@@ -21,7 +21,8 @@ public sealed partial class SmartBpModuleManager
         string targetRoot,
         string? sourceRoot,
         SmartBpModuleTransactionKind kind,
-        bool relocateRuntime)
+        bool relocateRuntime,
+        CancellationToken cancellationToken = default)
     {
         var candidate = NormalizePath(candidateRoot);
         var target = NormalizePath(targetRoot);
@@ -41,7 +42,7 @@ public sealed partial class SmartBpModuleManager
 
         var targetParent = Path.GetDirectoryName(target)!;
         Directory.CreateDirectory(targetParent);
-        EnsureTargetVolumeHasSpace(candidate, targetParent, targetOwnership == ModuleDirectoryOwnership.Owned ? target : source);
+        EnsureTargetVolumeHasSpace(candidate, targetParent, targetOwnership == ModuleDirectoryOwnership.Owned ? target : source, cancellationToken);
 
         var operationId = _currentLifecycleOperationId ?? Guid.NewGuid().ToString("N");
         var targetName = Path.GetFileName(target);
@@ -50,7 +51,7 @@ public sealed partial class SmartBpModuleManager
         var previous = ReadModuleTransactionState(out var transactionReadError);
         if (transactionReadError is not null)
             throw new InvalidDataException("SmartBP transaction state cannot be read; existing recovery evidence was retained.", transactionReadError);
-        if (previous is not null && previous.Phase is not (SmartBpModuleTransactionPhase.Prepared or SmartBpModuleTransactionPhase.AwaitingRestart or SmartBpModuleTransactionPhase.Activated or SmartBpModuleTransactionPhase.CleanupPending))
+        if (previous is not null && previous.Phase is not (SmartBpModuleTransactionPhase.Prepared or SmartBpModuleTransactionPhase.AwaitingRestart or SmartBpModuleTransactionPhase.Activated or SmartBpModuleTransactionPhase.CleanupPending or SmartBpModuleTransactionPhase.CleanupRetained or SmartBpModuleTransactionPhase.RollbackPending or SmartBpModuleTransactionPhase.RolledBack))
             throw new InvalidOperationException($"SmartBP transaction {previous.OperationId} is still committing and cannot be replaced.");
         if (previous is not null && previous.Phase is SmartBpModuleTransactionPhase.Prepared or SmartBpModuleTransactionPhase.AwaitingRestart)
         {
@@ -98,8 +99,9 @@ public sealed partial class SmartBpModuleManager
 
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             Directory.CreateDirectory(staging);
-            CopyDirectory(candidate, staging);
+            CopyDirectory(candidate, staging, cancellationToken: cancellationToken);
 
             var assetSources = new[] { target, source, previous?.StagingRoot, legacyPreparedRoot }
                 .Where(path => path is not null && Directory.Exists(path))
@@ -107,16 +109,17 @@ public sealed partial class SmartBpModuleManager
                 .Distinct(StringComparer.OrdinalIgnoreCase);
             foreach (var assetSource in assetSources)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var preferExistingAssets = !relocateRuntime && string.Equals(assetSource, target, StringComparison.OrdinalIgnoreCase);
-                MergeManagedAssetsForTransaction(assetSource, staging, preferExistingAssets);
+                MergeManagedAssetsForTransaction(assetSource, staging, preferExistingAssets, cancellationToken);
             }
 
             if (Directory.Exists(target))
-                PreserveUnknownTargetFiles(target, staging);
+                PreserveUnknownTargetFiles(target, staging, cancellationToken);
             if (previous is not null && Directory.Exists(previous.StagingRoot))
-                PreserveUnknownTargetFiles(previous.StagingRoot, staging);
+                PreserveUnknownTargetFiles(previous.StagingRoot, staging, cancellationToken);
             if (legacyPreparedRoot is not null && Directory.Exists(legacyPreparedRoot))
-                PreserveUnknownTargetFiles(legacyPreparedRoot, staging);
+                PreserveUnknownTargetFiles(legacyPreparedRoot, staging, cancellationToken);
 
             if (relocateRuntime && source is not null)
                 RelocateCudaInstallManifests(staging, source, target);
@@ -127,8 +130,9 @@ public sealed partial class SmartBpModuleManager
             state.ModuleVersion = stagedManifest?.ModuleVersion;
             state.RuntimeAbiVersion = stagedManifest?.RuntimeAbiVersion;
             state.Rid = stagedManifest?.Rid;
-            state.ContentFingerprint = ComputeModuleContentFingerprint(staging, stagedManifest);
+            state.ContentFingerprint = ComputeModuleContentFingerprint(staging, stagedManifest, cancellationToken);
             state.Phase = SmartBpModuleTransactionPhase.Prepared;
+            cancellationToken.ThrowIfCancellationRequested();
             if (previous is not null)
             {
                 state.SupersededStagingRoots.AddRange(previous.SupersededStagingRoots);
@@ -138,6 +142,14 @@ public sealed partial class SmartBpModuleManager
                         OperationId = previous.OperationId,
                         TargetRoot = previous.TargetRoot,
                         StagingRoot = previous.StagingRoot
+                    });
+                if (!string.IsNullOrWhiteSpace(previous.BackupRoot) && Directory.Exists(previous.BackupRoot))
+                    state.SupersededStagingRoots.Add(new SmartBpModuleStagingReference
+                    {
+                        OperationId = previous.OperationId,
+                        TargetRoot = previous.TargetRoot,
+                        StagingRoot = previous.BackupRoot,
+                        IsBackup = true
                     });
             }
             if (legacyPreparedRoot is not null && Directory.Exists(legacyPreparedRoot))
@@ -166,6 +178,10 @@ public sealed partial class SmartBpModuleManager
                     if (Directory.Exists(staging))
                         DeletePrivateStagingDirectory(staging, targetParent);
                     RemoveModuleTransactionState(state);
+                }
+                else if (Directory.Exists(staging))
+                {
+                    DeletePrivateStagingDirectory(staging, targetParent);
                 }
             }
             catch (Exception cleanupException)
@@ -258,6 +274,9 @@ public sealed partial class SmartBpModuleManager
                 CleanupCompletedTransaction(transaction);
                 return true;
             }
+
+            if (transaction.Phase is SmartBpModuleTransactionPhase.CleanupRetained or SmartBpModuleTransactionPhase.RolledBack)
+                return true;
 
             if (transaction.Phase == SmartBpModuleTransactionPhase.Preparing)
             {
@@ -453,6 +472,46 @@ public sealed partial class SmartBpModuleManager
         transaction.Phase = SmartBpModuleTransactionPhase.RollbackPending;
         transaction.LastFailedStage = "Activation";
         transaction.LastError = $"New SmartBP module activation failed. No compatible backup could be restored: {backupError ?? "backup is missing"}";
+        var sourceRoot = transaction.SourceRoot;
+        SmartBpModuleManifest? sourceManifest = null;
+        var sourceError = "source is missing";
+        if (!string.IsNullOrWhiteSpace(sourceRoot) &&
+            !string.Equals(NormalizePath(sourceRoot), NormalizePath(transaction.TargetRoot), StringComparison.OrdinalIgnoreCase) &&
+            ValidateModuleDirectoryCore(sourceRoot, allowDevelopmentDirectory: false, out sourceManifest, out sourceError, verifyHashes: true))
+        {
+            var state = ReadState() ?? new SmartBpModuleState();
+            state.SchemaVersion = 2;
+            state.ModuleRoot = NormalizePath(sourceRoot);
+            state.PendingModuleRoot = null;
+            state.ModuleVersion = sourceManifest?.ModuleVersion;
+            state.RuntimeAbiVersion = sourceManifest?.RuntimeAbiVersion;
+            state.Rid = sourceManifest?.Rid;
+            state.LastLoadedSuccessfully = false;
+            state.InstallKind = "TransactionRollbackPending";
+            state.LastKnownGoodInstallation = new SmartBpLastKnownGoodInstallation
+            {
+                ModuleRoot = state.ModuleRoot,
+                ModuleVersion = sourceManifest?.ModuleVersion,
+                RuntimeAbiVersion = sourceManifest?.RuntimeAbiVersion,
+                Rid = sourceManifest?.Rid,
+                ContentFingerprint = ComputeModuleContentFingerprint(state.ModuleRoot, sourceManifest),
+                OwnedFiles = GetPublishedModuleFileList(sourceManifest),
+                ActivatedAt = DateTimeOffset.UtcNow
+            };
+            WriteState(state);
+            transaction.Phase = SmartBpModuleTransactionPhase.RolledBack;
+            transaction.LastError = "New SmartBP module activation failed; the compatible source directory was restored as the active path.";
+            WriteModuleTransactionState(transaction);
+            ClearTransactionMovePending(transaction);
+            LastFailureMessage = transaction.LastError;
+            _logger.LogWarning("Rolled back failed SmartBP migration to compatible source. OperationId={OperationId}, SourceRoot={SourceRoot}", transaction.OperationId, state.ModuleRoot);
+            return true;
+        }
+        else if (!string.IsNullOrWhiteSpace(sourceRoot))
+        {
+            transaction.LastError += $" SourceRoot was not recoverable: {sourceError ?? "source is missing"}.";
+        }
+
         WriteModuleTransactionState(transaction);
         IsModuleRepairRequired = true;
         LastFailureMessage = transaction.LastError;
@@ -587,8 +646,12 @@ public sealed partial class SmartBpModuleManager
         CleanupSupersededTransactionStaging(transaction);
         if (transaction.SupersededStagingRoots.Count > 0 || transaction.CleanupResult == "BackupRetainedWithUnownedFiles")
         {
-            transaction.Phase = SmartBpModuleTransactionPhase.CleanupPending;
-            WriteModuleTransactionState(transaction);
+            transaction.CleanupAttemptCount++;
+            transaction.Phase = transaction.CleanupResult == "BackupRetainedWithUnownedFiles" || transaction.CleanupAttemptCount >= 3
+                ? SmartBpModuleTransactionPhase.CleanupRetained
+                : SmartBpModuleTransactionPhase.CleanupPending;
+            try { WriteModuleTransactionState(transaction); }
+            catch (Exception ex) { _logger.LogError(ex, "SmartBP module activated, but cleanup state could not be persisted. OperationId={OperationId}", transaction.OperationId); }
         }
         else
         {
@@ -611,11 +674,22 @@ public sealed partial class SmartBpModuleManager
                     continue;
                 }
                 var expectedParent = Path.GetDirectoryName(reference.TargetRoot)!;
-                var expectedName = $".{Path.GetFileName(reference.TargetRoot)}.install-{reference.OperationId}";
+                var suffix = reference.IsBackup ? "backup" : "install";
+                var expectedName = $".{Path.GetFileName(reference.TargetRoot)}.{suffix}-{reference.OperationId}";
                 var generatedTransactionPath = reference.OperationId != "legacy" && IsTransactionSiblingPath(full, expectedParent, expectedName);
                 var legacyManagedPath = reference.OperationId == "legacy" && IsManagedPendingArchivePath(full);
                 if ((!generatedTransactionPath && !legacyManagedPath) || HasReparsePointInPath(full) || ContainsReparsePoint(full))
                     throw new IOException("Refused to remove a superseded SmartBP staging path that failed private directory checks.");
+                if (reference.IsBackup && !TryDeleteOwnedModuleDirectory(full, "superseded transaction backup cleanup"))
+                {
+                    transaction.CleanupResult = "BackupRetainedWithUnownedFiles";
+                    continue;
+                }
+                if (reference.IsBackup)
+                {
+                    transaction.SupersededStagingRoots.RemoveAt(i);
+                    continue;
+                }
                 Directory.Delete(full, recursive: true);
                 transaction.SupersededStagingRoots.RemoveAt(i);
             }
@@ -626,16 +700,16 @@ public sealed partial class SmartBpModuleManager
         }
     }
 
-    private static void EnsureTargetVolumeHasSpace(string candidateRoot, string targetParent, string? existingRoot)
+    private static void EnsureTargetVolumeHasSpace(string candidateRoot, string targetParent, string? existingRoot, CancellationToken cancellationToken = default)
     {
-        long required = GetDirectorySize(candidateRoot);
+        long required = GetDirectorySize(candidateRoot, cancellationToken);
         if (!string.IsNullOrWhiteSpace(existingRoot) && Directory.Exists(existingRoot))
         {
             foreach (var assetRoot in ManagedAssetRootNames)
             {
                 var asset = Path.Combine(existingRoot, assetRoot);
                 if (Directory.Exists(asset))
-                    required = checked(required + GetDirectorySize(asset));
+                    required = checked(required + GetDirectorySize(asset, cancellationToken));
             }
         }
         var root = Path.GetPathRoot(targetParent);
@@ -653,32 +727,45 @@ public sealed partial class SmartBpModuleManager
         }
     }
 
-    private static long GetDirectorySize(string root)
+    private static long GetDirectorySize(string root, CancellationToken cancellationToken = default)
     {
         long size = 0;
         foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             size = checked(size + new FileInfo(file).Length);
+        }
         return size;
     }
 
-    private static void MergeManagedAssetsForTransaction(string sourceRoot, string stagingRoot, bool preferExistingOnCollision)
+    private static void MergeManagedAssetsForTransaction(
+        string sourceRoot,
+        string stagingRoot,
+        bool preferExistingOnCollision,
+        CancellationToken cancellationToken = default)
     {
         foreach (var assetRoot in ManagedAssetRootNames)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var source = Path.Combine(sourceRoot, assetRoot);
             if (!Directory.Exists(source))
                 continue;
             var destination = Path.Combine(stagingRoot, assetRoot);
             if (!Directory.Exists(destination))
             {
-                CopyDirectory(source, destination, overwrite: false);
+                CopyDirectory(source, destination, overwrite: false, cancellationToken: cancellationToken);
                 continue;
             }
 
             if (string.Equals(assetRoot, "OCRModels", StringComparison.OrdinalIgnoreCase))
-                MergeOcrModelDirectories(source, destination, preferExistingOnCollision);
-            CopyDirectory(source, destination, overwrite:
-                preferExistingOnCollision && !string.Equals(assetRoot, "OCRModels", StringComparison.OrdinalIgnoreCase));
+            {
+                MergeOcrModelDirectories(source, destination, preferExistingOnCollision, cancellationToken);
+                SynchronizeOcrTopLevelFiles(source, destination, Guid.NewGuid().ToString("N"), cancellationToken);
+            }
+            else
+            {
+                CopyDirectory(source, destination, overwrite: preferExistingOnCollision, cancellationToken: cancellationToken);
+            }
         }
     }
 
@@ -717,6 +804,7 @@ public sealed partial class SmartBpModuleManager
 
     private static void SynchronizeOcrModelAssets(string sourceRoot, string destinationRoot)
     {
+        Directory.CreateDirectory(destinationRoot);
         foreach (var modelDirectory in Directory.EnumerateDirectories(sourceRoot))
         {
             var destination = Path.Combine(destinationRoot, Path.GetFileName(modelDirectory));
@@ -727,14 +815,42 @@ public sealed partial class SmartBpModuleManager
             }
             var sourceComplete = IsLegacyModelReady(modelDirectory);
             var destinationComplete = IsLegacyModelReady(destination);
-            if ((sourceComplete && !destinationComplete) ||
-                (sourceComplete && destinationComplete && GetLatestWriteTimeUtc(modelDirectory) > GetLatestWriteTimeUtc(destination)))
+            // SourceRoot is the still-active user directory during restart synchronization.
+            // Select it as one whole model directory when completeness is tied; never merge its files.
+            if ((sourceComplete && !destinationComplete) || sourceComplete == destinationComplete)
             {
                 DeleteFileSystemEntry(destination);
                 CopyDirectory(modelDirectory, destination, overwrite: false);
             }
         }
-        SynchronizeNewerAssetFiles(sourceRoot, destinationRoot, Guid.NewGuid().ToString("N"));
+        SynchronizeOcrTopLevelFiles(sourceRoot, destinationRoot, Guid.NewGuid().ToString("N"));
+    }
+
+    private static void SynchronizeOcrTopLevelFiles(
+        string sourceRoot,
+        string destinationRoot,
+        string operationId,
+        CancellationToken cancellationToken = default)
+    {
+        foreach (var sourceFile in Directory.EnumerateFiles(sourceRoot, "*", SearchOption.TopDirectoryOnly))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if ((File.GetAttributes(sourceFile) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException($"SmartBP managed asset contains a reparse point: {sourceFile}");
+            var destinationFile = Path.Combine(destinationRoot, Path.GetFileName(sourceFile));
+            if (File.Exists(destinationFile) && File.GetLastWriteTimeUtc(sourceFile) <= File.GetLastWriteTimeUtc(destinationFile))
+                continue;
+            var temporary = destinationFile + $".{operationId}.sync";
+            try
+            {
+                File.Copy(sourceFile, temporary, overwrite: true);
+                File.Move(temporary, destinationFile, overwrite: true);
+            }
+            finally
+            {
+                if (File.Exists(temporary)) File.Delete(temporary);
+            }
+        }
     }
 
     private static void SynchronizeNewerAssetFiles(string sourceRoot, string destinationRoot, string operationId)
@@ -761,33 +877,34 @@ public sealed partial class SmartBpModuleManager
         }
     }
 
-    private static void MergeOcrModelDirectories(string sourceRoot, string destinationRoot, bool preferExistingOnCollision)
+    private static void MergeOcrModelDirectories(
+        string sourceRoot,
+        string destinationRoot,
+        bool preferExistingOnCollision,
+        CancellationToken cancellationToken = default)
     {
-        foreach (var modelKey in KnownOcrModelKeys)
+        foreach (var source in Directory.EnumerateDirectories(sourceRoot))
         {
-            var source = Path.Combine(sourceRoot, modelKey);
-            var destination = Path.Combine(destinationRoot, modelKey);
-            if (!Directory.Exists(source) || !Directory.Exists(destination))
+            cancellationToken.ThrowIfCancellationRequested();
+            var destination = Path.Combine(destinationRoot, Path.GetFileName(source));
+            if (!Directory.Exists(destination))
+            {
+                CopyDirectory(source, destination, overwrite: false, cancellationToken: cancellationToken);
                 continue;
+            }
             var sourceComplete = IsLegacyModelReady(source);
             var destinationComplete = IsLegacyModelReady(destination);
-            var sourceIsNewer = GetLatestWriteTimeUtc(source) > GetLatestWriteTimeUtc(destination);
-            if ((sourceComplete && !destinationComplete) ||
-                (sourceComplete == destinationComplete && sourceIsNewer) ||
-                (!sourceComplete && !destinationComplete && preferExistingOnCollision))
+            var useSourceDirectory = (sourceComplete && !destinationComplete) ||
+                                     (sourceComplete == destinationComplete && preferExistingOnCollision);
+            if (useSourceDirectory)
             {
                 DeleteFileSystemEntry(destination);
-                CopyDirectory(source, destination, overwrite: false);
+                CopyDirectory(source, destination, overwrite: false, cancellationToken: cancellationToken);
             }
         }
     }
 
-    private static DateTime GetLatestWriteTimeUtc(string root) => Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
-        .Select(path => File.GetLastWriteTimeUtc(path))
-        .DefaultIfEmpty(Directory.GetLastWriteTimeUtc(root))
-        .Max();
-
-    private void PreserveUnknownTargetFiles(string targetRoot, string stagingRoot)
+    private void PreserveUnknownTargetFiles(string targetRoot, string stagingRoot, CancellationToken cancellationToken = default)
     {
         var knownFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (TryReadOwnershipInventory(targetRoot, out var inventoryFiles, out _))
@@ -800,6 +917,7 @@ public sealed partial class SmartBpModuleManager
         var ownershipFile = SmartBpModuleConstants.OwnershipManifestFileName;
         foreach (var entry in Directory.EnumerateFileSystemEntries(targetRoot, "*", SearchOption.AllDirectories))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var attributes = File.GetAttributes(entry);
             if ((attributes & FileAttributes.ReparsePoint) != 0)
                 throw new IOException($"SmartBP target changed and now contains a reparse point: {entry}");

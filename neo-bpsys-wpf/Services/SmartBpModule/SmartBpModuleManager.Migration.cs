@@ -13,6 +13,7 @@ using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Models;
 using neo_bpsys_wpf.Core.Models.Archives;
 using neo_bpsys_wpf.Core.Models.SmartBpModule;
+using neo_bpsys_wpf.Services;
 using neo_bpsys_wpf.ProductTour;
 
 namespace neo_bpsys_wpf.Services.SmartBpModule;
@@ -91,7 +92,8 @@ public sealed partial class SmartBpModuleManager
         string candidateRoot,
         string targetRoot,
         string installKind,
-        SmartBpModuleManifest? manifest)
+        SmartBpModuleManifest? manifest,
+        CancellationToken cancellationToken = default)
     {
         var existingPending = ReadMovePendingState();
         var normalizedTargetRoot = NormalizePath(targetRoot);
@@ -101,7 +103,8 @@ public sealed partial class SmartBpModuleManager
             normalizedTargetRoot,
             sourceRoot: activeSourceRoot,
             SmartBpModuleTransactionKind.ArchiveImport,
-            relocateRuntime: activeSourceRoot is not null);
+            relocateRuntime: activeSourceRoot is not null,
+            cancellationToken);
         transaction.Phase = SmartBpModuleTransactionPhase.AwaitingRestart;
         WriteModuleTransactionState(transaction);
         PersistPendingModuleRoot(normalizedTargetRoot, transaction);
@@ -951,7 +954,8 @@ public sealed partial class SmartBpModuleManager
         string source,
         string target,
         bool overwrite = true,
-        Func<string, bool>? skipRelativePath = null)
+        Func<string, bool>? skipRelativePath = null,
+        CancellationToken cancellationToken = default)
     {
         if (HasReparsePointInPath(source) || ContainsReparsePoint(source))
             throw new IOException($"Refused to copy a directory containing a reparse point: {source}");
@@ -966,9 +970,11 @@ public sealed partial class SmartBpModuleManager
 
         while (pending.Count > 0)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var sourceDirectory = pending.Pop();
             foreach (var entry in Directory.EnumerateFileSystemEntries(sourceDirectory))
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var relativePath = Path.GetRelativePath(normalizedSource, entry).Replace('\\', '/');
                 if (skipRelativePath?.Invoke(relativePath) == true)
                     continue;
@@ -998,7 +1004,11 @@ public sealed partial class SmartBpModuleManager
     /// <param name="sourceRoot">已校验的替换模块根目录。</param>
     /// <param name="targetRoot">要更新的现有模块根目录。</param>
     /// <param name="relocateRuntime">是否在显式目录迁移时更新 CUDA 安装记录中的绝对路径。</param>
-    private bool ReplaceModuleRootPreservingManagedAssets(string sourceRoot, string targetRoot, bool relocateRuntime = false)
+    private bool ReplaceModuleRootPreservingManagedAssets(
+        string sourceRoot,
+        string targetRoot,
+        bool relocateRuntime = false,
+        CancellationToken cancellationToken = default)
     {
         var normalizedSourceRoot = NormalizePath(sourceRoot);
         var normalizedTargetRoot = NormalizePath(targetRoot);
@@ -1012,7 +1022,8 @@ public sealed partial class SmartBpModuleManager
             normalizedTargetRoot,
             relocateRuntime ? normalizedSourceRoot : null,
             relocateRuntime ? SmartBpModuleTransactionKind.PathMigration : SmartBpModuleTransactionKind.ArchiveImport,
-            relocateRuntime);
+            relocateRuntime,
+            cancellationToken);
 
         if (IsModulePhysicallyLoaded)
         {
@@ -1127,7 +1138,7 @@ public sealed partial class SmartBpModuleManager
     /// 只检查当前应用版本对应的 tag，不会获取最新 release。
     /// </summary>
     /// <returns>要求的模块 manifest；无法获取发布元数据时返回 <see langword="null"/>。</returns>
-    private async Task<SmartBpModuleManifest?> TryFetchCurrentTagManifestAsync()
+    private async Task<SmartBpModuleManifest?> TryFetchCurrentTagManifestAsync(CancellationToken cancellationToken = default)
     {
         var tag = AppConstants.AppVersion;
         if (string.IsNullOrWhiteSpace(tag))
@@ -1136,16 +1147,38 @@ public sealed partial class SmartBpModuleManager
             return null;
         }
 
-        var encodedTag = Uri.EscapeDataString(tag);
+        if (_releaseAssetCoordinator is not null)
+        {
+            var (releaseManifest, source) = await _releaseAssetCoordinator.FetchManifestAsync(
+                tag,
+                cancellationToken,
+                IsModuleDownloadWorkflowActive ? SetModuleDownloadSource : null,
+                IsModuleDownloadWorkflowActive ? SetModuleDownloadPhase : null).ConfigureAwait(false);
+            if (releaseManifest is not null)
+            {
+                _logger.LogInformation("Using SmartBP release manifest. OperationId={OperationId}, Tag={Tag}, Source={Source}", _currentLifecycleOperationId, tag, source);
+                return releaseManifest;
+            }
 
-        // 优先直接访问 GitHub Releases 获取当前 tag 的 SmartBpModuleManifest.json
-        var githubUrl = $"{GitHubReleaseDownloadBaseUrl}/{encodedTag}/{ModuleManifestAssetName}";
-        var manifest = await TryDownloadModuleManifestAsync(githubUrl, "GitHub Releases");
-        if (manifest != null)
-            return manifest;
+            _logger.LogWarning("All configured SmartBP release manifest sources failed. OperationId={OperationId}, Tag={Tag}; trying the existing Workers fallback.", _currentLifecycleOperationId, tag);
+            if (IsModuleDownloadWorkflowActive)
+            {
+                SetModuleDownloadPhase("SmartBpModuleDownloadPhaseManifestFallback");
+                SetModuleDownloadSource("Workers");
+            }
+            return await _releaseAssetCoordinator.FetchWorkersFallbackManifestAsync(tag, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            var githubUrl = ReleaseAssetUrlBuilder.GitHub(tag, ModuleManifestAssetName);
+            var manifest = await TryDownloadModuleManifestAsync(githubUrl, "GitHub Releases");
+            if (manifest != null)
+                return manifest;
+        }
 
         // Fallback 到 smartbp-module-manifest.plfjy.top
-        var fallbackUrl = $"{ModuleManifestFallbackBaseUrl}?tag={encodedTag}";
+        var fallbackUrl = $"{ModuleManifestFallbackBaseUrl}?tag={Uri.EscapeDataString(tag)}";
+        cancellationToken.ThrowIfCancellationRequested();
         return await TryDownloadModuleManifestAsync(fallbackUrl, "fallback manifest proxy");
     }
 
@@ -1190,7 +1223,13 @@ public sealed partial class SmartBpModuleManager
         if (string.IsNullOrWhiteSpace(url))
             return url;
 
-        if (!_settingsHostService.Settings.CultureInfo.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
+        var cultureName = _settingsHostService.Settings.CultureInfo.Name;
+        var isSimplifiedChinese = cultureName.Equals("zh-CN", StringComparison.OrdinalIgnoreCase) ||
+                                  cultureName.Equals("zh-Hans", StringComparison.OrdinalIgnoreCase) ||
+                                  cultureName.StartsWith("zh-Hans-", StringComparison.OrdinalIgnoreCase) ||
+                                  cultureName.Equals("zh-SG", StringComparison.OrdinalIgnoreCase) ||
+                                  cultureName.Equals("zh-MY", StringComparison.OrdinalIgnoreCase);
+        if (!isSimplifiedChinese)
             return url;
 
         var mirror = _settingsHostService.Settings.GhProxyMirror;

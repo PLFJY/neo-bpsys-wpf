@@ -8,8 +8,12 @@ namespace neo_bpsys_wpf.Services.SmartBpModule;
 /// <summary>SmartBP 模块发布文件的完整性校验和旧包关键文件探针。</summary>
 public sealed partial class SmartBpModuleManager
 {
-    private static string? ComputeModuleContentFingerprint(string moduleRoot, SmartBpModuleManifest? manifest)
+    private static string? ComputeModuleContentFingerprint(
+        string moduleRoot,
+        SmartBpModuleManifest? manifest,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (manifest?.Integrity?.Files is not { Count: > 0 } files)
         {
             var componentPath = Path.Combine(moduleRoot, "component.json");

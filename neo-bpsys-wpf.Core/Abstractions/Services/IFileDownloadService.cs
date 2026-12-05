@@ -138,6 +138,15 @@ public sealed class FileDownloadRequest
     /// </summary>
     public int MaxRetries { get; init; } = 5;
 
+    /// <summary>获取是否启用多分片并发下载；未指定时保持原有并发行为。</summary>
+    public bool ParallelDownload { get; init; } = true;
+
+    /// <summary>获取并行下载的最大分片数；未指定时使用现有默认值。</summary>
+    public int ChunkCount { get; init; } = 8;
+
+    /// <summary>获取并行下载的最大并发数；未指定时使用现有默认值。</summary>
+    public int ParallelCount { get; init; } = 6;
+
     /// <summary>
     /// 获取或设置请求 User-Agent。
     /// </summary>

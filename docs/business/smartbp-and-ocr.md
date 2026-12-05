@@ -153,7 +153,13 @@ Paddle 文件路径接口依赖 ANSI 编码，模型目录含中文等非 ASCII 
 
 历史帧缓冲同时受时间窗口、帧数和 192 MiB 估算像素预算限制，超过预算先淘汰最旧帧。估算包括 CroppedBitmap 等对象保留的源位图，可能保守地高估共享图像的占用；始终允许保留当前一帧，即使单帧超过预算。停止/完成自动识别、停止捕获和切换捕获源时清空旧缓冲，不改变当前对局上下文过滤与历史补偿识别规则。
 
-Release 构建只检查当前应用版本对应的 tag，不会获取最新 release。优先直接访问 GitHub Releases 下载当前 tag 对应的 `SmartBpModuleManifest.json`（`https://github.com/PLFJY/neo-bpsys-wpf/releases/download/{tag}/SmartBpModuleManifest.json`），失败时回退到 `https://smartbp-module-manifest.plfjy.top/?tag={tag}` 获取。官方模块 asset 是 `SmartBpModule.7z`，实际下载地址会套用设置中的 GitHub 下载镜像。该镜像由软件更新、插件市场设置和 SmartBP 模块下载高级选项共用 `GhProxyMirror` 持久化字段，SmartBP 页面可直接测试候选镜像延迟。
+Release 构建只检查当前应用版本对应的 tag，不会获取最新 release。GitHub 是正式构建和发布来源；开发者可把同 tag 的 `SmartBpModuleManifest.json` 与 `SmartBpModule.7z` 手动同步到 GitCode。GitCode 和 GitHub 地址分别由宿主集中构造为 `https://gitcode.com/PLFJY/neo-bpsys-wpf/releases/download/{tag}/{assetName}` 与 `https://github.com/PLFJY/neo-bpsys-wpf/releases/download/{tag}/{assetName}`；tag 与文件名各自进行一次 URI 路径段编码，`+` 编为 `%2B`，不会读取 latest 或其他 tag。
+
+`SmartBpReleaseAssetCoordinator` 按清单与归档分别应用来源顺序。明确简体中文文化（`zh-CN`、`zh-Hans`、`zh-Hans-*`、`zh-CHS`、`zh-SG`、`zh-MY`）依次尝试 GitCode、用户配置的 GitHub 镜像、预设镜像、GitHub；其他语言先尝试 GitHub、GitCode，再尝试备用镜像。所有公开清单来源失败后才访问现有 Workers 清单兜底。清单请求限时 6 秒、最大 8 MiB；有效结果在进程内缓存 2 分钟并合并并发请求。清单必须匹配组件 ID、当前 ABI/RID/入口、应用版本要求、归档名称、正大小与 SHA-256，资产 URL 必须是当前 tag 对应的 GitHub 正式地址。
+
+归档每个来源最多尝试 3 次：首次使用 4 分片并发，失败后改为单连接重试，并按 500/1000 ms 退避；用户取消会结束清单、重试等待、来源切换、下载、校验、解压与安装准备。每个来源有独立 partial 目录，缓存身份包含 tag、文件名、大小和 SHA-256。完整归档只有大小和 SHA-256 均通过后才进入已验证缓存。下载缓存与解压工作区位于所选模块目标的同卷私有兄弟目录，不进入活动模块或所有权清单。解压前估算目标卷空间，候选目录准备时再按实际大小校验空间。
+
+下载页面显示当前阶段、来源和速度。事务提交开始前可以取消下载与准备；提交过程完成后，若取消阻止后续激活，则记录待激活目标，保留一致的事务供重启恢复。成功激活后的目录清理独立于 Runtime 激活；清理异常不释放已加载模块。安装失败且无兼容备份时，保留事务和诊断，下一次新候选完整准备后才能替换旧记录；目录迁移失败会校验并恢复原 `SourceRoot`。OCR 模型在迁移时按模型子目录整体选择，完整目录不会因文件修改时间较新而与另一份模型混合。
 
 远程版本检查只作为更新提示，不阻塞本地模块加载：ABI 兼容性由 `component.json` 的 `RuntimeAbiVersion` 硬性校验保证，本地模块通过目录、RID、ABI、入口程序集及本地完整性校验后加载显示。加载成功后异步拉取远端 manifest，仅在本地版本低于要求版本时通过 `ModuleVersionOutdated` 事件触发 `IInfoBarService` 警告提示用户更新；拉取失败或网络不可达时静默跳过，不影响已加载模块使用。Preview 构建不进行在线检查，主要支持选择本地模块目录或导入 `SmartBpModule.7z` / 旧 `SmartBpModule.zip`。
 
@@ -165,9 +171,9 @@ SmartBP 模块在线安装和手动导入支持 `.7z` 与旧 `.zip` 包，归档
 
 设置页的目录迁移复用同一目标目录归属校验和逐文件写入规则，不从系统临时目录直接跨卷 `Directory.Move`。候选模块先复制到目标卷的私有暂存目录，校验通过后才发布事务与 pending 记录。下次启动按事务阶段恢复；目标暂时被占用或提交失败时保留候选及诊断信息，并继续尝试加载上次活动目录。事务 JSON、状态 JSON 和兼容旧版的 pending JSON 都通过同目录临时文件加原子替换写入，避免中断留下半份状态。目标中未知文件和托管资产会保留。单纯编辑路径不写状态或 pending；用户明确执行迁移、下载、导入或加载时才提交相应路径。
 
-安装、更新、归档导入和目录迁移共用持久化事务记录 `SmartBpModuleTransaction.json`。记录包含操作 ID、操作类型、阶段、来源/目标/暂存/备份路径、候选版本、ABI、RID、内容指纹、激活尝试次数及错误与清理结果。事务先在目标卷准备并验证候选，再以同卷目录重命名提交；进程已加载模块时等待重启。阶段记录支持在下次启动时继续提交或回滚。新模块首次初始化失败时，若备份仍完整且兼容则恢复上次安装；无法安全恢复时标记为需要修复，不反复循环要求重启。模块已成功激活后，备份或来源清理失败只保留待清理记录，不会把已可用模块报告为加载失败。
+安装、更新、归档导入和目录迁移共用持久化事务记录 `SmartBpModuleTransaction.json`。记录包含操作 ID、操作类型、阶段、来源/目标/暂存/备份路径、候选版本、ABI、RID、内容指纹、激活尝试次数及错误与清理结果。事务先在目标卷准备并验证候选，再以同卷目录重命名提交；进程已加载模块时等待重启。阶段记录支持在下次启动时继续提交或回滚。新模块首次初始化失败时，若备份仍完整且兼容则恢复上次安装；目录迁移还校验原 `SourceRoot` 并优先恢复兼容源目录。没有可恢复安装时保留失败事务和诊断，允许下一次候选完整准备后替换事务记录，不会仅删除 JSON 或让失败事务永久阻塞重装。模块已成功激活后，备份清理与 Runtime 激活分离；未知文件进入终态保留，暂时性清理失败有限重试，不会把已可用模块报告为加载失败。
 
-生命周期操作以操作 ID 记录开始、结束和失败阶段，并向页面暴露 `Running`、`Busy`、`PendingRestart`、`Ready`、`RepairRequired` 等状态；重复的同目录加载请求会合并为同一任务。该互斥仅约束本进程内的模块管理操作。托管资产目录由 `Resources/SmartBpManagedAssets.json` 集中定义；事务准备时将现有 OCR 模型、Tesseract 数据、AI 资源、识别日志及 CUDA/runtime 下载资产合并至候选目录，完整模型优先于不完整模型，并更新迁移后的 CUDA 安装路径记录。
+生命周期操作以操作 ID 记录开始、结束和失败阶段，并向页面暴露 `Running`、`Busy`、`PendingRestart`、`Ready`、`RepairRequired` 等状态；被拒绝请求有独立请求 ID 和结果，不覆盖实际操作进度；重复的同目录加载请求会合并为同一任务。该互斥仅约束本进程内的模块管理操作。托管资产目录由 `Resources/SmartBpManagedAssets.json` 集中定义；事务准备时将现有 OCR 模型、Tesseract 数据、AI 资源、识别日志及 CUDA/runtime 下载资产合并至候选目录。OCR 模型按子目录整体选择：完整模型不会被不完整模型覆盖，两个完整目录不根据修改时间推断兼容性，目录级选择后不再合并内部文件；并更新迁移后的 CUDA 安装路径记录。
 
 CUDA 依赖管理按 Paddle 包声明的版本工作：现有显卡使用 CUDA 11.8/cuDNN 8.9.6.50，RTX 50 系列（sm120）使用 CUDA 12.9/cuDNN 9.10.2.21。安装、状态检测与启动 DLL 搜索都传递明确的目标包，不再用 11.8 的全局状态判断 12.9 是否就绪。未知版本组合直接报告包名与要求版本，不猜测替代版本。
 
@@ -183,7 +189,7 @@ CUDA 11.8 / 12.9 分别顺序处理 8 / 9 个归档，并非重复下载同一�
 
 更新与目录迁移还保留用户下载的 `Runtime/Paddle/cuda`、`Runtime/Paddle/Dependencies`、`Runtime/Paddle/Downloads` 和 `PaddleRuntimeDownload`（含断点续传文件），不会覆盖归档自带的 `Runtime/Paddle/cpu`。显式目录迁移会在副本中更新 CUDA `install.json` 的 `NativeDirectory` 绝对路径，旧目录在新模块成功加载后才清理；不在读取安装记录时猜测或修补路径。CUDA 安装状态同时检查记录中的 native 目录、验证标记和必需 DLL，残留的 `install.json` 不代表依赖已安装。
 
-模块下载完成但安装失败时保留完整归档；重试时只有与远程 manifest 的 SHA-256 一致才复用，否则重新下载。安装或重启暂存成功后才尽力清理归档，清理失败不改变安装结果。目录复制、归档哈希、重启替换及旧目录清理在后台执行，模块内容仍在 UI 线程创建。
+模块下载完成但安装失败时保留已验证完整归档；重试时重新核对大小和 SHA-256 后复用。缓存位于所选目标同卷的私有兄弟目录，供重装使用。目录复制、归档哈希、重启替换及旧目录清理在后台执行，模块内容仍在 UI 线程创建。
 
 CUDA/NVIDIA 安装服务在后台启动工作，包括缓存命中后的大文件哈希校验；Paddle runtime 下载也从后台启动。下载服务继续原样转发进度事件，CUDA ViewModel 以后台优先级的 100 ms DispatcherTimer 采样最新状态，避免每个分片回调都排队 UI 刷新；退出时停止计时器并解除订阅。
 

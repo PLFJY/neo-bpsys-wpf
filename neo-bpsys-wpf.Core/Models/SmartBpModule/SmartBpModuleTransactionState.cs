@@ -31,7 +31,11 @@ public enum SmartBpModuleTransactionPhase
     /// <summary>等待下次进程执行兼容回滚。</summary>
     RollbackPending,
     /// <summary>模块已激活，只剩安全清理工作。</summary>
-    CleanupPending
+    CleanupPending,
+    /// <summary>失败安装已回退至原目录，记录保留供后续新候选安全替换。</summary>
+    RolledBack,
+    /// <summary>模块已激活；未知文件或不可安全删除的旧目录已终态保留。</summary>
+    CleanupRetained
 }
 
 /// <summary>最近一次 SmartBP 生命周期操作的对外状态。</summary>
@@ -106,6 +110,9 @@ public sealed class SmartBpModuleTransactionState
     /// <summary>最近一次初始化尝试次数，用于阻止无限失败重启。</summary>
     public int ActivationAttemptCount { get; set; }
 
+    /// <summary>清理暂时性失败重试次数。</summary>
+    public int CleanupAttemptCount { get; set; }
+
     /// <summary>激活成功时间。</summary>
     public DateTimeOffset? ActivatedAt { get; set; }
 
@@ -133,4 +140,7 @@ public sealed class SmartBpModuleStagingReference
 
     /// <summary>旧暂存目录路径。</summary>
     public string StagingRoot { get; set; } = string.Empty;
+
+    /// <summary>该路径是旧安装备份目录，必须通过模块归属验证后才可删除。</summary>
+    public bool IsBackup { get; set; }
 }

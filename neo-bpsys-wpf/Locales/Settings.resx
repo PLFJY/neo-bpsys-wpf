@@ -270,6 +270,24 @@
   <data name="SmartBpModuleDownloadingProgressFormat" xml:space="preserve">
     <value>正在下载：{0} / {1}</value>
   </data>
+  <data name="SmartBpModuleDownloadStatusFormat" xml:space="preserve"><value>{0} · {1} · {2}</value></data>
+  <data name="SmartBpModuleDownloadPhaseIdle" xml:space="preserve"><value>准备下载</value></data>
+  <data name="SmartBpModuleDownloadPhaseManifest" xml:space="preserve"><value>正在获取发布清单</value></data>
+  <data name="SmartBpModuleDownloadPhaseManifestFallback" xml:space="preserve"><value>正在尝试备用清单服务</value></data>
+  <data name="SmartBpModuleDownloadPhaseDownload" xml:space="preserve"><value>正在下载模块包</value></data>
+  <data name="SmartBpModuleDownloadPhaseRetry" xml:space="preserve"><value>正在重试并调整下载方式</value></data>
+  <data name="SmartBpModuleDownloadPhaseVerify" xml:space="preserve"><value>正在校验模块包</value></data>
+  <data name="SmartBpModuleDownloadPhaseExtract" xml:space="preserve"><value>正在解压模块包</value></data>
+  <data name="SmartBpModuleDownloadPhasePrepare" xml:space="preserve"><value>正在准备安装</value></data>
+  <data name="SmartBpModuleDownloadPhasePendingRestart" xml:space="preserve"><value>安装已提交，等待重启激活</value></data>
+  <data name="SmartBpModuleDownloadSourceGitCode" xml:space="preserve"><value>GitCode</value></data>
+  <data name="SmartBpModuleDownloadSourceGitHub" xml:space="preserve"><value>GitHub</value></data>
+  <data name="SmartBpModuleDownloadSourceUserProxy" xml:space="preserve"><value>用户配置镜像</value></data>
+  <data name="SmartBpModuleDownloadSourcePresetProxy" xml:space="preserve"><value>备用 GitHub 镜像</value></data>
+  <data name="SmartBpModuleDownloadSourcePresetProxyFormat" xml:space="preserve"><value>备用 GitHub 镜像（{0}）</value></data>
+  <data name="SmartBpModuleDownloadSourceVerifiedCache" xml:space="preserve"><value>已校验缓存</value></data>
+  <data name="SmartBpModuleDownloadSourceWorkers" xml:space="preserve"><value>备用清单服务</value></data>
+  <data name="SmartBpModuleDownloadSpeedUnknown" xml:space="preserve"><value>速度计算中</value></data>
   <data name="SmartBpModuleArchiveImportSucceeded" xml:space="preserve">
     <value>SmartBP 模块包已导入并加载。</value>
   </data>
