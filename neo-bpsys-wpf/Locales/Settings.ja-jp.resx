@@ -345,6 +345,9 @@
   <data name="SmartBpModulePathUnsafe" xml:space="preserve">
     <value>現在のパスは スマートBP モジュールのインストールに適していません。書き込み可能なユーザーディレクトリを選択してください。</value>
   </data>
+  <data name="SmartBpModuleTargetDirectoryUnowned" xml:space="preserve">
+    <value>選択したディレクトリには SmartBP のファイルと確認できない項目があります。既存の内容を保護するため、空のディレクトリまたはインストール済み SmartBP モジュールのディレクトリを選択してください。</value>
+  </data>
   <data name="SmartBpModuleOutdatedFormat" xml:space="preserve">
     <value>現在の スマートBP モジュールは古いため、{0} へ更新する必要があります。</value>
   </data>

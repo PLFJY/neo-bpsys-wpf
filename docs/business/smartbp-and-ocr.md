@@ -63,10 +63,12 @@ public interface ISmartBpService
 
 `SmartBpModuleEntryPoint` 是模块的单一入口点，实现 `ISmartBpModuleEntryPoint`：
 
-- `CreateSmartBpContent(hostServices)`：构建独立的 `ServiceProvider`，注入所有模块级服务（OCR Provider、识别管线、debug log 等），创建 `SmartBpModuleContentView` 并绑定 `SmartBpModuleContentViewModel`
+- `CreateSmartBpContent(hostServices)`：构建独立的 `ServiceProvider`，注入模块服务，并把共享数据、捕获、设置、下载、重启和角色队列等宿主服务桥接为宿主拥有的单例实例，再创建 `SmartBpModuleContentView` 并绑定 `SmartBpModuleContentViewModel`
 - `GetFeatureCommands()`：返回宿主可调用的功能命令，目前只有 `AutoFillGameData`（赛后数据回填）
 
 模块 DI 容器注册了 OCR Provider（Paddle、Tesseract、RapidOCR）、BP 识别管线、场景门禁、候选操作和唯一的 Reconciliation 服务。SmartBP 不注册 Ban/Pick StateStore、进度评分器、回填服务或操作 ledger。
+
+容器启用 `ValidateOnBuild` 和 `ValidateScopes`，并在 Paddle/CUDA Native Runtime 初始化前显式解析 `ISmartBpReconciliationService`，覆盖工厂注册的真实构造依赖。缺少宿主桥接服务时会记录服务类型、宿主版本/构建、模块版本、ABI、RID、模块目录和失败阶段。模块 `ServiceProvider` 只释放模块自行创建的服务；以实例方式注入的宿主服务（含 `ICharacterTransitionQueue`）仍由宿主拥有。复核显式桥接项和模块注册后，未发现其他遗漏的宿主依赖。
 
 ## 当前边界
 
@@ -125,7 +127,7 @@ SmartBP 后台页面 (`SmartBpPage.xaml`) 是一个 WPF `Page`，包含两层结
 
 可用模型键包括 `zh-cn-v5-mobile`、`en-v4-mobile`、`ja-v4-mobile`、`zh-cn-v4`、`zh-cn-v3-slim`。是否安装通过 det/cls/rec 目录下的 `inference.pdiparams` 和 `inference.pdmodel` 或 `inference.json` 判断。
 
-OCR 下载失败会清理模型目录和字典残留；切换成功会把 `Settings.OcrModelKey` 持久化到配置文件。旧版本已经下载到 `Documents\neo-bpsys-wpf\OCRModels` 的模型会在模块首次安装或首次成功加载后迁移到 `{SmartBpModuleRoot}\OCRModels`，迁移使用 copy -> verify -> delete，且不会删除 `Documents\neo-bpsys-wpf` 根目录。
+OCR 下载失败会清理本次创建的模型暂存；切换成功会把 `Settings.OcrModelKey` 持久化到配置文件。旧版本已经下载到 `Documents\neo-bpsys-wpf\OCRModels` 的模型会在模块首次安装或首次成功加载后复制到 `{SmartBpModuleRoot}\OCRModels` 并校验。为避免误删用户文件，迁移不自动删除 Documents 下的来源模型目录，会把未清理项记录为 `LegacyModelsRetainedForSafety`；不会删除 `Documents\neo-bpsys-wpf` 根目录。
 
 ## 模块加载与安装
 
@@ -159,9 +161,9 @@ SmartBP 模块在线安装和手动导入支持 `.7z` 与旧 `.zip` 包，归档
 
 当进程中已经加载过 SmartBP 模块时，在线更新或归档导入只完成下载、校验和解压暂存，不在当前进程替换程序集；页面主按钮切换为“重启应用”，同时设置全局重启状态。下次启动会在模块加载前完成替换。首次安装且进程尚未加载模块时仍可直接安装并加载，无需强制重启。
 
-归档替换先在目标磁盘的同级临时目录复制并校验完整模块，复制原目录中的 `OCRModels`、`AI` 托管资产后，通过同卷目录重命名切换新旧目录。切换失败时恢复原目录并保留待安装标记供下次启动重试；切换成功后才清理旧目录。旧目录内受保护的额外文件若导致清理失败，只记录备份目录路径，不影响新模块加载。若目标本来就是不完整的模块目录，且受保护的无关文件连目录重命名也阻止，则把已校验的新模块文件复制到目标并再次校验，保留该无关文件。该流程允许下载暂存目录与用户选择的模块目录位于不同磁盘，并避免失败时留下只有部分 DLL 的模块目录。
+归档导入只接受不存在、空目录或有 SmartBP 所有权证据的目标；拒绝归属不明的非空目录。替换时不重命名或递归删除整个目标目录，而是把已校验的模块文件逐项写入，保留未知文件及 OCR、AI、CUDA 等用户资产。路径重叠、路径别名和 reparse point 会在操作前拒绝。清理旧模块或 pending 暂存目录时，只有所有权清单能证明目录中的每个非可变文件均归模块管理、且目录树没有 reparse point，才递归删除；旧版无清单目录保留以供用户处理。暂存使用应用管理的私有 GUID 目录，跨盘导入会复制完整文件后才发布 pending 标记。
 
-设置页的目录迁移复用上述目标卷暂存与替换流程，不再从系统临时目录直接跨卷 `Directory.Move`。迁移在复制前原子保存 pending 标记；下次启动若目标完整性校验失败而来源完整，则重新准备目标副本，成功加载后才清理来源。新旧路径迁移标记均可恢复，显式迁移以来源模型为准修复目标截断文件；单纯下载目录变更不自动复制旧模块，也不覆盖目标已有模型。无完整来源时保留旧目录和标记，进入下载修复流程。状态和 pending JSON 都通过同目录临时文件加原子替换写入，避免中断导致半份 JSON。
+设置页的目录迁移复用同一目标目录归属校验和逐文件写入规则，不从系统临时目录直接跨卷 `Directory.Move`。迁移在复制前原子保存 pending 标记；下次启动若目标完整性校验失败而来源完整，则重新准备目标副本，成功加载后仅在来源所有权清单证明可安全删除时清理来源。目标中未知文件和托管资产会保留。单纯编辑路径不写状态或 pending；用户明确执行迁移、下载、导入或加载时才提交相应路径。状态和 pending JSON 都通过同目录临时文件加原子替换写入，避免中断导致半份 JSON。
 
 已加载模块的归档导入使用完整复制写入 `%APPDATA%\neo-bpsys-wpf\SmartBpModulePending`，复制并校验成功后才记录重启操作，因此 TEMP 与 APPDATA 也可以位于不同磁盘。重启替换因占用或权限失败时保留暂存包、原目录及错误详情，不加载尚待替换的旧版本；不再循环要求重启，而是提供修复操作。缺失或损坏的暂存包会放弃该操作，已有目标仍可通过自身校验加载。
 

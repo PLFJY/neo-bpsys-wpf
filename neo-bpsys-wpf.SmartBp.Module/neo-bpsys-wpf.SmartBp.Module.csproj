@@ -49,9 +49,6 @@
   <ItemGroup>
     <EmbeddedResource Include="PaddleRuntime\PaddleCudaDependencies.json" />
     <None Remove="Resources\**" />
-    <Content Include="component.json">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </Content>
     <Content Include="Resources\**">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

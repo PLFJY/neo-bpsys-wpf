@@ -106,34 +106,11 @@ begin
   Result := (NormalParent <> '\') and (Pos(NormalParent, NormalChild) = 1);
 end;
 
+function SmartBpIsUnsafeModulePath(Value, AppDir: string): Boolean; forward;
+
 function IsUnsafeSmartBpModuleDeletePath(Value: string): Boolean;
-var
-  Full, Root, Drive, ProgramFiles, ProgramFilesX86, WindowsDir, SystemDir, AppDir, UserAppData: string;
 begin
-  Full := RemoveBackslash(ExpandConstant(Value));
-  Drive := ExtractFileDrive(Full);
-  if (Full = '') or (Drive = '') then
-  begin
-    Result := True;
-    exit;
-  end;
-
-  Root := RemoveBackslash(Drive + '\');
-  ProgramFiles := RemoveBackslash(ExpandConstant('{autopf}'));
-  ProgramFilesX86 := RemoveBackslash(ExpandConstant('{commonpf32}'));
-  WindowsDir := RemoveBackslash(ExpandConstant('{win}'));
-  SystemDir := RemoveBackslash(ExpandConstant('{sys}'));
-  AppDir := RemoveBackslash(ExpandConstant('{app}'));
-  UserAppData := RemoveBackslash(ExpandConstant('{userappdata}\neo-bpsys-wpf'));
-
-  Result :=
-    (CompareText(Full, Root) = 0) or
-    (CompareText(Full, AppDir) = 0) or
-    (CompareText(Full, UserAppData) = 0) or
-    IsSameOrChildPath(Full, ProgramFiles) or
-    IsSameOrChildPath(Full, ProgramFilesX86) or
-    IsSameOrChildPath(Full, WindowsDir) or
-    IsSameOrChildPath(Full, SystemDir);
+  Result := SmartBpIsUnsafeModulePath(ExpandFileName(ExpandConstant(Value)), ExpandConstant('{app}'));
 end;
 
 function ExtractJsonStringValue(Json: string; Name: string): string;
@@ -229,6 +206,8 @@ begin
   end;
 end;
 
+#include "SmartBpModuleOwnership.issinc"
+
 function TryReadSmartBpModuleRootFromState(var ModuleRoot: string): Boolean;
 var
   StatePath: string;
@@ -256,26 +235,35 @@ begin
 
   if DirExists(ModuleRoot) then
   begin
-    Log('Deleting SmartBP module directory during uninstall: ' + ModuleRoot);
-    DelTree(ModuleRoot, True, True, True);
+    if SmartBpCanDeleteModuleDirectory(ModuleRoot) then
+    begin
+      Log('Deleting confirmed SmartBP module directory during uninstall: ' + ModuleRoot);
+      DelTree(ModuleRoot, True, True, True);
+    end
+    else
+      Log('Preserved SmartBP module directory because ownership or full file inventory could not be confirmed: ' + ModuleRoot);
   end;
 end;
 
 procedure DeleteSmartBpModuleOnUninstall();
 var
-  ModuleRoot: string;
+  ModuleRoot, RegistryRoot: string;
 begin
-  if RegQueryStringValue(HKCU, 'Software\neo-bpsys-wpf\SmartBpModule', 'ModuleRoot', ModuleRoot) then
-    DeleteSmartBpModuleDirectory(ModuleRoot);
-
+  Log('SmartBP uninstall identity: User=' + GetUserNameString + ', UserAppData=' + ExpandConstant('{userappdata}'));
   if TryReadSmartBpModuleRootFromState(ModuleRoot) then
+  begin
     DeleteSmartBpModuleDirectory(ModuleRoot);
+    if RegQueryStringValue(HKCU, 'Software\neo-bpsys-wpf\SmartBpModule', 'ModuleRoot', RegistryRoot) and
+       (CompareText(ExpandFileName(RegistryRoot), ExpandFileName(ModuleRoot)) <> 0) then
+      Log('Ignored SmartBP registry path because it does not match this uninstall account state: ' + RegistryRoot);
+  end
+  else if RegQueryStringValue(HKCU, 'Software\neo-bpsys-wpf\SmartBpModule', 'ModuleRoot', RegistryRoot) then
+    Log('Ignored SmartBP registry path because no matching state file exists for this uninstall account: ' + RegistryRoot);
 
-  DeleteSmartBpModuleDirectory(ExpandConstant('{localappdata}\neo-bpsys-wpf\Components\SmartBpModule'));
   RegDeleteValue(HKCU, 'Software\neo-bpsys-wpf\SmartBpModule', 'ModuleRoot');
 end;
 
-//卸载时总是删除 SmartBP 模块，用户数据仍由用户选择是否删除
+//卸载时仅在状态文件与所有权清单证明目录可安全删除后移除 SmartBP 模块；用户数据仍由用户选择是否删除
 procedure CurUninstallStepChanged (CurUninstallStep: TUninstallStep);
 var
     mres : integer;

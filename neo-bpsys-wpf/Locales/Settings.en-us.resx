@@ -345,6 +345,9 @@
   <data name="SmartBpModulePathUnsafe" xml:space="preserve">
     <value>The current path is not suitable for installing the SmartBP module. Choose a writable user directory.</value>
   </data>
+  <data name="SmartBpModuleTargetDirectoryUnowned" xml:space="preserve">
+    <value>The selected directory contains files that cannot be confirmed as SmartBP files. To protect existing content, choose an empty directory or an installed SmartBP module directory.</value>
+  </data>
   <data name="SmartBpModuleOutdatedFormat" xml:space="preserve">
     <value>The current SmartBP module is outdated and must be updated to {0}.</value>
   </data>

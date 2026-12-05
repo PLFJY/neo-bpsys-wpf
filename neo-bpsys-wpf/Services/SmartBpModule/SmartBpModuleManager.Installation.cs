@@ -44,9 +44,9 @@ public sealed partial class SmartBpModuleManager
             return false;
         }
 
-        if (IsUnsafeInstallPath(targetRoot))
+        if (!TryValidateModuleOperationTarget(targetRoot, "online download/install", out _))
         {
-            _logger.LogWarning("SmartBP module target root is unsafe or not writable: {TargetRoot}", targetRoot);
+            _logger.LogWarning("SmartBP module online installation target was rejected: {TargetRoot}", targetRoot);
             return false;
         }
 
@@ -119,7 +119,12 @@ public sealed partial class SmartBpModuleManager
 
             cancellationToken.ThrowIfCancellationRequested();
             progress?.Report(80);
-            var installed = await ImportArchiveAsync(archivePath, targetRoot, "LiteDownload", extractionProgress);
+            var installed = await ImportArchiveCoreAsync(
+                archivePath,
+                targetRoot,
+                "LiteDownload",
+                extractionProgress,
+                manifest);
             _logger.LogInformation("SmartBP module download install completed. Installed={Installed}", installed);
             if (installed)
             {

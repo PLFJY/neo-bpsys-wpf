@@ -353,87 +353,6 @@ public sealed partial class SmartBpModuleManager : IDisposable
     }
 
     /// <summary>
-    /// 从 SmartBP 下载页直接保存新的模块目录，不复制当前模块文件，也不显示迁移方式询问。
-    /// 如果旧目录仍存在，则记录一次重启后清理操作；受管理的模型资产会在清理前复制到新目录。
-    /// </summary>
-    /// <param name="targetRoot">新的模块下载和加载目录。</param>
-    /// <returns>路径有效且偏好已保存时返回 <see langword="true"/>。</returns>
-    public bool SetDownloadTargetRootPreference(string targetRoot)
-    {
-        if (string.IsNullOrWhiteSpace(targetRoot))
-        {
-            LastFailureMessage = "Target module path is empty.";
-            return false;
-        }
-
-        try
-        {
-            var normalizedTarget = Path.GetFullPath(targetRoot);
-            if (IsUnsafeInstallPath(normalizedTarget))
-            {
-                LastFailureMessage = "Target module path is unsafe or not writable.";
-                return false;
-            }
-
-            var state = ReadState();
-            var existingPending = ReadMovePendingState();
-            var pendingPreparedRootIsAvailable = string.IsNullOrWhiteSpace(existingPending?.PreparedRoot) ||
-                                                 Directory.Exists(existingPending.PreparedRoot);
-            if (string.Equals(state?.ModuleRoot, normalizedTarget, StringComparison.OrdinalIgnoreCase) &&
-                (existingPending == null ||
-                 (string.Equals(existingPending.TargetRoot, normalizedTarget, StringComparison.OrdinalIgnoreCase) &&
-                  pendingPreparedRootIsAvailable)))
-            {
-                LastFailureMessage = string.Empty;
-                return true;
-            }
-
-            var sourceRoot = ResolveExistingModuleRootForPathChange(state, existingPending);
-            AbandonPendingModuleOperation(existingPending, "download target changed");
-
-            if (!string.IsNullOrWhiteSpace(sourceRoot) &&
-                !string.Equals(sourceRoot, normalizedTarget, StringComparison.OrdinalIgnoreCase))
-            {
-                WriteMovePendingState(new SmartBpModuleMovePendingState
-                {
-                    SourceRoot = sourceRoot,
-                    TargetRoot = normalizedTarget,
-                    InstallKind = "DownloadDirectoryChange",
-                    CreatedAt = DateTimeOffset.UtcNow
-                });
-            }
-
-            WriteState(new SmartBpModuleState
-            {
-                ModuleRoot = normalizedTarget,
-                InstallKind = "PreferredDirectory",
-                LastLoadedSuccessfully = false,
-                LegacyOcrModelMigration = state?.LegacyOcrModelMigration ?? new SmartBpLegacyOcrModelMigrationState()
-            });
-
-            if (!IsModulePhysicallyLoaded)
-            {
-                ModuleRoot = normalizedTarget;
-            }
-
-            IsRestartRequiredForPendingModuleImport = false;
-            LastFailureMessage = string.Empty;
-            _logger.LogInformation(
-                "Saved SmartBP download target without copying module files. SourceRoot={SourceRoot}, TargetRoot={TargetRoot}",
-                sourceRoot,
-                normalizedTarget);
-            ModuleStateChanged?.Invoke(this, EventArgs.Empty);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            LastFailureMessage = FormatExceptionForUser(ex);
-            _logger.LogWarning(ex, "Failed to save SmartBP download target: {TargetRoot}", targetRoot);
-            return false;
-        }
-    }
-
-    /// <summary>
     /// 当已有模块可用时，通过暂存复制方式更新首选 SmartBP 模块目录。
     /// </summary>
     /// <param name="targetRoot">目标模块根目录。</param>
@@ -446,7 +365,7 @@ public sealed partial class SmartBpModuleManager : IDisposable
             return false;
         }
 
-        var normalizedTarget = Path.GetFullPath(targetRoot);
+        var normalizedTarget = NormalizePath(targetRoot);
         if (IsUnsafeInstallPath(normalizedTarget))
         {
             LastFailureMessage = "Target module path is unsafe or not writable.";
@@ -486,6 +405,9 @@ public sealed partial class SmartBpModuleManager : IDisposable
                 normalizedTarget);
             return false;
         }
+
+        if (!TryValidateModuleOperationTarget(normalizedTarget, "module path migration", out _))
+            return false;
 
         var (sourceValid, sourceManifest, sourceValidationError) = await Task.Run(() =>
         {

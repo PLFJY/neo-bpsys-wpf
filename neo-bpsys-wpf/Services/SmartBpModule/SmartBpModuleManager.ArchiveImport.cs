@@ -62,6 +62,16 @@ public sealed partial class SmartBpModuleManager
         string installKind,
         IProgress<ArchiveProgress>? progress = null)
     {
+        return await ImportArchiveCoreAsync(archivePath, targetRoot, installKind, progress, expectedRemoteManifest: null);
+    }
+
+    private async Task<bool> ImportArchiveCoreAsync(
+        string archivePath,
+        string targetRoot,
+        string installKind,
+        IProgress<ArchiveProgress>? progress,
+        SmartBpModuleManifest? expectedRemoteManifest)
+    {
         IsRestartRequiredForPendingModuleImport = false;
         if (string.IsNullOrWhiteSpace(targetRoot))
         {
@@ -69,7 +79,10 @@ public sealed partial class SmartBpModuleManager
             return false;
         }
 
-        var normalizedTargetRoot = Path.GetFullPath(targetRoot);
+        if (!TryValidateModuleOperationTarget(targetRoot, "archive import", out _))
+            return false;
+
+        var normalizedTargetRoot = NormalizePath(targetRoot);
         _logger.LogInformation(
             "Importing SmartBP module archive. ArchivePath={ArchivePath}, TargetRoot={TargetRoot}, InstallKind={InstallKind}",
             archivePath,
@@ -81,7 +94,20 @@ public sealed partial class SmartBpModuleManager
             return false;
         }
 
-        var staging = Path.Combine(AppConstants.AppTempPath, "SmartBpModule", Guid.NewGuid().ToString("N"));
+        var stagingParent = Path.Combine(AppConstants.AppTempPath, "SmartBpModule");
+        var staging = Path.Combine(stagingParent, Guid.NewGuid().ToString("N"));
+        if (HasReparsePointInPath(stagingParent))
+        {
+            LastFailureMessage = "The SmartBP archive staging path contains a reparse point.";
+            _logger.LogError("Rejected SmartBP archive staging path alias. StagingParent={StagingParent}", stagingParent);
+            return false;
+        }
+        if (IsSameOrChildPath(staging, normalizedTargetRoot) || IsSameOrChildPath(normalizedTargetRoot, staging))
+        {
+            LastFailureMessage = "Temporary module staging directory overlaps the selected module target.";
+            _logger.LogError("Rejected overlapping SmartBP staging and target paths. Staging={Staging}, TargetRoot={TargetRoot}", staging, normalizedTargetRoot);
+            return false;
+        }
         Directory.CreateDirectory(staging);
         try
         {
@@ -98,6 +124,23 @@ public sealed partial class SmartBpModuleManager
             {
                 LastFailureMessage = validationError;
                 _logger.LogWarning("Imported SmartBP module archive failed validation: {ValidationError}", validationError);
+                return false;
+            }
+
+            if (expectedRemoteManifest != null && !RemoteManifestMatchesComponent(expectedRemoteManifest, manifest!))
+            {
+                LastFailureMessage = "Downloaded SmartBP module metadata does not match its release manifest.";
+                _logger.LogWarning(
+                    "Downloaded SmartBP module metadata differs from the remote manifest. TargetRoot={TargetRoot}, RemoteModuleVersion={RemoteModuleVersion}, ComponentModuleVersion={ComponentModuleVersion}, RemoteAbi={RemoteAbi}, ComponentAbi={ComponentAbi}, RemoteRid={RemoteRid}, ComponentRid={ComponentRid}, RemoteEntryAssembly={RemoteEntryAssembly}, ComponentEntryAssembly={ComponentEntryAssembly}",
+                    normalizedTargetRoot,
+                    expectedRemoteManifest.ModuleVersion,
+                    manifest!.ModuleVersion,
+                    expectedRemoteManifest.RuntimeAbiVersion,
+                    manifest.RuntimeAbiVersion,
+                    expectedRemoteManifest.Rid,
+                    manifest.Rid,
+                    expectedRemoteManifest.EntryAssembly,
+                    manifest.EntryAssembly);
                 return false;
             }
 
@@ -128,10 +171,18 @@ public sealed partial class SmartBpModuleManager
         {
             if (Directory.Exists(staging))
             {
-                try { await Task.Run(() => Directory.Delete(staging, recursive: true)); }
+                try { await Task.Run(() => DeletePrivateStagingDirectory(staging, stagingParent)); }
                 catch (Exception ex) { _logger.LogWarning(ex, "Failed to clean SmartBP archive extraction directory: {Staging}", staging); }
             }
         }
     }
+
+    private static bool RemoteManifestMatchesComponent(SmartBpModuleManifest remote, SmartBpModuleManifest component) =>
+        string.Equals(remote.ComponentId, component.ComponentId, StringComparison.Ordinal) &&
+        string.Equals(remote.ModuleVersion, component.ModuleVersion, StringComparison.Ordinal) &&
+        remote.RuntimeAbiVersion == component.RuntimeAbiVersion &&
+        string.Equals(remote.Rid, component.Rid, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(remote.EntryAssembly, component.EntryAssembly, StringComparison.Ordinal) &&
+        string.Equals(remote.EntryType, component.EntryType, StringComparison.Ordinal);
 
 }

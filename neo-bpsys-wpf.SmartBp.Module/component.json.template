@@ -1,7 +1,7 @@
 {
   "ComponentId": "SmartBpModule",
   "ModuleVersion": "26.10.21",
-  "RuntimeAbiVersion": 1,
+  "RuntimeAbiVersion": @@SmartBpRuntimeAbiVersion@@,
   "Rid": "win-x64",
   "EntryAssembly": "neo-bpsys-wpf.SmartBp.Module.dll",
   "EntryType": "neo_bpsys_wpf.SmartBp.Module.SmartBpModuleEntryPoint"

@@ -668,7 +668,6 @@ public partial class SmartBpPageViewModel : ViewModelBase
 
     partial void OnSelectedModulePathChanged(string value)
     {
-        TryPersistSelectedModulePathPreference(value);
         _ = InspectSelectedPathAsync();
     }
 
@@ -876,25 +875,4 @@ public partial class SmartBpPageViewModel : ViewModelBase
         _globalRestartService.IsRestartRequired = true;
     }
 
-    /// <summary>
-    /// 持久化完整且安全的 SmartBP 模块路径，同时忽略未输入完成的用户文本。
-    /// </summary>
-    /// <param name="value">用户当前输入或选择的路径。</param>
-    private void TryPersistSelectedModulePathPreference(string value)
-    {
-        if (_moduleManager == null || string.IsNullOrWhiteSpace(value))
-            return;
-
-        try
-        {
-            if (!Path.IsPathFullyQualified(value) || SmartBpModuleManager.IsUnsafeInstallPath(value))
-                return;
-
-            _moduleManager.SetDownloadTargetRootPreference(value);
-        }
-        catch
-        {
-            // 用户输入过程中可能出现不完整或非法路径，这里直接忽略。
-        }
-    }
 }

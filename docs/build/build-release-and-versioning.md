@@ -57,7 +57,7 @@ WebRenderer 插件的前端由 Host sidecar 的 MSBuild target 调用 `pnpm` 构
 10. 计算 `neo-bpsys-wpf_Installer.exe.sha256`。
 11. 按 `win-x64`、`SelfContained=false` 执行 SmartBP 模块项目 `dotnet restore`。
 12. 按同一 RID 和 self-contained 配置执行 SmartBP 模块项目 `dotnet publish` 到 `build\SmartBpModule`。
-13. 读取模块 staging 的 `component.json` 版本，在剔除宿主已提供的文件后生成 `Integrity.Version = 1` 文件清单并写回 staging 清单。
+13. 读取模块 staging 的 `component.json` 版本和 ABI；从同一文件生成 `SmartBpModuleOwnership.txt` 文件归属清单，并在剔除宿主已提供的文件后生成 `Integrity.Version = 1` 文件完整性清单，写回 staging 清单。
 14. 用仓库内官方 x64 7-Zip（`third_party/7zip/win-x64/7z.exe`）从同一 staging 目录生成 `SmartBpModule.7z` 和 `SmartBpModuleManifest.json`。
 15. 调用 `Installer/build_Installer_full.iss` 构建 full 安装包。
 16. 计算 `neo-bpsys-wpf_Installer_full.exe.sha256`。
@@ -77,7 +77,9 @@ SmartBpModuleManifest.json
 
 `SmartBpModule.7z` 和 full 安装包必须来自同一个 `build\SmartBpModule` staging 目录，避免 release 模块包与 full installer 内置模块不一致。官方 SmartBP 模块 release artifact 是 `SmartBpModule.7z`；运行时仍兼容旧 `SmartBpModule.zip` 包。
 
-`build.ps1` 的 `Write-SmartBpModuleIntegrity` 根据最终 staging 文件自动生成 `Integrity.Files`：每项包含 `/` 分隔的相对 `Path`、字节 `Size` 和 `Sha256`。同一份清单同时嵌入包内 `component.json`、full 安装器文件和远程 `SmartBpModuleManifest.json`。清单不包含 `component.json` 自身，也不包含可变资产 `OCRModels/`、`tessdata/`、`AI/`、`Runtime/Paddle/cuda/`、`Runtime/Paddle/Dependencies/`、`Runtime/Paddle/Downloads/`、`PaddleRuntimeDownload/`。不要手工把生成的清单写进模块项目源码中的 `component.json`；普通开发构建仍使用旧包关键文件探针。
+`Directory.Build.props` 中的 `SmartBpRuntimeAbiVersion` 是 ABI 唯一可编辑来源。`Directory.Build.targets` 用该属性生成 Core ABI 常量，并从 `component.json.template` 生成每次构建使用的 `component.json`；本地 Debug 与发布使用同一值。`build.ps1` 从发布后的组件清单读取真实 `ModuleVersion` 和 ABI，写入 `SmartBpModuleManifest.json`、所有权清单及 Full Installer 预处理宏。Full Installer 的 ABI 与模块版本因此来自实际发布模块，而不是手工常量或宿主版本。
+
+`build.ps1` 的 `Write-SmartBpModuleIntegrity` 根据最终 staging 文件自动生成 `Integrity.Files`：每项包含 `/` 分隔的相对 `Path`、字节 `Size` 和 `Sha256`。同一份清单同时嵌入包内 `component.json`、full 安装器文件和远程 `SmartBpModuleManifest.json`。清单不包含 `component.json` 自身，也不包含可变资产 `OCRModels/`、`tessdata/`、`AI/`、`Runtime/Paddle/cuda/`、`Runtime/Paddle/Dependencies/`、`Runtime/Paddle/Downloads/`、`PaddleRuntimeDownload/`。所有权清单同样记录 ABI、模块版本、入口程序集和每个发布文件路径，卸载和旧目录清理以它证明删除边界。不要手工把生成的清单写进模块项目源码；普通开发构建使用旧包关键文件探针。
 
 清单大小随发布文件数量增长，与 DLL、模型的容量无关。本地及远端清单上限为 8 MiB（`SmartBpModuleConstants.MaxManifestBytes`），构建时对包内和远端清单执行相同字节数限制。运行时直接从 UTF-8 流反序列化，不先构造整份 UTF-16 字符串；本地清单在读取前检查长度，网络响应的缓冲上限同样覆盖无 Content-Length 的响应。网络 I/O 异步执行，JSON 解析和本地校验在后台执行；UI 版本标签复用成功加载时的版本，不重新读取或校验整份清单。
 
@@ -85,7 +87,7 @@ SmartBpModuleManifest.json
 
 SmartBP 模块通过在线下载、设置页导入或 SmartBP 页面手动导入 `.7z` / `.zip` 升级时，只替换模块程序文件；模块目录下的托管 OCR 资产根目录 `OCRModels/` 和 `tessdata/` 会原地保留。这里包含 PaddleOCR、RapidOCR 模型和 Tesseract traineddata。`Runtime/Paddle/cuda/`、`Runtime/Paddle/Dependencies/`、`Runtime/Paddle/Downloads/` 和 `PaddleRuntimeDownload/` 也作为已安装资产保留，覆盖 Paddle CUDA、CUDA/cuDNN 依赖和下载缓存；升级包带有同名文件时仍保留原有内容。lite/full 安装器使用相同的目录排除规则，full 更新默认复用已记录的模块位置。即使归档包误带同名资产目录，也不得覆盖用户已经下载好的 OCR 资产。
 
-SmartBP 模块版本独立维护在模块源码的 `component.json`，`build.ps1` 从发布后的该文件读取 `ModuleVersion` 并写入 `SmartBpModuleManifest.json`。更新检查使用已加载模块的 `component.json` 版本，通过 .NET `Version` 做数值比较，支持 `26.10.19` 和 `26.10.19.1` 这样的三段、四段版本号，后者会被识别为前者的更新版本。full 安装器写入的初始 `SmartBpModuleState.ModuleVersion` 仍使用主程序 `ProductVersion`；模块成功加载后以 `component.json` 中的实际模块版本更新该状态。
+SmartBP 模块版本独立维护在模块源码的 `component.json.template`，`build.ps1` 从发布后的组件清单读取 `ModuleVersion` 并写入 `SmartBpModuleManifest.json` 和 Full Installer 初始状态。更新检查使用已加载模块的 `component.json` 版本，通过 .NET `Version` 做数值比较，支持 `26.10.19` 和 `26.10.19.1` 这样的三段、四段版本号，后者会被识别为前者的更新版本。应用版本、模块版本和 Runtime ABI 是三个独立契约。
 
 模块下载 URL 使用本次构建确定的 release tag，也就是主程序 `ProductVersion`。正式 GitHub Actions 发布时同样读取安装包 `ProductVersion` 并作为 `tag_name`，因此 manifest 内不再保留 `{tag}` 占位。模块版本递增不会改变主程序版本或 release tag；在线更新仍查询当前主程序 tag 对应的模块 manifest。
 
@@ -119,7 +121,7 @@ Installer/build_Installer_full.iss
 build/neo-bpsys-wpf_Installer_full.exe
 ```
 
-安装包允许 x64 compatible 架构，lite 安装包复制 publish 目录全部内容和 LICENSE。full 安装包额外复制 SmartBP 模块 staging 目录，并提供模块安装路径页面。模块路径会阻止 Program Files、Program Files (x86)、Windows、System32、驱动器根目录等不适合写入或维护的位置。`InitializeSetup` 调用 `Dependency_AddDotNet100Desktop`，依赖脚本检查 `Microsoft.WindowsDesktop.App` 10.0.9 或更高修订。卸载时询问是否删除 `%APPDATA%\neo-bpsys-wpf`。
+安装包允许 x64 compatible 架构，lite 安装包复制 publish 目录全部内容和 LICENSE。full 安装包额外复制 SmartBP 模块 staging 目录，并提供模块安装路径页面。两份安装器共用 `SmartBpModuleOwnership.issinc`：拒绝系统目录、驱动器根目录、安装目录、AppData、Temp、reparse point 和不安全重叠；目标仅接受不存在、空目录或有 SmartBP 证据的目录。卸载只删除所有权清单证明每个非可变文件均受管理且无 reparse point 的模块目录，旧版无清单目录和未知文件会保留。HKCU 路径不作为无状态文件时的删除回退，日志会记录安装/卸载账户及 AppData。`InitializeSetup` 调用 `Dependency_AddDotNet100Desktop`，依赖脚本检查 `Microsoft.WindowsDesktop.App` 10.0.9 或更高修订。卸载时另行询问是否删除 `%APPDATA%\neo-bpsys-wpf`。
 
 ## 构建配置
 

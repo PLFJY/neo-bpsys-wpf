@@ -1,5 +1,9 @@
+using System.Reflection;
+using System.IO;
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Models.SmartBpModule;
 using neo_bpsys_wpf.ProductTour;
@@ -103,23 +107,51 @@ public sealed class SmartBpModuleEntryPoint : ISmartBpModuleEntryPoint, ITutoria
     /// </summary>
     /// <param name="hostServices">宿主应用的服务容器。</param>
     /// <returns>模块内部服务容器。</returns>
-    private static ServiceProvider BuildServices(IServiceProvider hostServices)
+    internal static ServiceProvider BuildServices(IServiceProvider hostServices)
     {
-        // 在任何 Provider 或 UI 访问静态模型注册表前绑定本次实际加载的模块目录。
-        SmartBpOcrModelRegistry.ConfigurePathProvider(hostServices.GetRequiredService<ISmartBpOcrModelPathProvider>());
-        var services = new ServiceCollection();
-        var loggerFactory = hostServices.GetRequiredService<ILoggerFactory>();
+        var hostAssembly = Assembly.GetEntryAssembly();
+        var hostVersion = hostAssembly?.GetName().Version?.ToString() ?? "unknown";
+        var hostBuild = hostAssembly?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
+        var moduleRoot = Path.GetDirectoryName(typeof(SmartBpModuleEntryPoint).Assembly.Location) ?? "unknown";
+        var moduleVersion = ReadModuleVersion(moduleRoot);
+        var loggerFactory = hostServices.GetService<ILoggerFactory>();
+        var logger = loggerFactory?.CreateLogger<SmartBpModuleEntryPoint>() ?? NullLogger<SmartBpModuleEntryPoint>.Instance;
 
-        // 宿主状态与导播控制服务仍由主程序持有，模块只复用引用，不复制比赛状态。
-        services.AddSingleton(hostServices.GetRequiredService<ISharedDataService>());
-        services.AddSingleton(hostServices.GetRequiredService<IGameGuidanceService>());
-        services.AddSingleton(hostServices.GetRequiredService<ICharacterSelectionService>());
-        services.AddSingleton(hostServices.GetRequiredService<IWindowCaptureService>());
-        services.AddSingleton(hostServices.GetRequiredService<IFilePickerService>());
-        services.AddSingleton(hostServices.GetRequiredService<IInfoBarService>());
-        services.AddSingleton(hostServices.GetRequiredService<ISettingsHostService>());
-        services.AddSingleton(hostServices.GetRequiredService<IGlobalRestartService>());
-        services.AddSingleton(hostServices.GetRequiredService<IFileDownloadService>());
+        if (loggerFactory == null)
+        {
+            LogMissingHostService<ILoggerFactory>(logger, hostVersion, hostBuild, moduleVersion, moduleRoot);
+            throw new InvalidOperationException(
+                $"SmartBP module requires host service '{typeof(ILoggerFactory).FullName}' during service bridge construction.");
+        }
+
+        logger.LogInformation(
+            "Building SmartBP module service container. Stage={Stage}, HostVersion={HostVersion}, HostBuild={HostBuild}, ModuleVersion={ModuleVersion}, RuntimeAbiVersion={RuntimeAbiVersion}, Rid={Rid}, ModuleRoot={ModuleRoot}",
+            "ModuleServiceBridge",
+            hostVersion,
+            hostBuild,
+            moduleVersion,
+            SmartBpModuleConstants.RuntimeAbiVersion,
+            SmartBpModuleConstants.Rid,
+            moduleRoot);
+
+        // 在任何 Provider 或 UI 访问静态模型注册表前绑定本次实际加载的模块目录。
+        var modelPathProvider = RequireHostService<ISmartBpOcrModelPathProvider>(
+            hostServices, logger, hostVersion, hostBuild, moduleVersion, moduleRoot);
+        SmartBpOcrModelRegistry.ConfigurePathProvider(modelPathProvider);
+        var services = new ServiceCollection();
+
+        // 这些对象由宿主创建和拥有。AddSingleton(instance) 只登记外部实例，
+        // 模块 ServiceProvider.Dispose 不会释放宿主所有的共享服务。
+        services.AddSingleton(RequireHostService<ISharedDataService>(hostServices, logger, hostVersion, hostBuild, moduleVersion, moduleRoot));
+        services.AddSingleton(RequireHostService<IGameGuidanceService>(hostServices, logger, hostVersion, hostBuild, moduleVersion, moduleRoot));
+        services.AddSingleton(RequireHostService<ICharacterSelectionService>(hostServices, logger, hostVersion, hostBuild, moduleVersion, moduleRoot));
+        services.AddSingleton(RequireHostService<ICharacterTransitionQueue>(hostServices, logger, hostVersion, hostBuild, moduleVersion, moduleRoot));
+        services.AddSingleton(RequireHostService<IWindowCaptureService>(hostServices, logger, hostVersion, hostBuild, moduleVersion, moduleRoot));
+        services.AddSingleton(RequireHostService<IFilePickerService>(hostServices, logger, hostVersion, hostBuild, moduleVersion, moduleRoot));
+        services.AddSingleton(RequireHostService<IInfoBarService>(hostServices, logger, hostVersion, hostBuild, moduleVersion, moduleRoot));
+        services.AddSingleton(RequireHostService<ISettingsHostService>(hostServices, logger, hostVersion, hostBuild, moduleVersion, moduleRoot));
+        services.AddSingleton(RequireHostService<IGlobalRestartService>(hostServices, logger, hostVersion, hostBuild, moduleVersion, moduleRoot));
+        services.AddSingleton(RequireHostService<IFileDownloadService>(hostServices, logger, hostVersion, hostBuild, moduleVersion, moduleRoot));
         // Paddle / CUDA runtime 实现由 Module 自持（不再从宿主桥接）。
         // 实现类位于 neo_bpsys_wpf.SmartBp.Module.PaddleRuntime 命名空间，接口位于 Core。
         services.AddSingleton<ICudaDeviceDetector, PaddleRuntime.CudaDeviceDetector>();
@@ -128,12 +160,12 @@ public sealed class SmartBpModuleEntryPoint : ISmartBpModuleEntryPoint, ITutoria
         services.AddSingleton<IPaddleCudaPrerequisiteSetupService, PaddleRuntime.PaddleCudaPrerequisiteSetupService>();
         services.AddSingleton<IPaddleRuntimeState, PaddleRuntime.PaddleRuntimeState>();
         services.AddSingleton<IPaddleRuntimeBootstrapper, PaddleRuntime.PaddleRuntimeBootstrapper>();
-        services.AddSingleton(hostServices.GetRequiredService<ISmartBpOcrModelPathProvider>());
-        services.AddSingleton(hostServices.GetRequiredService<ISmartBpModuleStorageProvider>());
-        services.AddSingleton(hostServices.GetRequiredService<IGitHubDownloadUrlResolver>());
-        services.AddSingleton(hostServices.GetRequiredService<ISmartBpAutoRecognitionGlobalControl>());
-        services.AddSingleton(hostServices.GetRequiredService<ISmartBpAutoRecognitionGlobalControlSink>());
-        services.AddSingleton(hostServices.GetRequiredService<ITutorialRunner>());
+        services.AddSingleton(modelPathProvider);
+        services.AddSingleton(RequireHostService<ISmartBpModuleStorageProvider>(hostServices, logger, hostVersion, hostBuild, moduleVersion, moduleRoot));
+        services.AddSingleton(RequireHostService<IGitHubDownloadUrlResolver>(hostServices, logger, hostVersion, hostBuild, moduleVersion, moduleRoot));
+        services.AddSingleton(RequireHostService<ISmartBpAutoRecognitionGlobalControl>(hostServices, logger, hostVersion, hostBuild, moduleVersion, moduleRoot));
+        services.AddSingleton(RequireHostService<ISmartBpAutoRecognitionGlobalControlSink>(hostServices, logger, hostVersion, hostBuild, moduleVersion, moduleRoot));
+        services.AddSingleton(RequireHostService<ITutorialRunner>(hostServices, logger, hostVersion, hostBuild, moduleVersion, moduleRoot));
         services.AddSingleton(loggerFactory);
         services.AddSingleton(typeof(ILogger<>), typeof(Logger<>));
 
@@ -181,6 +213,92 @@ public sealed class SmartBpModuleEntryPoint : ISmartBpModuleEntryPoint, ITutoria
         services.AddSingleton<ISmartBpDebugLog, SmartBpDebugLog>();
         services.AddSingleton<SmartBpModuleContentViewModel>();
         services.AddTransient<SmartBpModuleContentView>();
-        return services.BuildServiceProvider();
+        ServiceProvider? provider = null;
+        try
+        {
+            provider = services.BuildServiceProvider(new ServiceProviderOptions
+            {
+                ValidateOnBuild = true,
+                ValidateScopes = true
+            });
+
+            // ValidateOnBuild 不会执行工厂注册。单独解析无 UI/OCR 副作用的协调服务，
+            // 在 Paddle/CUDA Native Runtime bootstrap 之前验证其真实构造函数依赖。
+            _ = provider.GetRequiredService<ISmartBpReconciliationService>();
+            logger.LogInformation(
+                "SmartBP module service container validated. Stage={Stage}, HostVersion={HostVersion}, HostBuild={HostBuild}, ModuleVersion={ModuleVersion}, RuntimeAbiVersion={RuntimeAbiVersion}, Rid={Rid}, ModuleRoot={ModuleRoot}",
+                "ModuleServiceValidation",
+                hostVersion,
+                hostBuild,
+                moduleVersion,
+                SmartBpModuleConstants.RuntimeAbiVersion,
+                SmartBpModuleConstants.Rid,
+                moduleRoot);
+            return provider;
+        }
+        catch (Exception ex)
+        {
+            provider?.Dispose();
+            logger.LogError(
+                ex,
+                "SmartBP module DI validation failed. Stage={Stage}, HostVersion={HostVersion}, HostBuild={HostBuild}, ModuleVersion={ModuleVersion}, RuntimeAbiVersion={RuntimeAbiVersion}, Rid={Rid}, ModuleRoot={ModuleRoot}",
+                "ModuleServiceValidation",
+                hostVersion,
+                hostBuild,
+                moduleVersion,
+                SmartBpModuleConstants.RuntimeAbiVersion,
+                SmartBpModuleConstants.Rid,
+                moduleRoot);
+            throw;
+        }
+    }
+
+    private static T RequireHostService<T>(
+        IServiceProvider hostServices,
+        ILogger logger,
+        string hostVersion,
+        string hostBuild,
+        string moduleVersion,
+        string moduleRoot) where T : class
+    {
+        var service = hostServices.GetService<T>();
+        if (service != null)
+            return service;
+
+        LogMissingHostService<T>(logger, hostVersion, hostBuild, moduleVersion, moduleRoot);
+        throw new InvalidOperationException(
+            $"SmartBP module host service contract is incomplete: missing '{typeof(T).FullName}' during service bridge construction.");
+    }
+
+    private static void LogMissingHostService<T>(
+        ILogger logger,
+        string hostVersion,
+        string hostBuild,
+        string moduleVersion,
+        string moduleRoot) =>
+        logger.LogError(
+            "SmartBP module host service contract is incomplete. MissingService={MissingService}, Stage={Stage}, HostVersion={HostVersion}, HostBuild={HostBuild}, ModuleVersion={ModuleVersion}, RuntimeAbiVersion={RuntimeAbiVersion}, Rid={Rid}, ModuleRoot={ModuleRoot}",
+            typeof(T).FullName,
+            "ModuleServiceBridge",
+            hostVersion,
+            hostBuild,
+            moduleVersion,
+            SmartBpModuleConstants.RuntimeAbiVersion,
+            SmartBpModuleConstants.Rid,
+            moduleRoot);
+
+    private static string ReadModuleVersion(string moduleRoot)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(moduleRoot, "component.json")));
+            return document.RootElement.TryGetProperty("ModuleVersion", out var version)
+                ? version.GetString() ?? "unknown"
+                : "unknown";
+        }
+        catch
+        {
+            return "unknown";
+        }
     }
 }

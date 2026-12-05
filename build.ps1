@@ -269,7 +269,41 @@ $ModuleVersion = [string]$ComponentManifest.ModuleVersion
 if ([string]::IsNullOrWhiteSpace($ModuleVersion)) {
     throw "SmartBP module component manifest has empty ModuleVersion: $ComponentManifestPath"
 }
+$null = [Version]::Parse($ModuleVersion)
+$RuntimeAbiValue = $ComponentManifest.RuntimeAbiVersion
+if (($RuntimeAbiValue -isnot [int]) -and ($RuntimeAbiValue -isnot [long])) {
+    throw "SmartBP component manifest RuntimeAbiVersion must be a positive JSON integer: $ComponentManifestPath"
+}
+if ($RuntimeAbiValue -le 0 -or $RuntimeAbiValue -gt [int]::MaxValue) {
+    throw "SmartBP component manifest has an invalid RuntimeAbiVersion: $ComponentManifestPath"
+}
+$ModuleRuntimeAbiVersion = [int]$RuntimeAbiValue
+if ($ComponentManifest.ComponentId -ne 'SmartBpModule' -or
+    $ComponentManifest.Rid -ne 'win-x64' -or
+    $ComponentManifest.EntryAssembly -ne 'neo-bpsys-wpf.SmartBp.Module.dll' -or
+    $ComponentManifest.EntryType -ne 'neo_bpsys_wpf.SmartBp.Module.SmartBpModuleEntryPoint') {
+    throw "SmartBP component manifest metadata does not match the supported module contract: $ComponentManifestPath"
+}
 Write-Host "SmartBP module version: $ModuleVersion" -ForegroundColor Cyan
+
+$OwnershipManifestPath = Join-Path $ModuleBuildPath 'SmartBpModuleOwnership.txt'
+$OwnershipFilePaths = @(
+    Get-ChildItem -LiteralPath $ModuleBuildPath -Recurse -File |
+        Where-Object { $_.FullName -ne $OwnershipManifestPath } |
+        ForEach-Object {
+            (Get-RelativePathCompat -BasePath $ModuleBuildPath -TargetPath $_.FullName) -replace '\\', '/'
+        }
+)
+$ownershipLines = @(
+    'SmartBpModuleOwnership=1'
+    'ComponentId=SmartBpModule'
+    "ModuleVersion=$ModuleVersion"
+    "RuntimeAbiVersion=$ModuleRuntimeAbiVersion"
+    'EntryAssembly=neo-bpsys-wpf.SmartBp.Module.dll'
+    'EntryType=neo_bpsys_wpf.SmartBp.Module.SmartBpModuleEntryPoint'
+    'Files:'
+) + $OwnershipFilePaths
+[System.IO.File]::WriteAllLines($OwnershipManifestPath, $ownershipLines, (New-Object System.Text.UTF8Encoding($false)))
 $ModuleIntegrity = Write-SmartBpModuleIntegrity -ModuleRoot $ModuleBuildPath
 
 $ModuleArchive = Join-Path $RepoRoot "build\SmartBpModule.7z"
@@ -367,10 +401,12 @@ $ModuleArchiveHash = Get-Sha256Hash -LiteralPath $ModuleArchive
 $ModuleArchiveSize = (Get-Item -LiteralPath $ModuleArchive).Length
 $ModuleManifestPath = Join-Path $RepoRoot "build\SmartBpModuleManifest.json"
 $ModuleManifest = [ordered]@{
-    ComponentId = "SmartBpModule"
+    ComponentId = [string]$ComponentManifest.ComponentId
     ModuleVersion = $ModuleVersion
-    RuntimeAbiVersion = 1
-    Rid = "win-x64"
+    RuntimeAbiVersion = $ModuleRuntimeAbiVersion
+    Rid = [string]$ComponentManifest.Rid
+    EntryAssembly = [string]$ComponentManifest.EntryAssembly
+    EntryType = [string]$ComponentManifest.EntryType
     RequiredAppVersion = ">=3.0.0"
     Integrity = $ModuleIntegrity
     PackageVersions = [ordered]@{
@@ -394,7 +430,11 @@ if ([System.Text.Encoding]::UTF8.GetByteCount($ModuleManifestJson) -gt 8MB) {
 [System.IO.File]::WriteAllText($ModuleManifestPath, $ModuleManifestJson, (New-Object System.Text.UTF8Encoding($false)))
 
 $FullInstallerIss = Join-Path $RepoRoot "Installer\build_Installer_full.iss"
-Invoke-External -FilePath $IsccPath -Arguments @($FullInstallerIss) -ErrorMessage "Full Inno Setup packaging failed"
+Invoke-External -FilePath $IsccPath -Arguments @(
+    $FullInstallerIss,
+    "/DSmartBpModuleVersion=$ModuleVersion",
+    "/DSmartBpRuntimeAbiVersion=$ModuleRuntimeAbiVersion"
+) -ErrorMessage "Full Inno Setup packaging failed"
 $FullInstaller = Join-Path $RepoRoot "build\neo-bpsys-wpf_Installer_full.exe"
 $FullHash = Join-Path $RepoRoot "build\neo-bpsys-wpf_Installer_full.exe.sha256"
 if (-not (Test-Path -LiteralPath $FullInstaller)) {

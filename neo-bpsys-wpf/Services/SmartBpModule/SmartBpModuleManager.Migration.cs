@@ -108,7 +108,17 @@ public sealed partial class SmartBpModuleManager
         }
         catch
         {
-            if (Directory.Exists(preparedRoot)) Directory.Delete(preparedRoot, recursive: true);
+            if (Directory.Exists(preparedRoot))
+            {
+                try { DeletePrivateStagingDirectory(preparedRoot, pendingParent); }
+                catch (Exception cleanupException)
+                {
+                    _logger.LogWarning(
+                        cleanupException,
+                        "Failed to clean incomplete SmartBP pending module staging directory. PreparedRoot={PreparedRoot}",
+                        preparedRoot);
+                }
+            }
             throw;
         }
         AbandonPendingModuleOperation(existingPending, "new archive import staged");
@@ -166,7 +176,7 @@ public sealed partial class SmartBpModuleManager
                 IsManagedPendingArchivePath(pending.PreparedRoot) &&
                 Directory.Exists(pending.PreparedRoot))
             {
-                Directory.Delete(pending.PreparedRoot, recursive: true);
+                TryDeleteOwnedModuleDirectory(pending.PreparedRoot, "abandoned pending archive cleanup");
             }
         }
         catch (Exception ex)
@@ -199,11 +209,17 @@ public sealed partial class SmartBpModuleManager
     private static bool IsManagedPendingArchivePath(string path)
     {
         var pendingParent = Path.Combine(AppConstants.AppDataPath, PendingArchiveImportDirectoryName);
-        return IsSameOrChildPath(path, pendingParent) &&
-               !string.Equals(
-                   Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-                   Path.GetFullPath(pendingParent).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-                   StringComparison.OrdinalIgnoreCase);
+        try
+        {
+            var fullPath = NormalizePath(path);
+            var normalizedParent = NormalizePath(pendingParent);
+            return string.Equals(Path.GetDirectoryName(fullPath), normalizedParent, StringComparison.OrdinalIgnoreCase) &&
+                   !HasReparsePointInPath(fullPath);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -221,8 +237,8 @@ public sealed partial class SmartBpModuleManager
 
         try
         {
-            var preparedRoot = Path.GetFullPath(pending.PreparedRoot);
-            var targetRoot = Path.GetFullPath(pending.TargetRoot);
+            var preparedRoot = NormalizePath(pending.PreparedRoot);
+            var targetRoot = NormalizePath(pending.TargetRoot);
             if (!Directory.Exists(preparedRoot))
             {
                 _logger.LogWarning(
@@ -232,7 +248,8 @@ public sealed partial class SmartBpModuleManager
                 return true;
             }
 
-            if (IsUnsafeInstallPath(targetRoot) ||
+            if (!IsManagedPendingArchivePath(preparedRoot) ||
+                !TryValidateModuleOperationTarget(targetRoot, "pending archive import", out _) ||
                 IsSameOrChildPath(preparedRoot, targetRoot) ||
                 IsSameOrChildPath(targetRoot, preparedRoot))
             {
@@ -244,15 +261,23 @@ public sealed partial class SmartBpModuleManager
                 return true;
             }
 
-            if (!ValidateModuleDirectoryCore(
+            var preparedOwnership = InspectModuleDirectoryOwnership(preparedRoot, out var ownershipError);
+            var validationErrorLocal = ownershipError;
+            var isPreparedModuleValid = preparedOwnership == ModuleDirectoryOwnership.Owned &&
+                ValidateModuleDirectoryCore(
                     preparedRoot,
                     allowDevelopmentDirectory: false,
                     out _,
-                    out var validationError, verifyHashes: true))
+                    out validationErrorLocal,
+                    verifyHashes: true);
+            var validationError = isPreparedModuleValid ? string.Empty :
+                preparedOwnership == ModuleDirectoryOwnership.Owned ? validationErrorLocal : ownershipError;
+            if (!isPreparedModuleValid)
             {
                 _logger.LogWarning(
-                    "Discarding invalid pending SmartBP module archive import. PreparedRoot={PreparedRoot}, Error={Error}",
+                    "Discarding invalid pending SmartBP module archive import. PreparedRoot={PreparedRoot}, OwnershipError={OwnershipError}, Error={Error}",
                     preparedRoot,
+                    ownershipError,
                     validationError);
                 DiscardPendingArchivePreservingMigration(pending, "prepared module validation failed");
                 return true;
@@ -263,14 +288,8 @@ public sealed partial class SmartBpModuleManager
             ReplaceModuleRootPreservingManagedAssets(preparedRoot, targetRoot);
             if (IsManagedPendingArchivePath(preparedRoot))
             {
-                try
-                {
-                    Directory.Delete(preparedRoot, recursive: true);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Failed to clean completed SmartBP module archive staging directory: {PreparedRoot}", preparedRoot);
-                }
+                try { TryDeleteOwnedModuleDirectory(preparedRoot, "completed pending archive cleanup"); }
+                catch (Exception ex) { _logger.LogWarning(ex, "Failed to clean completed SmartBP module archive staging directory: {PreparedRoot}", preparedRoot); }
             }
             if (!string.IsNullOrWhiteSpace(pending.SourceRoot) &&
                 !string.Equals(
@@ -327,20 +346,8 @@ public sealed partial class SmartBpModuleManager
 
     private void EnsureMigrationTargetIsModuleOrEmpty(string targetRoot)
     {
-        var targetExists = Directory.Exists(targetRoot);
-        if (targetExists && Directory.EnumerateFileSystemEntries(targetRoot).Any())
-        {
-            if (!ValidateModuleDirectory(
-                    targetRoot,
-                    allowDevelopmentDirectory: IsDebugBuild(),
-                    out var manifest,
-                    out var targetValidationError) && manifest?.ComponentId != SmartBpModuleConstants.ComponentId)
-            {
-                throw new InvalidOperationException(
-                    $"Target directory already contains non-SmartBP files or an invalid module: {targetValidationError}");
-            }
-        }
-
+        if (!TryValidateModuleOperationTarget(targetRoot, "module migration", out _))
+            throw new InvalidOperationException(LastFailureMessage);
     }
 
     private void TryRecoverPendingModuleMigration(SmartBpModuleMovePendingState pending)
@@ -353,15 +360,20 @@ public sealed partial class SmartBpModuleManager
 
         try
         {
-            var sourceRoot = Path.GetFullPath(pending.SourceRoot);
-            var targetRoot = Path.GetFullPath(pending.TargetRoot);
+            var sourceRoot = NormalizePath(pending.SourceRoot);
+            var targetRoot = NormalizePath(pending.TargetRoot);
             if (IsSameOrChildPath(sourceRoot, targetRoot) || IsSameOrChildPath(targetRoot, sourceRoot) ||
-                IsUnsafeInstallPath(targetRoot) ||
+                !TryValidateModuleOperationTarget(targetRoot, "pending migration recovery", out _) ||
                 ValidateModuleDirectoryCore(targetRoot, false, out _, out _, verifyHashes: true))
                 return;
-            if (!ValidateModuleDirectoryCore(sourceRoot, false, out _, out var error, verifyHashes: true))
+            var sourceOwnership = InspectModuleDirectoryOwnership(sourceRoot, out var sourceOwnershipError);
+            var sourceValidationError = sourceOwnershipError;
+            var isSourceValid = sourceOwnership == ModuleDirectoryOwnership.Owned &&
+                ValidateModuleDirectoryCore(sourceRoot, false, out _, out sourceValidationError, verifyHashes: true);
+            var error = isSourceValid ? string.Empty : sourceOwnership == ModuleDirectoryOwnership.Owned ? sourceValidationError : sourceOwnershipError;
+            if (!isSourceValid)
             {
-                _logger.LogWarning("SmartBP migration recovery has no complete source. SourceRoot={SourceRoot}, Error={Error}", sourceRoot, error);
+                _logger.LogWarning("SmartBP migration recovery has no owned complete source. SourceRoot={SourceRoot}, OwnershipError={OwnershipError}, Error={Error}", sourceRoot, sourceOwnershipError, error);
                 return;
             }
 
@@ -562,13 +574,23 @@ public sealed partial class SmartBpModuleManager
         {
             if (Directory.Exists(normalizedSourceRoot))
             {
+                var sourceOwnership = InspectModuleDirectoryOwnership(normalizedSourceRoot, out var sourceOwnershipError);
+                var targetOwnership = InspectModuleDirectoryOwnership(normalizedTargetRoot, out var targetOwnershipError);
+                if (sourceOwnership != ModuleDirectoryOwnership.Owned || targetOwnership != ModuleDirectoryOwnership.Owned)
+                {
+                    _logger.LogWarning(
+                        "Preserving SmartBP migration source because source or target ownership could not be confirmed. SourceRoot={SourceRoot}, TargetRoot={TargetRoot}, SourceOwnershipError={SourceOwnershipError}, TargetOwnershipError={TargetOwnershipError}",
+                        normalizedSourceRoot,
+                        normalizedTargetRoot,
+                        sourceOwnershipError,
+                        targetOwnershipError);
+                    File.Delete(MovePendingFilePath);
+                    return;
+                }
+
                 CopyManagedAssetsForPathMigration(normalizedSourceRoot, normalizedTargetRoot,
                     overwriteExisting: pending.InstallKind is null or "PathMigrationPending");
-                Directory.Delete(normalizedSourceRoot, recursive: true);
-                _logger.LogInformation(
-                    "Deleted old SmartBP module directory after successful target load. SourceRoot={SourceRoot}, TargetRoot={TargetRoot}",
-                    normalizedSourceRoot,
-                    normalizedTargetRoot);
+                TryDeleteOwnedModuleDirectory(normalizedSourceRoot, "completed module root migration");
             }
 
             File.Delete(MovePendingFilePath);
@@ -607,7 +629,9 @@ public sealed partial class SmartBpModuleManager
                 IsSameOrChildPath(sourceRoot, targetRoot) ||
                 IsSameOrChildPath(targetRoot, sourceRoot) ||
                 !Directory.Exists(sourceRoot) ||
-                !Directory.Exists(targetRoot))
+                !Directory.Exists(targetRoot) ||
+                InspectModuleDirectoryOwnership(sourceRoot, out _) != ModuleDirectoryOwnership.Owned ||
+                InspectModuleDirectoryOwnership(targetRoot, out _) != ModuleDirectoryOwnership.Owned)
             {
                 return;
             }
@@ -646,37 +670,7 @@ public sealed partial class SmartBpModuleManager
             }
 
             var targetAssetRoot = Path.Combine(targetRoot, assetRootName);
-            foreach (var directory in Directory.EnumerateDirectories(sourceAssetRoot, "*", SearchOption.AllDirectories))
-            {
-                Directory.CreateDirectory(Path.Combine(targetAssetRoot, Path.GetRelativePath(sourceAssetRoot, directory)));
-            }
-
-            foreach (var sourceFile in Directory.EnumerateFiles(sourceAssetRoot, "*", SearchOption.AllDirectories))
-            {
-                var targetFile = Path.Combine(targetAssetRoot, Path.GetRelativePath(sourceAssetRoot, sourceFile));
-                if (File.Exists(targetFile) && !overwriteExisting)
-                {
-                    continue;
-                }
-                if (File.Exists(targetFile) && new FileInfo(sourceFile).Length == new FileInfo(targetFile).Length &&
-                    string.Equals(ComputeSha256(sourceFile), ComputeSha256(targetFile), StringComparison.OrdinalIgnoreCase))
-                    continue;
-
-                Directory.CreateDirectory(Path.GetDirectoryName(targetFile)!);
-                var temporaryFile = targetFile + $".migration-{Guid.NewGuid():N}.tmp";
-                try
-                {
-                    File.Copy(sourceFile, temporaryFile, overwrite: false);
-                    File.Move(temporaryFile, targetFile, overwrite: overwriteExisting);
-                }
-                finally
-                {
-                    if (File.Exists(temporaryFile))
-                    {
-                        File.Delete(temporaryFile);
-                    }
-                }
-            }
+            CopyDirectory(sourceAssetRoot, targetAssetRoot, overwrite: overwriteExisting);
         }
 
         RelocateCudaInstallManifests(targetRoot, sourceRoot, targetRoot);
@@ -735,6 +729,15 @@ public sealed partial class SmartBpModuleManager
             return;
         }
 
+        if (HasReparsePointInPath(oldRoot) || ContainsReparsePoint(oldRoot))
+        {
+            _logger.LogWarning("Preserving legacy OCR model directory because it contains a reparse point. OldRoot={OldRoot}", oldRoot);
+            migration.Completed = true;
+            migration.Reason = "LegacyRootContainsReparsePoint";
+            WriteState(new SmartBpModuleState { ModuleRoot = moduleRoot, LegacyOcrModelMigration = migration });
+            return;
+        }
+
         var newRoot = Path.Combine(moduleRoot, "OCRModels");
         Directory.CreateDirectory(newRoot);
         foreach (var key in KnownOcrModelKeys)
@@ -748,34 +751,55 @@ public sealed partial class SmartBpModuleManager
                 _logger.LogDebug("Skipping incomplete legacy OCR model. ModelKey={ModelKey}, ModelDir={ModelDir}", key, modelDir);
                 continue;
             }
-            var staging = Path.Combine(newRoot, $"{key}.staging");
-            var target = Path.Combine(newRoot, key);
-            if (Directory.Exists(staging))
-                Directory.Delete(staging, recursive: true);
-            CopyDirectory(modelDir, staging);
-            if (!IsLegacyModelReady(staging))
+            if (ContainsReparsePoint(modelDir))
             {
-                _logger.LogWarning("Legacy OCR model copy verification failed. ModelKey={ModelKey}, Staging={Staging}", key, staging);
-                Directory.Delete(staging, recursive: true);
+                _logger.LogWarning("Preserving legacy OCR model containing a reparse point. ModelKey={ModelKey}, ModelDir={ModelDir}", key, modelDir);
+                migration.PendingCleanupModelKeys.Add(key);
                 continue;
             }
+
+            var staging = Path.Combine(newRoot, $".{key}.migration-{Guid.NewGuid():N}");
+            var target = Path.Combine(newRoot, key);
             if (Directory.Exists(target))
-                Directory.Delete(target, recursive: true);
-            Directory.Move(staging, target);
+            {
+                _logger.LogInformation("Preserving existing module OCR model instead of replacing it with a legacy copy. ModelKey={ModelKey}, Target={Target}", key, target);
+                migration.PendingCleanupModelKeys.Add(key);
+                continue;
+            }
+
             try
             {
-                Directory.Delete(modelDir, recursive: true);
-                _logger.LogInformation("Migrated legacy OCR model. ModelKey={ModelKey}, Target={Target}", key, target);
-            }
-            catch
-            {
-                _logger.LogWarning("Legacy OCR model migrated but cleanup is pending. ModelKey={ModelKey}, ModelDir={ModelDir}", key, modelDir);
+                CopyDirectory(modelDir, staging);
+                if (!IsLegacyModelReady(staging))
+                {
+                    _logger.LogWarning("Legacy OCR model copy verification failed. ModelKey={ModelKey}, Staging={Staging}", key, staging);
+                    migration.PendingCleanupModelKeys.Add(key);
+                    continue;
+                }
+
+                if (Directory.Exists(target))
+                {
+                    _logger.LogInformation("Preserving concurrently created module OCR model. ModelKey={ModelKey}, Target={Target}", key, target);
+                    migration.PendingCleanupModelKeys.Add(key);
+                    continue;
+                }
+
+                Directory.Move(staging, target);
                 migration.PendingCleanupModelKeys.Add(key);
+                _logger.LogInformation("Copied legacy OCR model and retained its original files. ModelKey={ModelKey}, Target={Target}, LegacySource={LegacySource}", key, target, modelDir);
+            }
+            finally
+            {
+                if (Directory.Exists(staging))
+                {
+                    try { DeletePrivateStagingDirectory(staging, newRoot); }
+                    catch (Exception ex) { _logger.LogWarning(ex, "Failed to clean temporary legacy model copy. Staging={Staging}", staging); }
+                }
             }
         }
 
         migration.Completed = true;
-        migration.Reason = migration.PendingCleanupModelKeys.Count == 0 ? "Completed" : "PendingCleanup";
+        migration.Reason = migration.PendingCleanupModelKeys.Count == 0 ? "Completed" : "LegacyModelsRetainedForSafety";
         WriteState(new SmartBpModuleState { ModuleRoot = moduleRoot, LegacyOcrModelMigration = migration });
         await Task.CompletedTask;
     }
@@ -800,15 +824,48 @@ public sealed partial class SmartBpModuleManager
     /// <param name="source">源目录。</param>
     /// <param name="target">目标目录。</param>
     /// <param name="overwrite">是否覆盖目标已有文件。</param>
-    private static void CopyDirectory(string source, string target, bool overwrite = true)
+    private static void CopyDirectory(
+        string source,
+        string target,
+        bool overwrite = true,
+        Func<string, bool>? skipRelativePath = null)
     {
-        foreach (var directory in Directory.EnumerateDirectories(source, "*", SearchOption.AllDirectories))
-            Directory.CreateDirectory(Path.Combine(target, Path.GetRelativePath(source, directory)));
-        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        if (HasReparsePointInPath(source) || ContainsReparsePoint(source))
+            throw new IOException($"Refused to copy a directory containing a reparse point: {source}");
+        if (HasReparsePointInPath(target))
+            throw new IOException($"Refused to copy into a path containing a reparse point: {target}");
+
+        var normalizedSource = NormalizePath(source);
+        var normalizedTarget = NormalizePath(target);
+        var pending = new Stack<string>();
+        pending.Push(normalizedSource);
+        Directory.CreateDirectory(normalizedTarget);
+
+        while (pending.Count > 0)
         {
-            var destination = Path.Combine(target, Path.GetRelativePath(source, file));
-            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            if (overwrite || !File.Exists(destination)) File.Copy(file, destination, overwrite);
+            var sourceDirectory = pending.Pop();
+            foreach (var entry in Directory.EnumerateFileSystemEntries(sourceDirectory))
+            {
+                var relativePath = Path.GetRelativePath(normalizedSource, entry).Replace('\\', '/');
+                if (skipRelativePath?.Invoke(relativePath) == true)
+                    continue;
+
+                var attributes = File.GetAttributes(entry);
+                if ((attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException($"Refused to copy a reparse point: {entry}");
+
+                var destination = ResolveModuleRelativePath(normalizedTarget, relativePath);
+                if ((attributes & FileAttributes.Directory) != 0)
+                {
+                    Directory.CreateDirectory(destination);
+                    pending.Push(entry);
+                    continue;
+                }
+
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                if (overwrite || !File.Exists(destination))
+                    File.Copy(entry, destination, overwrite);
+            }
         }
     }
 
@@ -820,25 +877,34 @@ public sealed partial class SmartBpModuleManager
     /// <param name="relocateRuntime">是否在显式目录迁移时更新 CUDA 安装记录中的绝对路径。</param>
     private void ReplaceModuleRootPreservingManagedAssets(string sourceRoot, string targetRoot, bool relocateRuntime = false)
     {
-        var normalizedSourceRoot = Path.GetFullPath(sourceRoot);
-        var normalizedTargetRoot = Path.GetFullPath(targetRoot);
+        var normalizedSourceRoot = NormalizePath(sourceRoot);
+        var normalizedTargetRoot = NormalizePath(targetRoot);
+        if (IsSameOrChildPath(normalizedSourceRoot, normalizedTargetRoot) ||
+            IsSameOrChildPath(normalizedTargetRoot, normalizedSourceRoot))
+        {
+            throw new InvalidOperationException("SmartBP source and target directories overlap.");
+        }
+
+        if (!TryValidateModuleOperationTarget(normalizedTargetRoot, "module root replacement", out var targetOwnership))
+            throw new InvalidOperationException(LastFailureMessage);
+
         var targetParent = Path.GetDirectoryName(normalizedTargetRoot)!;
         var targetName = Path.GetFileName(normalizedTargetRoot);
         Directory.CreateDirectory(targetParent);
         var replacementRoot = Path.Combine(targetParent, $".{targetName}.install-{Guid.NewGuid():N}");
-        var backupRoot = Path.Combine(targetParent, $".{targetName}.backup-{Guid.NewGuid():N}");
 
         _logger.LogInformation(
-            "Replacing SmartBP module target root while preserving managed model assets. TargetRoot={TargetRoot}",
-            normalizedTargetRoot);
+            "Preparing SmartBP module files for in-place installation. SourceRoot={SourceRoot}, TargetRoot={TargetRoot}, TargetOwnership={TargetOwnership}, RelocateRuntime={RelocateRuntime}",
+            normalizedSourceRoot,
+            normalizedTargetRoot,
+            targetOwnership,
+            relocateRuntime);
 
         try
         {
-            // Build the complete replacement on the destination volume before touching the
-            // existing installation. The archive staging directory may be on another drive.
             Directory.CreateDirectory(replacementRoot);
             CopyDirectory(normalizedSourceRoot, replacementRoot);
-            if (Directory.Exists(normalizedTargetRoot))
+            if (targetOwnership == ModuleDirectoryOwnership.Owned)
             {
                 foreach (var assetRootName in ManagedAssetRootNames)
                 {
@@ -863,69 +929,50 @@ public sealed partial class SmartBpModuleManager
                 throw new InvalidOperationException($"Prepared SmartBP module replacement failed validation: {validationError}");
             }
 
-            var targetMoved = false;
-            try
+            Directory.CreateDirectory(normalizedTargetRoot);
+            if (!TryValidateModuleOperationTarget(normalizedTargetRoot, "module root replacement", out var refreshedOwnership))
+                throw new InvalidOperationException(LastFailureMessage);
+            if (refreshedOwnership is not (ModuleDirectoryOwnership.Empty or ModuleDirectoryOwnership.Owned))
+                throw new InvalidOperationException("SmartBP target directory changed while installation was being prepared.");
+
+            var ownershipInventory = Path.Combine(replacementRoot, SmartBpModuleConstants.OwnershipManifestFileName);
+            var targetInventory = Path.Combine(normalizedTargetRoot, SmartBpModuleConstants.OwnershipManifestFileName);
+            if (File.Exists(ownershipInventory))
             {
-                if (Directory.Exists(normalizedTargetRoot))
-                {
-                    try
-                    {
-                        Directory.Move(normalizedTargetRoot, backupRoot);
-                        targetMoved = true;
-                    }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                    {
-                        // An incomplete installation is already unusable. A locked unrelated
-                        // file can prevent renaming its parent directory, so restore the
-                        // validated module files in place and leave that file untouched.
-                        if (ValidateModuleDirectory(normalizedTargetRoot, allowDevelopmentDirectory: false, out _, out _))
-                        {
-                            throw;
-                        }
-
-                        _logger.LogWarning(ex, "SmartBP module target is incomplete and cannot be renamed. Restoring module files in place. TargetRoot={TargetRoot}", normalizedTargetRoot);
-                        CopyDirectory(replacementRoot, normalizedTargetRoot);
-                        if (!ValidateModuleDirectoryCore(normalizedTargetRoot, allowDevelopmentDirectory: false, out _, out var restoredError, verifyHashes: true))
-                        {
-                            throw new InvalidOperationException($"Restored SmartBP module failed validation: {restoredError}");
-                        }
-
-                        return;
-                    }
-                }
-
-                Directory.Move(replacementRoot, normalizedTargetRoot);
-            }
-            catch
-            {
-                if (targetMoved && !Directory.Exists(normalizedTargetRoot))
-                {
-                    Directory.Move(backupRoot, normalizedTargetRoot);
-                }
-
-                throw;
+                File.Copy(ownershipInventory, targetInventory, overwrite: refreshedOwnership == ModuleDirectoryOwnership.Owned);
             }
 
-            if (targetMoved)
+            var componentPath = Path.Combine(replacementRoot, "component.json");
+            File.Copy(
+                componentPath,
+                Path.Combine(normalizedTargetRoot, "component.json"),
+                overwrite: refreshedOwnership == ModuleDirectoryOwnership.Owned);
+
+            var preserveTargetAssets = refreshedOwnership == ModuleDirectoryOwnership.Owned;
+            CopyDirectory(
+                replacementRoot,
+                normalizedTargetRoot,
+                overwrite: true,
+                skipRelativePath: relativePath =>
+                    string.Equals(relativePath, "component.json", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(relativePath, SmartBpModuleConstants.OwnershipManifestFileName, StringComparison.OrdinalIgnoreCase) ||
+                    (preserveTargetAssets && IsManagedAssetPath(relativePath)));
+
+            if (!ValidateModuleDirectoryCore(normalizedTargetRoot, allowDevelopmentDirectory: false, out _, out var installedError, verifyHashes: true))
             {
-                try
-                {
-                    Directory.Delete(backupRoot, recursive: true);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "SmartBP module replacement succeeded, but old directory cleanup failed. BackupRoot={BackupRoot}", backupRoot);
-                }
+                throw new InvalidOperationException($"Installed SmartBP module failed validation: {installedError}");
             }
+
+            _logger.LogInformation(
+                "SmartBP module files installed without replacing the directory root. TargetRoot={TargetRoot}, PreservedUnknownEntries=true, PreservedManagedAssets={PreservedManagedAssets}",
+                normalizedTargetRoot,
+                preserveTargetAssets);
         }
         finally
         {
             if (Directory.Exists(replacementRoot))
             {
-                try
-                {
-                    Directory.Delete(replacementRoot, recursive: true);
-                }
+                try { DeletePrivateStagingDirectory(replacementRoot, targetParent); }
                 catch (Exception ex)
                 {
                     _logger.LogWarning(ex, "Failed to clean incomplete SmartBP module replacement directory: {ReplacementRoot}", replacementRoot);
@@ -942,6 +989,8 @@ public sealed partial class SmartBpModuleManager
     {
         if (Directory.Exists(path))
         {
+            if (HasReparsePointInPath(path) || ContainsReparsePoint(path))
+                throw new IOException($"Refused to recursively delete a directory containing a reparse point: {path}");
             Directory.Delete(path, recursive: true);
             return;
         }
@@ -950,71 +999,6 @@ public sealed partial class SmartBpModuleManager
         {
             File.Delete(path);
         }
-    }
-
-    /// <summary>
-    /// 在完整路径标准化后，判断一个路径是否等于或嵌套在另一个路径下。
-    /// </summary>
-    /// <param name="child">候选子路径。</param>
-    /// <param name="parent">候选父路径。</param>
-    /// <returns>当 <paramref name="child"/> 等于或位于 <paramref name="parent"/> 之下时返回 <see langword="true"/>。</returns>
-    private static bool IsSameOrChildPath(string child, string parent)
-    {
-        var normalizedChild = Path.GetFullPath(child)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        var normalizedParent = Path.GetFullPath(parent)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        return normalizedChild.StartsWith(normalizedParent, StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>
-    /// 通过在最近的已存在目录中创建临时探测文件检查写入权限。
-    /// </summary>
-    /// <param name="path">请求的模块路径或父路径。</param>
-    /// <returns>当可以创建临时文件时返回 <see langword="true"/>。</returns>
-    private static bool HasWriteAccess(string path)
-    {
-        try
-        {
-            var probeDirectory = Directory.Exists(path)
-                ? path
-                : GetNearestExistingDirectory(path);
-            if (string.IsNullOrWhiteSpace(probeDirectory))
-                return false;
-
-            var probePath = Path.Combine(probeDirectory, $".smartbp-write-test-{Guid.NewGuid():N}.tmp");
-            using (File.Create(probePath, 1, FileOptions.DeleteOnClose))
-            {
-            }
-
-            if (File.Exists(probePath))
-                File.Delete(probePath);
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    /// <summary>
-    /// 从给定路径向上查找，直到找到已存在的目录。
-    /// </summary>
-    /// <param name="path">可能尚不存在的路径。</param>
-    /// <returns>最近的已存在目录；找不到时返回 <see langword="null"/>。</returns>
-    private static string? GetNearestExistingDirectory(string path)
-    {
-        var current = Path.GetDirectoryName(Path.GetFullPath(path)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-        while (!string.IsNullOrWhiteSpace(current))
-        {
-            if (Directory.Exists(current))
-                return current;
-
-            current = Path.GetDirectoryName(current);
-        }
-
-        return null;
     }
 
     /// <summary>

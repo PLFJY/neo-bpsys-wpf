@@ -345,6 +345,9 @@
   <data name="SmartBpModulePathUnsafe" xml:space="preserve">
     <value>当前路径不适合安装 SmartBP 模块，请选择可写的用户目录。</value>
   </data>
+  <data name="SmartBpModuleTargetDirectoryUnowned" xml:space="preserve">
+    <value>所选目录包含无法确认归属的文件。为保护现有内容，请选择空目录或已安装的 SmartBP 模块目录。</value>
+  </data>
   <data name="SmartBpModuleOutdatedFormat" xml:space="preserve">
     <value>当前 SmartBP 模块版本过旧，需要更新到 {0}。</value>
   </data>

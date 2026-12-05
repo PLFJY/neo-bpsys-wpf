@@ -1,0 +1,377 @@
+function SmartBpIsManagedAssetPath(RelativePath: string): Boolean;
+begin
+  Result :=
+    (CompareText(RelativePath, 'OCRModels') = 0) or (Pos('OCRModels/', RelativePath) = 1) or
+    (CompareText(RelativePath, 'tessdata') = 0) or (Pos('tessdata/', RelativePath) = 1) or
+    (CompareText(RelativePath, 'AI') = 0) or (Pos('AI/', RelativePath) = 1) or
+    (CompareText(RelativePath, 'Runtime/Paddle/cuda') = 0) or (Pos('Runtime/Paddle/cuda/', RelativePath) = 1) or
+    (CompareText(RelativePath, 'Runtime/Paddle/Dependencies') = 0) or (Pos('Runtime/Paddle/Dependencies/', RelativePath) = 1) or
+    (CompareText(RelativePath, 'Runtime/Paddle/Downloads') = 0) or (Pos('Runtime/Paddle/Downloads/', RelativePath) = 1) or
+    (CompareText(RelativePath, 'PaddleRuntimeDownload') = 0) or (Pos('PaddleRuntimeDownload/', RelativePath) = 1);
+end;
+
+function SmartBpIsManagedAssetDirectory(RelativePath: string): Boolean;
+begin
+  Result := SmartBpIsManagedAssetPath(RelativePath) or
+    (CompareText(RelativePath, 'Runtime') = 0) or
+    (CompareText(RelativePath, 'Runtime/Paddle') = 0);
+end;
+
+function SmartBpIsSafeInventoryPath(RelativePath: string): Boolean;
+begin
+  Result := (RelativePath <> '') and
+    (Pos('\', RelativePath) = 0) and
+    (Pos(':', RelativePath) = 0) and
+    (Copy(RelativePath, 1, 1) <> '/') and
+    (Pos('//', RelativePath) = 0) and
+    (Pos('../', RelativePath) = 0) and
+    (Pos('/..', RelativePath) = 0) and
+    (Pos('./', RelativePath) = 0) and
+    (Pos('/.', RelativePath) = 0);
+end;
+
+function SmartBpIsValidModuleVersion(Value: string): Boolean;
+var
+  I, SegmentDigits: Integer;
+begin
+  Result := False;
+  SegmentDigits := 0;
+  if Value = '' then
+    exit;
+  for I := 1 to Length(Value) do
+  begin
+    if Value[I] = '.' then
+    begin
+      if SegmentDigits = 0 then
+        exit;
+      SegmentDigits := 0;
+    end
+    else if (Value[I] >= '0') and (Value[I] <= '9') then
+      SegmentDigits := SegmentDigits + 1
+    else
+      exit;
+  end;
+  Result := (SegmentDigits > 0) and (Pos('.', Value) > 0);
+end;
+
+function SmartBpInventoryListsChild(Files: TStringList; RelativeDirectory: string): Boolean;
+var
+  I: Integer;
+  Prefix: string;
+begin
+  Result := False;
+  Prefix := RelativeDirectory + '/';
+  for I := 0 to Files.Count - 1 do
+  begin
+    if Pos(Prefix, Files[I]) = 1 then
+    begin
+      Result := True;
+      exit;
+    end;
+  end;
+end;
+
+function SmartBpReadOwnershipInventory(ModuleRoot: string; Files: TStringList): Boolean;
+var
+  Lines: TArrayOfString;
+  I: Integer;
+  AbiValue: Integer;
+  RelativePath, ModuleVersionValue, ComponentText: string;
+  ComponentBytes: AnsiString;
+  ComponentAbiValue: Integer;
+begin
+  Result := False;
+  if not LoadStringsFromFile(AddBackslash(ModuleRoot) + 'SmartBpModuleOwnership.txt', Lines) then
+    exit;
+  if GetArrayLength(Lines) < 9 then
+    exit;
+  if (Lines[0] <> 'SmartBpModuleOwnership=1') or
+     (Lines[1] <> 'ComponentId=SmartBpModule') or
+     (Copy(Lines[2], 1, 14) <> 'ModuleVersion=') or
+     (not SmartBpIsValidModuleVersion(Copy(Lines[2], 15, Length(Lines[2])))) or
+     (Copy(Lines[3], 1, 18) <> 'RuntimeAbiVersion=') or
+     (Lines[4] <> 'EntryAssembly=neo-bpsys-wpf.SmartBp.Module.dll') or
+     (Lines[5] <> 'EntryType=neo_bpsys_wpf.SmartBp.Module.SmartBpModuleEntryPoint') or
+     (Lines[6] <> 'Files:') then
+    exit;
+
+  AbiValue := StrToIntDef(Copy(Lines[3], 19, Length(Lines[3])), 0);
+  if AbiValue <= 0 then
+    exit;
+
+  Files.Clear;
+  Files.CaseSensitive := False;
+  ModuleVersionValue := Copy(Lines[2], 15, Length(Lines[2]));
+  if not LoadStringFromFile(AddBackslash(ModuleRoot) + 'component.json', ComponentBytes) then
+    exit;
+  ComponentText := Utf8Decode(ComponentBytes);
+  ComponentAbiValue := StrToIntDef(ExtractJsonStringValue(ComponentText, 'RuntimeAbiVersion'), 0);
+  if (ExtractJsonStringValue(ComponentText, 'ComponentId') <> 'SmartBpModule') or
+     (ExtractJsonStringValue(ComponentText, 'Rid') <> 'win-x64') or
+     (ExtractJsonStringValue(ComponentText, 'EntryAssembly') <> 'neo-bpsys-wpf.SmartBp.Module.dll') or
+     (ExtractJsonStringValue(ComponentText, 'EntryType') <> 'neo_bpsys_wpf.SmartBp.Module.SmartBpModuleEntryPoint') or
+     (ExtractJsonStringValue(ComponentText, 'ModuleVersion') <> ModuleVersionValue) or
+     (ComponentAbiValue <> AbiValue) then
+    exit;
+
+  for I := 7 to GetArrayLength(Lines) - 1 do
+  begin
+    RelativePath := Lines[I];
+    if not SmartBpIsSafeInventoryPath(RelativePath) or (Files.IndexOf(RelativePath) >= 0) then
+    begin
+      Files.Clear;
+      exit;
+    end;
+    Files.Add(RelativePath);
+  end;
+
+  Result := (Files.IndexOf('component.json') >= 0) and
+    (Files.IndexOf('neo-bpsys-wpf.SmartBp.Module.dll') >= 0);
+end;
+
+function SmartBpHasComponentIdentity(ModuleRoot: string): Boolean;
+var
+  ManifestBytes: AnsiString;
+  ManifestText: string;
+begin
+  Result := False;
+  if not LoadStringFromFile(AddBackslash(ModuleRoot) + 'component.json', ManifestBytes) then
+    exit;
+  ManifestText := Utf8Decode(ManifestBytes);
+  Result :=
+    (ExtractJsonStringValue(ManifestText, 'ComponentId') = 'SmartBpModule') and
+    (ExtractJsonStringValue(ManifestText, 'EntryAssembly') = 'neo-bpsys-wpf.SmartBp.Module.dll') and
+    (ExtractJsonStringValue(ManifestText, 'EntryType') = 'neo_bpsys_wpf.SmartBp.Module.SmartBpModuleEntryPoint') and
+    SmartBpIsValidModuleVersion(ExtractJsonStringValue(ManifestText, 'ModuleVersion')) and
+    (ExtractJsonStringValue(ManifestText, 'Rid') = 'win-x64') and
+    (StrToIntDef(ExtractJsonStringValue(ManifestText, 'RuntimeAbiVersion'), 0) > 0);
+end;
+
+function SmartBpHasCorePayload(ModuleRoot: string): Boolean;
+begin
+  Result := FileExists(AddBackslash(ModuleRoot) + 'neo-bpsys-wpf.SmartBp.Module.dll') and
+    (FileExists(AddBackslash(ModuleRoot) + 'Sdcb.PaddleOCR.dll') or
+     FileExists(AddBackslash(ModuleRoot) + 'OpenCvSharp.dll') or
+     FileExists(AddBackslash(ModuleRoot) + 'Sdcb.PaddleInference.dll'));
+end;
+
+function SmartBpIsOwnedModuleDirectory(ModuleRoot: string): Boolean;
+var
+  Files: TStringList;
+  I, PresentCount: Integer;
+  NormalizedRelativePath: string;
+begin
+  Result := False;
+  if not DirExists(ModuleRoot) then
+    exit;
+
+  Files := TStringList.Create;
+  try
+    if SmartBpReadOwnershipInventory(ModuleRoot, Files) then
+    begin
+      PresentCount := 0;
+      for I := 0 to Files.Count - 1 do
+      begin
+        NormalizedRelativePath := Files[I];
+        StringChange(NormalizedRelativePath, '/', '\');
+        if FileExists(AddBackslash(ModuleRoot) + NormalizedRelativePath) then
+          PresentCount := PresentCount + 1;
+      end;
+      Result := SmartBpHasComponentIdentity(ModuleRoot) or
+        FileExists(AddBackslash(ModuleRoot) + 'neo-bpsys-wpf.SmartBp.Module.dll') or
+        (PresentCount >= 2);
+      exit;
+    end;
+
+    // Legacy modules had no ownership inventory. Keep damaged installs repairable
+    // using several known files, even if their component manifest is unreadable.
+    Result := SmartBpHasComponentIdentity(ModuleRoot) or SmartBpHasCorePayload(ModuleRoot);
+  finally
+    Files.Free;
+  end;
+end;
+
+function SmartBpTreeContainsOnlyOwnedFiles(ModuleRoot, CurrentPath, RelativeDirectory: string; Files: TStringList): Boolean;
+var
+  FindRec: TFindRec;
+  EntryPath, RelativePath, ChildRelativeDirectory: string;
+begin
+  Result := False;
+  if not FindFirst(AddBackslash(CurrentPath) + '*', FindRec) then
+    exit;
+  try
+    repeat
+      if (FindRec.Name <> '.') and (FindRec.Name <> '..') then
+      begin
+        EntryPath := AddBackslash(CurrentPath) + FindRec.Name;
+        if (FindRec.Attributes and $400) <> 0 then
+          exit;
+
+        if RelativeDirectory = '' then
+          RelativePath := FindRec.Name
+        else
+          RelativePath := RelativeDirectory + '/' + FindRec.Name;
+
+        if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+        begin
+          if not SmartBpIsManagedAssetDirectory(RelativePath) and
+             not SmartBpInventoryListsChild(Files, RelativePath) then
+            exit;
+          ChildRelativeDirectory := RelativePath;
+          if not SmartBpTreeContainsOnlyOwnedFiles(ModuleRoot, EntryPath, ChildRelativeDirectory, Files) then
+            exit;
+        end
+        else if (Files.IndexOf(RelativePath) < 0) and
+                (CompareText(RelativePath, 'SmartBpModuleOwnership.txt') <> 0) and
+                not SmartBpIsManagedAssetPath(RelativePath) then
+          exit;
+      end;
+    until not FindNext(FindRec);
+  finally
+    FindClose(FindRec);
+  end;
+  Result := True;
+end;
+
+function SmartBpCanDeleteModuleDirectory(ModuleRoot: string): Boolean;
+var
+  Files: TStringList;
+begin
+  Result := False;
+  if not SmartBpIsOwnedModuleDirectory(ModuleRoot) then
+    exit;
+
+  Files := TStringList.Create;
+  try
+    if not SmartBpReadOwnershipInventory(ModuleRoot, Files) then
+      exit;
+    Result := SmartBpTreeContainsOnlyOwnedFiles(ModuleRoot, ModuleRoot, '', Files);
+  finally
+    Files.Free;
+  end;
+end;
+
+function SmartBpDirectoryIsEmpty(ModuleRoot: string): Boolean;
+var
+  FindRec: TFindRec;
+begin
+  Result := True;
+  if not DirExists(ModuleRoot) then
+    exit;
+  if not FindFirst(AddBackslash(ModuleRoot) + '*', FindRec) then
+    exit;
+  try
+    repeat
+      if (FindRec.Name <> '.') and (FindRec.Name <> '..') then
+      begin
+        Result := False;
+        exit;
+      end;
+    until not FindNext(FindRec);
+  finally
+    FindClose(FindRec);
+  end;
+end;
+
+function SmartBpPathHasReparsePoint(Value: string): Boolean;
+var
+  CurrentPath, ParentPath: string;
+  FindRec: TFindRec;
+begin
+  Result := False;
+  CurrentPath := RemoveBackslash(ExpandFileName(Value));
+  while CurrentPath <> '' do
+  begin
+    if FindFirst(CurrentPath, FindRec) then
+    begin
+      try
+        if (FindRec.Attributes and $400) <> 0 then
+        begin
+          Result := True;
+          exit;
+        end;
+      finally
+        FindClose(FindRec);
+      end;
+    end;
+    ParentPath := ExtractFileDir(CurrentPath);
+    if (ParentPath = '') or (CompareText(ParentPath, CurrentPath) = 0) then
+      break;
+    CurrentPath := ParentPath;
+  end;
+end;
+
+function SmartBpPathEqualOrWithin(Child, Parent: string): Boolean;
+var
+  NormalChild, NormalParent: string;
+begin
+  NormalChild := Lowercase(AddBackslash(RemoveBackslash(ExpandFileName(ExpandConstant(Child)))));
+  NormalParent := Lowercase(AddBackslash(RemoveBackslash(ExpandFileName(ExpandConstant(Parent)))));
+  Result := (NormalParent <> '\\') and (Pos(NormalParent, NormalChild) = 1);
+end;
+
+function SmartBpIsUnsafeModulePath(Value, AppDir: string): Boolean;
+var
+  FullPath, Drive, PathToProtect: string;
+  I: Integer;
+  ProtectedSubtrees: array of string;
+  ProtectedAncestors: array of string;
+begin
+  Result := True;
+  FullPath := RemoveBackslash(ExpandFileName(ExpandConstant(Value)));
+  Drive := ExtractFileDrive(FullPath);
+  if (FullPath = '') or (Drive = '') or SmartBpPathHasReparsePoint(FullPath) then
+    exit;
+  if CompareText(FullPath, RemoveBackslash(Drive + '\\')) = 0 then
+    exit;
+
+  SetArrayLength(ProtectedSubtrees, 9);
+  ProtectedSubtrees[0] := ExpandConstant('{autopf}');
+  ProtectedSubtrees[1] := ExpandConstant('{commonpf32}');
+  ProtectedSubtrees[2] := ExpandConstant('{win}');
+  ProtectedSubtrees[3] := ExpandConstant('{sys}');
+  ProtectedSubtrees[4] := AppDir;
+  ProtectedSubtrees[5] := ExpandConstant('{userappdata}');
+  ProtectedSubtrees[6] := ExpandConstant('{userappdata}\\neo-bpsys-wpf');
+  ProtectedSubtrees[7] := ExpandConstant('{temp}');
+  ProtectedSubtrees[8] := ExpandConstant('{commonappdata}');
+  for I := 0 to GetArrayLength(ProtectedSubtrees) - 1 do
+  begin
+    PathToProtect := ProtectedSubtrees[I];
+    if (PathToProtect <> '') and
+       (SmartBpPathEqualOrWithin(FullPath, PathToProtect) or
+        SmartBpPathEqualOrWithin(PathToProtect, FullPath)) then
+      exit;
+  end;
+
+  SetArrayLength(ProtectedAncestors, 3);
+  ProtectedAncestors[0] := ExpandConstant('{userprofile}');
+  ProtectedAncestors[1] := ExpandConstant('{localappdata}');
+  ProtectedAncestors[2] := ExpandConstant('{temp}');
+  for I := 0 to GetArrayLength(ProtectedAncestors) - 1 do
+  begin
+    PathToProtect := ProtectedAncestors[I];
+    if (PathToProtect <> '') and
+       ((CompareText(RemoveBackslash(FullPath), RemoveBackslash(ExpandConstant(PathToProtect))) = 0) or
+        SmartBpPathEqualOrWithin(PathToProtect, FullPath)) then
+      exit;
+  end;
+
+  Result := False;
+end;
+
+function SmartBpIsSafeInstallTarget(Value, AppDir: string): Boolean;
+var
+  FullPath: string;
+begin
+  Result := False;
+  FullPath := RemoveBackslash(ExpandFileName(ExpandConstant(Value)));
+  if SmartBpIsUnsafeModulePath(FullPath, AppDir) then
+    exit;
+  if not DirExists(FullPath) then
+  begin
+    Result := not FileExists(FullPath);
+    exit;
+  end;
+  Result := SmartBpDirectoryIsEmpty(FullPath) or SmartBpIsOwnedModuleDirectory(FullPath);
+end;
