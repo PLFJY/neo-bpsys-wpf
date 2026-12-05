@@ -79,7 +79,7 @@ SmartBpModuleManifest.json
 
 `Directory.Build.props` 中的 `SmartBpRuntimeAbiVersion` 是 ABI 唯一可编辑来源。`Directory.Build.targets` 用该属性生成 Core ABI 常量，并从 `component.json.template` 生成每次构建使用的 `component.json`；本地 Debug 与发布使用同一值。`build.ps1` 从发布后的组件清单读取真实 `ModuleVersion` 和 ABI，写入 `SmartBpModuleManifest.json`、所有权清单及 Full Installer 预处理宏。Full Installer 的 ABI 与模块版本因此来自实际发布模块，而不是手工常量或宿主版本。
 
-`build.ps1` 的 `Write-SmartBpModuleIntegrity` 根据最终 staging 文件自动生成 `Integrity.Files`：每项包含 `/` 分隔的相对 `Path`、字节 `Size` 和 `Sha256`。同一份清单同时嵌入包内 `component.json`、full 安装器文件和远程 `SmartBpModuleManifest.json`。清单不包含 `component.json` 自身，也不包含可变资产 `OCRModels/`、`tessdata/`、`AI/`、`Runtime/Paddle/cuda/`、`Runtime/Paddle/Dependencies/`、`Runtime/Paddle/Downloads/`、`PaddleRuntimeDownload/`。所有权清单同样记录 ABI、模块版本、入口程序集和每个发布文件路径，卸载和旧目录清理以它证明删除边界。不要手工把生成的清单写进模块项目源码；普通开发构建使用旧包关键文件探针。
+`neo-bpsys-wpf/Resources/SmartBpManagedAssets.json` 是托管/可变资产目录的单一清单，供模块完整性、更新/迁移保留规则和安装器排除规则共同读取。`build.ps1` 校验该清单并生成 `Installer/SmartBpManagedAssetDefines.generated.issinc` 与 `Installer/SmartBpManagedAssetCode.generated.issinc`；不要手工在代码和 Lite/Full 安装脚本中维护第二份目录列表。`Write-SmartBpModuleIntegrity` 根据最终 staging 文件自动生成 `Integrity.Files`：每项包含 `/` 分隔的相对 `Path`、字节 `Size` 和 `Sha256`。同一份清单同时嵌入包内 `component.json`、full 安装器文件和远程 `SmartBpModuleManifest.json`。清单不包含 `component.json` 自身，也不包含资产清单标注为用户数据、缓存、运行时或诊断数据的路径。所有权清单同样记录 ABI、模块版本、入口程序集和每个发布文件路径，卸载和旧目录清理以它证明删除边界。不要手工把生成的完整性清单写进模块项目源码；普通开发构建使用旧包关键文件探针。
 
 清单大小随发布文件数量增长，与 DLL、模型的容量无关。本地及远端清单上限为 8 MiB（`SmartBpModuleConstants.MaxManifestBytes`），构建时对包内和远端清单执行相同字节数限制。运行时直接从 UTF-8 流反序列化，不先构造整份 UTF-16 字符串；本地清单在读取前检查长度，网络响应的缓冲上限同样覆盖无 Content-Length 的响应。网络 I/O 异步执行，JSON 解析和本地校验在后台执行；UI 版本标签复用成功加载时的版本，不重新读取或校验整份清单。
 

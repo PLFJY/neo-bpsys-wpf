@@ -30,11 +30,21 @@ public sealed partial class SmartBpModuleManager
     /// <param name="extractionProgress">可选的解压阶段进度报告器，用于细化下载流程中解压包时的进度反馈。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>成功下载并安装，或已暂存并等待重启时返回 <see langword="true"/>。</returns>
-    public async Task<bool> DownloadAndInstallCurrentModuleAsync(
+    public Task<bool> DownloadAndInstallCurrentModuleAsync(
         string targetRoot,
         IProgress<double>? progress,
         IProgress<ArchiveProgress>? extractionProgress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        RunLifecycleOperationAsync(
+            "download and install",
+            () => DownloadAndInstallCurrentModuleCoreAsync(targetRoot, progress, extractionProgress, cancellationToken),
+            cancellationToken);
+
+    private async Task<bool> DownloadAndInstallCurrentModuleCoreAsync(
+        string targetRoot,
+        IProgress<double>? progress,
+        IProgress<ArchiveProgress>? extractionProgress,
+        CancellationToken cancellationToken)
     {
         _logger.LogInformation("Starting SmartBP module download and install. TargetRoot={TargetRoot}", targetRoot);
         LastFailureMessage = string.Empty;
@@ -124,7 +134,8 @@ public sealed partial class SmartBpModuleManager
                 targetRoot,
                 "LiteDownload",
                 extractionProgress,
-                manifest);
+                manifest,
+                cancellationToken);
             _logger.LogInformation("SmartBP module download install completed. Installed={Installed}", installed);
             if (installed)
             {
@@ -133,6 +144,10 @@ public sealed partial class SmartBpModuleManager
             }
             progress?.Report(installed ? 100 : 80);
             return installed;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex)
         {

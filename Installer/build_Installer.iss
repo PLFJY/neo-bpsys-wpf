@@ -1,6 +1,8 @@
 ;汉化:MonKeyDu 
 ;由 Inno Setup 脚本向导 生成的脚本,有关创建 INNO SETUP 脚本文件的详细信息，请参阅文档！!
 
+#include "SmartBpManagedAssetDefines.generated.issinc"
+
 #define MyAppName "neo-bpsys-wpf"
 ; Extract File Version from EXE
 #define AppExePath "..\build\neo-bpsys-wpf\neo-bpsys-wpf.exe"
@@ -57,7 +59,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "..\build\neo-bpsys-wpf\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 ; CUDA 依赖和下载缓存归模块管理，即使发布目录误带这些目录也不得通过软件更新覆盖。
-Source: "..\build\neo-bpsys-wpf\*"; DestDir: "{app}"; Excludes: "Runtime\Paddle\cuda,Runtime\Paddle\Dependencies,Runtime\Paddle\Downloads,PaddleRuntimeDownload"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\build\neo-bpsys-wpf\*"; DestDir: "{app}"; Excludes: "{#SmartBpManagedAssetExcludes}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 ; Dependency installer is included; InitializeSetup skips it only under Wine.

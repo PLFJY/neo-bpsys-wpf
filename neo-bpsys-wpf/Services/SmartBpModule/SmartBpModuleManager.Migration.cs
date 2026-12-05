@@ -28,6 +28,17 @@ public sealed partial class SmartBpModuleManager
     /// <param name="state">要持久化的状态。</param>
     private void WriteState(SmartBpModuleState state)
     {
+        var previous = ReadState();
+        if (previous is null && _moduleStateReadError is not null && File.Exists(StateFilePath))
+            throw new InvalidDataException("SmartBP module state is unreadable; the existing recovery evidence will not be overwritten.", _moduleStateReadError);
+        state.SchemaVersion = 2;
+        if (string.IsNullOrWhiteSpace(state.PreferredModuleRoot))
+        {
+            state.PreferredModuleRoot = !string.IsNullOrWhiteSpace(previous?.PreferredModuleRoot)
+                ? previous.PreferredModuleRoot
+                : state.ModuleRoot;
+        }
+        state.LastKnownGoodInstallation ??= previous?.LastKnownGoodInstallation;
         Directory.CreateDirectory(AppConstants.AppDataPath);
         WriteJsonAtomically(StateFilePath, state);
         WriteModuleRootRegistryValue(state.ModuleRoot);
@@ -82,105 +93,58 @@ public sealed partial class SmartBpModuleManager
         string installKind,
         SmartBpModuleManifest? manifest)
     {
-        var normalizedCandidateRoot = Path.GetFullPath(candidateRoot);
-        var normalizedTargetRoot = Path.GetFullPath(targetRoot);
-        var pendingParent = Path.Combine(AppConstants.AppDataPath, PendingArchiveImportDirectoryName);
-        var preparedRoot = Path.Combine(pendingParent, Guid.NewGuid().ToString("N"));
-        var state = ReadState();
-
-        if (IsSameOrChildPath(preparedRoot, normalizedTargetRoot) ||
-            IsSameOrChildPath(normalizedTargetRoot, preparedRoot))
-        {
-            throw new InvalidOperationException("Pending SmartBP module path overlaps the target module path.");
-        }
-
-        // 已加载模块可能持有 native DLL 句柄，因此压缩包导入先暂存，
-        // 并在下一次进程启动、模块加载前完成替换。
         var existingPending = ReadMovePendingState();
-        Directory.CreateDirectory(pendingParent);
-        // TEMP 和 APPDATA 可能位于不同卷；完整复制成功后才发布 pending 标记。
-        try
-        {
-            Directory.CreateDirectory(preparedRoot);
-            CopyDirectory(normalizedCandidateRoot, preparedRoot);
-            if (!ValidateModuleDirectoryCore(preparedRoot, false, out _, out var error, verifyHashes: true))
-                throw new InvalidOperationException($"Prepared SmartBP module failed validation: {error}");
-        }
-        catch
-        {
-            if (Directory.Exists(preparedRoot))
-            {
-                try { DeletePrivateStagingDirectory(preparedRoot, pendingParent); }
-                catch (Exception cleanupException)
-                {
-                    _logger.LogWarning(
-                        cleanupException,
-                        "Failed to clean incomplete SmartBP pending module staging directory. PreparedRoot={PreparedRoot}",
-                        preparedRoot);
-                }
-            }
-            throw;
-        }
-        AbandonPendingModuleOperation(existingPending, "new archive import staged");
-
-        var sourceRoot = IsModulePhysicallyLoaded
-            ? Path.GetFullPath(ModuleRoot)
-            : normalizedTargetRoot;
-
+        var normalizedTargetRoot = NormalizePath(targetRoot);
+        var activeSourceRoot = IsModulePhysicallyLoaded ? NormalizePath(ModuleRoot) : null;
+        var transaction = PrepareTransactionalModuleRoot(
+            candidateRoot,
+            normalizedTargetRoot,
+            sourceRoot: activeSourceRoot,
+            SmartBpModuleTransactionKind.ArchiveImport,
+            relocateRuntime: activeSourceRoot is not null);
+        transaction.Phase = SmartBpModuleTransactionPhase.AwaitingRestart;
+        WriteModuleTransactionState(transaction);
+        PersistPendingModuleRoot(normalizedTargetRoot, transaction);
         WriteMovePendingState(new SmartBpModuleMovePendingState
         {
-            SourceRoot = sourceRoot,
+            TransactionOperationId = transaction.OperationId,
+            SourceRoot = activeSourceRoot ?? normalizedTargetRoot,
             TargetRoot = normalizedTargetRoot,
-            PreparedRoot = preparedRoot,
+            PreparedRoot = transaction.StagingRoot,
             InstallKind = installKind,
             CreatedAt = DateTimeOffset.UtcNow
         });
-
-        WriteState(new SmartBpModuleState
-        {
-            ModuleRoot = normalizedTargetRoot,
-            ModuleVersion = manifest?.ModuleVersion ?? state?.ModuleVersion,
-            RuntimeAbiVersion = manifest?.RuntimeAbiVersion ?? state?.RuntimeAbiVersion,
-            Rid = manifest?.Rid ?? state?.Rid,
-            InstallKind = installKind,
-            LastLoadedSuccessfully = false,
-            LastLoadedAt = null,
-            LegacyOcrModelMigration = state?.LegacyOcrModelMigration ?? new SmartBpLegacyOcrModelMigrationState()
-        });
-
-        if (!IsModulePhysicallyLoaded)
-        {
-            ModuleRoot = normalizedTargetRoot;
-        }
-
+        TryCleanSupersededLegacyPending(existingPending, transaction.OperationId);
         LastFailureMessage = string.Empty;
         IsRestartRequiredForPendingModuleImport = true;
         _logger.LogInformation(
-            "SmartBP module archive import staged for next restart. PreparedRoot={PreparedRoot}, TargetRoot={TargetRoot}, InstallKind={InstallKind}",
-            preparedRoot,
+            "SmartBP module archive import staged for next restart. OperationId={OperationId}, PreparedRoot={PreparedRoot}, TargetRoot={TargetRoot}, InstallKind={InstallKind}, ModuleVersion={ModuleVersion}",
+            transaction.OperationId,
+            transaction.StagingRoot,
             normalizedTargetRoot,
-            installKind);
+            installKind,
+            manifest?.ModuleVersion);
     }
 
     /// <summary>
-    /// 放弃旧的待处理模块操作。即使旧暂存目录无法删除，也会移除标记，
-    /// 防止一次失败永久阻塞后续下载或迁移。
+    /// 放弃旧的待处理模块操作；只有暂存副本已清理或无需清理时才移除标记。
     /// </summary>
     /// <param name="pending">待放弃的操作。</param>
     /// <param name="reason">用于日志的放弃原因。</param>
-    private void AbandonPendingModuleOperation(SmartBpModuleMovePendingState? pending, string reason)
+    private bool AbandonPendingModuleOperation(SmartBpModuleMovePendingState? pending, string reason)
     {
+        var cleanupComplete = true;
         try
         {
-            if (!string.IsNullOrWhiteSpace(pending?.PreparedRoot) &&
-                IsManagedPendingArchivePath(pending.PreparedRoot) &&
-                Directory.Exists(pending.PreparedRoot))
+            if (!string.IsNullOrWhiteSpace(pending?.PreparedRoot) && Directory.Exists(pending.PreparedRoot))
             {
-                TryDeleteOwnedModuleDirectory(pending.PreparedRoot, "abandoned pending archive cleanup");
+                cleanupComplete = IsManagedPendingArchivePath(pending.PreparedRoot) &&
+                    TryDeleteOwnedModuleDirectory(pending.PreparedRoot, "abandoned pending archive cleanup");
             }
         }
         catch (Exception ex)
         {
+            cleanupComplete = false;
             _logger.LogWarning(
                 ex,
                 "Failed to clean abandoned pending SmartBP module archive directory. PreparedRoot={PreparedRoot}, Reason={Reason}",
@@ -188,16 +152,62 @@ public sealed partial class SmartBpModuleManager
                 reason);
         }
 
+        if (!cleanupComplete && pending is not null)
+        {
+            pending.LastCleanupError = $"Pending operation was not abandoned because its staged directory could not be safely removed. Reason: {reason}";
+            pending.InstallKind = "CleanupRetained";
+            TryRecordPendingFailure(pending, "pending operation cleanup retained");
+            return false;
+        }
+
         try
         {
-            if (File.Exists(MovePendingFilePath))
-            {
-                File.Delete(MovePendingFilePath);
-            }
+            if (_movePendingReadError is not null && File.Exists(MovePendingFilePath))
+                throw new InvalidDataException("SmartBP pending state is unreadable and will not be overwritten.", _movePendingReadError);
+            if (File.Exists(MovePendingFilePath)) File.Delete(MovePendingFilePath);
+            return true;
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to delete abandoned SmartBP module marker. Reason={Reason}", reason);
+            return false;
+        }
+    }
+
+    private void TryCleanSupersededLegacyPending(SmartBpModuleMovePendingState? oldPending, string replacementOperationId)
+    {
+        if (oldPending is null || string.IsNullOrWhiteSpace(oldPending.PreparedRoot) ||
+            string.Equals(oldPending.TransactionOperationId, replacementOperationId, StringComparison.Ordinal))
+            return;
+
+        var path = oldPending.PreparedRoot;
+        try
+        {
+            if (!IsManagedPendingArchivePath(path))
+            {
+                _logger.LogWarning("Preserving superseded SmartBP pending directory because its ownership path is invalid. PreparedRoot={PreparedRoot}, ReplacementOperationId={OperationId}", path, replacementOperationId);
+                return;
+            }
+            if (!Directory.Exists(path) || TryDeleteOwnedModuleDirectory(path, "superseded pending archive cleanup"))
+                return;
+
+            var current = ReadMovePendingState();
+            if (current is null || !string.Equals(current.TransactionOperationId, replacementOperationId, StringComparison.Ordinal))
+                return;
+            current.CleanupRoots.Add(path);
+            current.LastCleanupError = "A superseded pending archive contains files whose ownership is not confirmed and was retained.";
+            WriteMovePendingState(current);
+        }
+        catch (Exception ex)
+        {
+            var current = ReadMovePendingState();
+            if (current is not null && string.Equals(current.TransactionOperationId, replacementOperationId, StringComparison.Ordinal))
+            {
+                current.CleanupRoots.Add(path);
+                current.LastCleanupError = FormatExceptionForUser(ex);
+                TryRecordPendingFailure(current, "superseded pending archive cleanup failed");
+            }
+            _logger.LogWarning(ex, "Failed to clean superseded SmartBP pending directory. PreparedRoot={PreparedRoot}, ReplacementOperationId={OperationId}", path, replacementOperationId);
         }
     }
 
@@ -285,7 +295,8 @@ public sealed partial class SmartBpModuleManager
 
             // 运行时托管模型可能体积较大且由用户下载；替换代码/资源时
             // 保留同一模块根目录下的 OCR 或 AI 资产。
-            ReplaceModuleRootPreservingManagedAssets(preparedRoot, targetRoot);
+            if (ReplaceModuleRootPreservingManagedAssets(preparedRoot, targetRoot))
+                return false;
             if (IsManagedPendingArchivePath(preparedRoot))
             {
                 try { TryDeleteOwnedModuleDirectory(preparedRoot, "completed pending archive cleanup"); }
@@ -321,7 +332,8 @@ public sealed partial class SmartBpModuleManager
 
     private void DiscardPendingArchivePreservingMigration(SmartBpModuleMovePendingState pending, string reason)
     {
-        AbandonPendingModuleOperation(pending, reason);
+        if (!AbandonPendingModuleOperation(pending, reason))
+            return;
         // 暂存包损坏不代表原目录中的用户模型可以丢失；保留跨目录资产迁移的来源。
         if (!string.IsNullOrWhiteSpace(pending.SourceRoot) &&
             !string.Equals(pending.SourceRoot, pending.TargetRoot, StringComparison.OrdinalIgnoreCase))
@@ -352,6 +364,10 @@ public sealed partial class SmartBpModuleManager
 
     private void TryRecoverPendingModuleMigration(SmartBpModuleMovePendingState pending)
     {
+        if (!string.IsNullOrWhiteSpace(pending.TransactionOperationId))
+            return;
+        if (pending.InstallKind is "CleanupPending" or "CleanupRetained")
+            return;
         // 下载目录变更并不代表要求复制旧模块；只恢复明确的路径迁移（旧标记的 InstallKind 为空）。
         if (!string.IsNullOrWhiteSpace(pending.PreparedRoot) ||
             (pending.InstallKind != null && pending.InstallKind != "PathMigrationPending") ||
@@ -379,6 +395,8 @@ public sealed partial class SmartBpModuleManager
 
             _logger.LogWarning("Recovering incomplete SmartBP module migration from intact source. SourceRoot={SourceRoot}, TargetRoot={TargetRoot}", sourceRoot, targetRoot);
             ReplaceModuleRootPreservingManagedAssets(sourceRoot, targetRoot, relocateRuntime: true);
+            pending.TransactionOperationId = ReadModuleTransactionState(out _)?.OperationId;
+            pending.PreparedRoot = null;
             pending.LastCleanupError = null;
             WriteMovePendingState(pending);
         }
@@ -400,17 +418,23 @@ public sealed partial class SmartBpModuleManager
         {
             if (!File.Exists(MovePendingFilePath))
             {
+                _movePendingReadError = null;
                 return null;
             }
 
-            return JsonSerializer.Deserialize<SmartBpModuleMovePendingState>(
-                File.ReadAllText(MovePendingFilePath),
-                JsonOptions);
+            using var stream = new FileStream(MovePendingFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var pending = JsonSerializer.Deserialize<SmartBpModuleMovePendingState>(stream, JsonOptions);
+            if (pending is null || string.IsNullOrWhiteSpace(pending.TargetRoot))
+                throw new InvalidDataException("SmartBP pending state is empty or missing its target path.");
+            _movePendingReadError = null;
+            return pending;
         }
         catch (Exception ex)
         {
+            _movePendingReadError = ex;
+            LastFailureMessage = $"SmartBP pending state is unreadable and was preserved: {FormatExceptionForUser(ex)}";
+            IsModuleRepairRequired = true;
             _logger.LogWarning(ex, "Failed to read SmartBP module move marker: {Marker}", MovePendingFilePath);
-            AbandonPendingModuleOperation(null, "marker could not be read");
             return null;
         }
     }
@@ -464,6 +488,8 @@ public sealed partial class SmartBpModuleManager
     private void WriteMovePendingState(SmartBpModuleMovePendingState state)
     {
         Directory.CreateDirectory(AppConstants.AppDataPath);
+        if (_movePendingReadError is not null && File.Exists(MovePendingFilePath))
+            throw new InvalidDataException("SmartBP pending state is unreadable; existing recovery evidence will not be overwritten.", _movePendingReadError);
         WriteJsonAtomically(MovePendingFilePath, state);
         _logger.LogDebug(
             "SmartBP module move marker written. SourceRoot={SourceRoot}, TargetRoot={TargetRoot}, Marker={Marker}",
@@ -518,6 +544,8 @@ public sealed partial class SmartBpModuleManager
         {
             return;
         }
+        if (pending.InstallKind == "CleanupRetained")
+            return;
 
         if (string.IsNullOrWhiteSpace(pending.TargetRoot) || string.IsNullOrWhiteSpace(pending.SourceRoot))
         {
@@ -549,7 +577,7 @@ public sealed partial class SmartBpModuleManager
             return;
         }
 
-        if (!string.IsNullOrWhiteSpace(pending.PreparedRoot))
+        if (!string.IsNullOrWhiteSpace(pending.PreparedRoot) && Directory.Exists(pending.PreparedRoot))
         {
             _logger.LogDebug(
                 "Skipping SmartBP module move cleanup because an archive import is still pending. PreparedRoot={PreparedRoot}, TargetRoot={TargetRoot}",
@@ -558,7 +586,13 @@ public sealed partial class SmartBpModuleManager
             return;
         }
 
-        if (string.Equals(normalizedSourceRoot, normalizedTargetRoot, StringComparison.OrdinalIgnoreCase) ||
+        if (string.Equals(normalizedSourceRoot, normalizedTargetRoot, StringComparison.OrdinalIgnoreCase))
+        {
+            ClearCompletedMovePending(pending, "Source and target are the same active installation.");
+            return;
+        }
+
+        if (
             IsSameOrChildPath(normalizedTargetRoot, normalizedSourceRoot) ||
             IsSameOrChildPath(normalizedSourceRoot, normalizedTargetRoot))
         {
@@ -566,7 +600,7 @@ public sealed partial class SmartBpModuleManager
                 "SmartBP module move marker contains unsafe source/target pair. SourceRoot={SourceRoot}, TargetRoot={TargetRoot}",
                 normalizedSourceRoot,
                 normalizedTargetRoot);
-            AbandonPendingModuleOperation(pending, "path migration source and target overlap");
+            RetainPendingCleanup(pending, "Unsafe overlapping migration paths were retained.");
             return;
         }
 
@@ -584,20 +618,23 @@ public sealed partial class SmartBpModuleManager
                         normalizedTargetRoot,
                         sourceOwnershipError,
                         targetOwnershipError);
-                    File.Delete(MovePendingFilePath);
+                    RetainPendingCleanup(pending, "Source was preserved because complete directory ownership could not be confirmed.");
                     return;
                 }
 
-                CopyManagedAssetsForPathMigration(normalizedSourceRoot, normalizedTargetRoot,
-                    overwriteExisting: pending.InstallKind is null or "PathMigrationPending");
-                TryDeleteOwnedModuleDirectory(normalizedSourceRoot, "completed module root migration");
+                if (!TryDeleteOwnedModuleDirectory(normalizedSourceRoot, "completed module root migration"))
+                {
+                    RetainPendingCleanup(pending, "Source was preserved because it contains files without confirmed SmartBP ownership.");
+                    return;
+                }
             }
 
-            File.Delete(MovePendingFilePath);
+            ClearCompletedMovePending(pending, "Old module cleanup completed.");
         }
         catch (Exception ex)
         {
             pending.LastCleanupError = FormatExceptionForUser(ex);
+            pending.InstallKind = "CleanupPending";
             TryRecordPendingFailure(pending, "old module cleanup failed");
             _logger.LogWarning(
                 ex,
@@ -607,6 +644,82 @@ public sealed partial class SmartBpModuleManager
         }
     }
 
+    private void ClearCompletedMovePending(SmartBpModuleMovePendingState pending, string outcome)
+    {
+        try
+        {
+            if (!TryCleanPendingCleanupRoots(pending))
+            {
+                TryRecordPendingFailure(pending, "pending cleanup roots remain");
+                return;
+            }
+            var state = ReadState();
+            if (state is not null && string.Equals(state.PendingModuleRoot, pending.TargetRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                state.PendingModuleRoot = null;
+                WriteState(state);
+            }
+            if (File.Exists(MovePendingFilePath))
+                File.Delete(MovePendingFilePath);
+            _logger.LogInformation("Completed SmartBP migration cleanup state. Outcome={Outcome}, SourceRoot={SourceRoot}, TargetRoot={TargetRoot}, TransactionOperationId={OperationId}", outcome, pending.SourceRoot, pending.TargetRoot, pending.TransactionOperationId);
+        }
+        catch (Exception ex)
+        {
+            pending.LastCleanupError = FormatExceptionForUser(ex);
+            pending.InstallKind = "CleanupPending";
+            TryRecordPendingFailure(pending, "completed migration marker cleanup failed");
+            _logger.LogWarning(ex, "Failed to clear SmartBP migration cleanup state. SourceRoot={SourceRoot}, TargetRoot={TargetRoot}", pending.SourceRoot, pending.TargetRoot);
+        }
+    }
+
+    private void RetainPendingCleanup(SmartBpModuleMovePendingState pending, string reason)
+    {
+        pending.InstallKind = "CleanupRetained";
+        pending.LastCleanupError = reason;
+        TryRecordPendingFailure(pending, "unowned cleanup retained for diagnosis");
+        _logger.LogWarning("SmartBP cleanup remains recorded without blocking the active module. SourceRoot={SourceRoot}, TargetRoot={TargetRoot}, Reason={Reason}", pending.SourceRoot, pending.TargetRoot, reason);
+    }
+
+    private bool TryCleanPendingCleanupRoots(SmartBpModuleMovePendingState pending)
+    {
+        for (var index = pending.CleanupRoots.Count - 1; index >= 0; index--)
+        {
+            var path = pending.CleanupRoots[index];
+            if (!IsManagedPendingArchivePath(path))
+            {
+                pending.InstallKind = "CleanupRetained";
+                pending.LastCleanupError = $"Preserved cleanup path with unknown ownership: {path}";
+                _logger.LogWarning("Preserving cleanup path with unknown ownership. CleanupRoot={CleanupRoot}", path);
+                return false;
+            }
+            if (!Directory.Exists(path))
+            {
+                pending.CleanupRoots.RemoveAt(index);
+                continue;
+            }
+            try
+            {
+                if (TryDeleteOwnedModuleDirectory(path, "pending staged directory cleanup"))
+                    pending.CleanupRoots.RemoveAt(index);
+                else
+                {
+                    _logger.LogWarning("Retaining pending cleanup directory because its files are not all owned by SmartBP. CleanupRoot={CleanupRoot}", path);
+                    pending.InstallKind = "CleanupRetained";
+                    pending.LastCleanupError = $"Preserved cleanup directory with unowned files: {path}";
+                    return false;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                pending.LastCleanupError = FormatExceptionForUser(ex);
+                pending.InstallKind = "CleanupPending";
+                _logger.LogWarning(ex, "SmartBP cleanup directory remains temporarily unavailable. CleanupRoot={CleanupRoot}", path);
+                return false;
+            }
+        }
+        return true;
+    }
+
     /// <summary>
     /// 在新模块加载前尽力复制旧目录中的托管模型资产。
     /// 复制失败不会阻止新模块加载，pending 标记会保留供后续启动重试。
@@ -614,7 +727,9 @@ public sealed partial class SmartBpModuleManager
     /// <param name="pending">待完成的路径迁移状态。</param>
     private void TryCopyManagedAssetsBeforeTargetLoad(SmartBpModuleMovePendingState pending)
     {
-        if (!string.IsNullOrWhiteSpace(pending.PreparedRoot) ||
+        if (pending.InstallKind is "CleanupPending" or "CleanupRetained" ||
+            !string.IsNullOrWhiteSpace(pending.TransactionOperationId) ||
+            !string.IsNullOrWhiteSpace(pending.PreparedRoot) ||
             string.IsNullOrWhiteSpace(pending.SourceRoot) ||
             string.IsNullOrWhiteSpace(pending.TargetRoot))
         {
@@ -725,7 +840,7 @@ public sealed partial class SmartBpModuleManager
             _logger.LogInformation("No legacy OCR model root found. OldRoot={OldRoot}", oldRoot);
             migration.Completed = true;
             migration.Reason = "NoLegacyModels";
-            WriteState(new SmartBpModuleState { ModuleRoot = moduleRoot, LegacyOcrModelMigration = migration });
+            WriteLegacyOcrMigrationState(moduleRoot, migration);
             return;
         }
 
@@ -734,7 +849,7 @@ public sealed partial class SmartBpModuleManager
             _logger.LogWarning("Preserving legacy OCR model directory because it contains a reparse point. OldRoot={OldRoot}", oldRoot);
             migration.Completed = true;
             migration.Reason = "LegacyRootContainsReparsePoint";
-            WriteState(new SmartBpModuleState { ModuleRoot = moduleRoot, LegacyOcrModelMigration = migration });
+            WriteLegacyOcrMigrationState(moduleRoot, migration);
             return;
         }
 
@@ -800,8 +915,16 @@ public sealed partial class SmartBpModuleManager
 
         migration.Completed = true;
         migration.Reason = migration.PendingCleanupModelKeys.Count == 0 ? "Completed" : "LegacyModelsRetainedForSafety";
-        WriteState(new SmartBpModuleState { ModuleRoot = moduleRoot, LegacyOcrModelMigration = migration });
+        WriteLegacyOcrMigrationState(moduleRoot, migration);
         await Task.CompletedTask;
+    }
+
+    private void WriteLegacyOcrMigrationState(string moduleRoot, SmartBpLegacyOcrModelMigrationState migration)
+    {
+        var state = ReadState() ?? new SmartBpModuleState();
+        state.ModuleRoot = moduleRoot;
+        state.LegacyOcrModelMigration = migration;
+        WriteState(state);
     }
 
     /// <summary>
@@ -875,7 +998,7 @@ public sealed partial class SmartBpModuleManager
     /// <param name="sourceRoot">已校验的替换模块根目录。</param>
     /// <param name="targetRoot">要更新的现有模块根目录。</param>
     /// <param name="relocateRuntime">是否在显式目录迁移时更新 CUDA 安装记录中的绝对路径。</param>
-    private void ReplaceModuleRootPreservingManagedAssets(string sourceRoot, string targetRoot, bool relocateRuntime = false)
+    private bool ReplaceModuleRootPreservingManagedAssets(string sourceRoot, string targetRoot, bool relocateRuntime = false)
     {
         var normalizedSourceRoot = NormalizePath(sourceRoot);
         var normalizedTargetRoot = NormalizePath(targetRoot);
@@ -884,101 +1007,71 @@ public sealed partial class SmartBpModuleManager
         {
             throw new InvalidOperationException("SmartBP source and target directories overlap.");
         }
-
-        if (!TryValidateModuleOperationTarget(normalizedTargetRoot, "module root replacement", out var targetOwnership))
-            throw new InvalidOperationException(LastFailureMessage);
-
-        var targetParent = Path.GetDirectoryName(normalizedTargetRoot)!;
-        var targetName = Path.GetFileName(normalizedTargetRoot);
-        Directory.CreateDirectory(targetParent);
-        var replacementRoot = Path.Combine(targetParent, $".{targetName}.install-{Guid.NewGuid():N}");
-
-        _logger.LogInformation(
-            "Preparing SmartBP module files for in-place installation. SourceRoot={SourceRoot}, TargetRoot={TargetRoot}, TargetOwnership={TargetOwnership}, RelocateRuntime={RelocateRuntime}",
+        var transaction = PrepareTransactionalModuleRoot(
             normalizedSourceRoot,
             normalizedTargetRoot,
-            targetOwnership,
+            relocateRuntime ? normalizedSourceRoot : null,
+            relocateRuntime ? SmartBpModuleTransactionKind.PathMigration : SmartBpModuleTransactionKind.ArchiveImport,
             relocateRuntime);
+
+        if (IsModulePhysicallyLoaded)
+        {
+            transaction.Phase = SmartBpModuleTransactionPhase.AwaitingRestart;
+            WriteModuleTransactionState(transaction);
+            PersistPendingModuleRoot(normalizedTargetRoot, transaction);
+            IsRestartRequiredForPendingModuleImport = true;
+            return true;
+        }
 
         try
         {
-            Directory.CreateDirectory(replacementRoot);
-            CopyDirectory(normalizedSourceRoot, replacementRoot);
-            if (targetOwnership == ModuleDirectoryOwnership.Owned)
-            {
-                foreach (var assetRootName in ManagedAssetRootNames)
-                {
-                    var existingAssetRoot = Path.Combine(normalizedTargetRoot, assetRootName);
-                    if (!Directory.Exists(existingAssetRoot))
-                    {
-                        continue;
-                    }
-
-                    var replacementAssetRoot = Path.Combine(replacementRoot, assetRootName);
-                    if (!relocateRuntime) DeleteFileSystemEntry(replacementAssetRoot);
-                    Directory.CreateDirectory(replacementAssetRoot);
-                    CopyDirectory(existingAssetRoot, replacementAssetRoot, overwrite: !relocateRuntime);
-                }
-            }
-
-            if (relocateRuntime)
-                RelocateCudaInstallManifests(replacementRoot, normalizedSourceRoot, normalizedTargetRoot);
-
-            if (!ValidateModuleDirectoryCore(replacementRoot, allowDevelopmentDirectory: false, out _, out var validationError, verifyHashes: true))
-            {
-                throw new InvalidOperationException($"Prepared SmartBP module replacement failed validation: {validationError}");
-            }
-
-            Directory.CreateDirectory(normalizedTargetRoot);
-            if (!TryValidateModuleOperationTarget(normalizedTargetRoot, "module root replacement", out var refreshedOwnership))
-                throw new InvalidOperationException(LastFailureMessage);
-            if (refreshedOwnership is not (ModuleDirectoryOwnership.Empty or ModuleDirectoryOwnership.Owned))
-                throw new InvalidOperationException("SmartBP target directory changed while installation was being prepared.");
-
-            var ownershipInventory = Path.Combine(replacementRoot, SmartBpModuleConstants.OwnershipManifestFileName);
-            var targetInventory = Path.Combine(normalizedTargetRoot, SmartBpModuleConstants.OwnershipManifestFileName);
-            if (File.Exists(ownershipInventory))
-            {
-                File.Copy(ownershipInventory, targetInventory, overwrite: refreshedOwnership == ModuleDirectoryOwnership.Owned);
-            }
-
-            var componentPath = Path.Combine(replacementRoot, "component.json");
-            File.Copy(
-                componentPath,
-                Path.Combine(normalizedTargetRoot, "component.json"),
-                overwrite: refreshedOwnership == ModuleDirectoryOwnership.Owned);
-
-            var preserveTargetAssets = refreshedOwnership == ModuleDirectoryOwnership.Owned;
-            CopyDirectory(
-                replacementRoot,
-                normalizedTargetRoot,
-                overwrite: true,
-                skipRelativePath: relativePath =>
-                    string.Equals(relativePath, "component.json", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(relativePath, SmartBpModuleConstants.OwnershipManifestFileName, StringComparison.OrdinalIgnoreCase) ||
-                    (preserveTargetAssets && IsManagedAssetPath(relativePath)));
-
-            if (!ValidateModuleDirectoryCore(normalizedTargetRoot, allowDevelopmentDirectory: false, out _, out var installedError, verifyHashes: true))
-            {
-                throw new InvalidOperationException($"Installed SmartBP module failed validation: {installedError}");
-            }
-
-            _logger.LogInformation(
-                "SmartBP module files installed without replacing the directory root. TargetRoot={TargetRoot}, PreservedUnknownEntries=true, PreservedManagedAssets={PreservedManagedAssets}",
-                normalizedTargetRoot,
-                preserveTargetAssets);
+            CommitTransactionalModuleRoot(transaction);
+            return false;
         }
-        finally
+        catch (IOException ex) when (IsModuleFileLockException(ex))
         {
-            if (Directory.Exists(replacementRoot))
-            {
-                try { DeletePrivateStagingDirectory(replacementRoot, targetParent); }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Failed to clean incomplete SmartBP module replacement directory: {ReplacementRoot}", replacementRoot);
-                }
-            }
+            transaction.Phase = SmartBpModuleTransactionPhase.AwaitingRestart;
+            transaction.LastFailedStage = "Commit";
+            transaction.LastError = FormatExceptionForUser(ex);
+            WriteModuleTransactionState(transaction);
+            PersistPendingModuleRoot(normalizedTargetRoot, transaction);
+            IsRestartRequiredForPendingModuleImport = true;
+            _logger.LogInformation(ex, "SmartBP module commit awaits restart because a module file is locked. OperationId={OperationId}, TargetRoot={TargetRoot}", transaction.OperationId, normalizedTargetRoot);
+            return true;
         }
+    }
+
+    private static bool IsModuleFileLockException(Exception exception)
+    {
+        var errorCode = exception.HResult & 0xFFFF;
+        return errorCode is 32 or 33;
+    }
+
+    private void PersistPendingModuleRoot(string targetRoot, SmartBpModuleTransactionState transaction)
+    {
+        var state = ReadState() ?? new SmartBpModuleState();
+        state.SchemaVersion = 2;
+        state.PreferredModuleRoot = targetRoot;
+        state.PendingModuleRoot = targetRoot;
+        state.InstallKind = transaction.Kind.ToString();
+        WriteState(state);
+
+        var pending = ReadMovePendingState();
+        if (pending is null || !string.Equals(pending.TransactionOperationId, transaction.OperationId, StringComparison.Ordinal))
+        {
+            var activeRoot = IsModulePhysicallyLoaded ? ModuleRoot : state.ModuleRoot;
+            pending = new SmartBpModuleMovePendingState
+            {
+                SourceRoot = string.IsNullOrWhiteSpace(activeRoot) ? targetRoot : activeRoot,
+                TargetRoot = targetRoot,
+                InstallKind = transaction.Kind.ToString(),
+                CreatedAt = transaction.CreatedAt
+            };
+        }
+        pending.TransactionOperationId = transaction.OperationId;
+        pending.TargetRoot = targetRoot;
+        pending.PreparedRoot = Directory.Exists(transaction.StagingRoot) ? transaction.StagingRoot : null;
+        WriteMovePendingState(pending);
     }
 
     /// <summary>

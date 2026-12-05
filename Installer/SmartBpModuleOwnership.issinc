@@ -1,13 +1,92 @@
-function SmartBpIsManagedAssetPath(RelativePath: string): Boolean;
+#include "SmartBpManagedAssetCode.generated.issinc"
+
+function SmartBpFindString(SearchText, Text: string; StartAt: Integer): Integer;
+var
+  Index: Integer;
 begin
-  Result :=
-    (CompareText(RelativePath, 'OCRModels') = 0) or (Pos('OCRModels/', RelativePath) = 1) or
-    (CompareText(RelativePath, 'tessdata') = 0) or (Pos('tessdata/', RelativePath) = 1) or
-    (CompareText(RelativePath, 'AI') = 0) or (Pos('AI/', RelativePath) = 1) or
-    (CompareText(RelativePath, 'Runtime/Paddle/cuda') = 0) or (Pos('Runtime/Paddle/cuda/', RelativePath) = 1) or
-    (CompareText(RelativePath, 'Runtime/Paddle/Dependencies') = 0) or (Pos('Runtime/Paddle/Dependencies/', RelativePath) = 1) or
-    (CompareText(RelativePath, 'Runtime/Paddle/Downloads') = 0) or (Pos('Runtime/Paddle/Downloads/', RelativePath) = 1) or
-    (CompareText(RelativePath, 'PaddleRuntimeDownload') = 0) or (Pos('PaddleRuntimeDownload/', RelativePath) = 1);
+  Result := 0;
+  for Index := StartAt to Length(Text) - Length(SearchText) + 1 do
+  begin
+    if Copy(Text, Index, Length(SearchText)) = SearchText then
+    begin
+      Result := Index;
+      exit;
+    end;
+  end;
+end;
+
+function SmartBpTryExtractJsonIntegerValue(JsonText, Key: string; var Value: Integer): Boolean;
+var
+  SearchFrom, KeyPosition, ValuePosition, DigitStart, DigitCount, BackslashCount: Integer;
+  KeyToken, NumberText: string;
+  ParsedValue, MatchCount: Integer;
+begin
+  Result := False;
+  Value := 0;
+  MatchCount := 0;
+  KeyToken := '"' + Key + '"';
+  SearchFrom := 1;
+  while SearchFrom <= Length(JsonText) do
+  begin
+    KeyPosition := SmartBpFindString(KeyToken, JsonText, SearchFrom);
+    if KeyPosition = 0 then
+      break;
+
+    { Ignore a quoted key token escaped inside a JSON string value. }
+    BackslashCount := 0;
+    ValuePosition := KeyPosition - 1;
+    while (ValuePosition > 0) and (JsonText[ValuePosition] = '\') do
+    begin
+      BackslashCount := BackslashCount + 1;
+      ValuePosition := ValuePosition - 1;
+    end;
+
+    if (BackslashCount mod 2) = 0 then
+    begin
+      ValuePosition := KeyPosition + Length(KeyToken);
+      while (ValuePosition <= Length(JsonText)) and
+            ((JsonText[ValuePosition] = ' ') or (JsonText[ValuePosition] = #9) or
+             (JsonText[ValuePosition] = #10) or (JsonText[ValuePosition] = #13)) do
+        ValuePosition := ValuePosition + 1;
+
+      if (ValuePosition <= Length(JsonText)) and (JsonText[ValuePosition] = ':') then
+      begin
+        ValuePosition := ValuePosition + 1;
+        while (ValuePosition <= Length(JsonText)) and
+              ((JsonText[ValuePosition] = ' ') or (JsonText[ValuePosition] = #9) or
+               (JsonText[ValuePosition] = #10) or (JsonText[ValuePosition] = #13)) do
+          ValuePosition := ValuePosition + 1;
+
+        DigitStart := ValuePosition;
+        if (ValuePosition <= Length(JsonText)) and (JsonText[ValuePosition] = '-') then
+          ValuePosition := ValuePosition + 1;
+        while (ValuePosition <= Length(JsonText)) and
+              (JsonText[ValuePosition] >= '0') and (JsonText[ValuePosition] <= '9') do
+          ValuePosition := ValuePosition + 1;
+        DigitCount := ValuePosition - DigitStart;
+
+        if (DigitCount > 0) and (ValuePosition <= Length(JsonText)) and
+           ((JsonText[ValuePosition] = ',') or (JsonText[ValuePosition] = '}') or
+            (JsonText[ValuePosition] = ' ') or (JsonText[ValuePosition] = #9) or
+            (JsonText[ValuePosition] = #10) or (JsonText[ValuePosition] = #13)) then
+        begin
+          NumberText := Copy(JsonText, DigitStart, DigitCount);
+          ParsedValue := StrToIntDef(NumberText, 0);
+          if ParsedValue <= 0 then
+            exit;
+          MatchCount := MatchCount + 1;
+          Value := ParsedValue;
+        end
+        else
+          exit;
+      end;
+    end;
+    SearchFrom := KeyPosition + Length(KeyToken);
+  end;
+
+  Result := MatchCount = 1;
+  if not Result then
+    Value := 0;
 end;
 
 function SmartBpIsManagedAssetDirectory(RelativePath: string): Boolean;
@@ -105,7 +184,8 @@ begin
   if not LoadStringFromFile(AddBackslash(ModuleRoot) + 'component.json', ComponentBytes) then
     exit;
   ComponentText := Utf8Decode(ComponentBytes);
-  ComponentAbiValue := StrToIntDef(ExtractJsonStringValue(ComponentText, 'RuntimeAbiVersion'), 0);
+  if not SmartBpTryExtractJsonIntegerValue(ComponentText, 'RuntimeAbiVersion', ComponentAbiValue) then
+    exit;
   if (ExtractJsonStringValue(ComponentText, 'ComponentId') <> 'SmartBpModule') or
      (ExtractJsonStringValue(ComponentText, 'Rid') <> 'win-x64') or
      (ExtractJsonStringValue(ComponentText, 'EntryAssembly') <> 'neo-bpsys-wpf.SmartBp.Module.dll') or
@@ -133,6 +213,7 @@ function SmartBpHasComponentIdentity(ModuleRoot: string): Boolean;
 var
   ManifestBytes: AnsiString;
   ManifestText: string;
+  RuntimeAbiVersionValue: Integer;
 begin
   Result := False;
   if not LoadStringFromFile(AddBackslash(ModuleRoot) + 'component.json', ManifestBytes) then
@@ -144,7 +225,7 @@ begin
     (ExtractJsonStringValue(ManifestText, 'EntryType') = 'neo_bpsys_wpf.SmartBp.Module.SmartBpModuleEntryPoint') and
     SmartBpIsValidModuleVersion(ExtractJsonStringValue(ManifestText, 'ModuleVersion')) and
     (ExtractJsonStringValue(ManifestText, 'Rid') = 'win-x64') and
-    (StrToIntDef(ExtractJsonStringValue(ManifestText, 'RuntimeAbiVersion'), 0) > 0);
+    SmartBpTryExtractJsonIntegerValue(ManifestText, 'RuntimeAbiVersion', RuntimeAbiVersionValue);
 end;
 
 function SmartBpHasCorePayload(ModuleRoot: string): Boolean;

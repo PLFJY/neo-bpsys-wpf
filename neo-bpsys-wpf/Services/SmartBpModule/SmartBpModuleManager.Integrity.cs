@@ -1,4 +1,6 @@
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 using neo_bpsys_wpf.Core.Models.SmartBpModule;
 
 namespace neo_bpsys_wpf.Services.SmartBpModule;
@@ -6,6 +8,21 @@ namespace neo_bpsys_wpf.Services.SmartBpModule;
 /// <summary>SmartBP 模块发布文件的完整性校验和旧包关键文件探针。</summary>
 public sealed partial class SmartBpModuleManager
 {
+    private static string? ComputeModuleContentFingerprint(string moduleRoot, SmartBpModuleManifest? manifest)
+    {
+        if (manifest?.Integrity?.Files is not { Count: > 0 } files)
+        {
+            var componentPath = Path.Combine(moduleRoot, "component.json");
+            return File.Exists(componentPath) ? ComputeSha256(componentPath) : null;
+        }
+
+        var canonical = string.Join("\n", files
+            .Where(file => file is not null)
+            .OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase)
+            .Select(file => $"{file.Path}\0{file.Size}\0{file.Sha256.ToLowerInvariant()}"));
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
+    }
+
     private bool ValidateModuleFileIntegrity(
         string moduleRoot,
         SmartBpModuleIntegrity? integrity,

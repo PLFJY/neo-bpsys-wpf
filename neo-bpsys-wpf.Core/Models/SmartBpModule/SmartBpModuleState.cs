@@ -6,9 +6,29 @@ namespace neo_bpsys_wpf.Core.Models.SmartBpModule;
 public sealed class SmartBpModuleState
 {
     /// <summary>
-    /// 已安装模块的根目录。
+    /// 持久化状态协议版本；旧状态未写入时按显式迁移流程升级。
+    /// </summary>
+    public int SchemaVersion { get; set; }
+
+    /// <summary>
+    /// 当前已激活或上次实际使用的模块根目录。旧状态中的 ModuleRoot 按显式迁移规则转换为此语义。
     /// </summary>
     public string ModuleRoot { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 用户首选的安装位置；单独修改该值不会改变当前进程加载的模块。
+    /// </summary>
+    public string PreferredModuleRoot { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 已准备但尚未激活的安装或迁移目标目录。
+    /// </summary>
+    public string? PendingModuleRoot { get; set; }
+
+    /// <summary>
+    /// 最近一次完整初始化成功的模块安装身份。
+    /// </summary>
+    public SmartBpLastKnownGoodInstallation? LastKnownGoodInstallation { get; set; }
 
     /// <summary>
     /// 已安装模块版本。
@@ -47,6 +67,33 @@ public sealed class SmartBpModuleState
 }
 
 /// <summary>
+/// 上一次成功初始化的 SmartBP 安装身份，用于事务恢复及兼容回滚。
+/// </summary>
+public sealed class SmartBpLastKnownGoodInstallation
+{
+    /// <summary>安装根目录。</summary>
+    public string ModuleRoot { get; set; } = string.Empty;
+
+    /// <summary>已验证的模块版本。</summary>
+    public string? ModuleVersion { get; set; }
+
+    /// <summary>运行时 ABI 版本。</summary>
+    public int? RuntimeAbiVersion { get; set; }
+
+    /// <summary>运行时标识符。</summary>
+    public string? Rid { get; set; }
+
+    /// <summary>模块发布清单的内容指纹。</summary>
+    public string? ContentFingerprint { get; set; }
+
+    /// <summary>最近一次成功激活时确认的发布文件相对路径。</summary>
+    public List<string> OwnedFiles { get; set; } = [];
+
+    /// <summary>最近一次完成初始化的 UTC 时间。</summary>
+    public DateTimeOffset ActivatedAt { get; set; }
+}
+
+/// <summary>
 /// 旧版 OCR 模型迁移状态。
 /// </summary>
 public sealed class SmartBpLegacyOcrModelMigrationState
@@ -72,6 +119,9 @@ public sealed class SmartBpLegacyOcrModelMigrationState
 /// </summary>
 public sealed class SmartBpModuleMovePendingState
 {
+    /// <summary>若由新版事务准备，关联事务的 OperationId。</summary>
+    public string? TransactionOperationId { get; set; }
+
     /// <summary>
     /// 复制来源的模块目录。
     /// </summary>
@@ -101,4 +151,7 @@ public sealed class SmartBpModuleMovePendingState
     /// 上一次清理失败的错误信息。
     /// </summary>
     public string? LastCleanupError { get; set; }
+
+    /// <summary>模块激活后仍待清理的旧暂存目录。</summary>
+    public List<string> CleanupRoots { get; set; } = [];
 }

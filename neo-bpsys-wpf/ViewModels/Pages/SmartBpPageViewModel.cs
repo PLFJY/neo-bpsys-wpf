@@ -497,6 +497,12 @@ public partial class SmartBpPageViewModel : ViewModelBase
                 IsProgressVisible = false;
                 return;
             }
+            if (_moduleManager.LastOperationStatus == SmartBpModuleOperationStatus.Busy)
+            {
+                IsProgressVisible = false;
+                OverlayMessage = L("SmartBpModuleOperationBusy");
+                return;
+            }
         }
 
         if (IsDebugMode)
@@ -617,6 +623,11 @@ public partial class SmartBpPageViewModel : ViewModelBase
         SelectedModulePath = folder;
         if (!await _moduleManager.LoadModuleFromDirectoryAsync(folder))
         {
+            if (_moduleManager.LastOperationStatus == SmartBpModuleOperationStatus.Busy)
+            {
+                OverlayMessage = L("SmartBpModuleOperationBusy");
+                return;
+            }
             OverlayMessage = IsDebugMode
                 ? BuildLocalLoadFailureMessage(L("SmartBpModuleDebugFolderLoadFailed"))
                 : BuildLocalLoadFailureMessage(L("SmartBpModuleSelectedDirectoryInvalid"));
@@ -657,7 +668,9 @@ public partial class SmartBpPageViewModel : ViewModelBase
         }
         else
         {
-            OverlayMessage = string.IsNullOrWhiteSpace(_moduleManager.LastFailureMessage)
+            OverlayMessage = _moduleManager.LastOperationStatus == SmartBpModuleOperationStatus.Busy
+                ? L("SmartBpModuleOperationBusy")
+                : string.IsNullOrWhiteSpace(_moduleManager.LastFailureMessage)
                 ? L("SmartBpModuleArchiveImportFailed")
                 : $"{L("SmartBpModuleArchiveImportFailed")}{_moduleManager.LastFailureMessage}";
         }

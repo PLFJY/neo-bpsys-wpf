@@ -1,5 +1,7 @@
 ; SmartBP full installer.
 
+#include "SmartBpManagedAssetDefines.generated.issinc"
+
 #define MyAppName "neo-bpsys-wpf"
 #define AppExePath "..\build\neo-bpsys-wpf\neo-bpsys-wpf.exe"
 #define MyAppVersion GetVersionNumbersString(AppExePath)
@@ -59,8 +61,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "..\build\neo-bpsys-wpf\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 ; CUDA 依赖和下载缓存归模块管理，完整安装包更新也不能覆盖已下载的文件。
-Source: "..\build\neo-bpsys-wpf\*"; DestDir: "{app}"; Excludes: "Runtime\Paddle\cuda,Runtime\Paddle\Dependencies,Runtime\Paddle\Downloads,PaddleRuntimeDownload"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\build\SmartBpModule\*"; DestDir: "{code:GetSmartBpModuleDir}"; Excludes: "Runtime\Paddle\cuda,Runtime\Paddle\Dependencies,Runtime\Paddle\Downloads,PaddleRuntimeDownload"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\build\neo-bpsys-wpf\*"; DestDir: "{app}"; Excludes: "{#SmartBpManagedAssetExcludes}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\build\SmartBpModule\*"; DestDir: "{code:GetSmartBpModuleDir}"; Excludes: "{#SmartBpManagedAssetExcludes}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 ; Dependency installer is included; InitializeSetup skips it only under Wine.

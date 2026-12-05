@@ -273,6 +273,12 @@
   <data name="SmartBpModuleArchiveImportSucceeded" xml:space="preserve">
     <value>スマートBP モジュールパッケージをインポートして読み込みました。</value>
   </data>
+  <data name="SmartBpModuleOperationBusy" xml:space="preserve">
+    <value>SmartBP は別の操作を実行中です。しばらくしてから再試行してください。</value>
+  </data>
+  <data name="SmartBpModulePathOperationBusy" xml:space="preserve">
+    <value>SmartBP は別の操作を実行中です。パスは保存されませんでした。</value>
+  </data>
   <data name="SmartBpModuleArchiveImportRestartPrepared" xml:space="preserve">
     <value>スマートBP モジュールパッケージの準備ができました。アプリの再起動後に更新が完了します。</value>
   </data>

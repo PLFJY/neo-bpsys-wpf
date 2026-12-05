@@ -165,6 +165,7 @@
     </Target>
 
     <ItemGroup>
+        <EmbeddedResource Include="Resources\SmartBpManagedAssets.json" LogicalName="neo_bpsys_wpf.SmartBpManagedAssets.json" />
         <Resource Include="Assets\Contributors\plfjy.png" />
         <Resource Include="Assets\Contributors\tianqi.jpg" />
         <Resource Include="Assets\Contributors\tp.jpg" />

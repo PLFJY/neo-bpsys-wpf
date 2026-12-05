@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "managedAssetRoots": [
+    { "path": "OCRModels", "category": "user-models" },
+    { "path": "tessdata", "category": "user-models-legacy" },
+    { "path": "AI", "category": "user-data-legacy" },
+    { "path": "RecognitionLogs", "category": "diagnostics" },
+    { "path": "Runtime/Paddle/cuda", "category": "runtime-assets" },
+    { "path": "Runtime/Paddle/Dependencies", "category": "runtime-assets" },
+    { "path": "Runtime/Paddle/Downloads", "category": "download-cache" },
+    { "path": "PaddleRuntimeDownload", "category": "download-cache" }
+  ]
+}

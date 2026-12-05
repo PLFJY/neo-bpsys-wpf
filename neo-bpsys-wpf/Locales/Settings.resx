@@ -273,6 +273,12 @@
   <data name="SmartBpModuleArchiveImportSucceeded" xml:space="preserve">
     <value>SmartBP 模块包已导入并加载。</value>
   </data>
+  <data name="SmartBpModuleOperationBusy" xml:space="preserve">
+    <value>SmartBP 正在执行其他操作，请稍后重试。</value>
+  </data>
+  <data name="SmartBpModulePathOperationBusy" xml:space="preserve">
+    <value>SmartBP 正在执行其他操作，路径尚未保存。</value>
+  </data>
   <data name="SmartBpModuleArchiveImportRestartPrepared" xml:space="preserve">
     <value>SmartBP 模块包已准备好，重启应用后将完成更新。</value>
   </data>

@@ -273,6 +273,12 @@
   <data name="SmartBpModuleArchiveImportSucceeded" xml:space="preserve">
     <value>SmartBP module package imported and loaded.</value>
   </data>
+  <data name="SmartBpModuleOperationBusy" xml:space="preserve">
+    <value>SmartBP is handling another operation. Try again shortly.</value>
+  </data>
+  <data name="SmartBpModulePathOperationBusy" xml:space="preserve">
+    <value>SmartBP is handling another operation. The path was not saved.</value>
+  </data>
   <data name="SmartBpModuleArchiveImportRestartPrepared" xml:space="preserve">
     <value>SmartBP module package is ready. The update will finish after the application restarts.</value>
   </data>

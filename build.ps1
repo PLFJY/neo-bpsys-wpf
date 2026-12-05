@@ -73,8 +73,8 @@ function Write-SmartBpModuleIntegrity {
 
     $manifestPath = Join-Path $ModuleRoot 'component.json'
     $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-    # 清单不哈希自身；用户模型、可选 CUDA 及下载缓存不属于不可变发布内容。
-    $mutableRoots = @('OCRModels/', 'tessdata/', 'AI/', 'Runtime/Paddle/cuda/', 'Runtime/Paddle/Dependencies/', 'Runtime/Paddle/Downloads/', 'PaddleRuntimeDownload/')
+    # 清单不哈希自身；可变数据分类来自共享资产清单。
+    $mutableRoots = @($script:SmartBpManagedAssetRoots | ForEach-Object { "$_/" })
     $records = @(
         Get-ChildItem -LiteralPath $ModuleRoot -Recurse -File | Sort-Object FullName | ForEach-Object {
             $relative = (Get-RelativePathCompat -BasePath $ModuleRoot -TargetPath $_.FullName) -replace '\\', '/'
@@ -119,6 +119,47 @@ function Get-RelativePathCompat {
     return $relativePath -replace '/', [System.IO.Path]::DirectorySeparatorChar
 }
 
+function Sync-SmartBpManagedAssetCatalog {
+    param([Parameter(Mandatory)] [string] $RepositoryRoot)
+
+    $catalogPath = Join-Path $RepositoryRoot 'neo-bpsys-wpf\Resources\SmartBpManagedAssets.json'
+    $catalog = Get-Content -LiteralPath $catalogPath -Raw | ConvertFrom-Json
+    if ($catalog.schemaVersion -ne 1 -or $null -eq $catalog.managedAssetRoots) {
+        throw "Unsupported or incomplete SmartBP managed asset catalog: $catalogPath"
+    }
+
+    $roots = @($catalog.managedAssetRoots | ForEach-Object { [string]$_.path })
+    if ($roots.Count -eq 0 -or $roots.Count -ne @($roots | Select-Object -Unique).Count) {
+        throw 'SmartBP managed asset catalog has no roots or contains duplicates.'
+    }
+    foreach ($root in $roots) {
+        if ([string]::IsNullOrWhiteSpace($root) -or $root.StartsWith('/') -or $root.Contains([char]92) -or
+            $root.Contains(':') -or @($root.Split('/') | Where-Object { $_ -in @('', '.', '..') }).Count -gt 0) {
+            throw "SmartBP managed asset catalog contains an unsafe relative path: $root"
+        }
+    }
+
+    $script:SmartBpManagedAssetRoots = $roots
+    $innoExcludes = ($roots | ForEach-Object { $_.Replace('/', [char]92) }) -join ','
+    $innoConditions = @($roots | ForEach-Object {
+        $pascalRoot = $_.Replace("'", "''")
+        "    (CompareText(RelativePath, '$pascalRoot') = 0) or (Pos('$pascalRoot/', RelativePath) = 1)"
+    }) -join " or`r`n"
+    $innoCode = @(
+        'function SmartBpIsManagedAssetPath(RelativePath: string): Boolean;'
+        'begin'
+        '  Result :='
+        $innoConditions + ';'
+        'end;'
+        ''
+    ) -join "`r`n"
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    $definesPath = Join-Path $RepositoryRoot 'Installer\SmartBpManagedAssetDefines.generated.issinc'
+    $codePath = Join-Path $RepositoryRoot 'Installer\SmartBpManagedAssetCode.generated.issinc'
+    [System.IO.File]::WriteAllText($definesPath, "#define SmartBpManagedAssetExcludes `"$innoExcludes`"`r`n", $utf8NoBom)
+    [System.IO.File]::WriteAllText($codePath, $innoCode, $utf8NoBom)
+}
+
 # Switch to the script's directory
 $ScriptDir = Get-ScriptDirectory
 Set-Location -Path $ScriptDir
@@ -134,6 +175,8 @@ $TeamJsonMakerProjPath = Join-Path $RepoRoot "Built-inPlugins\neo-bpsys-wpf.Team
 $WebRendererProjPath = Join-Path $RepoRoot "Built-inPlugins\neo-bpsys-wpf.WebRenderer\neo-bpsys-wpf.WebRenderer.csproj"
 $RuntimeIdentifier = "win-x64"
 $SelfContained = "false"
+
+Sync-SmartBpManagedAssetCatalog -RepositoryRoot $RepoRoot
 
 # Clean build output before packaging.
 $repoFullPath = [System.IO.Path]::GetFullPath($RepoRoot)

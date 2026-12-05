@@ -26,24 +26,45 @@ public sealed partial class SmartBpModuleManager
     /// 在可用时加载已持久化的模块。
     /// </summary>
     /// <returns>成功加载时返回 <see langword="true"/>。</returns>
-    public async Task<bool> TryLoadPersistedModuleAsync()
+    public Task<bool> TryLoadPersistedModuleAsync() =>
+        RunLifecycleOperationAsync("startup recovery", TryLoadPersistedModuleCoreAsync);
+
+    private async Task<bool> TryLoadPersistedModuleCoreAsync()
     {
         if (Volatile.Read(ref _disposed) != 0 || IsModulePhysicallyLoaded) return IsModuleLoaded;
+        if (!await _moduleLoadGate.WaitAsync(0))
+        {
+            SetBusyOperationStatus("startup recovery");
+            return false;
+        }
+        try
+        {
+        MigrateLegacyModulePathState();
         var state = ReadState();
+        var transactionRecovered = await Task.Run(TryRecoverModuleTransaction);
+        state = ReadState();
         var pending = ReadMovePendingState();
-        if (!string.IsNullOrWhiteSpace(pending?.PreparedRoot))
+        var currentTransaction = ReadModuleTransactionState(out var transactionReadError);
+        var transactionOwnsPending = transactionReadError is null && currentTransaction is not null && pending is not null &&
+                                      string.Equals(currentTransaction.OperationId, pending.TransactionOperationId, StringComparison.Ordinal);
+        if (!string.IsNullOrWhiteSpace(pending?.PreparedRoot) && !transactionOwnsPending)
         {
             if (!await Task.Run(() => TryCompletePendingArchiveImport(pending)))
             {
-                // 重启已经尝试过；继续要求重启无法修复磁盘/权限错误，保留标记并允许重新安装。
-                IsRestartRequiredForPendingModuleImport = false;
-                IsModuleRepairRequired = true;
-                ModuleStateChanged?.Invoke(this, EventArgs.Empty);
-                return false;
+                transactionRecovered = false;
+                _logger.LogWarning("Pending SmartBP install could not be activated; will try the last active module. TargetRoot={TargetRoot}", pending.TargetRoot);
             }
-            IsRestartRequiredForPendingModuleImport = false;
             state = ReadState();
             pending = ReadMovePendingState();
+        }
+
+        if (!transactionRecovered && currentTransaction is not null &&
+            currentTransaction.Phase is SmartBpModuleTransactionPhase.CandidateCommitted or SmartBpModuleTransactionPhase.RollbackPending &&
+            string.Equals(state?.ModuleRoot, currentTransaction.TargetRoot, StringComparison.OrdinalIgnoreCase))
+        {
+            IsModuleRepairRequired = true;
+            ModuleStateChanged?.Invoke(this, EventArgs.Empty);
+            return false;
         }
 
         if (pending != null)
@@ -52,25 +73,72 @@ public sealed partial class SmartBpModuleManager
             await Task.Run(() => TryCopyManagedAssetsBeforeTargetLoad(pending));
         }
 
-        var moduleRoot = !string.IsNullOrWhiteSpace(pending?.TargetRoot)
+        var preferredPendingRoot = transactionRecovered && !string.IsNullOrWhiteSpace(pending?.TargetRoot)
             ? pending.TargetRoot
-            : state?.ModuleRoot;
-        var installKind = !string.IsNullOrWhiteSpace(pending?.TargetRoot)
-            ? pending.InstallKind ?? "PathMigrationPending"
-            : state?.InstallKind ?? "LocalDirectory";
+            : transactionRecovered ? state?.PendingModuleRoot : null;
+        var candidates = new[]
+        {
+            preferredPendingRoot,
+            state?.ModuleRoot,
+            pending?.SourceRoot
+        }.Where(root => !string.IsNullOrWhiteSpace(root))
+         .Select(root => Path.GetFullPath(root!))
+         .Distinct(StringComparer.OrdinalIgnoreCase)
+         .ToArray();
 
-        if (string.IsNullOrWhiteSpace(moduleRoot))
+        if (candidates.Length == 0)
         {
             _logger.LogDebug("No persisted SmartBP module root to load.");
             return false;
         }
 
-        _logger.LogInformation(
-            "Loading persisted SmartBP module. ModuleRoot={ModuleRoot}, InstallKind={InstallKind}",
-            moduleRoot,
-            installKind);
-        var loaded = await LoadModuleFromDirectoryAsync(moduleRoot, installKind);
-        return loaded;
+        foreach (var candidateRoot in candidates)
+        {
+            var isPendingTarget = string.Equals(candidateRoot, preferredPendingRoot, StringComparison.OrdinalIgnoreCase);
+            var installKind = isPendingTarget
+                ? pending?.InstallKind ?? "PathMigrationPending"
+                : state?.InstallKind ?? "LocalDirectory";
+            _logger.LogInformation(
+                "Loading persisted SmartBP module candidate. ModuleRoot={ModuleRoot}, InstallKind={InstallKind}, IsPendingTarget={IsPendingTarget}",
+                candidateRoot,
+                installKind,
+                isPendingTarget);
+            if (await LoadModuleCoreAsync(candidateRoot, installKind))
+                return true;
+            if (IsModulePhysicallyLoaded)
+                return false;
+        }
+
+        return false;
+        }
+        finally
+        {
+            if (Volatile.Read(ref _disposed) != 0) ReleaseModule();
+            _moduleLoadGate.Release();
+        }
+    }
+
+    private void MigrateLegacyModulePathState()
+    {
+        var state = ReadState();
+        if (state is null || state.SchemaVersion >= 2)
+            return;
+        var pending = ReadMovePendingState();
+        state.PreferredModuleRoot = !string.IsNullOrWhiteSpace(pending?.TargetRoot)
+            ? pending.TargetRoot
+            : state.ModuleRoot;
+        state.PendingModuleRoot = pending?.TargetRoot;
+        state.SchemaVersion = 2;
+        try
+        {
+            WriteState(state);
+            _logger.LogInformation("Migrated legacy SmartBP module path state. ModuleRoot={ModuleRoot}, PreferredModuleRoot={PreferredModuleRoot}, PendingModuleRoot={PendingModuleRoot}", state.ModuleRoot, state.PreferredModuleRoot, state.PendingModuleRoot);
+        }
+        catch (Exception ex)
+        {
+            LastFailureMessage = $"Failed to migrate legacy SmartBP path state: {FormatExceptionForUser(ex)}";
+            _logger.LogError(ex, "Failed to migrate legacy SmartBP path state; startup will continue with the original active path.");
+        }
     }
 
     /// <summary>
@@ -79,9 +147,35 @@ public sealed partial class SmartBpModuleManager
     /// <param name="moduleRoot">模块根目录。</param>
     /// <param name="installKind">安装类型。</param>
     /// <returns>成功加载时返回 <see langword="true"/>。</returns>
-    public async Task<bool> LoadModuleFromDirectoryAsync(string moduleRoot, string installKind = "LocalDirectory")
+    public Task<bool> LoadModuleFromDirectoryAsync(string moduleRoot, string installKind = "LocalDirectory")
     {
-        if (Volatile.Read(ref _disposed) != 0 || !await _moduleLoadGate.WaitAsync(0)) return false;
+        string normalizedTarget;
+        try { normalizedTarget = NormalizePath(moduleRoot); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            LastFailureMessage = FormatExceptionForUser(ex);
+            SetOperationStatus(SmartBpModuleOperationStatus.Failed, "load module");
+            return Task.FromResult(false);
+        }
+        lock (_loadRequestSync)
+        {
+            if (_activeLoadRequest is { IsCompleted: false } existing &&
+                string.Equals(_activeLoadTarget, normalizedTarget, StringComparison.OrdinalIgnoreCase))
+                return existing;
+            var request = RunLifecycleOperationAsync("load module", () => LoadModuleFromDirectoryCoreAsync(normalizedTarget, installKind));
+            _activeLoadTarget = normalizedTarget;
+            _activeLoadRequest = request;
+            return request;
+        }
+    }
+
+    private async Task<bool> LoadModuleFromDirectoryCoreAsync(string moduleRoot, string installKind)
+    {
+        if (Volatile.Read(ref _disposed) != 0 || !await _moduleLoadGate.WaitAsync(0))
+        {
+            SetBusyOperationStatus("load module");
+            return false;
+        }
         try
         {
             if (Volatile.Read(ref _disposed) != 0) return false;
@@ -95,8 +189,29 @@ public sealed partial class SmartBpModuleManager
         }
     }
 
+    private async Task<bool> LoadModuleUnderLifecycleGateAsync(string moduleRoot, string installKind)
+    {
+        if (Volatile.Read(ref _disposed) != 0 || !await _moduleLoadGate.WaitAsync(0))
+        {
+            SetBusyOperationStatus("load module");
+            return false;
+        }
+        try
+        {
+            if (IsModulePhysicallyLoaded) return IsModuleLoaded;
+            return await LoadModuleCoreAsync(moduleRoot, installKind);
+        }
+        finally
+        {
+            if (Volatile.Read(ref _disposed) != 0) ReleaseModule();
+            _moduleLoadGate.Release();
+        }
+    }
+
     private async Task<bool> LoadModuleCoreAsync(string moduleRoot, string installKind)
     {
+        moduleRoot = NormalizePath(moduleRoot);
+        BeginModuleTransactionActivation(moduleRoot);
         _logger.LogInformation(
             "Loading SmartBP module from directory. ModuleRoot={ModuleRoot}, InstallKind={InstallKind}",
             moduleRoot,
@@ -117,6 +232,11 @@ public sealed partial class SmartBpModuleManager
             IsModuleRepairRequired = Directory.Exists(moduleRoot);
             _logger.LogWarning("SmartBP module validation failed: {Error}", error);
             ModuleStateChanged?.Invoke(this, EventArgs.Empty);
+            var failedTransaction = ReadModuleTransactionState(out var transactionReadError);
+            if (transactionReadError is null && failedTransaction is not null &&
+                failedTransaction.Phase == SmartBpModuleTransactionPhase.CandidateCommitted &&
+                failedTransaction.ActivationAttemptCount > 0 && TryRollbackFailedActivation(failedTransaction))
+                return await LoadModuleCoreAsync(moduleRoot, installKind);
             return false;
         }
         IsModuleRepairRequired = false;
@@ -273,17 +393,38 @@ public sealed partial class SmartBpModuleManager
             _logger.LogInformation("SmartBP module content created. FeatureCommandCount={FeatureCommandCount}", _featureCommands.Count);
             LastFailureMessage = string.Empty;
             await Task.Run(() => MigrateLegacyOcrModelsOnceAsync(moduleRoot));
-            WriteState(new SmartBpModuleState
+            MarkModuleTransactionActivated(moduleRoot);
+            var state = ReadState() ?? new SmartBpModuleState();
+            var activatedAt = DateTimeOffset.UtcNow;
+            state.SchemaVersion = 2;
+            state.ModuleRoot = moduleRoot;
+            state.PendingModuleRoot = string.Equals(state.PendingModuleRoot, moduleRoot, StringComparison.OrdinalIgnoreCase)
+                ? null
+                : state.PendingModuleRoot;
+            state.ModuleVersion = manifest?.ModuleVersion;
+            state.RuntimeAbiVersion = manifest?.RuntimeAbiVersion;
+            state.Rid = manifest?.Rid;
+            state.InstallKind = installKind;
+            state.LastLoadedSuccessfully = true;
+            state.LastLoadedAt = activatedAt;
+            if (string.IsNullOrWhiteSpace(state.PreferredModuleRoot))
+                state.PreferredModuleRoot = moduleRoot;
+            state.LastKnownGoodInstallation = new SmartBpLastKnownGoodInstallation
             {
                 ModuleRoot = moduleRoot,
                 ModuleVersion = manifest?.ModuleVersion,
                 RuntimeAbiVersion = manifest?.RuntimeAbiVersion,
                 Rid = manifest?.Rid,
-                InstallKind = installKind,
-                LastLoadedSuccessfully = true,
-                LastLoadedAt = DateTimeOffset.UtcNow,
-                LegacyOcrModelMigration = ReadState()?.LegacyOcrModelMigration ?? new SmartBpLegacyOcrModelMigrationState { Completed = true, Reason = "Completed" }
-            });
+                ContentFingerprint = ComputeModuleContentFingerprint(moduleRoot, manifest),
+                OwnedFiles = GetPublishedModuleFileList(manifest),
+                ActivatedAt = activatedAt
+            };
+            state.LegacyOcrModelMigration ??= new SmartBpLegacyOcrModelMigrationState { Completed = true, Reason = "Completed" };
+            WriteState(state);
+            var completedTransaction = ReadModuleTransactionState(out var transactionReadError);
+            if (transactionReadError is null && completedTransaction?.Phase == SmartBpModuleTransactionPhase.Activated &&
+                string.Equals(NormalizePath(completedTransaction.TargetRoot), moduleRoot, StringComparison.OrdinalIgnoreCase))
+                CleanupCompletedTransaction(completedTransaction);
             await Task.Run(() => CompletePendingModuleRootMigration(moduleRoot));
             LoadedModuleVersion = manifest?.ModuleVersion;
             ModuleStateChanged?.Invoke(this, EventArgs.Empty);

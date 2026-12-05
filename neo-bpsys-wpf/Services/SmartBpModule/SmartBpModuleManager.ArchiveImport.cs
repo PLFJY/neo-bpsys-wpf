@@ -28,10 +28,8 @@ public sealed partial class SmartBpModuleManager
     /// <param name="archivePath">压缩包路径。</param>
     /// <param name="targetRoot">最终目标根目录。</param>
     /// <returns>成功导入并加载，或已暂存并等待重启时返回 <see langword="true"/>。</returns>
-    public async Task<bool> ImportArchiveAsync(string archivePath, string targetRoot)
-    {
-        return await ImportArchiveAsync(archivePath, targetRoot, "PreviewArchiveImport", progress: null);
-    }
+    public Task<bool> ImportArchiveAsync(string archivePath, string targetRoot) =>
+        RunArchiveImportOperationAsync(archivePath, targetRoot, "PreviewArchiveImport", progress: null);
 
     /// <summary>
     /// 通过暂存目录导入模块压缩包，并在解压过程中报告进度。
@@ -40,13 +38,11 @@ public sealed partial class SmartBpModuleManager
     /// <param name="targetRoot">最终目标根目录。</param>
     /// <param name="progress">解压阶段进度报告器。</param>
     /// <returns>成功导入并加载，或已暂存并等待重启时返回 <see langword="true"/>。</returns>
-    public async Task<bool> ImportArchiveAsync(
+    public Task<bool> ImportArchiveAsync(
         string archivePath,
         string targetRoot,
-        IProgress<ArchiveProgress>? progress)
-    {
-        return await ImportArchiveAsync(archivePath, targetRoot, "PreviewArchiveImport", progress);
-    }
+        IProgress<ArchiveProgress>? progress) =>
+        RunArchiveImportOperationAsync(archivePath, targetRoot, "PreviewArchiveImport", progress);
 
     /// <summary>
     /// 通过暂存目录导入模块压缩包。
@@ -55,22 +51,36 @@ public sealed partial class SmartBpModuleManager
     /// <param name="targetRoot">最终目标根目录。</param>
     /// <param name="installKind">写入模块状态的安装来源标签。</param>
     /// <param name="progress">可选的解压阶段进度报告器。</param>
+    /// <param name="cancellationToken">仅用于提交前取消下载与解压的令牌。</param>
     /// <returns>成功导入并加载，或已暂存并等待重启时返回 <see langword="true"/>。</returns>
     public async Task<bool> ImportArchiveAsync(
         string archivePath,
         string targetRoot,
         string installKind,
-        IProgress<ArchiveProgress>? progress = null)
+        IProgress<ArchiveProgress>? progress = null,
+        CancellationToken cancellationToken = default)
     {
-        return await ImportArchiveCoreAsync(archivePath, targetRoot, installKind, progress, expectedRemoteManifest: null);
+        return await RunArchiveImportOperationAsync(archivePath, targetRoot, installKind, progress, cancellationToken);
     }
+
+    private Task<bool> RunArchiveImportOperationAsync(
+        string archivePath,
+        string targetRoot,
+        string installKind,
+        IProgress<ArchiveProgress>? progress,
+        CancellationToken cancellationToken = default) =>
+        RunLifecycleOperationAsync(
+            "archive import",
+            () => ImportArchiveCoreAsync(archivePath, targetRoot, installKind, progress, expectedRemoteManifest: null, cancellationToken),
+            cancellationToken);
 
     private async Task<bool> ImportArchiveCoreAsync(
         string archivePath,
         string targetRoot,
         string installKind,
         IProgress<ArchiveProgress>? progress,
-        SmartBpModuleManifest? expectedRemoteManifest)
+        SmartBpModuleManifest? expectedRemoteManifest,
+        CancellationToken cancellationToken = default)
     {
         IsRestartRequiredForPendingModuleImport = false;
         if (string.IsNullOrWhiteSpace(targetRoot))
@@ -111,10 +121,9 @@ public sealed partial class SmartBpModuleManager
         Directory.CreateDirectory(staging);
         try
         {
-            await _archiveService.ExtractToDirectoryAsync(archivePath, staging, progress);
-            var candidateRoot = File.Exists(Path.Combine(staging, "component.json"))
-                ? staging
-                : Directory.EnumerateDirectories(staging).FirstOrDefault() ?? staging;
+            await _archiveService.ExtractToDirectoryAsync(archivePath, staging, progress, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            var candidateRoot = FindArchiveModuleRoot(staging);
             var (valid, manifest, validationError) = await Task.Run(() =>
             {
                 var valid = ValidateModuleDirectoryCore(candidateRoot, false, out var manifest, out var error, verifyHashes: true);
@@ -151,21 +160,15 @@ public sealed partial class SmartBpModuleManager
                 return true;
             }
 
-            try
+            var restartPrepared = await Task.Run(() => ReplaceModuleRootPreservingManagedAssets(candidateRoot, normalizedTargetRoot));
+            if (restartPrepared)
             {
-                await Task.Run(() => ReplaceModuleRootPreservingManagedAssets(candidateRoot, normalizedTargetRoot));
-                return await LoadModuleFromDirectoryAsync(normalizedTargetRoot, installKind);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                _logger.LogInformation(
-                    ex,
-                    "SmartBP module target could not be replaced immediately. Staging import for next restart. TargetRoot={TargetRoot}",
-                    normalizedTargetRoot);
-                await Task.Run(() => PrepareArchiveImportForRestart(candidateRoot, normalizedTargetRoot, installKind, manifest));
                 ModuleStateChanged?.Invoke(this, EventArgs.Empty);
                 return true;
             }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            return await LoadModuleUnderLifecycleGateAsync(normalizedTargetRoot, installKind);
         }
         finally
         {
@@ -175,6 +178,27 @@ public sealed partial class SmartBpModuleManager
                 catch (Exception ex) { _logger.LogWarning(ex, "Failed to clean SmartBP archive extraction directory: {Staging}", staging); }
             }
         }
+    }
+
+    private static string FindArchiveModuleRoot(string extractionRoot)
+    {
+        var moduleManifests = Directory.EnumerateFiles(extractionRoot, "component.json", SearchOption.AllDirectories)
+            .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (moduleManifests.Length != 1)
+            throw new InvalidDataException(moduleManifests.Length == 0
+                ? "The archive does not contain a SmartBP component manifest."
+                : "The archive contains multiple component manifests and its module root is ambiguous.");
+
+        var manifestDirectory = Path.GetDirectoryName(moduleManifests[0])!;
+        var relativeDirectory = Path.GetRelativePath(extractionRoot, manifestDirectory);
+        if (relativeDirectory == ".")
+            return extractionRoot;
+        if (!relativeDirectory.Contains(Path.DirectorySeparatorChar) &&
+            !relativeDirectory.Contains(Path.AltDirectorySeparatorChar) &&
+            !string.Equals(relativeDirectory, "..", StringComparison.Ordinal))
+            return manifestDirectory;
+        throw new InvalidDataException("The archive module manifest must be at its root or inside exactly one wrapper directory.");
     }
 
     private static bool RemoteManifestMatchesComponent(SmartBpModuleManifest remote, SmartBpModuleManifest component) =>
