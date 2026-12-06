@@ -94,16 +94,6 @@ public sealed class SmartBpReleaseAssetCoordinator
                     }
 
                     var bytes = await ReadBoundedContentAsync(response.Content, SmartBpModuleConstants.MaxManifestBytes, timeout.Token).ConfigureAwait(false);
-                    using var signatureResponse = await client.GetAsync(source.Url + ".sig", HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
-                    if (!signatureResponse.IsSuccessStatusCode)
-                    {
-                        _logger.LogWarning("SmartBP release manifest signature is unavailable. Tag={Tag}, Source={Source}, HttpStatus={Status}", tag, source.Label, (int)signatureResponse.StatusCode);
-                        continue;
-                    }
-
-                    var signatureBytes = await ReadBoundedContentAsync(signatureResponse.Content, 4096, timeout.Token).ConfigureAwait(false);
-                    ReleaseAssetSignatureService.VerifySignature(bytes, System.Text.Encoding.UTF8.GetString(signatureBytes));
-
                     var manifest = DeserializeAndValidateManifest(bytes, tag);
                     if (manifest is null)
                     {
@@ -127,6 +117,56 @@ public sealed class SmartBpReleaseAssetCoordinator
             }
 
             return (null, string.Empty);
+        }
+        finally
+        {
+            _manifestGate.Release();
+        }
+    }
+
+    /// <summary>在 GitCode 与 GitHub 公开来源失败后读取现有 Workers 清单兜底。</summary>
+    /// <param name="tag">当前应用版本 tag。</param>
+    /// <param name="cancellationToken">请求取消令牌。</param>
+    /// <returns>校验通过的清单；服务不可用或内容无效时返回 <see langword="null"/>。</returns>
+    public async Task<SmartBpModuleManifest?> FetchWorkersFallbackManifestAsync(string tag, CancellationToken cancellationToken)
+    {
+        await _manifestGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_manifestCache.TryGetValue(tag, out var cached) &&
+                _manifestCacheExpiry.TryGetValue(tag, out var expires) && expires > DateTimeOffset.UtcNow)
+                return cached;
+
+            var fallback = "https://smartbp-module-manifest.plfjy.top/?tag=" + Uri.EscapeDataString(tag);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(ManifestTimeout);
+            try
+            {
+                using var client = _httpClientFactory.CreateClient("SmartBpReleaseAssets");
+                client.DefaultRequestHeaders.UserAgent.ParseAdd(AppConstants.AppName);
+                using var response = await client.GetAsync(fallback, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                {
+                    _logger.LogWarning("SmartBP Workers manifest fallback failed. Tag={Tag}, HttpStatus={Status}", tag, (int)response.StatusCode);
+                    return null;
+                }
+                var bytes = await ReadBoundedContentAsync(response.Content, SmartBpModuleConstants.MaxManifestBytes, timeout.Token).ConfigureAwait(false);
+                var manifest = ValidateManifest(bytes, tag);
+                if (manifest is null)
+                    _logger.LogWarning("SmartBP Workers manifest fallback returned an invalid release contract. Tag={Tag}", tag);
+                else
+                {
+                    _manifestCache[tag] = manifest;
+                    _manifestCacheExpiry[tag] = DateTimeOffset.UtcNow.Add(ManifestCacheDuration);
+                }
+                return manifest;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("SmartBP Workers manifest fallback failed. Tag={Tag}, ErrorType={ErrorType}", tag, ex.GetType().Name);
+                return null;
+            }
         }
         finally
         {
@@ -296,14 +336,14 @@ public sealed class SmartBpReleaseAssetCoordinator
         }
     }
 
-    /// <summary>Moves a signed offline installer archive into the target volume's verified cache.</summary>
+    /// <summary>Moves an offline installer archive into the target volume's verified cache.</summary>
     /// <param name="archivePath">Temporary archive extracted by the installer.</param>
     /// <param name="manifest">Publisher-verified SmartBP release manifest.</param>
     /// <param name="tag">Release tag used to identify the archive cache entry.</param>
     /// <param name="targetRoot">Selected module installation directory.</param>
     /// <param name="cancellationToken">Cancellation token for the copy and verification.</param>
     /// <returns>A read-leased archive in the target volume cache.</returns>
-    /// <exception cref="InvalidDataException">The archive does not match the signed size and SHA-256.</exception>
+    /// <exception cref="InvalidDataException">The archive does not match the manifest size and SHA-256.</exception>
     /// <exception cref="IOException">The target volume lacks space or its cache is unsafe.</exception>
     public async Task<SmartBpVerifiedArchive> StageVerifiedOfflineArchiveAsync(
         string archivePath,
@@ -315,7 +355,7 @@ public sealed class SmartBpReleaseAssetCoordinator
         ArgumentNullException.ThrowIfNull(manifest);
         var asset = manifest.Asset;
         if (!IsValidAsset(asset))
-            throw new InvalidDataException("The signed SmartBP manifest contains an invalid archive identity.");
+            throw new InvalidDataException("The SmartBP manifest contains an invalid archive identity.");
 
         cancellationToken.ThrowIfCancellationRequested();
         var workingRoot = EnsureCacheRoot(targetRoot);
@@ -358,7 +398,7 @@ public sealed class SmartBpReleaseAssetCoordinator
                 using (var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
                 {
                     if (input.Length != asset.Size)
-                        throw new InvalidDataException("The offline SmartBP archive size differs from the signed manifest.");
+                        throw new InvalidDataException("The offline SmartBP archive size differs from the manifest.");
                     var buffer = new byte[1024 * 1024];
                     long length = 0;
                     while (true)
@@ -372,7 +412,7 @@ public sealed class SmartBpReleaseAssetCoordinator
                     await output.FlushAsync(cancellationToken).ConfigureAwait(false);
                     if (length != asset.Size || !string.Equals(
                             Convert.ToHexString(hash.GetHashAndReset()), asset.Sha256, StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidDataException("The offline SmartBP archive changed or no longer matches the signed size and SHA-256.");
+                        throw new InvalidDataException("The offline SmartBP archive changed or no longer matches the manifest size and SHA-256.");
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
@@ -381,7 +421,7 @@ public sealed class SmartBpReleaseAssetCoordinator
                     verifiedPath, workingRoot, asset, "offline installer", reusedCache: false, cancellationToken).ConfigureAwait(false);
                 if (verified.Archive is null)
                     throw new InvalidDataException("The staged offline SmartBP archive failed its final size or SHA-256 check.");
-                _logger.LogInformation("Staged signed offline SmartBP archive on the target volume. Size={Size}, Sha256={Sha256}",
+                _logger.LogInformation("Staged offline SmartBP archive on the target volume. Size={Size}, Sha256={Sha256}",
                     verified.ActualSize, verified.ActualSha256);
                 return verified.Archive;
             }

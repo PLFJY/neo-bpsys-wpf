@@ -58,10 +58,10 @@ WebRenderer 插件的前端由 Host sidecar 的 MSBuild target 调用 `pnpm` 构
 11. 按 `win-x64`、`SelfContained=false` 执行 SmartBP 模块项目 `dotnet restore`。
 12. 按同一 RID 和 self-contained 配置执行 SmartBP 模块项目 `dotnet publish` 到 `build\SmartBpModule`。
 13. 读取模块 staging 的 `component.json` 版本和 ABI；按 `SmartBpModuleAssemblyOwnership.json` 仅裁剪实际身份匹配且宿主版本兼容的共享托管程序集，保留模块私有和 Native 文件，并生成 `SmartBpModuleOwnership.txt` 与 `Integrity.Version = 1`。
-14. 用仓库内官方 x64 7-Zip（`third_party/7zip/win-x64/7z.exe`）从同一 staging 目录生成 `SmartBpModule.7z` 和 `SmartBpModuleManifest.json`，使用发布私钥生成模块清单的 P-256 ECDSA/SHA-256 分离签名。
+14. 用仓库内官方 x64 7-Zip（`third_party/7zip/win-x64/7z.exe`）从同一 staging 目录生成 `SmartBpModule.7z` 和 `SmartBpModuleManifest.json`；Manifest 记录归档名称、下载 URL、文件大小和 SHA-256。
 15. 调用 `Installer/build_Installer_full.iss` 构建 full 安装包。
-16. 计算 full 安装包 SHA-256，并生成包含其余七项发布资产大小与摘要的 `ReleaseAssets.json`，再生成其分离签名。
-17. Release 工作流运行 `tools/Verify-ReleaseArtifacts.ps1`，校验签名、来源提交、版本、指纹、摘要、归档清单及 Full Installer 事务安装结果。
+16. 计算 full 安装包 SHA-256。
+17. Release 工作流运行 `tools/Verify-ReleaseArtifacts.ps1`，校验两种安装包的 SHA-256、来源提交、版本、SmartBP 归档清单及 Full Installer 事务安装结果。
 
 所有配置预期产物：
 
@@ -72,14 +72,9 @@ neo-bpsys-wpf_Installer_full.exe
 neo-bpsys-wpf_Installer_full.exe.sha256
 SmartBpModule.7z
 SmartBpModuleManifest.json
-SmartBpModuleManifest.json.sig
-ReleaseAssets.json
-ReleaseAssets.json.sig
 ```
 
-`ReleaseAssets.json` 对 Lite/Full 安装器、两份 `.sha256`、SmartBP 归档和模块 Manifest（含其签名）记录名称、字节大小和 SHA-256；自身及自身签名不纳入摘要表。`ReleaseAssets.json.sig` 与 `SmartBpModuleManifest.json.sig` 使用 P-256 ECDSA/SHA-256 签名，运行时公钥位于仓库 `SmartBpReleaseSigningPublicKey.pem` 并嵌入宿主。私钥只存放在开发者安全位置与 GitHub Actions Secret 中，不提交至仓库。
-
-`neo-bpsys-wpf_Installer.exe` 是 lite 默认安装包，也是 updater 固定目标。它不包含 SmartBP 的 OpenCvSharp、PaddleOCR、PaddleInference 和具体实现 DLL。`neo-bpsys-wpf_Installer_full.exe` 是首次安装便利包，携带与独立发布归档完全相同的已签名 SmartBP `.7z` 和 Manifest。安装后由宿主原用户上下文调用事务安装入口，不直接复制模块文件或覆盖 `SmartBpModuleState.json`，不激活模块或启动 OCR；既有模型、CUDA、事务、Pending 和 LastKnownGood 状态由模块管理器按原契约保留。
+`neo-bpsys-wpf_Installer.exe` 是 lite 默认安装包，也是 updater 固定目标；updater 使用其 `.sha256` 文件验证安装包。它不包含 SmartBP 的 OpenCvSharp、PaddleOCR、PaddleInference 和具体实现 DLL。`neo-bpsys-wpf_Installer_full.exe` 是首次安装便利包，携带与独立发布归档完全相同的 SmartBP `.7z` 和 Manifest。安装后由宿主原用户上下文调用事务安装入口，不直接复制模块文件或覆盖 `SmartBpModuleState.json`，不激活模块或启动 OCR；既有模型、CUDA、事务、Pending 和 LastKnownGood 状态由模块管理器按原契约保留。
 
 `SmartBpModule.7z` 和 full 安装包必须来自同一个 `build\SmartBpModule` staging 目录，避免 release 模块包与 full installer 内置模块不一致。官方 SmartBP 模块 release artifact 是 `SmartBpModule.7z`；运行时仍兼容旧 `SmartBpModule.zip` 包。
 
@@ -101,26 +96,25 @@ SmartBP 模块版本独立维护在模块源码的 `component.json.template`，`
 
 ## 自动版本与 Draft Release
 
-GitHub Actions 的 `Build and draft` 只允许从 `main` 或 `dev` 手动触发。Release 准备作业与 `Sync dev branch with main` 使用同一 concurrency group，先刷新目标分支与 tags，再比较指纹。需要递增时，工作流通过 GitHub App 创建或更新只修改 `component.json.template` 的 PR，等待检查并按仓库规则使用 merge commit 合并；当前 `main` 规则集只允许该合并方式，不会绕过保护规则。检查、创建或合并失败时停止，不进入构建。合并成功后，后续作业重新 checkout 实际 merge commit SHA，确认最终源码指纹与版本仍匹配，再确认签名密钥及 tag，构建/验证资产并创建或更新 Draft Release。自动流程止于 Draft，不正式发布。
+GitHub Actions 的 `Build and draft` 只允许从 `main` 或 `dev` 手动触发。Release 准备作业与 `Sync dev branch with main` 使用同一 concurrency group，先刷新目标分支与 tags，再比较指纹。需要递增时，工作流通过 GitHub App 创建或更新只修改 `component.json.template` 的 PR，等待检查并按仓库规则使用 merge commit 合并；当前 `main` 规则集只允许该合并方式，不会绕过保护规则。检查、创建或合并失败时停止，不进入构建。合并成功后，后续作业重新 checkout 实际 merge commit SHA，确认最终源码指纹与版本仍匹配，再检查 tag、构建/验证资产并创建或更新 Draft Release。自动流程止于 Draft，不正式发布。
 
 一次性配置：
 
-1. 在 GitHub Actions Secret `SMARTBP_RELEASE_SIGNING_PRIVATE_KEY_PEM` 中配置发布 ECDSA 私钥 PEM。本机私钥文件保存在用户 `.codex/secrets/smartbp-release-signing-private.pem`；可在 PowerShell 中通过 `Get-Content -Raw (Join-Path $env:USERPROFILE '.codex\\secrets\\smartbp-release-signing-private.pem') | gh secret set SMARTBP_RELEASE_SIGNING_PRIVATE_KEY_PEM --repo PLFJY/neo-bpsys-wpf` 输入 Secret，不要复制或提交私钥。
-2. 仅当自动版本 PR 需要写入分支时，配置 `SMARTBP_APP_ID` 与 `SMARTBP_APP_PRIVATE_KEY`。GitHub App 安装范围限于本仓库，权限为 Contents: Read and write、Pull requests: Read and write、Checks: Read、Commit statuses: Read。工作流生成仅持有这些权限的短期安装 token，并只等待必需检查；如果仓库要求的 review 或检查不允许该 App 合并，工作流应失败并由维护者按正常流程处理。
-3. 不需要修改分支保护、自动合并或 Releases 设置，也不配置 GitCode 凭据。
+1. 仅当自动版本 PR 需要写入分支时，配置 `SMARTBP_APP_ID` 与 `SMARTBP_APP_PRIVATE_KEY`。GitHub App 安装范围限于本仓库，权限为 Contents: Read and write、Pull requests: Read and write、Checks: Read、Commit statuses: Read。工作流生成仅持有这些权限的短期安装 token，并只等待必需检查；如果仓库要求的 review 或检查不允许该 App 合并，工作流应失败并由维护者按正常流程处理。
+2. 不需要修改分支保护、自动合并或 Releases 设置，也不配置 GitCode 凭据。
 
-创建 Draft 前的集中校验包含所有签名/摘要与来源信息；另会在 disposable Windows Actions runner 使用 Full Installer 的静默安装命令，将嵌入的模块归档送入生产事务入口，逐文件比对独立 `SmartBpModule.7z`，再由已安装宿主通过正式 `SmartBpModuleManager`、生产 ALC 和模块 DI 完成一次激活。安装器和 Runtime Probe 均有超时；校验运行在隔离的 AppData 下，失败时保留安装日志、应用日志和事务状态供 CI Artifact 下载，成功时清理隔离数据。该步骤不执行 OCR 推理或 GPU 硬件矩阵。
+创建 Draft 前会校验安装器 `.sha256`、SmartBP Manifest、归档摘要与来源信息；另会在 disposable Windows Actions runner 使用 Full Installer 的静默安装命令，将嵌入的模块归档送入生产事务入口，逐文件比对独立 `SmartBpModule.7z`，再由已安装宿主通过正式 `SmartBpModuleManager`、生产 ALC 和模块 DI 完成一次激活。安装器和 Runtime Probe 均有超时；校验运行在隔离的 AppData 下，失败时保留安装日志、应用日志和事务状态供 CI Artifact 下载，成功时清理隔离数据。该步骤不执行 OCR 推理或 GPU 硬件矩阵。
 
-本机运行 `pwsh -File tools/Verify-ReleaseArtifacts.ps1 -BuildRoot <本地构建目录> -ExpectedCommit <40 位源码 SHA>` 仅验证签名、归档和生产 Runtime 加载，宿主从构建目录的 `neo-bpsys-wpf` 子目录启动，模块从临时解包目录加载，数据用 `NEO_BPSYS_APPDATA_ROOT` 隔离。旧参数 `-AllowLocalEndToEnd` 不再允许本机执行安装器。真实 Full Installer 仅在一次性 Windows Actions runner 中执行，验证注册表、卸载及文件关联的场景必须使用一次性虚拟机。Full Installer 子进程失败会返回非零退出码，静默模式不显示错误消息框，保留私有暂存归档和签名供离线重试；成功后由安装器清理。协调器始终保留调用方提供的原始归档。
+本机运行 `pwsh -File tools/Verify-ReleaseArtifacts.ps1 -BuildRoot <本地构建目录> -ExpectedCommit <40 位源码 SHA>` 仅验证摘要、归档和生产 Runtime 加载，宿主从构建目录的 `neo-bpsys-wpf` 子目录启动，模块从临时解包目录加载，数据用 `NEO_BPSYS_APPDATA_ROOT` 隔离。旧参数 `-AllowLocalEndToEnd` 不再允许本机执行安装器。真实 Full Installer 仅在一次性 Windows Actions runner 中执行，验证注册表、卸载及文件关联的场景必须使用一次性虚拟机。Full Installer 子进程失败会返回非零退出码，静默模式不显示错误消息框，保留私有暂存归档供离线重试；成功后由安装器清理。协调器始终保留调用方提供的原始归档。
 
 模板出现之前、只有旧 `component.json` 的 Release 使用历史指纹策略：规范化 ModuleVersion，并保守纳入旧 props 和完整构建脚本的 Git blob。现代模板版本仍严格要求 ABI 与构建函数契约；历史与现代输入不同会触发一次必要递增，重跑按相同输入和版本保持幂等。
 
 ## Draft 发布与 GitCode 同步清单
 
-1. 确认 `Build and draft` 按预期主程序版本和最终合并 SHA 完成，所有签名、清单和集中验证步骤通过。
-2. 打开 Draft，确认 Tag 等于安装器 `ProductVersion`、目标 Commit 等于签名清单的 `SourceCommit`，补齐 Release Notes 后再手动正式发布。
-3. 手动同步 GitCode 时使用相同 tag，并逐文件比对后上传上文九项资产；两份 `.sig`、`ReleaseAssets.json`、安装器及其 `.sha256` 均不能遗漏。
-4. 确认 GitCode 的文件大小与 GitHub 完全相同。签名清单哈希和公钥验证用于发现遗漏、损坏或错误 tag；签名失败时客户端会降级到下一下载来源。
+1. 确认 `Build and draft` 按预期主程序版本和最终合并 SHA 完成，清单、摘要和集中验证步骤通过。
+2. 打开 Draft，确认 Tag 等于安装器 `ProductVersion`、目标 Commit 等于最终构建提交，补齐 Release Notes 后再手动正式发布。
+3. 手动同步 GitCode 时使用相同 tag，并逐文件比对后上传上文六项资产。
+4. 确认 GitCode 的文件大小与 GitHub 完全相同；客户端会校验主安装包 `.sha256` 与 SmartBP Manifest 中的归档摘要，并在下载来源失败时自动降级。
 
 Phase 5 不触发真实自动 PR/合并，也不正式发布 Release；完整真实凭据流程和安装故障场景保留给明确授权的测试环境及 Phase 6。
 

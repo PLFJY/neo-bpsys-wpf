@@ -66,10 +66,9 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "..\build\neo-bpsys-wpf\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 ; CUDA 依赖和下载缓存归模块管理，完整安装包更新也不能覆盖已下载的文件。
 Source: "..\build\neo-bpsys-wpf\*"; DestDir: "{app}"; Excludes: "{#SmartBpManagedAssetExcludes}"; Flags: ignoreversion recursesubdirs createallsubdirs
-; Put the signed module archive on the selected module volume so C:\TEMP does not need space for the full archive.
+; Put the module archive on the selected module volume so C:\TEMP does not need space for the full archive.
 Source: "..\build\SmartBpModule.7z"; DestDir: "{code:GetSmartBpInstallerStagingDir}"; Flags: ignoreversion
 Source: "..\build\SmartBpModuleManifest.json"; DestDir: "{code:GetSmartBpInstallerStagingDir}"; Flags: ignoreversion
-Source: "..\build\SmartBpModuleManifest.json.sig"; DestDir: "{code:GetSmartBpInstallerStagingDir}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 ; Dependency installer is included; InitializeSetup skips it only under Wine.
@@ -310,7 +309,6 @@ begin
   try
     Files.Add('SmartBpModule.7z');
     Files.Add('SmartBpModuleManifest.json');
-    Files.Add('SmartBpModuleManifest.json.sig');
     for I := 0 to Files.Count - 1 do
     begin
       Path := AddBackslash(SmartBpInstallerStagingDir) + Files[I];
@@ -318,8 +316,7 @@ begin
         DeleteFile(Path);
     end;
     if not FileExists(AddBackslash(SmartBpInstallerStagingDir) + 'SmartBpModule.7z') and
-       not FileExists(AddBackslash(SmartBpInstallerStagingDir) + 'SmartBpModuleManifest.json') and
-       not FileExists(AddBackslash(SmartBpInstallerStagingDir) + 'SmartBpModuleManifest.json.sig') then
+       not FileExists(AddBackslash(SmartBpInstallerStagingDir) + 'SmartBpModuleManifest.json') then
       DeleteFile(MarkerPath);
     if SmartBpDirectoryIsEmpty(SmartBpInstallerStagingDir) then
       RemoveDir(SmartBpInstallerStagingDir)
@@ -586,7 +583,7 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  ArchivePath, ManifestPath, SignaturePath, Parameters: string;
+  ArchivePath, ManifestPath, Parameters: string;
   ResultCode: Integer;
   Started: Boolean;
 begin
@@ -595,8 +592,7 @@ begin
     Log('SmartBP install identity: User=' + GetUserNameString + ', UserAppData=' + ExpandConstant('{userappdata}'));
     ArchivePath := AddBackslash(GetSmartBpInstallerStagingDir('')) + 'SmartBpModule.7z';
     ManifestPath := AddBackslash(GetSmartBpInstallerStagingDir('')) + 'SmartBpModuleManifest.json';
-    SignaturePath := AddBackslash(GetSmartBpInstallerStagingDir('')) + 'SmartBpModuleManifest.json.sig';
-    Parameters := '--install-smartbp-offline "' + ArchivePath + '" "' + ManifestPath + '" "' + SignaturePath + '" "' + GetSmartBpModuleDir('') + '"';
+    Parameters := '--install-smartbp-offline "' + ArchivePath + '" "' + ManifestPath + '" "' + GetSmartBpModuleDir('') + '"';
     if IsWine then
       Started := Exec(ExpandConstant('{app}\{#MyAppExeName}'), Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode)
     else

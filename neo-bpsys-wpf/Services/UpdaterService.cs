@@ -19,11 +19,7 @@ namespace neo_bpsys_wpf.Services;
 /// </summary>
 public class UpdaterService : IUpdaterService
 {
-    private enum UpdateDownloadStage
-    {
-        None,
-        Installer
-    }
+    private sealed record InstallerDigest(long Size, string Sha256);
 
     /// <summary>
     /// 新版本号。
@@ -74,7 +70,7 @@ public class UpdaterService : IUpdaterService
     private readonly Lock _downloadLock = new();
     private IFileDownloadOperation? _currentDownload;
     private CancellationTokenSource? _downloadCts;
-    private ReleaseAssetDigest? _verifiedInstallerDigest;
+    private InstallerDigest? _verifiedInstallerDigest;
     private string? _verifiedInstallerTag;
 
     /// <summary>
@@ -190,13 +186,13 @@ public class UpdaterService : IUpdaterService
                 var sourceSha256Path = Path.Combine(sourceDirectory, InstallerSha256FileName);
                 try
                 {
-                    var signedDigest = await TryFetchSignedInstallerDigestAsync(source, releaseTag, cancellationToken);
-
+                    if (!File.Exists(sourceSha256Path))
+                        await DownloadUpdateFileAsync(source.Sha256Url, sourceSha256Path, cancellationToken);
+                    var expectedHash = ReadExpectedSha256(sourceSha256Path);
                     if (!File.Exists(sourceInstallerPath))
                         await DownloadUpdateFileAsync(
                             source.InstallerUrl,
                             sourceInstallerPath,
-                            UpdateDownloadStage.Installer,
                             cancellationToken);
 
                     lock (_downloadLock)
@@ -215,13 +211,15 @@ public class UpdaterService : IUpdaterService
                     }
                     RaiseDownloadStateChanged();
                     await Task.Run(
-                        () => ValidateDownloadedInstaller(sourceInstallerPath, signedDigest),
+                        () => ValidateDownloadedInstaller(sourceInstallerPath, expectedHash),
                         cancellationToken);
 
+                    var installerSize = new FileInfo(sourceInstallerPath).Length;
                     File.Move(sourceInstallerPath, Path.Combine(Path.GetTempPath(), InstallerFileName), overwrite: true);
+                    File.Move(sourceSha256Path, Path.Combine(Path.GetTempPath(), InstallerSha256FileName), overwrite: true);
                     lock (_downloadLock)
                     {
-                        _verifiedInstallerDigest = signedDigest;
+                        _verifiedInstallerDigest = new InstallerDigest(installerSize, expectedHash);
                         _verifiedInstallerTag = releaseTag;
                     }
                     _logger.LogInformation("Application update assets verified. Tag={Tag}, Source={Source}", releaseTag, source.Label);
@@ -280,59 +278,18 @@ public class UpdaterService : IUpdaterService
         }
     }
 
-    private async Task<ReleaseAssetDigest> TryFetchSignedInstallerDigestAsync(
-        AppUpdateAssetSource source,
-        string expectedTag,
-        CancellationToken cancellationToken)
+    private static string ReadExpectedSha256(string sha256FilePath)
     {
-        using var manifestResponse = await _httpClient.GetAsync(
-            source.SignedManifestUrl,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken);
-        if (!manifestResponse.IsSuccessStatusCode)
-            throw new InvalidDataException($"Signed release manifest is unavailable (HTTP {(int)manifestResponse.StatusCode}).");
-        manifestResponse.EnsureSuccessStatusCode();
-        var manifestBytes = await ReadBoundedContentAsync(manifestResponse.Content, 8 * 1024 * 1024, cancellationToken);
-
-        using var signatureResponse = await _httpClient.GetAsync(
-            source.SignatureUrl,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken);
-        if (!signatureResponse.IsSuccessStatusCode)
-            throw new InvalidDataException($"Signed release manifest signature is missing or unavailable (HTTP {(int)signatureResponse.StatusCode}).");
-        var signatureBytes = await ReadBoundedContentAsync(signatureResponse.Content, 4096, cancellationToken);
-        var manifest = ReleaseAssetSignatureService.Verify(
-            manifestBytes,
-            System.Text.Encoding.UTF8.GetString(signatureBytes),
-            expectedTag);
-        return ReleaseAssetSignatureService.RequireAsset(manifest, InstallerFileName);
-    }
-
-    private static async Task<byte[]> ReadBoundedContentAsync(
-        HttpContent content,
-        int maximumBytes,
-        CancellationToken cancellationToken)
-    {
-        if (content.Headers.ContentLength is long length && length > maximumBytes)
-            throw new InvalidDataException("The signed release metadata exceeds its size limit.");
-        await using var input = await content.ReadAsStreamAsync(cancellationToken);
-        using var output = new MemoryStream();
-        var buffer = new byte[8192];
-        while (true)
-        {
-            var read = await input.ReadAsync(buffer, cancellationToken);
-            if (read == 0) break;
-            if (output.Length + read > maximumBytes)
-                throw new InvalidDataException("The signed release metadata exceeds its size limit.");
-            await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-        }
-        return output.ToArray();
+        var content = File.ReadAllText(sha256FilePath).Trim();
+        var hash = content.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        if (hash is not { Length: 64 } || !hash.All(Uri.IsHexDigit))
+            throw new InvalidDataException(I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "AppUpdateInvalidHashFile"));
+        return hash.ToLowerInvariant();
     }
 
     private async Task DownloadUpdateFileAsync(
         string sourceUrl,
         string destinationPath,
-        UpdateDownloadStage stage,
         CancellationToken cancellationToken)
     {
         var operation = _fileDownloadService.CreateDownload(new FileDownloadRequest(
@@ -575,7 +532,7 @@ public class UpdaterService : IUpdaterService
     {
         try
         {
-            ReleaseAssetDigest? expected;
+            InstallerDigest? expected;
             string? expectedTag;
             lock (_downloadLock)
             {
@@ -583,7 +540,7 @@ public class UpdaterService : IUpdaterService
                 expectedTag = _verifiedInstallerTag;
             }
             if (expected is null)
-                throw new InvalidOperationException("The update installer has no verified publisher digest.");
+                throw new InvalidOperationException("The update installer has no verified SHA-256 digest.");
             if (!string.Equals(expectedTag, NewVersionInfo.TagName, StringComparison.Ordinal))
                 throw new InvalidOperationException("The verified installer belongs to a different release tag. Download the selected update again.");
 
@@ -634,12 +591,10 @@ public class UpdaterService : IUpdaterService
 
     private static void ValidateDownloadedInstaller(
         string installerPath,
-        ReleaseAssetDigest signedDigest)
+        string expectedHash)
     {
-        if (new FileInfo(installerPath).Length != signedDigest.Size)
-            throw new InvalidDataException("Downloaded installer size does not match the signed release manifest.");
         var actualHash = ComputeFileSha256(installerPath);
-        if (!string.Equals(signedDigest.Sha256, actualHash, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(expectedHash, actualHash, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidDataException(I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "AppUpdateSha256Mismatch"));
         }

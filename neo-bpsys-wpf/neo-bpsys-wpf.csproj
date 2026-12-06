@@ -317,8 +317,6 @@
     <ItemGroup>
     <EmbeddedResource Include="..\SmartBpModuleAssemblyOwnership.json"
                       LogicalName="neo_bpsys_wpf.Services.SmartBpModule.SmartBpModuleAssemblyOwnership.json" />
-    <EmbeddedResource Include="..\SmartBpReleaseSigningPublicKey.pem"
-                      LogicalName="neo_bpsys_wpf.Services.SmartBpModule.SmartBpReleaseSigningPublicKey.pem" />
   </ItemGroup>
 
   <ItemGroup>

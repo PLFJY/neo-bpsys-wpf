@@ -66,14 +66,14 @@ public partial class App : AppBase
                 "neo-bpsys-wpf requires an x64 process. The current process is not 64-bit.");
         }
 
-        if (e.Args.Length == 5 && string.Equals(e.Args[0], "--install-smartbp-offline", StringComparison.Ordinal))
+        if (e.Args.Length == 4 && string.Equals(e.Args[0], "--install-smartbp-offline", StringComparison.Ordinal))
         {
             if (!TryAcquireSmartBpModuleLifecycleLock(showError: false))
             {
                 Current.Shutdown(24);
                 return;
             }
-            var exitCode = await RunOfflineSmartBpInstallationAsync(e.Args[1], e.Args[2], e.Args[3], e.Args[4]);
+            var exitCode = await RunOfflineSmartBpInstallationAsync(e.Args[1], e.Args[2], e.Args[3]);
             Current.Shutdown(exitCode);
             return;
         }
@@ -241,7 +241,6 @@ public partial class App : AppBase
     private static async Task<int> RunOfflineSmartBpInstallationAsync(
         string archivePath,
         string manifestPath,
-        string signaturePath,
         string targetRoot)
     {
         IHost? host = null;
@@ -253,10 +252,9 @@ public partial class App : AppBase
                 .Build();
             IAppHost.Host = host;
             var manager = host.Services.GetRequiredService<SmartBpModuleManager>();
-            var installed = await manager.InstallVerifiedOfflineArchiveAsync(
+            var installed = await manager.InstallOfflineArchiveAsync(
                 archivePath,
                 manifestPath,
-                signaturePath,
                 targetRoot);
             if (!installed)
             {

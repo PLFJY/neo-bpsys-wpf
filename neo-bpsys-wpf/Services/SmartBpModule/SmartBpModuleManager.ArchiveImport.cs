@@ -2,10 +2,8 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
-using System.Security.Cryptography;
 using System.Net.Http;
 using System.Text.Json;
-using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
@@ -32,37 +30,27 @@ public sealed partial class SmartBpModuleManager
     public Task<bool> ImportArchiveAsync(string archivePath, string targetRoot) =>
         RunArchiveImportOperationAsync(archivePath, targetRoot, "PreviewArchiveImport", progress: null);
 
-    /// <summary>通过已签名的离线发布清单，将 Full Installer 携带的模块交给事务安装器；安装后不激活模块。</summary>
+    /// <summary>通过 Full Installer 携带的模块清单和归档摘要安装 SmartBP 模块。</summary>
     /// <param name="archivePath">SmartBP 模块 7z 归档路径。</param>
-    /// <param name="manifestPath">由发布者签名的 SmartBP 模块清单路径。</param>
-    /// <param name="signaturePath">模块清单的 Base64 ECDSA 签名路径。</param>
+    /// <param name="manifestPath">SmartBP 模块清单路径。</param>
     /// <param name="targetRoot">用户选择的最终模块目录。</param>
     /// <returns>事务安装完成或已准备等待重启时返回 <see langword="true"/>。</returns>
-    /// <exception cref="InvalidDataException">签名、模块清单或归档摘要无效时抛出。</exception>
-    public async Task<bool> InstallVerifiedOfflineArchiveAsync(
-        string archivePath,
-        string manifestPath,
-        string signaturePath,
-        string targetRoot)
+    /// <exception cref="InvalidDataException">模块清单或归档摘要无效时抛出。</exception>
+    public async Task<bool> InstallOfflineArchiveAsync(string archivePath, string manifestPath, string targetRoot)
     {
         if (!File.Exists(manifestPath) || new FileInfo(manifestPath).Length > SmartBpModuleConstants.MaxManifestBytes)
             throw new InvalidDataException("The offline SmartBP manifest is missing or exceeds its size limit.");
-        if (!File.Exists(signaturePath) || new FileInfo(signaturePath).Length > 4096)
-            throw new InvalidDataException("The offline SmartBP manifest signature is missing or exceeds its size limit.");
         var manifestBytes = await File.ReadAllBytesAsync(manifestPath);
-        var signatureText = await File.ReadAllTextAsync(signaturePath, Encoding.UTF8);
-        ReleaseAssetSignatureService.VerifySignature(manifestBytes, signatureText);
         var manifest = _releaseAssetCoordinator?.ValidateManifest(manifestBytes, AppConstants.AppVersion)
-            ?? throw new InvalidDataException("The signed SmartBP release manifest does not match this application version.");
+            ?? throw new InvalidDataException("The SmartBP release manifest does not match this application version.");
         if (!string.Equals(manifest.Asset.Name, "SmartBpModule.7z", StringComparison.Ordinal)
             || manifest.Asset.Size <= 0
-            || !ReleaseAssetSignatureService.IsSha256(manifest.Asset.Sha256))
-            throw new InvalidDataException("The signed SmartBP manifest contains an invalid archive record.");
-
+            || manifest.Asset.Sha256 is not { Length: 64 } || !manifest.Asset.Sha256.All(Uri.IsHexDigit))
+            throw new InvalidDataException("The SmartBP manifest contains an invalid archive record.");
         var archive = new FileInfo(archivePath);
         if (!archive.Exists || archive.Length != manifest.Asset.Size
             || !string.Equals(SmartBpModuleManager.ComputeSha256(archivePath), manifest.Asset.Sha256, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("The offline SmartBP archive does not match its signed size and SHA-256.");
+            throw new InvalidDataException("The offline SmartBP archive does not match the manifest size and SHA-256.");
 
         SmartBpVerifiedArchive? stagedArchive = null;
         try

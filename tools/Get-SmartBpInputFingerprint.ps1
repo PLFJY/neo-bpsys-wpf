@@ -80,7 +80,7 @@ function Get-SelectedPackageVersions {
 function Get-SmartBpBuildInputText {
     $buildScript = Get-GitText 'build.ps1'
     $selectedSections = [System.Collections.Generic.List[string]]::new()
-    $selectedSections.Add((Get-Section $buildScript 'function Get-Sha256Hash {' 'function Write-SmartBpReleaseSignature {'))
+    $selectedSections.Add((Get-Section $buildScript 'function Get-Sha256Hash {' 'function Write-SmartBpModuleIntegrity {'))
     $selectedSections.Add((Get-Section $buildScript 'function Write-SmartBpModuleIntegrity {' 'function Get-ManagedAssemblyIdentity {'))
     $selectedSections.Add((Get-Section $buildScript 'function Sync-SmartBpManagedAssetCatalog {' '# Switch to the script''s directory'))
     foreach ($assignment in @(

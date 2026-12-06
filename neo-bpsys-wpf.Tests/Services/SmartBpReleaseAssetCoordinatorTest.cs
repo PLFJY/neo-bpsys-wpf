@@ -25,28 +25,25 @@ namespace neo_bpsys_wpf.Tests.Services;
 /// <summary>验证 SmartBP Release 来源路由、资产回退和缓存契约。</summary>
 public sealed class SmartBpReleaseAssetCoordinatorTest
 {
-    private const string SignedManifestTag = "v3.2.6+test123";
-    private const string SignedManifestJson = "{\"ComponentId\":\"SmartBpModule\",\"ModuleVersion\":\"26.12.6\",\"EntryAssembly\":\"neo-bpsys-wpf.SmartBp.Module.dll\",\"EntryType\":\"neo_bpsys_wpf.SmartBp.Module.SmartBpModuleEntryPoint\",\"RuntimeAbiVersion\":1,\"Rid\":\"win-x64\",\"RequiredAppVersion\":\">=3.0.0\",\"PackageVersions\":{},\"Asset\":{\"Name\":\"SmartBpModule.7z\",\"Url\":\"https://github.com/PLFJY/neo-bpsys-wpf/releases/download/v3.2.6%2Btest123/SmartBpModule.7z\",\"Size\":7,\"Sha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"},\"Integrity\":null}";
-    private const string SignedManifestSignature = "UtdjExLVT2u7NnqrbHFh7q3GFqK3+7LsyMyEMOTYASrqMcP8CCP43djzwJCJ5w9ZeDX8qYwIRev2FGZOKYETDQ==";
+    private const string ManifestTag = "v3.2.6+test123";
+    private const string ManifestJson = "{\"ComponentId\":\"SmartBpModule\",\"ModuleVersion\":\"26.12.6\",\"EntryAssembly\":\"neo-bpsys-wpf.SmartBp.Module.dll\",\"EntryType\":\"neo_bpsys_wpf.SmartBp.Module.SmartBpModuleEntryPoint\",\"RuntimeAbiVersion\":1,\"Rid\":\"win-x64\",\"RequiredAppVersion\":\">=3.0.0\",\"PackageVersions\":{},\"Asset\":{\"Name\":\"SmartBpModule.7z\",\"Url\":\"https://github.com/PLFJY/neo-bpsys-wpf/releases/download/v3.2.6%2Btest123/SmartBpModule.7z\",\"Size\":7,\"Sha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"},\"Integrity\":null}";
 
     /// <summary>验证简体中文先请求 GitCode，并在 404 后使用用户配置镜像。</summary>
     [Fact]
     public async Task FetchManifestAsync_SimplifiedChineseTriesGitCodeThenConfiguredProxy()
     {
-        var manifestBytes = Encoding.UTF8.GetBytes(SignedManifestJson);
+        var manifestBytes = Encoding.UTF8.GetBytes(ManifestJson);
         var requests = new List<Uri>();
         using var handler = new RecordingHandler(uri =>
         {
             requests.Add(uri);
             if (uri.Host == "user-proxy.example")
-                return uri.AbsolutePath.EndsWith(".sig", StringComparison.OrdinalIgnoreCase)
-                    ? TextResponse(SignedManifestSignature)
-                    : JsonResponse(manifestBytes);
+                return JsonResponse(manifestBytes);
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         });
         var coordinator = CreateCoordinator(handler, "zh-CN");
 
-        var (manifest, source) = await coordinator.FetchManifestAsync(SignedManifestTag, CancellationToken.None);
+        var (manifest, source) = await coordinator.FetchManifestAsync(ManifestTag, CancellationToken.None);
 
         Assert.NotNull(manifest);
         Assert.Equal("user GitHub proxy", source);
@@ -54,16 +51,14 @@ public sealed class SmartBpReleaseAssetCoordinatorTest
         Assert.Contains("/releases/download/", requests[0].AbsolutePath, StringComparison.Ordinal);
         Assert.Equal("user-proxy.example", requests[1].Host);
         Assert.Contains("%2B", requests[0].AbsoluteUri, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal("user-proxy.example", requests[2].Host);
-        Assert.EndsWith(".sig", requests[2].AbsolutePath, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(3, requests.Count);
+        Assert.Equal(2, requests.Count);
     }
 
     /// <summary>验证用户镜像失败后继续尝试预设 GitHub 镜像。</summary>
     [Fact]
     public async Task FetchManifestAsync_ConfiguredProxyFailureUsesPresetProxy()
     {
-        var manifestBytes = Encoding.UTF8.GetBytes(SignedManifestJson);
+        var manifestBytes = Encoding.UTF8.GetBytes(ManifestJson);
         var presetHost = new Uri(DownloadMirrorPresets.GhProxyMirrorList.First(mirror => !string.IsNullOrWhiteSpace(mirror))).Host;
         var requests = new List<Uri>();
         using var handler = new RecordingHandler(uri =>
@@ -71,63 +66,36 @@ public sealed class SmartBpReleaseAssetCoordinatorTest
             requests.Add(uri);
             if (uri.Host != presetHost)
                 return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
-            return uri.AbsolutePath.EndsWith(".sig", StringComparison.OrdinalIgnoreCase)
-                ? TextResponse(SignedManifestSignature)
-                : JsonResponse(manifestBytes);
+            return JsonResponse(manifestBytes);
         });
         var coordinator = CreateCoordinator(handler, "zh-CN", configuredMirror: "https://failed-proxy.example/");
 
-        var (manifest, source) = await coordinator.FetchManifestAsync(SignedManifestTag, CancellationToken.None);
+        var (manifest, source) = await coordinator.FetchManifestAsync(ManifestTag, CancellationToken.None);
 
         Assert.NotNull(manifest);
         Assert.Contains(presetHost, source, StringComparison.Ordinal);
-        Assert.Equal(new[] { "gitcode.com", "failed-proxy.example", presetHost, presetHost }, requests.Select(uri => uri.Host));
-        Assert.EndsWith(".sig", requests[^1].AbsolutePath, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(new[] { "gitcode.com", "failed-proxy.example", presetHost }, requests.Select(uri => uri.Host));
     }
 
-    /// <summary>验证繁体中文先请求 GitHub，且签名缺失时不接受未签名清单。</summary>
+    /// <summary>验证繁体中文从 GitHub 直接读取当前 tag 的清单。</summary>
     [Fact]
-    public async Task FetchManifestAsync_TraditionalChineseRejectsUnsignedGithubManifest()
+    public async Task FetchManifestAsync_TraditionalChineseAcceptsGithubManifest()
     {
-        var manifestBytes = Encoding.UTF8.GetBytes(SignedManifestJson);
+        var manifestBytes = Encoding.UTF8.GetBytes(ManifestJson);
         var requests = new List<Uri>();
         using var handler = new RecordingHandler(uri =>
         {
             requests.Add(uri);
-            if (uri.Host != "github.com" || uri.AbsolutePath.EndsWith(".sig", StringComparison.OrdinalIgnoreCase))
-                return new HttpResponseMessage(HttpStatusCode.NotFound);
-            return JsonResponse(manifestBytes);
+            return uri.Host == "github.com" ? JsonResponse(manifestBytes) : new HttpResponseMessage(HttpStatusCode.NotFound);
         });
         var coordinator = CreateCoordinator(handler, "zh-TW");
 
-        var (manifest, source) = await coordinator.FetchManifestAsync(SignedManifestTag, CancellationToken.None);
+        var (manifest, source) = await coordinator.FetchManifestAsync(ManifestTag, CancellationToken.None);
 
-        Assert.Null(manifest);
-        Assert.Empty(source);
-        Assert.True(requests.Count > 2);
+        Assert.NotNull(manifest);
+        Assert.Equal("GitHub", source);
         Assert.Equal("github.com", requests[0].Host);
-        Assert.EndsWith(".sig", requests[1].AbsolutePath, StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>验证 GitHub 返回权限或服务器错误时不会走旧版未签名兼容。</summary>
-    [Theory]
-    [InlineData(HttpStatusCode.Forbidden)]
-    [InlineData(HttpStatusCode.ServiceUnavailable)]
-    public async Task FetchManifestAsync_RejectsUnavailableSignature(HttpStatusCode signatureStatus)
-    {
-        var manifestBytes = Encoding.UTF8.GetBytes(SignedManifestJson);
-        using var handler = new RecordingHandler(uri =>
-        {
-            if (uri.AbsolutePath.EndsWith(".sig", StringComparison.OrdinalIgnoreCase))
-                return new HttpResponseMessage(signatureStatus);
-            return JsonResponse(manifestBytes);
-        });
-        var coordinator = CreateCoordinator(handler, "en-US");
-
-        var (manifest, source) = await coordinator.FetchManifestAsync(SignedManifestTag, CancellationToken.None);
-
-        Assert.Null(manifest);
-        Assert.Empty(source);
+        Assert.Single(requests);
     }
 
     /// <summary>验证 GitCode 归档 404 后自动切换来源并复用已校验缓存。</summary>

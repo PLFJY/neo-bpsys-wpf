@@ -25,17 +25,15 @@ function Start-ProcessWithTimeout([string] $FilePath, [string] $Arguments, [int]
     return $process
 }
 
-function Assert-SignedBytes([byte[]] $Bytes, [string] $SignaturePath, [string] $Description) {
-    $publicKeyPath = Join-Path $RepositoryRoot 'SmartBpReleaseSigningPublicKey.pem'
-    $verifier = [System.Security.Cryptography.ECDsa]::Create()
-    try {
-        $verifier.ImportFromPem([System.IO.File]::ReadAllText($publicKeyPath))
-        $signature = [Convert]::FromBase64String([System.IO.File]::ReadAllText($SignaturePath).Trim())
-        if (-not $verifier.VerifyData($Bytes, $signature, [System.Security.Cryptography.HashAlgorithmName]::SHA256)) {
-            throw "$Description signature does not match the pinned publisher public key."
-        }
-    }
-    finally { $verifier.Dispose() }
+function Read-ExpectedSha256([string] $Path) {
+    $content = [System.IO.File]::ReadAllText($Path).Trim()
+    $hash = ($content -split '\s+')[0]
+    if ($hash -notmatch '^[0-9a-fA-F]{64}$') { throw "Invalid SHA-256 file: $Path" }
+    return $hash.ToLowerInvariant()
+}
+
+function Assert-FileSha256([string] $Path, [string] $Expected, [string] $Description) {
+    if ((Get-Sha256 $Path) -ne $Expected.ToLowerInvariant()) { throw "$Description SHA-256 does not match its .sha256 file." }
 }
 
 function Get-ArchiveFilePaths([string] $SevenZip, [string] $ArchivePath) {
@@ -58,10 +56,9 @@ $requiredAssetNames = @(
     'neo-bpsys-wpf_Installer_full.exe',
     'neo-bpsys-wpf_Installer_full.exe.sha256',
     'SmartBpModule.7z',
-    'SmartBpModuleManifest.json',
-    'SmartBpModuleManifest.json.sig'
+    'SmartBpModuleManifest.json'
 )
-foreach ($name in $requiredAssetNames + @('ReleaseAssets.json', 'ReleaseAssets.json.sig')) {
+foreach ($name in $requiredAssetNames) {
     $path = Join-Path $BuildRoot $name
     if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -le 0) {
         throw "Required release artifact is missing or empty: $name"
@@ -72,15 +69,22 @@ $commit = (& git -C $RepositoryRoot rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0 -or $commit -ne $ExpectedCommit) { throw "Build checkout '$commit' does not match prepared commit '$ExpectedCommit'." }
 $installerPath = Join-Path $BuildRoot 'neo-bpsys-wpf_Installer.exe'
 $tag = (Get-Item -LiteralPath $installerPath).VersionInfo.ProductVersion.Trim()
+if (-not $tag.EndsWith('+' + $commit.Substring(0, 7), [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'Installer ProductVersion build metadata does not match the expected source commit.'
+}
 $moduleRoot = Join-Path $BuildRoot 'SmartBpModule'
 $componentPath = Join-Path $moduleRoot 'component.json'
 $externalModuleManifestPath = Join-Path $BuildRoot 'SmartBpModuleManifest.json'
 $moduleManifestBytes = [System.IO.File]::ReadAllBytes($externalModuleManifestPath)
-Assert-SignedBytes $moduleManifestBytes (Join-Path $BuildRoot 'SmartBpModuleManifest.json.sig') 'SmartBP module manifest'
 $component = Get-Content -LiteralPath $componentPath -Raw | ConvertFrom-Json
 $moduleManifest = [System.Text.Encoding]::UTF8.GetString($moduleManifestBytes) | ConvertFrom-Json
 $expectedModuleUrl = 'https://github.com/PLFJY/neo-bpsys-wpf/releases/download/' + [Uri]::EscapeDataString($tag) + '/SmartBpModule.7z'
-if ($moduleManifest.Asset.Url -ne $expectedModuleUrl) { throw 'SmartBP module manifest asset URL does not match the installer ProductVersion tag.' }
+if ($moduleManifest.Asset.Name -ne 'SmartBpModule.7z' -or $moduleManifest.Asset.Url -ne $expectedModuleUrl) { throw 'SmartBP module manifest asset identity does not match the installer ProductVersion tag.' }
+if ([long]$moduleManifest.Asset.Size -ne (Get-Item -LiteralPath (Join-Path $BuildRoot 'SmartBpModule.7z')).Length -or
+    [string]$moduleManifest.Asset.Sha256 -notmatch '^[0-9a-fA-F]{64}$' -or
+    (Get-Sha256 (Join-Path $BuildRoot 'SmartBpModule.7z')) -ne ([string]$moduleManifest.Asset.Sha256).ToLowerInvariant()) {
+    throw 'SmartBP archive size or SHA-256 does not match SmartBpModuleManifest.json.'
+}
 if ($component.ModuleVersion -ne $moduleManifest.ModuleVersion -or
     $component.RuntimeAbiVersion -ne $moduleManifest.RuntimeAbiVersion -or
     $component.ComponentId -ne $moduleManifest.ComponentId -or
@@ -88,34 +92,10 @@ if ($component.ModuleVersion -ne $moduleManifest.ModuleVersion -or
     $component.EntryType -ne $moduleManifest.EntryType) {
     throw 'External SmartBP module manifest and internal component.json do not agree.'
 }
-
-$releaseManifestPath = Join-Path $BuildRoot 'ReleaseAssets.json'
-$releaseManifestBytes = [System.IO.File]::ReadAllBytes($releaseManifestPath)
-Assert-SignedBytes $releaseManifestBytes (Join-Path $BuildRoot 'ReleaseAssets.json.sig') 'Release asset manifest'
-$releaseManifest = [System.Text.Encoding]::UTF8.GetString($releaseManifestBytes) | ConvertFrom-Json
-if ($releaseManifest.SchemaVersion -ne 1 -or $releaseManifest.Tag -ne $tag -or $releaseManifest.ProductVersion -ne $tag) {
-    throw 'Release tag and host ProductVersion do not match the signed release asset manifest.'
-}
-if ($releaseManifest.SourceCommit -ne $commit -or $releaseManifest.BuildMeta -ne $commit.Substring(0, 7)) {
-    throw 'Build metadata does not match the exact checked-out Git commit.'
-}
-if ($releaseManifest.ModuleVersion -ne $component.ModuleVersion -or $releaseManifest.RuntimeAbiVersion -ne $component.RuntimeAbiVersion) {
-    throw 'Signed release metadata does not match the final SmartBP component version and ABI.'
-}
-$fingerprint = & (Join-Path $RepositoryRoot 'tools\Get-SmartBpInputFingerprint.ps1') -RepositoryRoot $RepositoryRoot -Commit $commit
-if ($LASTEXITCODE -ne 0 -or $releaseManifest.SmartBpInputSha256 -ne $fingerprint) {
-    throw 'Signed SmartBP input fingerprint does not match the checked-out source tree.'
-}
-
-$actualAssetNames = @($releaseManifest.Assets | ForEach-Object { [string]$_.Name } | Sort-Object)
-if (@(Compare-Object ($requiredAssetNames | Sort-Object) $actualAssetNames).Count -ne 0) {
-    throw 'Signed release manifest asset inventory differs from the required Release assets.'
-}
-foreach ($asset in $releaseManifest.Assets) {
-    $path = Join-Path $BuildRoot $asset.Name
-    if ((Get-Item -LiteralPath $path).Length -ne [long]$asset.Size -or (Get-Sha256 $path) -ne [string]$asset.Sha256) {
-        throw "Signed size or SHA-256 mismatch for release asset: $($asset.Name)"
-    }
+foreach ($installerName in @('neo-bpsys-wpf_Installer.exe', 'neo-bpsys-wpf_Installer_full.exe')) {
+    $installerPath = Join-Path $BuildRoot $installerName
+    $expectedHash = Read-ExpectedSha256 (Join-Path $BuildRoot ($installerName + '.sha256'))
+    Assert-FileSha256 $installerPath $expectedHash $installerName
 }
 
 $sevenZip = Join-Path $RepositoryRoot 'third_party\7zip\win-x64\7z.exe'
@@ -259,4 +239,4 @@ finally {
     }
 }
 
-Write-Host "Verified signed release assets and production SmartBP load/DI path (installer transaction only on disposable Actions runners) for $tag ($commit)." -ForegroundColor Green
+Write-Host "Verified release hashes, SmartBP archive manifest and production load/DI path (installer transaction only on disposable Actions runners) for $tag ($commit)." -ForegroundColor Green

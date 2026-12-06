@@ -66,24 +66,6 @@ function Get-Sha256Hash {
     }
 }
 
-function Write-SmartBpReleaseSignature {
-    param([Parameter(Mandatory)] [string] $LiteralPath)
-    $privateKeyPem = $env:SMARTBP_RELEASE_SIGNING_PRIVATE_KEY_PEM
-    if ([string]::IsNullOrWhiteSpace($privateKeyPem)) {
-        throw 'SMARTBP_RELEASE_SIGNING_PRIVATE_KEY_PEM is required to create trusted release assets. Configure the GitHub Actions secret or provide the local key explicitly.'
-    }
-
-    $signer = [System.Security.Cryptography.ECDsa]::Create()
-    try {
-        $signer.ImportFromPem($privateKeyPem)
-        $signature = $signer.SignData([System.IO.File]::ReadAllBytes($LiteralPath), [System.Security.Cryptography.HashAlgorithmName]::SHA256)
-        $signaturePath = $LiteralPath + '.sig'
-        [System.IO.File]::WriteAllText($signaturePath, [Convert]::ToBase64String($signature), (New-Object System.Text.UTF8Encoding($false)))
-        return $signaturePath
-    }
-    finally { $signer.Dispose() }
-}
-
 function Write-SmartBpModuleIntegrity {
     param(
         [Parameter(Mandatory)] [string] $ModuleRoot
@@ -589,7 +571,6 @@ if ([System.Text.Encoding]::UTF8.GetByteCount($ModuleManifestJson) -gt 8MB) {
     throw 'SmartBP release manifest exceeds the 8 MiB runtime limit.'
 }
 [System.IO.File]::WriteAllText($ModuleManifestPath, $ModuleManifestJson, (New-Object System.Text.UTF8Encoding($false)))
-Write-SmartBpReleaseSignature -LiteralPath $ModuleManifestPath | Out-Null
 
 $FullInstallerIss = Join-Path $RepoRoot "Installer\build_Installer_full.iss"
 Invoke-External -FilePath $IsccPath -Arguments @(
@@ -604,40 +585,3 @@ if (-not (Test-Path -LiteralPath $FullInstaller)) {
     throw "Full installer missing: $FullInstaller"
 }
 Get-Sha256Hash -LiteralPath $FullInstaller | Set-Content -LiteralPath $FullHash -NoNewline
-
-$ReleaseAssetsPath = Join-Path $RepoRoot 'build\ReleaseAssets.json'
-$ReleaseAssetNames = @(
-    'neo-bpsys-wpf_Installer.exe',
-    'neo-bpsys-wpf_Installer.exe.sha256',
-    'neo-bpsys-wpf_Installer_full.exe',
-    'neo-bpsys-wpf_Installer_full.exe.sha256',
-    'SmartBpModule.7z',
-    'SmartBpModuleManifest.json',
-    'SmartBpModuleManifest.json.sig'
-)
-$ReleaseAssetDigests = @(
-    foreach ($assetName in $ReleaseAssetNames) {
-        $assetPath = Join-Path $BuildRoot $assetName
-        if (-not (Test-Path -LiteralPath $assetPath -PathType Leaf)) { throw "Required signed release asset missing: $assetName" }
-        [ordered]@{ Name = $assetName; Size = (Get-Item -LiteralPath $assetPath).Length; Sha256 = Get-Sha256Hash -LiteralPath $assetPath }
-    }
-)
-$SourceCommit = (& git rev-parse HEAD).Trim()
-if ($LASTEXITCODE -ne 0 -or $SourceCommit -notmatch '^[0-9a-fA-F]{40}$') { throw 'Cannot resolve the full source commit for the release manifest.' }
-$SmartBpInputFingerprint = & (Join-Path $RepoRoot 'tools\Get-SmartBpInputFingerprint.ps1') -RepositoryRoot $RepoRoot
-if ($LASTEXITCODE -ne 0 -or $SmartBpInputFingerprint -notmatch '^[0-9a-fA-F]{64}$') { throw 'Cannot compute the SmartBP release input fingerprint.' }
-$ReleaseAssetsManifest = [ordered]@{
-    SchemaVersion = 1
-    Tag = $ReleaseTag
-    ProductVersion = $ReleaseTag
-    SourceCommit = $SourceCommit.ToLowerInvariant()
-    BuildMeta = $GitHash.ToLowerInvariant()
-    ModuleVersion = $ModuleVersion
-    RuntimeAbiVersion = $ModuleRuntimeAbiVersion
-    SmartBpInputSha256 = $SmartBpInputFingerprint.ToLowerInvariant()
-    Assets = $ReleaseAssetDigests
-}
-$ReleaseAssetsJson = $ReleaseAssetsManifest | ConvertTo-Json -Depth 8
-if ([System.Text.Encoding]::UTF8.GetByteCount($ReleaseAssetsJson) -gt 8MB) { throw 'Signed release asset manifest exceeds the 8 MiB runtime limit.' }
-[System.IO.File]::WriteAllText($ReleaseAssetsPath, $ReleaseAssetsJson, (New-Object System.Text.UTF8Encoding($false)))
-Write-SmartBpReleaseSignature -LiteralPath $ReleaseAssetsPath | Out-Null

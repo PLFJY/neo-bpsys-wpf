@@ -1200,11 +1200,16 @@ public sealed partial class SmartBpModuleManager
                 return releaseManifest;
             }
 
-            _logger.LogWarning("All configured signed SmartBP release manifest sources failed. OperationId={OperationId}, Tag={Tag}; refusing unsigned Workers metadata.", _currentLifecycleOperationId, tag);
-            return null;
+            _logger.LogWarning("All configured SmartBP release manifest sources failed. OperationId={OperationId}, Tag={Tag}; trying the existing Workers fallback.", _currentLifecycleOperationId, tag);
+            if (IsModuleDownloadWorkflowActive)
+            {
+                SetModuleDownloadPhase("SmartBpModuleDownloadPhaseManifestFallback");
+                SetModuleDownloadSource("Workers");
+            }
+            return await _releaseAssetCoordinator.FetchWorkersFallbackManifestAsync(tag, cancellationToken).ConfigureAwait(false);
         }
 
-        _logger.LogError("The signed SmartBP release asset coordinator is not registered; refusing unverified manifest sources. Tag={Tag}", tag);
+        _logger.LogError("The SmartBP release asset coordinator is not registered; cannot fetch a release manifest. Tag={Tag}", tag);
         return null;
     }
 
