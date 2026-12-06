@@ -56,14 +56,9 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or $sha -notmatch '^[0-9a-fA-F]{40}$') { throw 'Could not resolve the selected source commit.' }
           "source_sha=$sha" >> $env:GITHUB_OUTPUT
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-
-      - name: Test release version policy
+      - name: Validate release version policy
         shell: pwsh
-        run: python -m unittest tools.tests.test_prepare_release
+        run: dotnet run tools/PrepareRelease.cs -- --self-test
 
       - name: Compare SmartBP release inputs and prepare version
         id: version
@@ -71,7 +66,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: >-
-          python tools/prepare_release.py
+          dotnet run tools/PrepareRelease.cs --
           --repository '${{ github.repository }}'
           --target-commit '${{ steps.target.outputs.source_sha }}'
 

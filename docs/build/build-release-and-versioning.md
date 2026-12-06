@@ -96,7 +96,7 @@ SmartBP `ModuleVersion` 是构建时注入的产物属性，与应用版本、Ru
 
 GitHub Actions 的 `Build and draft` 只允许从 `main` 或 `dev` 手动触发。流程为：选定源码完整 SHA → 确定模块版本 → checkout 该 SHA → 注入版本并构建 → 验证六项资产 → 创建或更新 Draft Release。自动流程止于 Draft，不正式发布，不修改源码、提交或创建 PR；仅使用现有 `GITHUB_TOKEN`，不需要 GitHub App 凭据和 PR 写权限。
 
-`tools/prepare_release.py` 读取所有渠道的 Release 列表，只考虑同时包含 `SmartBpModule.7z` 与 `SmartBpModuleManifest.json` 的条目，包含完整资产的 Draft，按 Release 创建顺序（ID）选取最新有效基线。版本直接读取 Release Asset 的 Manifest，不读取历史源码模板。比较提交由实际 tag 解析并剥离 annotated tag；尚未创建 tag 的 Draft 只接受记录的完整 `target_commitish` SHA，不能用分支名推测源码。无法解析提交、历史请求或 Manifest 下载/解析失败时停止，不能降级为首次发布。
+`dotnet run tools/PrepareRelease.cs -- ...` 运行单文件版本准备器。它读取所有渠道的 Release 列表，只考虑同时包含 `SmartBpModule.7z` 与 `SmartBpModuleManifest.json` 的条目，包含完整资产的 Draft，按 Release 创建顺序（ID）选取最新有效基线。版本直接读取 Release Asset 的 Manifest，不读取历史源码模板。比较提交由实际 tag 解析并剥离 annotated tag；尚未创建 tag 的 Draft 只接受记录的完整 `target_commitish` SHA，不能用分支名推测源码。无法解析提交、历史请求或 Manifest 下载/解析失败时停止，不能降级为首次发布。
 
 版本判断使用基线提交与当前源码提交之间的 Git diff，仅覆盖模块及 ProductTour 源码/资源、模块使用的 Core 共享接口、比赛/设置/区域模型、枚举、事件和辅助代码、项目依赖、ABI、程序集所有权与托管资产契约、公共构建属性/targets 和 `build.ps1`。文档、测试、后台页面及其他插件不参与判断；所列共享契约和必要构建文件按文件变化保守递增，不解析历史构建脚本或重算历史源码指纹。新增相关输入时同步维护脚本中的 `INPUT_PATHS`。
 
