@@ -11,13 +11,6 @@
 #define MyAppExeName "neo-bpsys-wpf.exe"
 #define BpuiIconName "bpui_icon.ico"
 
-#ifndef SmartBpModuleVersion
-  #error SmartBpModuleVersion must be provided by build.ps1 from component.json.
-#endif
-#ifndef SmartBpRuntimeAbiVersion
-  #error SmartBpRuntimeAbiVersion must be provided by build.ps1 from component.json.
-#endif
-
 [Setup]
 AppId={{842859C0-E6A4-4997-BA10-0933EC09444F}}
 AppName={#MyAppName}
@@ -29,6 +22,7 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}
+AppMutex={#MyAppName}
 DefaultDirName={autopf}\{#MyAppName}
 UninstallDisplayIcon={app}\{#MyAppExeName}
 DisableWelcomePage=no
@@ -54,6 +48,8 @@ chinesesimplified.SmartBpUnsafePath=该路径不适合作为 SmartBP 模块目�
 english.SmartBpUnsafePath=This path is not suitable for SmartBP. Choose a separate user directory.
 chinesesimplified.SmartBpTargetUnowned=目标目录非空且无法确认属于 SmartBP。请选择新的空目录，或选择已有的 SmartBP 模块目录。
 english.SmartBpTargetUnowned=The target is non-empty and cannot be confirmed as a SmartBP module directory. Choose a new empty directory or an existing SmartBP module directory.
+chinesesimplified.UserDataCurrentAccount=是否删除当前 Windows 账户的用户数据？(包括日志、自定义 UI、自定义设置)
+english.UserDataCurrentAccount=Delete user data for the current Windows account? (including logs, custom UI and settings)
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkablealone
@@ -62,7 +58,10 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "..\build\neo-bpsys-wpf\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 ; CUDA 依赖和下载缓存归模块管理，完整安装包更新也不能覆盖已下载的文件。
 Source: "..\build\neo-bpsys-wpf\*"; DestDir: "{app}"; Excludes: "{#SmartBpManagedAssetExcludes}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\build\SmartBpModule\*"; DestDir: "{code:GetSmartBpModuleDir}"; Excludes: "{#SmartBpManagedAssetExcludes}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Full Installer stages the same signed archive used by Lite/module import. The host runs the transaction after app files and .NET are ready.
+Source: "..\build\SmartBpModule.7z"; DestDir: "{tmp}"; Flags: dontcopy
+Source: "..\build\SmartBpModuleManifest.json"; DestDir: "{tmp}"; Flags: dontcopy
+Source: "..\build\SmartBpModuleManifest.json.sig"; DestDir: "{tmp}"; Flags: dontcopy
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 ; Dependency installer is included; InitializeSetup skips it only under Wine.
@@ -107,7 +106,15 @@ end;
 function GetInitialSmartBpModuleDir(): string;
 var
   ExistingRoot: string;
+  RequestedRoot: string;
 begin
+  RequestedRoot := ExpandConstant('{param:SMARTBPMODULEDIR|}');
+  if RequestedRoot <> '' then
+  begin
+    Result := ExpandFileName(RequestedRoot);
+    exit;
+  end;
+
   if TryReadSmartBpModuleRootFromState(ExistingRoot) then
   begin
     if not IsUnsafeSmartBpPath(ExistingRoot) and
@@ -443,57 +450,36 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  StatePath, StateJson, ModuleRootEscaped, PreviousStateJson, MigrationJson: string;
-  StateBytes: AnsiString;
+  ArchivePath, ManifestPath, SignaturePath, Parameters: string;
+  ResultCode: Integer;
+  Started: Boolean;
 begin
   if CurStep = ssPostInstall then
   begin
     Log('SmartBP install identity: User=' + GetUserNameString + ', UserAppData=' + ExpandConstant('{userappdata}'));
-    StatePath := ExpandConstant('{userappdata}\neo-bpsys-wpf\SmartBpModuleState.json');
-    MigrationJson := '{ "Completed": false }';
-    if FileExists(StatePath) then
-    begin
-      if not LoadStringFromFile(StatePath, StateBytes) then
-      begin
-        Log('Preserved SmartBP state because the current account state file could not be read: ' + StatePath);
-        exit;
-      end;
-      PreviousStateJson := Utf8Decode(StateBytes);
-      if ExtractJsonStringValue(PreviousStateJson, 'ModuleRoot') = '' then
-      begin
-        Log('Preserved SmartBP state because its module root could not be read: ' + StatePath);
-        exit;
-      end;
-      if Pos('"LegacyOcrModelMigration"', PreviousStateJson) > 0 then
-      begin
-        if not TryExtractJsonRawValue(PreviousStateJson, 'LegacyOcrModelMigration', MigrationJson) then
-        begin
-          Log('Preserved SmartBP state because its legacy OCR migration value could not be read: ' + StatePath);
-          exit;
-        end;
-      end;
-    end;
-    if not ForceDirectories(ExtractFileDir(StatePath)) then
-    begin
-      Log('Could not create the SmartBP state directory; skipped state and registry updates: ' + ExtractFileDir(StatePath));
-      exit;
-    end;
-    ModuleRootEscaped := GetSmartBpModuleDir('');
-    StringChange(ModuleRootEscaped, '\', '\\');
-    StateJson :=
-      '{' + #13#10 +
-      '  "ModuleRoot": "' + ModuleRootEscaped + '",' + #13#10 +
-      '  "ModuleVersion": "{#SmartBpModuleVersion}",' + #13#10 +
-      '  "RuntimeAbiVersion": {#SmartBpRuntimeAbiVersion},' + #13#10 +
-      '  "Rid": "win-x64",' + #13#10 +
-      '  "InstallKind": "FullInstaller",' + #13#10 +
-      '  "LastLoadedSuccessfully": false,' + #13#10 +
-      '  "LegacyOcrModelMigration": ' + MigrationJson + #13#10 +
-      '}';
-    if SaveStringToFile(StatePath, Utf8Encode(StateJson), False) then
-      RegWriteStringValue(HKCU, 'Software\neo-bpsys-wpf\SmartBpModule', 'ModuleRoot', GetSmartBpModuleDir(''))
+    ExtractTemporaryFile('SmartBpModule.7z');
+    ExtractTemporaryFile('SmartBpModuleManifest.json');
+    ExtractTemporaryFile('SmartBpModuleManifest.json.sig');
+    ArchivePath := ExpandConstant('{tmp}\SmartBpModule.7z');
+    ManifestPath := ExpandConstant('{tmp}\SmartBpModuleManifest.json');
+    SignaturePath := ExpandConstant('{tmp}\SmartBpModuleManifest.json.sig');
+    Parameters := '--install-smartbp-offline "' + ArchivePath + '" "' + ManifestPath + '" "' + SignaturePath + '" "' + GetSmartBpModuleDir('') + '"';
+    if IsWine then
+      Started := Exec(ExpandConstant('{app}\{#MyAppExeName}'), Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode)
     else
-      Log('Could not write SmartBP state; left the current registry path unchanged: ' + StatePath);
+      Started := ExecAsOriginalUser(ExpandConstant('{app}\{#MyAppExeName}'), Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    if not Started then
+    begin
+      Log('Could not start the SmartBP transaction installer as the original user. Win32 error=' + IntToStr(ResultCode));
+      MsgBox('SmartBP 安装事务未能启动。原有模块和模型文件已保留，请关闭应用后重试。', mbError, MB_OK);
+    end
+    else if ResultCode <> 0 then
+    begin
+      Log('SmartBP transaction installer failed. ExitCode=' + IntToStr(ResultCode));
+      MsgBox('SmartBP 模块未能安装。原有模块和模型文件已保留；可启动应用后从 SmartBP 页面重试。', mbError, MB_OK);
+    end
+    else
+      Log('SmartBP module installed through the shared transactional installer.');
   end;
 end;
 
@@ -505,7 +491,7 @@ begin
     usUninstall:
       begin
         DeleteSmartBpModuleOnUninstall();
-        mres := MsgBox('是否删除用户数据？(包括日志、自定义UI、自定义设置)', mbConfirmation, MB_YESNO or MB_DEFBUTTON2);
+        mres := MsgBox(CustomMessage('UserDataCurrentAccount'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2);
         if mres = IDYES then
           DelTree(ExpandConstant('{userappdata}\neo-bpsys-wpf'), True, True, True);
       end;
@@ -524,4 +510,4 @@ Root: HKCU; Subkey: "Software\Classes\{#MyAppName}.bpui\DefaultIcon"; ValueType:
 Root: HKCU; Subkey: "Software\Classes\{#MyAppName}.bpui\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: postinstall shellexec skipifdoesntexist
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: postinstall shellexec skipifdoesntexist skipifsilent

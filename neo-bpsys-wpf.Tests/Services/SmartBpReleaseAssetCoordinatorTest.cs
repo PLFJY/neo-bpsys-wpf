@@ -25,23 +25,28 @@ namespace neo_bpsys_wpf.Tests.Services;
 /// <summary>验证 SmartBP Release 来源路由、资产回退和缓存契约。</summary>
 public sealed class SmartBpReleaseAssetCoordinatorTest
 {
+    private const string SignedManifestTag = "v3.2.6+test123";
+    private const string SignedManifestJson = "{\"ComponentId\":\"SmartBpModule\",\"ModuleVersion\":\"26.12.6\",\"EntryAssembly\":\"neo-bpsys-wpf.SmartBp.Module.dll\",\"EntryType\":\"neo_bpsys_wpf.SmartBp.Module.SmartBpModuleEntryPoint\",\"RuntimeAbiVersion\":1,\"Rid\":\"win-x64\",\"RequiredAppVersion\":\">=3.0.0\",\"PackageVersions\":{},\"Asset\":{\"Name\":\"SmartBpModule.7z\",\"Url\":\"https://github.com/PLFJY/neo-bpsys-wpf/releases/download/v3.2.6%2Btest123/SmartBpModule.7z\",\"Size\":7,\"Sha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"},\"Integrity\":null}";
+    private const string SignedManifestSignature = "UtdjExLVT2u7NnqrbHFh7q3GFqK3+7LsyMyEMOTYASrqMcP8CCP43djzwJCJ5w9ZeDX8qYwIRev2FGZOKYETDQ==";
+
     /// <summary>验证简体中文先请求 GitCode，并在 404 后使用用户配置镜像。</summary>
     [Fact]
     public async Task FetchManifestAsync_SimplifiedChineseTriesGitCodeThenConfiguredProxy()
     {
-        var tag = AppConstants.AppVersion;
-        var manifestBytes = JsonSerializer.SerializeToUtf8Bytes(CreateManifest(tag, Encoding.UTF8.GetBytes("archive")));
+        var manifestBytes = Encoding.UTF8.GetBytes(SignedManifestJson);
         var requests = new List<Uri>();
         using var handler = new RecordingHandler(uri =>
         {
             requests.Add(uri);
             if (uri.Host == "user-proxy.example")
-                return JsonResponse(manifestBytes);
+                return uri.AbsolutePath.EndsWith(".sig", StringComparison.OrdinalIgnoreCase)
+                    ? TextResponse(SignedManifestSignature)
+                    : JsonResponse(manifestBytes);
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         });
         var coordinator = CreateCoordinator(handler, "zh-CN");
 
-        var (manifest, source) = await coordinator.FetchManifestAsync(tag, CancellationToken.None);
+        var (manifest, source) = await coordinator.FetchManifestAsync(SignedManifestTag, CancellationToken.None);
 
         Assert.NotNull(manifest);
         Assert.Equal("user GitHub proxy", source);
@@ -49,29 +54,35 @@ public sealed class SmartBpReleaseAssetCoordinatorTest
         Assert.Contains("/releases/download/", requests[0].AbsolutePath, StringComparison.Ordinal);
         Assert.Equal("user-proxy.example", requests[1].Host);
         Assert.Contains("%2B", requests[0].AbsoluteUri, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(2, requests.Count);
+        Assert.Equal("user-proxy.example", requests[2].Host);
+        Assert.EndsWith(".sig", requests[2].AbsolutePath, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(3, requests.Count);
     }
 
     /// <summary>验证用户镜像失败后继续尝试预设 GitHub 镜像。</summary>
     [Fact]
     public async Task FetchManifestAsync_ConfiguredProxyFailureUsesPresetProxy()
     {
-        var tag = AppConstants.AppVersion;
-        var manifestBytes = JsonSerializer.SerializeToUtf8Bytes(CreateManifest(tag, Encoding.UTF8.GetBytes("archive")));
+        var manifestBytes = Encoding.UTF8.GetBytes(SignedManifestJson);
         var presetHost = new Uri(DownloadMirrorPresets.GhProxyMirrorList.First(mirror => !string.IsNullOrWhiteSpace(mirror))).Host;
         var requests = new List<Uri>();
         using var handler = new RecordingHandler(uri =>
         {
             requests.Add(uri);
-            return uri.Host == presetHost ? JsonResponse(manifestBytes) : new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            if (uri.Host != presetHost)
+                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            return uri.AbsolutePath.EndsWith(".sig", StringComparison.OrdinalIgnoreCase)
+                ? TextResponse(SignedManifestSignature)
+                : JsonResponse(manifestBytes);
         });
         var coordinator = CreateCoordinator(handler, "zh-CN", configuredMirror: "https://failed-proxy.example/");
 
-        var (manifest, source) = await coordinator.FetchManifestAsync(tag, CancellationToken.None);
+        var (manifest, source) = await coordinator.FetchManifestAsync(SignedManifestTag, CancellationToken.None);
 
         Assert.NotNull(manifest);
         Assert.Contains(presetHost, source, StringComparison.Ordinal);
-        Assert.Equal(new[] { "gitcode.com", "failed-proxy.example", presetHost }, requests.Select(uri => uri.Host));
+        Assert.Equal(new[] { "gitcode.com", "failed-proxy.example", presetHost, presetHost }, requests.Select(uri => uri.Host));
+        Assert.EndsWith(".sig", requests[^1].AbsolutePath, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>验证繁体中文先请求 GitHub，避免将所有中文文化归入简体路由。</summary>
@@ -84,7 +95,9 @@ public sealed class SmartBpReleaseAssetCoordinatorTest
         using var handler = new RecordingHandler(uri =>
         {
             requests.Add(uri);
-            return uri.Host == "github.com" ? JsonResponse(manifestBytes) : new HttpResponseMessage(HttpStatusCode.NotFound);
+            if (uri.Host != "github.com" || uri.AbsolutePath.EndsWith(".sig", StringComparison.OrdinalIgnoreCase))
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            return JsonResponse(manifestBytes);
         });
         var coordinator = CreateCoordinator(handler, "zh-TW");
 
@@ -92,8 +105,9 @@ public sealed class SmartBpReleaseAssetCoordinatorTest
 
         Assert.NotNull(manifest);
         Assert.Equal("GitHub", source);
-        Assert.Single(requests);
+        Assert.Equal(2, requests.Count);
         Assert.Equal("github.com", requests[0].Host);
+        Assert.EndsWith(".sig", requests[1].AbsolutePath, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>验证 GitCode 归档 404 后自动切换来源并复用已校验缓存。</summary>
@@ -364,6 +378,11 @@ public sealed class SmartBpReleaseAssetCoordinatorTest
     private static HttpResponseMessage JsonResponse(byte[] json) => new(HttpStatusCode.OK)
     {
         Content = new ByteArrayContent(json) { Headers = { ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json") } }
+    };
+
+    private static HttpResponseMessage TextResponse(string text) => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent(text, Encoding.UTF8)
     };
 
     private sealed class FixedHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory

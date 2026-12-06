@@ -24,6 +24,12 @@ public sealed class AppUpdateAssetSourceRouterTest
         Assert.Equal(
             "https://gitcode.com/PLFJY/neo-bpsys-wpf/releases/download/v3.2.6%2Ba1cf8a7/neo-bpsys-wpf_Installer.exe.sha256",
             sources[0].Sha256Url);
+        Assert.Equal(
+            "https://gitcode.com/PLFJY/neo-bpsys-wpf/releases/download/v3.2.6%2Ba1cf8a7/ReleaseAssets.json",
+            sources[0].SignedManifestUrl);
+        Assert.Equal(
+            "https://gitcode.com/PLFJY/neo-bpsys-wpf/releases/download/v3.2.6%2Ba1cf8a7/ReleaseAssets.json.sig",
+            sources[0].SignatureUrl);
         Assert.StartsWith("https://mirror.example/https://github.com/", sources[1].InstallerUrl, StringComparison.Ordinal);
         Assert.EndsWith("/v3.2.6%2Ba1cf8a7/neo-bpsys-wpf_Installer.exe", sources[2].InstallerUrl, StringComparison.Ordinal);
     }

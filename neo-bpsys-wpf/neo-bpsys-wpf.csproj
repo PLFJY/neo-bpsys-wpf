@@ -315,6 +315,13 @@
     </ItemGroup>
 
     <ItemGroup>
+    <EmbeddedResource Include="..\SmartBpModuleAssemblyOwnership.json"
+                      LogicalName="neo_bpsys_wpf.Services.SmartBpModule.SmartBpModuleAssemblyOwnership.json" />
+    <EmbeddedResource Include="..\SmartBpReleaseSigningPublicKey.pem"
+                      LogicalName="neo_bpsys_wpf.Services.SmartBpModule.SmartBpReleaseSigningPublicKey.pem" />
+  </ItemGroup>
+
+  <ItemGroup>
         <ProjectReference Include="..\neo-bpsys-wpf.Core\neo-bpsys-wpf.Core.csproj" />
         <ProjectReference Include="..\neo-bpsys-wpf.ProductTour\neo-bpsys-wpf.ProductTour.csproj" />
         <ProjectReference Include="..\neo-bpsys-wpf.SmartBp.Module\neo-bpsys-wpf.SmartBp.Module.csproj" ReferenceOutputAssembly="false" OutputItemType="SmartBpModuleBuildOnly" PrivateAssets="all" Condition="'$(Configuration)'=='Debug'" />

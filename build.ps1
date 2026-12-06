@@ -66,6 +66,24 @@ function Get-Sha256Hash {
     }
 }
 
+function Write-SmartBpReleaseSignature {
+    param([Parameter(Mandatory)] [string] $LiteralPath)
+    $privateKeyPem = $env:SMARTBP_RELEASE_SIGNING_PRIVATE_KEY_PEM
+    if ([string]::IsNullOrWhiteSpace($privateKeyPem)) {
+        throw 'SMARTBP_RELEASE_SIGNING_PRIVATE_KEY_PEM is required to create trusted release assets. Configure the GitHub Actions secret or provide the local key explicitly.'
+    }
+
+    $signer = [System.Security.Cryptography.ECDsa]::Create()
+    try {
+        $signer.ImportFromPem($privateKeyPem)
+        $signature = $signer.SignData([System.IO.File]::ReadAllBytes($LiteralPath), [System.Security.Cryptography.HashAlgorithmName]::SHA256)
+        $signaturePath = $LiteralPath + '.sig'
+        [System.IO.File]::WriteAllText($signaturePath, [Convert]::ToBase64String($signature), (New-Object System.Text.UTF8Encoding($false)))
+        return $signaturePath
+    }
+    finally { $signer.Dispose() }
+}
+
 function Write-SmartBpModuleIntegrity {
     param(
         [Parameter(Mandatory)] [string] $ModuleRoot
@@ -117,6 +135,33 @@ function Get-RelativePathCompat {
     $relativeUri = $baseUri.MakeRelativeUri($targetUri)
     $relativePath = [System.Uri]::UnescapeDataString($relativeUri.ToString())
     return $relativePath -replace '/', [System.IO.Path]::DirectorySeparatorChar
+}
+
+function Get-ManagedAssemblyIdentity {
+    param([Parameter(Mandatory)] [string] $Path)
+    try { return [System.Reflection.AssemblyName]::GetAssemblyName($Path) }
+    catch [System.BadImageFormatException] { return $null }
+    catch [System.IO.FileLoadException] { return $null }
+}
+
+function Test-SharedAssemblyIdentityCompatible {
+    param(
+        [Parameter(Mandatory)] [System.Reflection.AssemblyName] $ModuleIdentity,
+        [Parameter(Mandatory)] [System.Reflection.AssemblyName] $HostIdentity
+    )
+
+    $moduleTokenBytes = $ModuleIdentity.GetPublicKeyToken()
+    $hostTokenBytes = $HostIdentity.GetPublicKeyToken()
+    if ($null -eq $moduleTokenBytes) { $moduleTokenBytes = [byte[]]@() }
+    if ($null -eq $hostTokenBytes) { $hostTokenBytes = [byte[]]@() }
+    $moduleToken = [System.BitConverter]::ToString($moduleTokenBytes) -replace '-', ''
+    $hostToken = [System.BitConverter]::ToString($hostTokenBytes) -replace '-', ''
+    $moduleCulture = if ($null -ne $ModuleIdentity.CultureName) { $ModuleIdentity.CultureName } else { '' }
+    $hostCulture = if ($null -ne $HostIdentity.CultureName) { $HostIdentity.CultureName } else { '' }
+    return [string]::Equals($ModuleIdentity.Name, $HostIdentity.Name, [StringComparison]::OrdinalIgnoreCase) -and
+        [string]::Equals($moduleCulture, $hostCulture, [StringComparison]::OrdinalIgnoreCase) -and
+        [string]::Equals($moduleToken, $hostToken, [StringComparison]::OrdinalIgnoreCase) -and
+        ($null -eq $ModuleIdentity.Version -or $null -eq $HostIdentity.Version -or $HostIdentity.Version -ge $ModuleIdentity.Version)
 }
 
 function Sync-SmartBpManagedAssetCatalog {
@@ -250,6 +295,12 @@ $ReleaseTag = (Get-Item -LiteralPath $MainExe).VersionInfo.ProductVersion.Trim()
 if ([string]::IsNullOrWhiteSpace($ReleaseTag)) {
     throw "Failed to read release tag from ProductVersion: $MainExe"
 }
+$VersionPropsText = Get-Content -LiteralPath (Join-Path $RepoRoot 'Directory.Build.props') -Raw
+$versionPrefixMatch = [regex]::Match($VersionPropsText, '<VersionPrefix(?:\s+Condition="[^"]+")?>([^<]+)</VersionPrefix>')
+if (-not $versionPrefixMatch.Success -or $versionPrefixMatch.Groups[1].Value -notmatch '^\d+\.\d+\.\d+(?:\.\d+)?$') {
+    throw 'Could not resolve a numeric application VersionPrefix for the SmartBP compatibility contract.'
+}
+$RequiredAppVersion = '>=' + $versionPrefixMatch.Groups[1].Value
 
 # Pack installer
 $IsccPath      = Join-Path $RepoRoot "Installer\Inno Setup 6\ISCC.exe"
@@ -290,17 +341,53 @@ Invoke-External -FilePath "dotnet" -Arguments @(
     "--self-contained", $SelfContained
 ) -ErrorMessage "SmartBP module publish failed"
 
-$HostProvidedFiles = @{}
-Get-ChildItem -LiteralPath $BuildPath -Recurse -File | ForEach-Object {
-    $relativePath = Get-RelativePathCompat -BasePath $BuildPath -TargetPath $_.FullName
-    $HostProvidedFiles[$relativePath.ToLowerInvariant()] = $true
+$AssemblyOwnershipPath = Join-Path $RepoRoot 'SmartBpModuleAssemblyOwnership.json'
+$AssemblyOwnership = Get-Content -LiteralPath $AssemblyOwnershipPath -Raw | ConvertFrom-Json
+if ($AssemblyOwnership.schemaVersion -ne 1 -or $null -eq $AssemblyOwnership.sharedHostAssemblies) {
+    throw "Unsupported SmartBP assembly ownership manifest: $AssemblyOwnershipPath"
+}
+$SharedAssemblyNames = @{}
+foreach ($sharedName in $AssemblyOwnership.sharedHostAssemblies) {
+    $name = [string]$sharedName
+    if ([string]::IsNullOrWhiteSpace($name) -or $SharedAssemblyNames.ContainsKey($name)) {
+        throw "SmartBP assembly ownership manifest contains an empty or duplicate name: '$name'"
+    }
+    $SharedAssemblyNames[$name] = $true
 }
 
-Get-ChildItem -LiteralPath $ModuleBuildPath -Recurse -File | ForEach-Object {
-    $relativePath = Get-RelativePathCompat -BasePath $ModuleBuildPath -TargetPath $_.FullName
-    if ($HostProvidedFiles.ContainsKey($relativePath.ToLowerInvariant())) {
-        Remove-Item -LiteralPath $_.FullName -Force
+$HostAssemblyIdentities = @{}
+$hostManagedFiles = [System.Collections.Generic.List[System.IO.FileInfo]]::new()
+Get-ChildItem -LiteralPath $BuildPath -File -Filter '*.dll' | ForEach-Object { $hostManagedFiles.Add($_) }
+# Host resource satellites live one level below the publish root; plugin-private DLLs deeper in Plugins must not prove a host shared dependency exists.
+Get-ChildItem -LiteralPath $BuildPath -Directory | ForEach-Object {
+    Get-ChildItem -LiteralPath $_.FullName -File -Filter '*.resources.dll' | ForEach-Object { $hostManagedFiles.Add($_) }
+}
+$hostManagedFiles | ForEach-Object {
+    $identity = Get-ManagedAssemblyIdentity -Path $_.FullName
+    if ($null -ne $identity) {
+        if (-not $HostAssemblyIdentities.ContainsKey($identity.Name)) { $HostAssemblyIdentities[$identity.Name] = [System.Collections.Generic.List[object]]::new() }
+        $HostAssemblyIdentities[$identity.Name].Add($identity)
     }
+}
+
+Get-ChildItem -LiteralPath $ModuleBuildPath -Recurse -File -Filter '*.dll' | ForEach-Object {
+    $moduleIdentity = Get-ManagedAssemblyIdentity -Path $_.FullName
+    if ($null -eq $moduleIdentity) { return }
+    $sharedName = $moduleIdentity.Name
+    $isSatellite = $sharedName.EndsWith('.resources', [StringComparison]::OrdinalIgnoreCase)
+    if ($isSatellite) { $sharedName = $sharedName.Substring(0, $sharedName.Length - '.resources'.Length) }
+    if (-not $SharedAssemblyNames.ContainsKey($sharedName)) { return }
+
+    $hostCandidates = if ($HostAssemblyIdentities.ContainsKey($moduleIdentity.Name)) { $HostAssemblyIdentities[$moduleIdentity.Name] } else { @() }
+    $compatibleHost = @($hostCandidates | Where-Object { Test-SharedAssemblyIdentityCompatible -ModuleIdentity $moduleIdentity -HostIdentity $_ }) | Select-Object -First 1
+    if ($null -eq $compatibleHost) {
+        if ($isSatellite) { return }
+        $available = @($hostCandidates | ForEach-Object FullName) -join ', '
+        throw "Shared SmartBP assembly '$($moduleIdentity.FullName)' is not supplied compatibly by the host. Host candidates: $available"
+    }
+
+    Remove-Item -LiteralPath $_.FullName -Force
+    Write-Host "Removed explicitly shared managed assembly: $($moduleIdentity.FullName)"
 }
 
 $ComponentManifestPath = Join-Path $ModuleBuildPath "component.json"
@@ -443,6 +530,7 @@ if ($listText -match '(?m)^Path\s*=\s*smartbp-module-filelist\.txt') {
 $ModuleArchiveHash = Get-Sha256Hash -LiteralPath $ModuleArchive
 $ModuleArchiveSize = (Get-Item -LiteralPath $ModuleArchive).Length
 $ModuleManifestPath = Join-Path $RepoRoot "build\SmartBpModuleManifest.json"
+$escapedReleaseTag = [Uri]::EscapeDataString($ReleaseTag)
 $ModuleManifest = [ordered]@{
     ComponentId = [string]$ComponentManifest.ComponentId
     ModuleVersion = $ModuleVersion
@@ -450,7 +538,7 @@ $ModuleManifest = [ordered]@{
     Rid = [string]$ComponentManifest.Rid
     EntryAssembly = [string]$ComponentManifest.EntryAssembly
     EntryType = [string]$ComponentManifest.EntryType
-    RequiredAppVersion = ">=3.0.0"
+    RequiredAppVersion = $RequiredAppVersion
     Integrity = $ModuleIntegrity
     PackageVersions = [ordered]@{
         "OpenCvSharp4.Windows.Slim" = "4.13.0.20260602"
@@ -461,7 +549,7 @@ $ModuleManifest = [ordered]@{
     }
     Asset = [ordered]@{
         Name = "SmartBpModule.7z"
-        Url = "https://github.com/PLFJY/neo-bpsys-wpf/releases/download/$ReleaseTag/SmartBpModule.7z"
+        Url = "https://github.com/PLFJY/neo-bpsys-wpf/releases/download/$escapedReleaseTag/SmartBpModule.7z"
         Size = $ModuleArchiveSize
         Sha256 = $ModuleArchiveHash
     }
@@ -471,6 +559,7 @@ if ([System.Text.Encoding]::UTF8.GetByteCount($ModuleManifestJson) -gt 8MB) {
     throw 'SmartBP release manifest exceeds the 8 MiB runtime limit.'
 }
 [System.IO.File]::WriteAllText($ModuleManifestPath, $ModuleManifestJson, (New-Object System.Text.UTF8Encoding($false)))
+Write-SmartBpReleaseSignature -LiteralPath $ModuleManifestPath | Out-Null
 
 $FullInstallerIss = Join-Path $RepoRoot "Installer\build_Installer_full.iss"
 Invoke-External -FilePath $IsccPath -Arguments @(
@@ -484,3 +573,40 @@ if (-not (Test-Path -LiteralPath $FullInstaller)) {
     throw "Full installer missing: $FullInstaller"
 }
 Get-Sha256Hash -LiteralPath $FullInstaller | Set-Content -LiteralPath $FullHash -NoNewline
+
+$ReleaseAssetsPath = Join-Path $RepoRoot 'build\ReleaseAssets.json'
+$ReleaseAssetNames = @(
+    'neo-bpsys-wpf_Installer.exe',
+    'neo-bpsys-wpf_Installer.exe.sha256',
+    'neo-bpsys-wpf_Installer_full.exe',
+    'neo-bpsys-wpf_Installer_full.exe.sha256',
+    'SmartBpModule.7z',
+    'SmartBpModuleManifest.json',
+    'SmartBpModuleManifest.json.sig'
+)
+$ReleaseAssetDigests = @(
+    foreach ($assetName in $ReleaseAssetNames) {
+        $assetPath = Join-Path $BuildRoot $assetName
+        if (-not (Test-Path -LiteralPath $assetPath -PathType Leaf)) { throw "Required signed release asset missing: $assetName" }
+        [ordered]@{ Name = $assetName; Size = (Get-Item -LiteralPath $assetPath).Length; Sha256 = Get-Sha256Hash -LiteralPath $assetPath }
+    }
+)
+$SourceCommit = (& git rev-parse HEAD).Trim()
+if ($LASTEXITCODE -ne 0 -or $SourceCommit -notmatch '^[0-9a-fA-F]{40}$') { throw 'Cannot resolve the full source commit for the release manifest.' }
+$SmartBpInputFingerprint = & (Join-Path $RepoRoot 'tools\Get-SmartBpInputFingerprint.ps1') -RepositoryRoot $RepoRoot
+if ($LASTEXITCODE -ne 0 -or $SmartBpInputFingerprint -notmatch '^[0-9a-fA-F]{64}$') { throw 'Cannot compute the SmartBP release input fingerprint.' }
+$ReleaseAssetsManifest = [ordered]@{
+    SchemaVersion = 1
+    Tag = $ReleaseTag
+    ProductVersion = $ReleaseTag
+    SourceCommit = $SourceCommit.ToLowerInvariant()
+    BuildMeta = $GitHash.ToLowerInvariant()
+    ModuleVersion = $ModuleVersion
+    RuntimeAbiVersion = $ModuleRuntimeAbiVersion
+    SmartBpInputSha256 = $SmartBpInputFingerprint.ToLowerInvariant()
+    Assets = $ReleaseAssetDigests
+}
+$ReleaseAssetsJson = $ReleaseAssetsManifest | ConvertTo-Json -Depth 8
+if ([System.Text.Encoding]::UTF8.GetByteCount($ReleaseAssetsJson) -gt 8MB) { throw 'Signed release asset manifest exceeds the 8 MiB runtime limit.' }
+[System.IO.File]::WriteAllText($ReleaseAssetsPath, $ReleaseAssetsJson, (New-Object System.Text.UTF8Encoding($false)))
+Write-SmartBpReleaseSignature -LiteralPath $ReleaseAssetsPath | Out-Null

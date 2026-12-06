@@ -94,6 +94,23 @@ public sealed class SmartBpReleaseAssetCoordinator
                     }
 
                     var bytes = await ReadBoundedContentAsync(response.Content, SmartBpModuleConstants.MaxManifestBytes, timeout.Token).ConfigureAwait(false);
+                    using var signatureResponse = await client.GetAsync(source.Url + ".sig", HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+                    var isOfficialGitHub = string.Equals(source.Label, "GitHub", StringComparison.Ordinal);
+                    if (signatureResponse.IsSuccessStatusCode)
+                    {
+                        var signatureBytes = await ReadBoundedContentAsync(signatureResponse.Content, 4096, timeout.Token).ConfigureAwait(false);
+                        ReleaseAssetSignatureService.VerifySignature(bytes, System.Text.Encoding.UTF8.GetString(signatureBytes));
+                    }
+                    else if (!isOfficialGitHub)
+                    {
+                        _logger.LogWarning("Unsigned SmartBP manifest rejected from mirror source. Tag={Tag}, Source={Source}, SignatureStatus={Status}", tag, source.Label, (int)signatureResponse.StatusCode);
+                        continue;
+                    }
+                    else
+                    {
+                        _logger.LogInformation("Using the official GitHub legacy manifest compatibility path. Tag={Tag}", tag);
+                    }
+
                     var manifest = DeserializeAndValidateManifest(bytes, tag);
                     if (manifest is null)
                     {
@@ -600,13 +617,7 @@ public sealed class SmartBpReleaseAssetCoordinator
 
         var expected = ReleaseAssetUrlBuilder.GitHub(tag, manifest.Asset.Name);
         var supplied = manifest.Asset.Url.Replace("{tag}", tag, StringComparison.OrdinalIgnoreCase);
-        if (!Uri.TryCreate(supplied, UriKind.Absolute, out var suppliedUri) ||
-            !Uri.TryCreate(expected, UriKind.Absolute, out var expectedUri) ||
-            !string.Equals(suppliedUri.Scheme, expectedUri.Scheme, StringComparison.OrdinalIgnoreCase) ||
-            !string.Equals(suppliedUri.Host, expectedUri.Host, StringComparison.OrdinalIgnoreCase) ||
-            suppliedUri.Port != expectedUri.Port ||
-            !string.Equals(suppliedUri.AbsolutePath, expectedUri.AbsolutePath, StringComparison.Ordinal) ||
-            !string.IsNullOrEmpty(suppliedUri.Query) || !string.IsNullOrEmpty(suppliedUri.Fragment) || !string.IsNullOrEmpty(suppliedUri.UserInfo))
+        if (!ReleaseAssetUrlBuilder.IsSameReleaseAsset(supplied, expected))
             return null;
         return manifest;
     }

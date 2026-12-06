@@ -182,6 +182,10 @@ public class UpdaterService : IUpdaterService
                 var sourceSha256Path = Path.Combine(sourceDirectory, InstallerSha256FileName);
                 try
                 {
+                    var signedDigest = await TryFetchSignedInstallerDigestAsync(source, cancellationToken);
+                    if (signedDigest is null && !string.Equals(source.Label, "GitHub", StringComparison.Ordinal))
+                        throw new InvalidDataException("This mirror has no publisher-signed release manifest; its installer and hash file are not trusted.");
+
                     if (!File.Exists(sourceInstallerPath))
                         await DownloadUpdateFileAsync(
                             source.InstallerUrl,
@@ -196,7 +200,7 @@ public class UpdaterService : IUpdaterService
                     }
                     RaiseDownloadStateChanged();
 
-                    if (!File.Exists(sourceSha256Path))
+                    if (signedDigest is null && !File.Exists(sourceSha256Path))
                         await DownloadUpdateFileAsync(
                             source.Sha256Url,
                             sourceSha256Path,
@@ -212,11 +216,12 @@ public class UpdaterService : IUpdaterService
                     }
                     RaiseDownloadStateChanged();
                     await Task.Run(
-                        () => ValidateDownloadedInstaller(sourceInstallerPath, sourceSha256Path),
+                        () => ValidateDownloadedInstaller(sourceInstallerPath, sourceSha256Path, signedDigest),
                         cancellationToken);
 
                     File.Move(sourceInstallerPath, Path.Combine(Path.GetTempPath(), InstallerFileName), overwrite: true);
-                    File.Move(sourceSha256Path, Path.Combine(Path.GetTempPath(), InstallerSha256FileName), overwrite: true);
+                    if (signedDigest is null)
+                        File.Move(sourceSha256Path, Path.Combine(Path.GetTempPath(), InstallerSha256FileName), overwrite: true);
                     _logger.LogInformation("Application update assets verified. Tag={Tag}, Source={Source}", NewVersionInfo.TagName, source.Label);
                     verified = true;
                     break;
@@ -271,6 +276,54 @@ public class UpdaterService : IUpdaterService
                     $"{I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "DownloadFails")}: {ex.Message}");
             });
         }
+    }
+
+    private async Task<ReleaseAssetDigest?> TryFetchSignedInstallerDigestAsync(
+        AppUpdateAssetSource source,
+        CancellationToken cancellationToken)
+    {
+        using var manifestResponse = await _httpClient.GetAsync(
+            source.SignedManifestUrl,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken);
+        if (manifestResponse.StatusCode == System.Net.HttpStatusCode.NotFound)
+            return null;
+        manifestResponse.EnsureSuccessStatusCode();
+        var manifestBytes = await ReadBoundedContentAsync(manifestResponse.Content, 8 * 1024 * 1024, cancellationToken);
+
+        using var signatureResponse = await _httpClient.GetAsync(
+            source.SignatureUrl,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken);
+        if (!signatureResponse.IsSuccessStatusCode)
+            throw new InvalidDataException($"Signed release manifest signature is missing or unavailable (HTTP {(int)signatureResponse.StatusCode}).");
+        var signatureBytes = await ReadBoundedContentAsync(signatureResponse.Content, 4096, cancellationToken);
+        var manifest = ReleaseAssetSignatureService.Verify(
+            manifestBytes,
+            System.Text.Encoding.UTF8.GetString(signatureBytes),
+            NewVersionInfo.TagName);
+        return ReleaseAssetSignatureService.RequireAsset(manifest, InstallerFileName);
+    }
+
+    private static async Task<byte[]> ReadBoundedContentAsync(
+        HttpContent content,
+        int maximumBytes,
+        CancellationToken cancellationToken)
+    {
+        if (content.Headers.ContentLength is long length && length > maximumBytes)
+            throw new InvalidDataException("The signed release metadata exceeds its size limit.");
+        await using var input = await content.ReadAsStreamAsync(cancellationToken);
+        using var output = new MemoryStream();
+        var buffer = new byte[8192];
+        while (true)
+        {
+            var read = await input.ReadAsync(buffer, cancellationToken);
+            if (read == 0) break;
+            if (output.Length + read > maximumBytes)
+                throw new InvalidDataException("The signed release metadata exceeds its size limit.");
+            await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+        }
+        return output.ToArray();
     }
 
     private async Task DownloadUpdateFileAsync(
@@ -530,9 +583,14 @@ public class UpdaterService : IUpdaterService
         Application.Current.Shutdown();
     }
 
-    private static void ValidateDownloadedInstaller(string installerPath, string sha256FilePath)
+    private static void ValidateDownloadedInstaller(
+        string installerPath,
+        string sha256FilePath,
+        ReleaseAssetDigest? signedDigest)
     {
-        var expectedHash = ReadExpectedSha256(sha256FilePath);
+        var expectedHash = signedDigest?.Sha256 ?? ReadExpectedSha256(sha256FilePath);
+        if (signedDigest is not null && new FileInfo(installerPath).Length != signedDigest.Size)
+            throw new InvalidDataException("Downloaded installer size does not match the signed release manifest.");
         var actualHash = ComputeFileSha256(installerPath);
         if (!string.Equals(expectedHash, actualHash, StringComparison.OrdinalIgnoreCase))
         {

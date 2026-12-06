@@ -11,6 +11,7 @@ using neo_bpsys_wpf.Helpers;
 using neo_bpsys_wpf.Logging;
 using neo_bpsys_wpf.ProductTour;
 using neo_bpsys_wpf.Services.Abstractions;
+using neo_bpsys_wpf.Services.SmartBpModule;
 using neo_bpsys_wpf.Themes;
 using neo_bpsys_wpf.Tutorial;
 using System.Diagnostics;
@@ -62,6 +63,20 @@ public partial class App : AppBase
         {
             throw new PlatformNotSupportedException(
                 "neo-bpsys-wpf requires an x64 process. The current process is not 64-bit.");
+        }
+
+        if (e.Args.Length == 5 && string.Equals(e.Args[0], "--install-smartbp-offline", StringComparison.Ordinal))
+        {
+            var exitCode = await RunOfflineSmartBpInstallationAsync(e.Args[1], e.Args[2], e.Args[3], e.Args[4]);
+            Current.Shutdown(exitCode);
+            return;
+        }
+
+        if (e.Args.Length == 2 && string.Equals(e.Args[0], "--verify-smartbp-runtime", StringComparison.Ordinal))
+        {
+            var exitCode = await VerifySmartBpRuntimeAsync(e.Args[1]);
+            Current.Shutdown(exitCode);
+            return;
         }
 
         //Log编码修正
@@ -204,6 +219,88 @@ public partial class App : AppBase
         logger.LogInformation("Update checking on start up");
         await IAppHost.Host.Services.GetRequiredService<IUpdaterService>().UpdateCheck(true);
 #endif
+    }
+
+    private static async Task<int> RunOfflineSmartBpInstallationAsync(
+        string archivePath,
+        string manifestPath,
+        string signaturePath,
+        string targetRoot)
+    {
+        IHost? host = null;
+        try
+        {
+            // Build the existing service graph without starting hosted UI or activating SmartBP/OCR.
+            host = Host.CreateDefaultBuilder(Array.Empty<string>())
+                .ConfigureServices(ConfigureServices)
+                .Build();
+            IAppHost.Host = host;
+            var manager = host.Services.GetRequiredService<SmartBpModuleManager>();
+            var installed = await manager.InstallVerifiedOfflineArchiveAsync(
+                archivePath,
+                manifestPath,
+                signaturePath,
+                targetRoot);
+            if (!installed)
+            {
+                Console.Error.WriteLine(string.IsNullOrWhiteSpace(manager.LastFailureMessage)
+                    ? "SmartBP transaction installation failed. The previous module remains available."
+                    : manager.LastFailureMessage);
+                return 20;
+            }
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"SmartBP transaction installation failed: {ex.Message}");
+            return 21;
+        }
+        finally
+        {
+            if (host is not null)
+            {
+                host.Dispose();
+                if (ReferenceEquals(IAppHost.Host, host)) IAppHost.Host = null;
+            }
+        }
+    }
+
+    private static async Task<int> VerifySmartBpRuntimeAsync(string moduleRoot)
+    {
+        IHost? host = null;
+        try
+        {
+            // Use the same host registrations and production SmartBpModuleManager/ALC as normal startup.
+            host = Host.CreateDefaultBuilder(Array.Empty<string>())
+                .ConfigureServices(ConfigureServices)
+                .Build();
+            IAppHost.Host = host;
+            var manager = host.Services.GetRequiredService<SmartBpModuleManager>();
+            if (!await manager.LoadModuleFromDirectoryAsync(moduleRoot, "ReleaseArtifactVerification") ||
+                manager.ModuleContent is null || string.IsNullOrWhiteSpace(manager.LoadedModuleVersion))
+            {
+                Console.Error.WriteLine(string.IsNullOrWhiteSpace(manager.LastFailureMessage)
+                    ? "Production SmartBP module loading or DI activation failed."
+                    : manager.LastFailureMessage);
+                return 22;
+            }
+
+            Console.Out.WriteLine($"Production SmartBP load and DI activation succeeded for ModuleVersion {manager.LoadedModuleVersion}.");
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Production SmartBP runtime verification failed: {ex.Message}");
+            return 23;
+        }
+        finally
+        {
+            if (host is not null)
+            {
+                host.Dispose();
+                if (ReferenceEquals(IAppHost.Host, host)) IAppHost.Host = null;
+            }
+        }
     }
 
     private static async Task RunRemoteAnnouncementStartupAsync(

@@ -40,6 +40,41 @@ public sealed class PaddleRuntimeBootstrapper : IPaddleRuntimeBootstrapper
 
     private static readonly object NativeSearchDirectoryLock = new();
     private static readonly Dictionary<string, IntPtr> NativeSearchDirectoryCookies = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> ActiveRuntimeSearchDirectories = new(StringComparer.OrdinalIgnoreCase);
+
+    private sealed class SearchPathRegistrationAttempt
+    {
+        public List<string> AddedDirectories { get; } = [];
+        public bool NativeLoadAttempted { get; set; }
+
+        public void Commit()
+        {
+            lock (NativeSearchDirectoryLock)
+                foreach (var directory in AddedDirectories)
+                    ActiveRuntimeSearchDirectories.Add(directory);
+        }
+
+        public bool TryRollback()
+        {
+            if (NativeLoadAttempted) return false;
+            lock (NativeSearchDirectoryLock)
+            {
+                var succeeded = true;
+                foreach (var directory in AddedDirectories)
+                {
+                    if (ActiveRuntimeSearchDirectories.Contains(directory)) continue;
+                    if (!NativeSearchDirectoryCookies.TryGetValue(directory, out var cookie)) continue;
+                    if (!RemoveDllDirectory(cookie))
+                    {
+                        succeeded = false;
+                        continue;
+                    }
+                    NativeSearchDirectoryCookies.Remove(directory);
+                }
+                return succeeded;
+            }
+        }
+    }
 
     private readonly ISettingsHostService _settingsHost;
     private readonly ICudaDeviceDetector _cudaDetector;
@@ -320,16 +355,24 @@ public sealed class PaddleRuntimeBootstrapper : IPaddleRuntimeBootstrapper
             package.PackageId,
             cudaRuntimeDirectory);
 
-        if (!RegisterPrerequisiteSearchDirectories(package))
+        var cudaSearchPathAttempt = new SearchPathRegistrationAttempt();
+        if (!RegisterPrerequisiteSearchDirectories(package, cudaSearchPathAttempt))
         {
+            if (!cudaSearchPathAttempt.TryRollback())
+            {
+                MarkCudaRestartRequired(devices, selectedDevice, cudaInstalled, cudaCompatible,
+                    "CUDA search paths could not be safely rolled back; restarting is required.", null);
+                return;
+            }
             LoadCpuAndCommit(devices, selectedDevice, cudaInstalled, cudaCompatible,
                 "Unable to register the selected CUDA dependency DLL directories.");
             return;
         }
 
         // 尝试加载 CUDA DLL
-        if (TryLoadNativeRuntime(cudaRuntimeDirectory, out var cudaModulePath))
+        if (TryLoadNativeRuntime(cudaRuntimeDirectory, out var cudaModulePath, cudaSearchPathAttempt))
         {
+            cudaSearchPathAttempt.Commit();
             _logger.LogInformation(
                 "CUDA Paddle runtime native DLL loaded. ModulePath={ModulePath}", cudaModulePath);
 
@@ -376,6 +419,18 @@ public sealed class PaddleRuntimeBootstrapper : IPaddleRuntimeBootstrapper
             _state.SetCudaRuntimeStatus(cudaInstalled, cudaCompatible);
             _state.MarkUnavailable(error, cudaModulePath);
             _state.SetRestartRequired(true);
+            return;
+        }
+        if (cudaSearchPathAttempt.NativeLoadAttempted)
+        {
+            MarkCudaRestartRequired(devices, selectedDevice, cudaInstalled, cudaCompatible,
+                "CUDA native loading failed after Windows began resolving the runtime; switching to CPU requires restarting the process.", null);
+            return;
+        }
+        if (!cudaSearchPathAttempt.TryRollback())
+        {
+            MarkCudaRestartRequired(devices, selectedDevice, cudaInstalled, cudaCompatible,
+                "CUDA search paths could not be safely rolled back; switching to CPU requires restarting the process.", null);
             return;
         }
         RecordCudaFailure(settings, failureIdentity, "CUDA Paddle runtime failed to load before the selected module became active.");
@@ -429,13 +484,30 @@ public sealed class PaddleRuntimeBootstrapper : IPaddleRuntimeBootstrapper
         _state.SetRuntimeLoadError(error);
     }
 
+    private void MarkCudaRestartRequired(
+        IReadOnlyList<CudaDeviceInfo> devices,
+        CudaDeviceInfo selectedDevice,
+        bool cudaInstalled,
+        bool cudaCompatible,
+        string error,
+        string? modulePath)
+    {
+        _state.SetDetectedDevices(devices, selectedDevice);
+        _state.SetCudaRuntimeStatus(cudaInstalled, cudaCompatible);
+        _state.MarkUnavailable(error, modulePath);
+        _state.SetRestartRequired(true);
+    }
+
     /// <summary>
     /// 在指定 runtime 目录中加载 <c>paddle_inference_c.dll</c>，并验证实际加载模块路径位于该目录内。
     /// </summary>
     /// <param name="runtimeDirectory">runtime native 目录绝对路径。</param>
     /// <param name="modulePath">加载成功时输出实际模块完整路径；失败时为 <see langword="null"/>。</param>
     /// <returns>加载并验证成功返回 <see langword="true"/>；否则 <see langword="false"/>。</returns>
-    private bool TryLoadNativeRuntime(string runtimeDirectory, [NotNullWhen(true)] out string? modulePath)
+    private bool TryLoadNativeRuntime(
+        string runtimeDirectory,
+        [NotNullWhen(true)] out string? modulePath,
+        SearchPathRegistrationAttempt? attempt = null)
     {
         modulePath = null;
 
@@ -453,11 +525,12 @@ public sealed class PaddleRuntimeBootstrapper : IPaddleRuntimeBootstrapper
         }
 
         // 注册 runtime 目录为用户 DLL 搜索目录
-        if (!RegisterNativeSearchDirectory(runtimeDirectory))
+        if (!RegisterNativeSearchDirectory(runtimeDirectory, attempt))
             return false;
 
         // 加载 paddle_inference_c.dll
         var flags = LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_USER_DIRS | LOAD_LIBRARY_SEARCH_SYSTEM32;
+        if (attempt is not null) attempt.NativeLoadAttempted = true;
         var handle = LoadLibraryExW(dllPath, IntPtr.Zero, flags);
         if (handle == IntPtr.Zero)
         {
@@ -496,7 +569,7 @@ public sealed class PaddleRuntimeBootstrapper : IPaddleRuntimeBootstrapper
     /// </summary>
     /// <param name="package">选中设备对应的 Paddle 包。</param>
     /// <returns>所有依赖目录均成功注册时返回 true；缺失或注册失败时返回 false。</returns>
-    private bool RegisterPrerequisiteSearchDirectories(PaddleRuntimePackageInfo package)
+    private bool RegisterPrerequisiteSearchDirectories(PaddleRuntimePackageInfo package, SearchPathRegistrationAttempt attempt)
     {
         var directories = _prerequisiteSetupService.GetDllSearchDirectories(package);
         if (directories.Count == 0) return false;
@@ -505,7 +578,7 @@ public sealed class PaddleRuntimeBootstrapper : IPaddleRuntimeBootstrapper
             if (!Directory.Exists(directory))
                 return false;
 
-            if (!RegisterNativeSearchDirectory(directory))
+            if (!RegisterNativeSearchDirectory(directory, attempt))
             {
                 _logger.LogWarning(
                     "AddDllDirectory failed for CUDA prerequisite directory. Directory={Directory}, Win32Error={Win32Error}",
@@ -521,7 +594,7 @@ public sealed class PaddleRuntimeBootstrapper : IPaddleRuntimeBootstrapper
         return true;
     }
 
-    private bool RegisterNativeSearchDirectory(string directory)
+    private bool RegisterNativeSearchDirectory(string directory, SearchPathRegistrationAttempt? attempt = null)
     {
         var normalized = Path.GetFullPath(directory);
         lock (NativeSearchDirectoryLock)
@@ -541,8 +614,10 @@ public sealed class PaddleRuntimeBootstrapper : IPaddleRuntimeBootstrapper
             }
 
             // Runtime handles are process-lifetime resources. Keep the directory cookie
-            // for the same lifetime; removing it would not unload already mapped DLLs.
+            // for the lifetime of a committed runtime. A failed pre-load attempt owns
+            // this cookie and can remove it before any native load was attempted.
             NativeSearchDirectoryCookies.Add(normalized, cookie);
+            attempt?.AddedDirectories.Add(normalized);
             _logger.LogInformation("Registered native DLL search directory. Directory={Directory}", normalized);
             return true;
         }
@@ -622,6 +697,10 @@ public sealed class PaddleRuntimeBootstrapper : IPaddleRuntimeBootstrapper
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     private static extern IntPtr AddDllDirectory(string lpPathName);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool RemoveDllDirectory(IntPtr cookie);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

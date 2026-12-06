@@ -2,6 +2,7 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
+using System.Text.Json;
 using Microsoft.Extensions.Logging;
 
 namespace neo_bpsys_wpf.Services.SmartBpModule;
@@ -10,22 +11,7 @@ namespace neo_bpsys_wpf.Services.SmartBpModule;
 internal sealed class SmartBpModuleLoadContext : AssemblyLoadContext
 {
     private static readonly IReadOnlyDictionary<string, string> PlatformAssemblyPaths = BuildPlatformAssemblyPaths();
-    private static readonly HashSet<string> SharedAssemblyNames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "neo-bpsys-wpf.Core",
-        "neo-bpsys-wpf.ProductTour",
-        "CommunityToolkit.Mvvm",
-        "Microsoft.Extensions.DependencyInjection",
-        "Microsoft.Extensions.DependencyInjection.Abstractions",
-        "Microsoft.Extensions.Logging",
-        "Microsoft.Extensions.Logging.Abstractions",
-        "Microsoft.Extensions.Options",
-        "Microsoft.Xaml.Behaviors",
-        "Wpf.Ui",
-        "Wpf.Ui.Abstractions",
-        "Wpf.Ui.DependencyInjection",
-        "WPFLocalizeExtension"
-    };
+    private static readonly HashSet<string> SharedAssemblyNames = LoadSharedAssemblyNames();
 
     private readonly string _moduleRoot;
     private readonly AssemblyDependencyResolver _dependencyResolver;
@@ -55,11 +41,15 @@ internal sealed class SmartBpModuleLoadContext : AssemblyLoadContext
         if (string.IsNullOrWhiteSpace(simpleName))
             throw new FileLoadException("SmartBP requested an assembly without a simple name.");
 
-        if (simpleName.EndsWith(".resources", StringComparison.OrdinalIgnoreCase))
-            return null;
-
         if (SharedAssemblyNames.Contains(simpleName))
             return LoadSharedAssembly(assemblyName);
+
+        if (simpleName.EndsWith(".resources", StringComparison.OrdinalIgnoreCase))
+        {
+            var parentName = simpleName[..^".resources".Length];
+            if (SharedAssemblyNames.Contains(parentName))
+                return LoadSharedAssembly(assemblyName);
+        }
 
         if (PlatformAssemblyPaths.TryGetValue(simpleName, out var platformPath))
             return LoadPlatformAssembly(assemblyName, platformPath);
@@ -96,7 +86,7 @@ internal sealed class SmartBpModuleLoadContext : AssemblyLoadContext
         var loaded = Default.Assemblies
             .Where(assembly => string.Equals(assembly.GetName().Name, requestedName.Name, StringComparison.OrdinalIgnoreCase))
             .ToArray();
-        var matching = loaded.FirstOrDefault(assembly => IsIdentityCompatible(requestedName, assembly.GetName()));
+        var matching = loaded.FirstOrDefault(assembly => IsSharedIdentityCompatible(requestedName, assembly.GetName()));
         if (matching is not null)
         {
             _logger.LogDebug("Resolved SmartBP shared assembly from host context. AssemblyName={AssemblyName}, LoadContext={LoadContext}", requestedName.FullName, Name);
@@ -114,10 +104,13 @@ internal sealed class SmartBpModuleLoadContext : AssemblyLoadContext
         }
         catch (Exception ex) when (ex is FileNotFoundException or FileLoadException)
         {
+            if (requestedName.Name?.EndsWith(".resources", StringComparison.OrdinalIgnoreCase) == true)
+                return null;
             throw new FileNotFoundException($"Required shared SmartBP host assembly '{requestedName.FullName}' is unavailable.", ex);
         }
 
-        EnsureIdentityCompatible(requestedName, hostAssembly.GetName(), "host context");
+        if (!IsSharedIdentityCompatible(requestedName, hostAssembly.GetName()))
+            throw CreateIdentityMismatch(requestedName, hostAssembly.GetName(), "host context");
         _logger.LogDebug("Loaded SmartBP shared assembly into host context. AssemblyName={AssemblyName}, LoadContext={LoadContext}", requestedName.FullName, Name);
         return hostAssembly;
     }
@@ -127,13 +120,14 @@ internal sealed class SmartBpModuleLoadContext : AssemblyLoadContext
         var loaded = Default.Assemblies
             .Where(assembly => string.Equals(assembly.GetName().Name, requestedName.Name, StringComparison.OrdinalIgnoreCase))
             .ToArray();
-        var matching = loaded.FirstOrDefault(assembly => IsIdentityCompatible(requestedName, assembly.GetName()));
+        var matching = loaded.FirstOrDefault(assembly => IsSharedIdentityCompatible(requestedName, assembly.GetName()));
         if (matching is not null) return matching;
         if (loaded.Length > 0)
             throw CreateIdentityMismatch(requestedName, loaded[0].GetName(), "shared framework");
 
         var platformIdentity = AssemblyName.GetAssemblyName(platformPath);
-        EnsureIdentityCompatible(requestedName, platformIdentity, "shared framework");
+        if (!IsSharedIdentityCompatible(requestedName, platformIdentity))
+            throw CreateIdentityMismatch(requestedName, platformIdentity, "shared framework");
         var assembly = Default.LoadFromAssemblyPath(platformPath);
         _logger.LogDebug("Resolved SmartBP framework assembly. AssemblyName={AssemblyName}, Path={Path}", requestedName.FullName, platformPath);
         return assembly;
@@ -145,20 +139,54 @@ internal sealed class SmartBpModuleLoadContext : AssemblyLoadContext
         if (string.IsNullOrWhiteSpace(trustedAssemblies)) return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         var runtimeDirectory = Path.GetFullPath(RuntimeEnvironment.GetRuntimeDirectory());
-        var sharedRoot = Directory.GetParent(runtimeDirectory)?.FullName;
-        if (string.IsNullOrWhiteSpace(sharedRoot)) return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        sharedRoot = Path.GetFullPath(sharedRoot);
-        var runtimePrefix = runtimeDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        var sharedPrefix = sharedRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-
         var paths = trustedAssemblies.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
             .Select(Path.GetFullPath)
-            .Where(path => path.StartsWith(sharedPrefix, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(path => path.StartsWith(runtimePrefix, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+            .Where(IsSharedFrameworkAssemblyPath)
+            .OrderBy(path => path.StartsWith(runtimeDirectory, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
             .ToArray();
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var path in paths)
             result.TryAdd(Path.GetFileNameWithoutExtension(path), path);
+        return result;
+    }
+
+    private static bool IsSharedFrameworkAssemblyPath(string path)
+    {
+        var segments = path.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+        for (var index = 0; index + 2 < segments.Length; index++)
+        {
+            if (!string.Equals(segments[index], "shared", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            return string.Equals(segments[index + 1], "Microsoft.NETCore.App", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(segments[index + 1], "Microsoft.WindowsDesktop.App", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return false;
+    }
+
+    private static HashSet<string> LoadSharedAssemblyNames()
+    {
+        const string resourceName = "neo_bpsys_wpf.Services.SmartBpModule.SmartBpModuleAssemblyOwnership.json";
+        using var stream = typeof(SmartBpModuleLoadContext).Assembly.GetManifestResourceStream(resourceName)
+            ?? throw new InvalidOperationException($"Shared SmartBP assembly ownership resource '{resourceName}' is missing.");
+        using var document = JsonDocument.Parse(stream);
+        if (!document.RootElement.TryGetProperty("schemaVersion", out var schemaVersion)
+            || schemaVersion.GetInt32() != 1
+            || !document.RootElement.TryGetProperty("sharedHostAssemblies", out var names)
+            || names.ValueKind != JsonValueKind.Array)
+        {
+            throw new InvalidDataException("Shared SmartBP assembly ownership resource has an unsupported schema.");
+        }
+
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in names.EnumerateArray())
+        {
+            var value = name.GetString();
+            if (string.IsNullOrWhiteSpace(value) || !result.Add(value))
+                throw new InvalidDataException("Shared SmartBP assembly ownership resource contains an empty or duplicate assembly name.");
+        }
+
         return result;
     }
 
@@ -180,6 +208,18 @@ internal sealed class SmartBpModuleLoadContext : AssemblyLoadContext
             return false;
         return (requested.GetPublicKeyToken() ?? []).SequenceEqual(actual.GetPublicKeyToken() ?? []);
     }
+
+    private static bool IsSharedIdentityCompatible(AssemblyName requested, AssemblyName actual)
+    {
+        if (!IsIdentityCompatibleIgnoringVersion(requested, actual))
+            return false;
+        return requested.Version is null || actual.Version is null || actual.Version >= requested.Version;
+    }
+
+    private static bool IsIdentityCompatibleIgnoringVersion(AssemblyName requested, AssemblyName actual) =>
+        string.Equals(requested.Name, actual.Name, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(requested.CultureName ?? string.Empty, actual.CultureName ?? string.Empty, StringComparison.OrdinalIgnoreCase)
+        && (requested.GetPublicKeyToken() ?? []).SequenceEqual(actual.GetPublicKeyToken() ?? []);
 
     private static void EnsureIdentityCompatible(AssemblyName requested, AssemblyName actual, string source)
     {

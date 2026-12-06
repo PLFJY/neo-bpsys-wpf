@@ -153,9 +153,9 @@ Paddle 文件路径接口依赖 ANSI 编码，模型目录含中文等非 ASCII 
 
 历史帧缓冲同时受时间窗口、帧数和 192 MiB 估算像素预算限制，超过预算先淘汰最旧帧。估算包括 CroppedBitmap 等对象保留的源位图，可能保守地高估共享图像的占用；始终允许保留当前一帧，即使单帧超过预算。停止/完成自动识别、停止捕获和切换捕获源时清空旧缓冲，不改变当前对局上下文过滤与历史补偿识别规则。
 
-Release 构建只检查当前应用版本对应的 tag，不会获取最新 release。GitHub 是正式构建和发布来源；开发者可把同 tag 的 `SmartBpModuleManifest.json` 与 `SmartBpModule.7z` 手动同步到 GitCode。GitCode 和 GitHub 地址分别由宿主集中构造为 `https://gitcode.com/PLFJY/neo-bpsys-wpf/releases/download/{tag}/{assetName}` 与 `https://github.com/PLFJY/neo-bpsys-wpf/releases/download/{tag}/{assetName}`；tag 与文件名各自进行一次 URI 路径段编码，`+` 编为 `%2B`，不会读取 latest 或其他 tag。
+Release 构建只检查当前应用版本对应的 tag，不会获取最新 release。GitHub 是正式构建和发布来源；开发者需把同 tag 的 `SmartBpModuleManifest.json`、`SmartBpModuleManifest.json.sig` 与 `SmartBpModule.7z` 字节一致地手动同步到 GitCode。Manifest 签名使用宿主嵌入的固定 P-256 公钥离线验证。GitCode 和 GitHub 地址分别由宿主集中构造为 `https://gitcode.com/PLFJY/neo-bpsys-wpf/releases/download/{tag}/{assetName}` 与 `https://github.com/PLFJY/neo-bpsys-wpf/releases/download/{tag}/{assetName}`；tag 与文件名各自进行一次 URI 路径段编码，`+` 编为 `%2B`，不会读取 latest 或其他 tag。
 
-`SmartBpReleaseAssetCoordinator` 按清单与归档分别应用来源顺序。明确简体中文文化（`zh-CN`、`zh-Hans`、`zh-Hans-*`、`zh-CHS`、`zh-SG`、`zh-MY`）依次尝试 GitCode、用户配置的 GitHub 镜像、预设镜像、GitHub；其他语言先尝试 GitHub、GitCode，再尝试备用镜像。所有公开清单来源失败后才访问现有 Workers 清单兜底。清单请求限时 6 秒、最大 8 MiB；有效结果在进程内缓存 2 分钟并合并并发请求。清单必须匹配组件 ID、当前 ABI/RID/入口、应用版本要求、归档名称、正大小与 SHA-256，资产 URL 必须是当前 tag 对应的 GitHub 正式地址。
+`SmartBpReleaseAssetCoordinator` 按清单与归档分别应用来源顺序。明确简体中文文化（`zh-CN`、`zh-Hans`、`zh-Hans-*`、`zh-CHS`、`zh-SG`、`zh-MY`）依次尝试 GitCode、用户配置的 GitHub 镜像、预设镜像、GitHub；其他语言先尝试 GitHub、GitCode，再尝试备用镜像。所有公开清单来源失败后才访问现有 Workers 清单兜底。新发布的清单与分离签名都来自同一来源，签名无效、缺失或 tag 不符时拒绝该来源；未签名的旧清单仅允许从 GitHub 正式直连来源走兼容路径。清单请求限时 6 秒、最大 8 MiB；有效结果在进程内缓存 2 分钟并合并并发请求。清单必须匹配组件 ID、当前 ABI/RID/入口、应用版本要求、归档名称、正大小与 SHA-256，资产 URL 必须是当前 tag 对应的 GitHub 正式地址。
 
 归档每个来源最多尝试 3 次：首次使用 4 分片并发，失败后改为单连接重试，并按 500/1000 ms 退避；用户取消会结束清单、重试等待、来源切换、下载、校验、解压与安装准备。每个来源有独立 partial 目录，缓存身份包含 tag、文件名、大小和 SHA-256。完整归档只有大小和 SHA-256 均通过后才进入已验证缓存。下载缓存与解压工作区位于所选模块目标的同卷私有兄弟目录，不进入活动模块或所有权清单。解压前估算目标卷空间，候选目录准备时再按实际大小校验空间。
 

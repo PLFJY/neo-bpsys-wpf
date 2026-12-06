@@ -9,152 +9,332 @@ on:
         default: release
         type: choice
         options:
-        - release
-        - beta
-        - preview
+          - release
+          - beta
+          - preview
 
 run-name: Build and draft ${{ inputs.release_channel }}
 
+# Serializes Release/Beta/Preview version decisions and avoids racing the main-to-dev rebase.
+concurrency:
+  group: branch-maintenance-${{ github.repository }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
 jobs:
+  prepare_release:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    outputs:
+      final_sha: ${{ steps.finish.outputs.final_sha }}
+      target_branch: ${{ steps.finish.outputs.target_branch }}
+      needs_bump: ${{ steps.version.outputs.needs_bump }}
+      module_version: ${{ steps.version.outputs.module_version }}
+      previous_version: ${{ steps.version.outputs.previous_version }}
+      baseline_tag: ${{ steps.version.outputs.baseline_tag }}
+      reason: ${{ steps.version.outputs.reason }}
+
+    steps:
+      - name: Validate release ref
+        shell: pwsh
+        run: |
+          if ('${{ github.ref_type }}' -ne 'branch') { throw 'Release workflow must be run from a branch, not a tag or other ref.' }
+          if ('${{ github.ref_name }}' -notin @('main', 'dev')) { throw 'Only main and dev are supported release target branches.' }
+          if ('${{ inputs.release_channel }}' -notin @('release', 'beta', 'preview')) { throw 'Unsupported release channel.' }
+
+      - name: Checkout the current target branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Refresh target branch and release tags
+        id: target
+        shell: pwsh
+        run: |
+          git fetch --prune origin "refs/heads/${{ github.ref_name }}:refs/remotes/origin/${{ github.ref_name }}" --tags
+          if ($LASTEXITCODE -ne 0) { throw 'Could not fetch current target branch and release tags.' }
+          $sha = (git rev-parse "origin/${{ github.ref_name }}").Trim()
+          if ($LASTEXITCODE -ne 0 -or $sha -notmatch '^[0-9a-fA-F]{40}$') { throw 'Could not resolve the current target branch commit.' }
+          git checkout --detach $sha
+          if ($LASTEXITCODE -ne 0) { throw 'Could not checkout the current target branch commit.' }
+          "source_sha=$sha" >> $env:GITHUB_OUTPUT
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Test release version policy
+        shell: pwsh
+        run: python -m unittest tools.tests.test_prepare_release
+
+      - name: Compare SmartBP release inputs and prepare version
+        id: version
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          python tools/prepare_release.py
+          --repository '${{ github.repository }}'
+          --target-commit '${{ steps.target.outputs.source_sha }}'
+          --target-branch '${{ github.ref_name }}'
+          --channel '${{ inputs.release_channel }}'
+
+      - name: Require GitHub App credentials when a version PR is needed
+        if: steps.version.outputs.needs_bump == 'true'
+        shell: pwsh
+        env:
+          SMARTBP_APP_ID: ${{ secrets.SMARTBP_APP_ID }}
+          SMARTBP_APP_PRIVATE_KEY: ${{ secrets.SMARTBP_APP_PRIVATE_KEY }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SMARTBP_APP_ID) -or [string]::IsNullOrWhiteSpace($env:SMARTBP_APP_PRIVATE_KEY)) {
+            throw 'A SmartBP ModuleVersion bump is required. Configure SMARTBP_APP_ID and SMARTBP_APP_PRIVATE_KEY GitHub Actions secrets for a GitHub App with Contents: Read and write, Pull requests: Read and write, Checks: Read, and Commit statuses: Read on this repository.'
+          }
+
+      - name: Create GitHub App installation token
+        id: app-token
+        if: steps.version.outputs.needs_bump == 'true'
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.SMARTBP_APP_ID }}
+          private-key: ${{ secrets.SMARTBP_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: neo-bpsys-wpf
+          permission-contents: write
+          permission-pull-requests: write
+          permission-checks: read
+          permission-statuses: read
+
+      - name: Create or update the ModuleVersion pull request
+        id: version-pr
+        if: steps.version.outputs.needs_bump == 'true'
+        uses: peter-evans/create-pull-request@v8
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          base: ${{ github.ref_name }}
+          branch: codex/smartbp-module-version-${{ github.ref_name }}
+          add-paths: neo-bpsys-wpf.SmartBp.Module/component.json.template
+          commit-message: "chore(smartbp): bump module version to ${{ steps.version.outputs.module_version }}"
+          title: "chore(smartbp): bump module version to ${{ steps.version.outputs.module_version }}"
+          body: |
+            Automated SmartBP module version update for the ${{ inputs.release_channel }} release channel.
+
+            - Previous ModuleVersion: `${{ steps.version.outputs.previous_version }}`
+            - New ModuleVersion: `${{ steps.version.outputs.module_version }}`
+            - Comparison baseline: `${{ steps.version.outputs.baseline_tag }}`
+            - Target branch: `${{ github.ref_name }}`
+            - SmartBP release input fingerprint: `${{ steps.version.outputs.target_fingerprint }}`
+            - Reason: ${{ steps.version.outputs.reason }}
+
+      - name: Wait for required checks and merge the version pull request
+        id: merge
+        if: steps.version.outputs.needs_bump == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          $prNumber = '${{ steps.version-pr.outputs.pull-request-number }}'
+          if ([string]::IsNullOrWhiteSpace($prNumber)) { throw 'The version update did not produce a pull request number.' }
+          gh pr checks $prNumber --required --watch --fail-fast
+          if ($LASTEXITCODE -ne 0) { throw 'The version pull request checks failed or did not complete before the job timeout.' }
+          gh pr merge $prNumber --merge --delete-branch
+          if ($LASTEXITCODE -ne 0) { throw 'The version pull request could not be merged under the repository rules. No admin or bypass merge was attempted.' }
+          $mergeInfo = gh pr view $prNumber --json state,mergeCommit
+          if ($LASTEXITCODE -ne 0) { throw 'Could not read the merged version pull request commit.' }
+          $parsed = $mergeInfo | ConvertFrom-Json
+          if ($parsed.state -ne 'MERGED' -or $parsed.mergeCommit.oid -notmatch '^[0-9a-fA-F]{40}$') { throw 'The version pull request has no verified merge commit.' }
+          "final_sha=$($parsed.mergeCommit.oid)" >> $env:GITHUB_OUTPUT
+
+      - name: Resolve the final source commit
+        id: finish
+        shell: pwsh
+        env:
+          MERGED_SHA: ${{ steps.merge.outputs.final_sha }}
+          SOURCE_SHA: ${{ steps.target.outputs.source_sha }}
+          TARGET_BRANCH: ${{ github.ref_name }}
+          NEEDS_BUMP: ${{ steps.version.outputs.needs_bump }}
+          TARGET_FINGERPRINT: ${{ steps.version.outputs.target_fingerprint }}
+          EXPECTED_MODULE_VERSION: ${{ steps.version.outputs.module_version }}
+        run: |
+          $sha = if ($env:NEEDS_BUMP -eq 'true') { $env:MERGED_SHA } else { $env:SOURCE_SHA }
+          if ($sha -notmatch '^[0-9a-fA-F]{40}$') { throw 'Release preparation did not provide a full final source SHA.' }
+          if ($env:NEEDS_BUMP -eq 'true') {
+            git fetch --no-tags origin "refs/heads/$($env:TARGET_BRANCH):refs/remotes/origin/$($env:TARGET_BRANCH)"
+            if ($LASTEXITCODE -ne 0) { throw 'Could not refresh the target branch after merging the ModuleVersion pull request.' }
+          }
+          git cat-file -e "$sha^{commit}"
+          if ($LASTEXITCODE -ne 0) { throw 'The final release source commit is not available after version preparation.' }
+          $templatePath = 'neo-bpsys-wpf.SmartBp.Module/component.json.template'
+          $templateJson = git show "${sha}:$templatePath"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not read component.json.template from the final release source commit.' }
+          $component = ($templateJson -join "`n") | ConvertFrom-Json
+          if ($component.ModuleVersion -ne $env:EXPECTED_MODULE_VERSION) {
+            throw "The final source ModuleVersion '$($component.ModuleVersion)' differs from the prepared version '$($env:EXPECTED_MODULE_VERSION)'."
+          }
+          $finalFingerprint = & .\tools\Get-SmartBpInputFingerprint.ps1 -RepositoryRoot (Get-Location).Path -Commit $sha
+          if ($LASTEXITCODE -ne 0 -or $finalFingerprint -notmatch '^[0-9a-fA-F]{64}$') { throw 'Could not fingerprint SmartBP release inputs from the final source commit.' }
+          if ($finalFingerprint -ne $env:TARGET_FINGERPRINT) {
+            throw 'SmartBP release inputs changed while the version pull request was being prepared. No release was built; rerun the workflow on the updated target branch.'
+          }
+          "final_sha=$sha" >> $env:GITHUB_OUTPUT
+          "target_branch=$($env:TARGET_BRANCH)" >> $env:GITHUB_OUTPUT
+
   build_and_draft_release:
+    needs: prepare_release
+    runs-on: windows-latest
+    timeout-minutes: 180
     env:
-      PROJ_PATH: ./neo-bpsys-wpf/neo-bpsys-wpf.csproj
       INSTALLER_OUTPUT: ./build/neo-bpsys-wpf_Installer.exe
       INSTALLER_SHA256_OUTPUT: ./build/neo-bpsys-wpf_Installer.exe.sha256
       FULL_INSTALLER_OUTPUT: ./build/neo-bpsys-wpf_Installer_full.exe
       FULL_INSTALLER_SHA256_OUTPUT: ./build/neo-bpsys-wpf_Installer_full.exe.sha256
       SMARTBP_MODULE_OUTPUT: ./build/SmartBpModule.7z
       SMARTBP_MODULE_MANIFEST_OUTPUT: ./build/SmartBpModuleManifest.json
-
-    runs-on: windows-latest
+      SMARTBP_MODULE_SIGNATURE_OUTPUT: ./build/SmartBpModuleManifest.json.sig
+      RELEASE_ASSETS_MANIFEST_OUTPUT: ./build/ReleaseAssets.json
+      RELEASE_ASSETS_SIGNATURE_OUTPUT: ./build/ReleaseAssets.json.sig
 
     steps:
-    - name: Checkout
-      uses: actions/checkout@v4
-      with:
-        fetch-depth: 1
-        submodules: recursive
+      - name: Checkout the exact prepared source commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare_release.outputs.final_sha }}
+          fetch-depth: 0
+          submodules: recursive
 
-    - name: Install .NET 10
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: 10.0.x
-
-    - name: Setup Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: 24
-
-    - name: Setup pnpm
-      uses: pnpm/action-setup@v4
-      with:
-        version: 10.33.3
-        run_install: false
-
-    - name: Resolve build options
-      id: build_options
-      shell: pwsh
-      run: |
-        $channel = "${{ inputs.release_channel }}"
-
-        $options = @{
-          release = @{
-            Configuration = "Release"
-            ReleaseNamePrefix = "Release"
-            Prerelease = "false"
+      - name: Confirm signing key is configured
+        shell: pwsh
+        env:
+          SMARTBP_RELEASE_SIGNING_PRIVATE_KEY_PEM: ${{ secrets.SMARTBP_RELEASE_SIGNING_PRIVATE_KEY_PEM }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SMARTBP_RELEASE_SIGNING_PRIVATE_KEY_PEM)) {
+            throw 'Configure SMARTBP_RELEASE_SIGNING_PRIVATE_KEY_PEM before creating trusted release assets. The private key stays in Actions Secrets and is never stored in the repository.'
           }
-          beta = @{
-            Configuration = "Beta"
-            ReleaseNamePrefix = "Beta"
-            Prerelease = "true"
+
+      - name: Install .NET 10
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10.33.3
+          run_install: false
+
+      - name: Resolve build options
+        id: build_options
+        shell: pwsh
+        run: |
+          $options = @{
+            release = @{ Configuration = 'Release'; ReleaseNamePrefix = 'Release'; Prerelease = 'false' }
+            beta = @{ Configuration = 'Beta'; ReleaseNamePrefix = 'Beta'; Prerelease = 'true' }
+            preview = @{ Configuration = 'Preview'; ReleaseNamePrefix = 'Preview'; Prerelease = 'true' }
           }
-          preview = @{
-            Configuration = "Preview"
-            ReleaseNamePrefix = "Preview"
-            Prerelease = "true"
+          $channel = '${{ inputs.release_channel }}'
+          if (-not $options.ContainsKey($channel)) { throw "Unsupported release channel: $channel" }
+          $selected = $options[$channel]
+          "configuration=$($selected.Configuration)" >> $env:GITHUB_OUTPUT
+          "release_name_prefix=$($selected.ReleaseNamePrefix)" >> $env:GITHUB_OUTPUT
+          "is_prerelease=$($selected.Prerelease)" >> $env:GITHUB_OUTPUT
+
+      - name: Build signed installers and SmartBP module
+        shell: pwsh
+        env:
+          SMARTBP_RELEASE_SIGNING_PRIVATE_KEY_PEM: ${{ secrets.SMARTBP_RELEASE_SIGNING_PRIVATE_KEY_PEM }}
+        run: .\build.ps1 -Configuration ${{ steps.build_options.outputs.configuration }}
+
+      - name: Verify release assets and source identity
+        shell: pwsh
+        run: .\tools\Verify-ReleaseArtifacts.ps1 -BuildRoot .\build -ExpectedCommit '${{ needs.prepare_release.outputs.final_sha }}'
+
+      - name: Resolve release tag and reject conflicting published tags
+        id: release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EXPECTED_SHA: ${{ needs.prepare_release.outputs.final_sha }}
+        run: |
+          $version = (Get-Item '${{ env.INSTALLER_OUTPUT }}').VersionInfo.ProductVersion.Trim()
+          if ([string]::IsNullOrWhiteSpace($version)) { throw 'The installer has no ProductVersion release tag.' }
+          $remote = git ls-remote origin "refs/tags/$version" "refs/tags/$version^{}"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the remote release tag.' }
+          $tagRows = @($remote | ForEach-Object { ($_ -split '\s+')[0] })
+          if ($tagRows.Count -gt 0 -and $tagRows[-1] -ne $env:EXPECTED_SHA) {
+            throw "Release tag '$version' already points to another commit. Refusing to overwrite it."
           }
-        }
-
-        if (-not $options.ContainsKey($channel)) {
-          throw "Unsupported release channel: $channel"
-        }
-
-        $selected = $options[$channel]
-        echo "configuration=$($selected.Configuration)" >> $env:GITHUB_OUTPUT
-        echo "release_name_prefix=$($selected.ReleaseNamePrefix)" >> $env:GITHUB_OUTPUT
-        echo "is_prerelease=$($selected.Prerelease)" >> $env:GITHUB_OUTPUT
-
-    - name: Build And Pack Installer
-      shell: pwsh
-      run: .\build.ps1 -Configuration ${{ steps.build_options.outputs.configuration }}
-
-    - name: Get Version
-      shell: pwsh
-      run : |
-        $file = "${{ env.INSTALLER_OUTPUT }}"
-        $version = (Get-Item $file).VersionInfo.ProductVersion.Trim()
-        echo "VERSION=$version" >> $env:GITHUB_ENV
-
-    - name: Upload artifacts
-      uses: actions/upload-artifact@v4
-      with:
-        name: neo-bpsys-wpf-${{ inputs.release_channel }}-assets
-        path: |
-          ${{ env.INSTALLER_OUTPUT }}
-          ${{ env.INSTALLER_SHA256_OUTPUT }}
-          ${{ env.FULL_INSTALLER_OUTPUT }}
-          ${{ env.FULL_INSTALLER_SHA256_OUTPUT }}
-          ${{ env.SMARTBP_MODULE_OUTPUT }}
-          ${{ env.SMARTBP_MODULE_MANIFEST_OUTPUT }}
-
-    - name: Generate release body
-      shell: pwsh
-      run: |
-        $out = "release_body.md"
-        $installerHash = [System.IO.File]::ReadAllText("${{ env.INSTALLER_SHA256_OUTPUT }}").Trim()
-        $fullInstallerHash = [System.IO.File]::ReadAllText("${{ env.FULL_INSTALLER_SHA256_OUTPUT }}").Trim()
-        $moduleManifest = [System.IO.File]::ReadAllText("${{ env.SMARTBP_MODULE_MANIFEST_OUTPUT }}") | ConvertFrom-Json
-        $moduleHash = $moduleManifest.Asset.Sha256
-
-        foreach ($artifactHash in @($installerHash, $fullInstallerHash, $moduleHash)) {
-          if ($artifactHash -notmatch '^[0-9a-fA-F]{64}$') {
-            throw "Invalid SHA-256 value in release artifacts: '$artifactHash'"
+          $existingRelease = gh release view $version --json isDraft,publishedAt 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            $releaseInfo = $existingRelease | ConvertFrom-Json
+            if (-not $releaseInfo.isDraft) { throw "Release '$version' is already published. Automatic workflow only updates Draft Releases." }
           }
-        }
+          elseif ($LASTEXITCODE -ne 1) { throw 'Could not inspect an existing Release with gh CLI.' }
+          "VERSION=$version" >> $env:GITHUB_ENV
+          "tag=$version" >> $env:GITHUB_OUTPUT
 
-        $lines = @(
-          "## ✨ New Feature",
-          "",
-          "## 🔧 Bug Fix and Improvement",
-          "",
-          "## ✅ To-do",
-          "",
-          "---",
-          "",
-          "## 📦 Build Artifact Hash",
-          "",
-          "| Artifact | SHA-256 |",
-          "|----------|---------|",
-          "| neo-bpsys-wpf_Installer.exe | ``$installerHash`` |",
-          "| neo-bpsys-wpf_Installer_full.exe | ``$fullInstallerHash`` |",
-          "| SmartBpModule.7z | ``$moduleHash`` |"
-        )
-        [System.IO.File]::WriteAllLines($out, [string[]]$lines, [System.Text.UTF8Encoding]::new($false))
+      - name: Upload build artifact bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: neo-bpsys-wpf-${{ inputs.release_channel }}-assets
+          path: |
+            ${{ env.INSTALLER_OUTPUT }}
+            ${{ env.INSTALLER_SHA256_OUTPUT }}
+            ${{ env.FULL_INSTALLER_OUTPUT }}
+            ${{ env.FULL_INSTALLER_SHA256_OUTPUT }}
+            ${{ env.SMARTBP_MODULE_OUTPUT }}
+            ${{ env.SMARTBP_MODULE_MANIFEST_OUTPUT }}
+            ${{ env.SMARTBP_MODULE_SIGNATURE_OUTPUT }}
+            ${{ env.RELEASE_ASSETS_MANIFEST_OUTPUT }}
+            ${{ env.RELEASE_ASSETS_SIGNATURE_OUTPUT }}
+          if-no-files-found: error
 
-    - name: Draft Release
-      uses: softprops/action-gh-release@v2
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        draft: true
-        tag_name: ${{ env.VERSION }}
-        files: |
-          ${{ env.INSTALLER_OUTPUT }}
-          ${{ env.INSTALLER_SHA256_OUTPUT }}
-          ${{ env.FULL_INSTALLER_OUTPUT }}
-          ${{ env.FULL_INSTALLER_SHA256_OUTPUT }}
-          ${{ env.SMARTBP_MODULE_OUTPUT }}
-          ${{ env.SMARTBP_MODULE_MANIFEST_OUTPUT }}
-        name: ${{ steps.build_options.outputs.release_name_prefix }}-${{ env.VERSION }}
-        body_path: release_body.md
-        prerelease: ${{ steps.build_options.outputs.is_prerelease }}
+      - name: Generate release body
+        shell: pwsh
+        run: |
+          $manifest = Get-Content '${{ env.RELEASE_ASSETS_MANIFEST_OUTPUT }}' -Raw | ConvertFrom-Json
+          $lines = @(
+            '## ✨ New Feature', '',
+            '## 🔧 Bug Fix and Improvement', '',
+            '## ✅ To-do', '', '---', '',
+            '## 📦 Signed Build Artifact Hash', '',
+            '| Artifact | SHA-256 |', '|----------|---------|'
+          )
+          foreach ($asset in $manifest.Assets) { $lines += "| $($asset.Name) | ``$($asset.Sha256)`` |" }
+          $lines += ''
+          $lines += "SmartBP ModuleVersion: ``$($manifest.ModuleVersion)``"
+          $lines += "Runtime ABI: ``$($manifest.RuntimeAbiVersion)``"
+          $lines += "Source commit: ``$($manifest.SourceCommit)``"
+          $lines += 'The detached ReleaseAssets.json.sig verifies the publisher signature.'
+          [System.IO.File]::WriteAllLines('release_body.md', [string[]]$lines, [System.Text.UTF8Encoding]::new($false))
+
+      - name: Create or update Draft Release
+        uses: softprops/action-gh-release@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          draft: true
+          tag_name: ${{ steps.release.outputs.tag }}
+          target_commitish: ${{ needs.prepare_release.outputs.final_sha }}
+          files: |
+            ${{ env.INSTALLER_OUTPUT }}
+            ${{ env.INSTALLER_SHA256_OUTPUT }}
+            ${{ env.FULL_INSTALLER_OUTPUT }}
+            ${{ env.FULL_INSTALLER_SHA256_OUTPUT }}
+            ${{ env.SMARTBP_MODULE_OUTPUT }}
+            ${{ env.SMARTBP_MODULE_MANIFEST_OUTPUT }}
+            ${{ env.SMARTBP_MODULE_SIGNATURE_OUTPUT }}
+            ${{ env.RELEASE_ASSETS_MANIFEST_OUTPUT }}
+            ${{ env.RELEASE_ASSETS_SIGNATURE_OUTPUT }}
+          name: ${{ steps.build_options.outputs.release_name_prefix }}-${{ steps.release.outputs.tag }}
+          body_path: release_body.md
+          prerelease: ${{ steps.build_options.outputs.is_prerelease }}
