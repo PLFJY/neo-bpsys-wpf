@@ -3,7 +3,6 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 using System.Security.Cryptography;
-using System.Net.Http;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -1201,57 +1200,12 @@ public sealed partial class SmartBpModuleManager
                 return releaseManifest;
             }
 
-            _logger.LogWarning("All configured SmartBP release manifest sources failed. OperationId={OperationId}, Tag={Tag}; trying the existing Workers fallback.", _currentLifecycleOperationId, tag);
-            if (IsModuleDownloadWorkflowActive)
-            {
-                SetModuleDownloadPhase("SmartBpModuleDownloadPhaseManifestFallback");
-                SetModuleDownloadSource("Workers");
-            }
-            return await _releaseAssetCoordinator.FetchWorkersFallbackManifestAsync(tag, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            var githubUrl = ReleaseAssetUrlBuilder.GitHub(tag, ModuleManifestAssetName);
-            var manifest = await TryDownloadModuleManifestAsync(githubUrl, "GitHub Releases");
-            if (manifest != null)
-                return manifest;
-        }
-
-        // Fallback 到 smartbp-module-manifest.plfjy.top
-        var fallbackUrl = $"{ModuleManifestFallbackBaseUrl}?tag={Uri.EscapeDataString(tag)}";
-        cancellationToken.ThrowIfCancellationRequested();
-        return await TryDownloadModuleManifestAsync(fallbackUrl, "fallback manifest proxy");
-    }
-
-    /// <summary>
-    /// 从指定 URL 下载并反序列化 SmartBP 模块 manifest。
-    /// </summary>
-    /// <param name="url">manifest JSON 下载地址。</param>
-    /// <param name="sourceLabel">用于日志的来源标签。</param>
-    /// <returns>成功下载并反序列化时返回 manifest；失败时返回 <see langword="null"/>。</returns>
-    private async Task<SmartBpModuleManifest?> TryDownloadModuleManifestAsync(string url, string sourceLabel)
-    {
-        try
-        {
-            using var httpClient = new HttpClient
-            {
-                MaxResponseContentBufferSize = SmartBpModuleConstants.MaxManifestBytes
-            };
-            httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(AppConstants.AppName);
-            _logger.LogInformation("Downloading SmartBP module manifest from {Source}. Url={Url}", sourceLabel, url);
-            // ResponseContentRead 在无 Content-Length 或分块响应下也执行缓冲区上限；
-            // 不经整份 UTF-16 字符串，解析显式放到后台，避免缓冲命中时占用 UI 线程。
-            using var response = await httpClient.GetAsync(url, HttpCompletionOption.ResponseContentRead).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            await using var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
-            return await Task.Run(async () =>
-                await JsonSerializer.DeserializeAsync<SmartBpModuleManifest>(stream, JsonOptions).ConfigureAwait(false)).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to fetch SmartBP module manifest from {Source}. Url={Url}", sourceLabel, url);
+            _logger.LogWarning("All configured signed SmartBP release manifest sources failed. OperationId={OperationId}, Tag={Tag}; refusing unsigned Workers metadata.", _currentLifecycleOperationId, tag);
             return null;
         }
+
+        _logger.LogError("The signed SmartBP release asset coordinator is not registered; refusing unverified manifest sources. Tag={Tag}", tag);
+        return null;
     }
 
     /// <summary>

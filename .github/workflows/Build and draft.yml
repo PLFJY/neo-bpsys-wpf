@@ -140,10 +140,52 @@ jobs:
         run: |
           $prNumber = '${{ steps.version-pr.outputs.pull-request-number }}'
           if ([string]::IsNullOrWhiteSpace($prNumber)) { throw 'The version update did not produce a pull request number.' }
-          gh pr checks $prNumber --required --watch --fail-fast
-          if ($LASTEXITCODE -ne 0) { throw 'The version pull request checks failed or did not complete before the job timeout.' }
-          gh pr merge $prNumber --merge --delete-branch
-          if ($LASTEXITCODE -ne 0) { throw 'The version pull request could not be merged under the repository rules. No admin or bypass merge was attempted.' }
+          $checksReady = $false
+          $prState = $null
+          $checkText = ''
+          for ($attempt = 1; $attempt -le 120; $attempt++) {
+            $checksPending = $false
+            $checkOutput = gh pr checks $prNumber --required --json name,state,bucket 2>&1
+            $checkExitCode = $LASTEXITCODE
+            $checkText = ($checkOutput | Out-String).Trim()
+
+            if ($checkText.StartsWith('[')) {
+              try { $checks = @($checkText | ConvertFrom-Json -ErrorAction Stop) }
+              catch { throw "Could not parse required check results (exit $checkExitCode): $checkText" }
+              $failedChecks = @($checks | Where-Object { $_.bucket -in @('fail', 'cancel') })
+              if ($failedChecks.Count -gt 0) {
+                $details = ($failedChecks | ForEach-Object { "$($_.name): $($_.state)" }) -join ', '
+                throw "Required checks failed or were cancelled: $details"
+              }
+              $pendingChecks = @($checks | Where-Object { $_.bucket -eq 'pending' })
+              $checksPending = $pendingChecks.Count -gt 0 -or $checkExitCode -eq 8
+              if ($checkExitCode -notin @(0, 8)) {
+                throw "Could not read required checks for PR #$prNumber (exit $checkExitCode): $checkText"
+              }
+            }
+            elseif ($checkExitCode -ne 0 -and $checkText -notmatch 'no checks reported|no required checks reported') {
+              throw "Could not read required checks for PR #$prNumber (exit $checkExitCode): $checkText"
+            }
+
+            $prStateText = gh pr view $prNumber --json mergeStateStatus 2>&1
+            if ($LASTEXITCODE -ne 0) {
+              throw "Could not read the version PR merge state: $(($prStateText | Out-String).Trim())"
+            }
+            $prState = $prStateText | ConvertFrom-Json
+            if ($prState.mergeStateStatus -eq 'CLEAN' -and -not $checksPending) {
+              $checksReady = $true
+              break
+            }
+
+            if ($attempt -lt 120) { Start-Sleep -Seconds 10 }
+          }
+          if (-not $checksReady) {
+            $lastState = if ($prState) { $prState.mergeStateStatus } else { 'unknown' }
+            throw "Required checks did not become merge-ready within 20 minutes. MergeStateStatus=$lastState; last check response=$checkText"
+          }
+          $mergeOutput = gh pr merge $prNumber --merge --delete-branch 2>&1
+          $mergeExitCode = $LASTEXITCODE
+          if ($mergeExitCode -ne 0) { throw "The version pull request could not be merged under the repository rules. No admin or bypass merge was attempted. gh output: $(($mergeOutput | Out-String).Trim())" }
           $mergeInfo = gh pr view $prNumber --json state,mergeCommit
           if ($LASTEXITCODE -ne 0) { throw 'Could not read the merged version pull request commit.' }
           $parsed = $mergeInfo | ConvertFrom-Json
@@ -169,12 +211,11 @@ jobs:
           }
           git cat-file -e "$sha^{commit}"
           if ($LASTEXITCODE -ne 0) { throw 'The final release source commit is not available after version preparation.' }
-          $templatePath = 'neo-bpsys-wpf.SmartBp.Module/component.json.template'
-          $templateJson = git show "${sha}:$templatePath"
-          if ($LASTEXITCODE -ne 0) { throw 'Could not read component.json.template from the final release source commit.' }
-          $component = ($templateJson -join "`n") | ConvertFrom-Json
-          if ($component.ModuleVersion -ne $env:EXPECTED_MODULE_VERSION) {
-            throw "The final source ModuleVersion '$($component.ModuleVersion)' differs from the prepared version '$($env:EXPECTED_MODULE_VERSION)'."
+          $sourceModuleVersion = python .\tools\read_smartbp_module_version.py $sha
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($sourceModuleVersion)) { throw 'Could not read ModuleVersion from the final release source commit.' }
+          $sourceModuleVersion = $sourceModuleVersion.Trim()
+          if ($sourceModuleVersion -ne $env:EXPECTED_MODULE_VERSION) {
+            throw "The final source ModuleVersion '$sourceModuleVersion' differs from the prepared version '$($env:EXPECTED_MODULE_VERSION)'."
           }
           $finalFingerprint = & .\tools\Get-SmartBpInputFingerprint.ps1 -RepositoryRoot (Get-Location).Path -Commit $sha
           if ($LASTEXITCODE -ne 0 -or $finalFingerprint -notmatch '^[0-9a-fA-F]{64}$') { throw 'Could not fingerprint SmartBP release inputs from the final source commit.' }
@@ -257,6 +298,14 @@ jobs:
       - name: Verify release assets and source identity
         shell: pwsh
         run: .\tools\Verify-ReleaseArtifacts.ps1 -BuildRoot .\build -ExpectedCommit '${{ needs.prepare_release.outputs.final_sha }}'
+
+      - name: Upload Full Installer verification diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: neo-bpsys-release-verification-diagnostics
+          path: ./build/release-verification-diagnostics/**
+          if-no-files-found: ignore
 
       - name: Resolve release tag and reject conflicting published tags
         id: release

@@ -89,4 +89,4 @@ Debug 构建下编辑 SmartBP 模块目录不复制模块文件，也不写迁�
 
 正常运行时没有“无包管理器时回退 loose store”的构造路径；旧 *Config-*.json、CustomUi 和缺版本 Config 只进入[启动迁移](../frontend/legacy-fronted-layout-migration.md)，源文件不能因普通切包而清空。已安装资源与字体隔离、URI、安全大小与解压限制以 BPUI 为准。
 
-卸载器以当前执行账户的 `%APPDATA%\neo-bpsys-wpf\SmartBpModuleState.json` 为模块路径来源；HKCU 注册表值仅在与该状态一致时作为诊断，不会回退到注册表或默认目录。安装器会记录执行账户和 AppData，管理员提升时该账户上下文可能与应用日常运行账户不同。只有所有权清单能够证明目录内每个非可变文件均归 SmartBP 管理且不存在 reparse point 时才递归删除模块目录；旧版无清单模块、额外文件或路径别名会被保留。之后仍会单独询问是否删除应用 AppData（含日志、设置）。
+卸载器以当前执行账户的 `%APPDATA%\neo-bpsys-wpf\SmartBpModuleState.json` 为模块路径来源；HKCU 注册表值仅在与该状态一致时作为诊断，不会回退到注册表或默认目录。安装器会记录执行账户和 AppData，管理员提升时该账户上下文可能与应用日常运行账户不同。卸载在取得跨进程 SmartBP 生命周期锁后，按所有权清单删除已确认的程序文件；用户选择保留数据时继续保留 OCR 模型、CUDA Runtime、配置、模块身份及所有未知文件。只有用户明确选择删除时，才清理托管资产清单所列资产及已知应用数据路径；reparse point、未知文件、旧版无清单模块和无法确认的目录会保留。静默卸载固定采用保留用户数据策略。若锁等待超时，模块目录和应用数据都会保留。卸载提示说明删除范围包括日志、自定义 UI、设置、插件、OCR 模型和 Runtime。

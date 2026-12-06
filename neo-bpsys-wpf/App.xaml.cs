@@ -42,6 +42,7 @@ public partial class App : AppBase
     private bool _createdNew;
     private Mutex? _diagnosticMutex;
     private bool _ownsDiagnosticMutex;
+    private SmartBpModuleLifecycleLock? _smartBpModuleLifecycleLock;
     private readonly ApplicationRunDiagnostics _runDiagnostics = new(AppConstants.LogPath);
 
     /// <summary>在 WPF 启动和 Host 构建之前安装同步异常诊断入口。</summary>
@@ -67,6 +68,11 @@ public partial class App : AppBase
 
         if (e.Args.Length == 5 && string.Equals(e.Args[0], "--install-smartbp-offline", StringComparison.Ordinal))
         {
+            if (!TryAcquireSmartBpModuleLifecycleLock(showError: false))
+            {
+                Current.Shutdown(24);
+                return;
+            }
             var exitCode = await RunOfflineSmartBpInstallationAsync(e.Args[1], e.Args[2], e.Args[3], e.Args[4]);
             Current.Shutdown(exitCode);
             return;
@@ -74,6 +80,11 @@ public partial class App : AppBase
 
         if (e.Args.Length == 2 && string.Equals(e.Args[0], "--verify-smartbp-runtime", StringComparison.Ordinal))
         {
+            if (!TryAcquireSmartBpModuleLifecycleLock(showError: false))
+            {
+                Current.Shutdown(24);
+                return;
+            }
             var exitCode = await VerifySmartBpRuntimeAsync(e.Args[1]);
             Current.Shutdown(exitCode);
             return;
@@ -98,6 +109,12 @@ public partial class App : AppBase
             _ = MessageBoxHelper.ShowInfoAsync("程序已在运行\nThe program is already running",
                 "Warning");
             Current.Shutdown();
+            return;
+        }
+
+        if (!TryAcquireSmartBpModuleLifecycleLock(showError: true))
+        {
+            Current.Shutdown(24);
             return;
         }
 
@@ -317,12 +334,48 @@ public partial class App : AppBase
         }
     }
 
+    private bool TryAcquireSmartBpModuleLifecycleLock(bool showError)
+    {
+        try
+        {
+            _smartBpModuleLifecycleLock = SmartBpModuleLifecycleLock.Acquire(TimeSpan.FromMinutes(2));
+            return true;
+        }
+        catch (Exception ex)
+        {
+            FileLoggerProvider.WriteDiagnostic("SmartBpModule", LogLevel.Warning,
+                "SmartBP lifecycle ownership could not be acquired; startup or module mutation was canceled.", ex);
+            if (showError)
+            {
+                _ = MessageBoxHelper.ShowErrorAsync(
+                    $"{I18nHelper.GetLocalizedString(AppI18nDictionaries.Common, "SmartBpLifecycleLockBusy")}\n{ex.Message}");
+            }
+            return false;
+        }
+    }
+
+    private void ReleaseSmartBpModuleLifecycleLock()
+    {
+        var lifecycleLock = _smartBpModuleLifecycleLock;
+        _smartBpModuleLifecycleLock = null;
+        lifecycleLock?.Dispose();
+    }
+
 
 
     protected override void OnExit(ExitEventArgs e)
     {
         if (!_ownsDiagnosticMutex)
         {
+            try
+            {
+                ReleaseSmartBpModuleLifecycleLock();
+            }
+            catch (Exception ex)
+            {
+                FileLoggerProvider.WriteDiagnostic("SmartBpModule", LogLevel.Error,
+                    "Could not release SmartBP lifecycle ownership during helper shutdown.", ex);
+            }
             base.OnExit(e);
             _diagnosticMutex?.Dispose();
             return;
@@ -384,6 +437,15 @@ public partial class App : AppBase
                 _ownsDiagnosticMutex = false;
             }
             _diagnosticMutex?.Dispose();
+            try
+            {
+                ReleaseSmartBpModuleLifecycleLock();
+            }
+            catch (Exception ex)
+            {
+                FileLoggerProvider.WriteDiagnostic("SmartBpModule", LogLevel.Error,
+                    "Could not release SmartBP lifecycle ownership cleanly.", ex);
+            }
         }
     }
 

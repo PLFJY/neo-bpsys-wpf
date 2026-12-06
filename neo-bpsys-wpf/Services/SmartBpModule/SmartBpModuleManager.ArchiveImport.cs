@@ -64,16 +64,33 @@ public sealed partial class SmartBpModuleManager
             || !string.Equals(SmartBpModuleManager.ComputeSha256(archivePath), manifest.Asset.Sha256, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("The offline SmartBP archive does not match its signed size and SHA-256.");
 
-        return await RunLifecycleOperationAsync(
-            "full installer archive import",
-            token => ImportArchiveCoreAsync(
-                archivePath,
-                targetRoot,
-                "FullInstaller",
-                progress: null,
-                expectedRemoteManifest: manifest,
-                cancellationToken: token,
-                activateAfterInstall: false));
+        SmartBpVerifiedArchive? stagedArchive = null;
+        try
+        {
+            if (_releaseAssetCoordinator is not null)
+            {
+                stagedArchive = await _releaseAssetCoordinator.StageVerifiedOfflineArchiveAsync(
+                    archivePath, manifest, AppConstants.AppVersion, targetRoot);
+                archivePath = stagedArchive.ArchivePath;
+            }
+
+            return await RunLifecycleOperationAsync(
+                "full installer archive import",
+                token => ImportArchiveCoreAsync(
+                    archivePath,
+                    targetRoot,
+                    "FullInstaller",
+                    progress: null,
+                    expectedRemoteManifest: manifest,
+                    cancellationToken: token,
+                    stagingParentOverride: stagedArchive?.WorkingRoot,
+                    archiveAlreadyCached: stagedArchive is not null,
+                    activateAfterInstall: false));
+        }
+        finally
+        {
+            stagedArchive?.Dispose();
+        }
     }
 
     /// <summary>

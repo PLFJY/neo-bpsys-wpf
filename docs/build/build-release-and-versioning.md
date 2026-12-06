@@ -109,7 +109,9 @@ GitHub Actions 的 `Build and draft` 只允许从 `main` 或 `dev` 手动触发�
 2. 仅当自动版本 PR 需要写入分支时，配置 `SMARTBP_APP_ID` 与 `SMARTBP_APP_PRIVATE_KEY`。GitHub App 安装范围限于本仓库，权限为 Contents: Read and write、Pull requests: Read and write、Checks: Read、Commit statuses: Read。工作流生成仅持有这些权限的短期安装 token，并只等待必需检查；如果仓库要求的 review 或检查不允许该 App 合并，工作流应失败并由维护者按正常流程处理。
 3. 不需要修改分支保护、自动合并或 Releases 设置，也不配置 GitCode 凭据。
 
-创建 Draft 前的集中校验包含所有签名/摘要与来源信息；另会在 disposable Windows Actions runner 使用 Full Installer 的静默安装命令，将嵌入的模块归档送入生产事务入口，逐文件比对独立 `SmartBpModule.7z`，再由已安装宿主通过正式 `SmartBpModuleManager`、生产 ALC 和模块 DI 完成一次激活。该步骤不执行 OCR 推理或 GPU 硬件矩阵。真实安装 UI、模型和 CUDA 覆盖场景留给 Phase 6。
+创建 Draft 前的集中校验包含所有签名/摘要与来源信息；另会在 disposable Windows Actions runner 使用 Full Installer 的静默安装命令，将嵌入的模块归档送入生产事务入口，逐文件比对独立 `SmartBpModule.7z`，再由已安装宿主通过正式 `SmartBpModuleManager`、生产 ALC 和模块 DI 完成一次激活。安装器和 Runtime Probe 均有超时；校验运行在隔离的 AppData 下，失败时保留安装日志、应用日志和事务状态供 CI Artifact 下载，成功时清理隔离数据。该步骤不执行 OCR 推理或 GPU 硬件矩阵。
+
+本机可对临时构建的已签名资产显式运行 `pwsh -File tools/Verify-ReleaseArtifacts.ps1 -BuildRoot <本地构建目录> -ExpectedCommit <40 位源码 SHA> -AllowLocalEndToEnd`。本地模式把应用、AppData 与临时文件放在 `%TEMP%` 验收目录下，并在 `%LOCALAPPDATA%` 创建唯一 SmartBP 模块验收目录（成功后清理，失败时保留）；该目录避开安装器禁止的 `%TEMP%` 模块目标。宿主通过进程环境变量 `NEO_BPSYS_APPDATA_ROOT` 显式选择本次隔离数据根，因为 Windows 的 `Environment.SpecialFolder.ApplicationData` 不随 `APPDATA` 环境变量重定向。它仍执行 Full Installer 事务入口、归档逐文件比对和生产 Runtime Probe；只应对隔离的本地测试包或一次性环境使用。制作本地测试安装包时可去掉安装器的注册表关联等机器范围动作。该校验不创建或发布 Release；CI 仍在 disposable Windows Actions runner 上运行，无需 `-AllowLocalEndToEnd`。
 
 ## Draft 发布与 GitCode 同步清单
 
@@ -152,7 +154,7 @@ Installer/build_Installer_full.iss
 build/neo-bpsys-wpf_Installer_full.exe
 ```
 
-安装包允许 x64 compatible 架构，lite 安装包复制 publish 目录全部内容和 LICENSE。full 安装包额外携带 SmartBP 压缩包、外部 Manifest 和签名，提供模块安装路径页面；安装完成后调用正在安装用户的宿主 CLI 事务入口。安装阶段沿用既有目录安全、Pending 恢复、模型/CUDA 资产和 LKG 保护。两份安装器共用 `SmartBpModuleOwnership.issinc`：拒绝系统目录、驱动器根目录、安装目录、AppData、Temp、reparse point 和不安全重叠；目标仅接受不存在、空目录或有 SmartBP 证据的目录。卸载只删除所有权清单证明每个非可变文件均受管理且无 reparse point 的模块目录，旧版无清单目录和未知文件会保留。HKCU 路径不作为无状态文件时的删除回退，日志会记录安装/卸载账户及 AppData；卸载的数据删除提示明确指向当前 Windows 账户。`InitializeSetup` 调用 `Dependency_AddDotNet100Desktop`，依赖脚本检查 `Microsoft.WindowsDesktop.App` 10.0.9 或更高修订。
+安装包允许 x64 compatible 架构，lite 安装包复制 publish 目录全部内容和 LICENSE。full 安装包额外携带 SmartBP 压缩包、外部 Manifest 和签名，提供模块安装路径页面；安装完成后调用正在安装用户的宿主 CLI 事务入口。模块归档先暂存在所选模块目标卷，再由宿主复制到同卷已验证缓存并删除安装器副本；开始复制前按归档、缓存、解压与事务回滚需求预检目标卷空间，空间不足时明确停止。安装阶段沿用既有目录安全、Pending 恢复、模型/CUDA 资产和 LKG 保护。两份安装器共用 `SmartBpModuleOwnership.issinc`：拒绝系统目录、驱动器根目录、安装目录、AppData、Temp、reparse point 和不安全重叠；目标仅接受不存在、空目录或有 SmartBP 证据的目录。应用/离线安装/卸载共用跨进程 SmartBP 生命周期锁；等待超时会保留模块和数据并记录诊断。卸载仅删除所有权清单确认的程序文件；明确同意删除数据时再按托管资产清单清理 OCR/CUDA 资产。选择保留时留下用户资产和模块身份，未知文件、旧版无清单目录和路径别名始终保留。HKCU 路径不作为无状态文件时的删除回退，日志会记录安装/卸载账户及 AppData；卸载的数据删除提示明确指向当前 Windows 账户。`InitializeSetup` 调用 `Dependency_AddDotNet100Desktop`，依赖脚本检查 `Microsoft.WindowsDesktop.App` 10.0.9 或更高修订。
 
 ## 构建配置
 

@@ -17,6 +17,21 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+try:
+    from .smartbp_component import (
+        ComponentManifestError,
+        read_component_version,
+        read_version_at as read_component_version_at,
+        replace_top_level_string_field,
+    )
+except ImportError:  # Direct execution from the tools directory.
+    from smartbp_component import (
+        ComponentManifestError,
+        read_component_version,
+        read_version_at as read_component_version_at,
+        replace_top_level_string_field,
+    )
+
 ROOT = Path(__file__).resolve().parents[1]
 FINGERPRINT_SCRIPT = ROOT / "tools" / "Get-SmartBpInputFingerprint.ps1"
 TEMPLATE_PATH = "neo-bpsys-wpf.SmartBp.Module/component.json.template"
@@ -86,31 +101,23 @@ def get_fingerprint(commit: str) -> str:
 
 
 def read_version_at(commit: str) -> str:
-    for path in (TEMPLATE_PATH, "neo-bpsys-wpf.SmartBp.Module/component.json"):
-        result = subprocess.run(["git", "show", f"{commit}:{path}"], cwd=ROOT, capture_output=True)
-        if result.returncode:
-            continue
-        try:
-            data = json.loads(result.stdout.decode("utf-8-sig"))
-            version = str(data.get("ModuleVersion", "")).strip()
-            if version:
-                parse_version(version)
-                return version
-        except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
-            continue
-    raise RuntimeError(f"Release commit {commit} has no readable SmartBP ModuleVersion source file.")
+    try:
+        version = read_component_version_at(ROOT, commit)
+        parse_version(version)
+        return version
+    except (ComponentManifestError, ValueError) as error:
+        raise RuntimeError(f"Release commit {commit} has no valid SmartBP ModuleVersion source: {error}") from error
 
 
 def api_json(url: str, token: str) -> Any:
-    request = urllib.request.Request(
-        url,
-        headers={
-            "Accept": "application/vnd.github+json",
-            "Authorization": f"Bearer {token}",
-            "User-Agent": "neo-bpsys-wpf-smartbp-release-automation",
-            "X-GitHub-Api-Version": "2022-11-28",
-        },
-    )
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "neo-bpsys-wpf-smartbp-release-automation",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    request = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(request, timeout=30) as response:
         return json.loads(response.read())
 
@@ -136,18 +143,25 @@ def actual_commit(release: dict[str, Any], token: str, repository: str) -> str:
         if re.fullmatch(r"[0-9a-fA-F]{40}", resolved):
             return resolved.lower()
 
+        try:
+            reference = api_json(
+                f"https://api.github.com/repos/{repository}/git/ref/tags/{urllib.parse.quote(tag, safe='')}", token
+            )
+            for _ in range(8):
+                target_object = reference.get("object") or {}
+                sha = str(target_object.get("sha", ""))
+                object_type = str(target_object.get("type", ""))
+                if object_type == "commit" and re.fullmatch(r"[0-9a-fA-F]{40}", sha):
+                    return sha.lower()
+                if object_type != "tag" or not re.fullmatch(r"[0-9a-fA-F]{40}", sha):
+                    break
+                reference = api_json(f"https://api.github.com/repos/{repository}/git/tags/{sha}", token)
+        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, ValueError, AttributeError):
+            pass
+
     target = str(release.get("target_commitish", ""))
     if re.fullmatch(r"[0-9a-fA-F]{40}", target):
         return target.lower()
-    if target:
-        encoded = urllib.parse.quote(target, safe="")
-        try:
-            value = api_json(f"https://api.github.com/repos/{repository}/commits/{encoded}", token)
-            sha = str(value.get("sha", ""))
-            if re.fullmatch(r"[0-9a-fA-F]{40}", sha):
-                return sha.lower()
-        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, ValueError):
-            pass
     raise RuntimeError(
         f"Release '{tag}' contains SmartBpModule.7z but its actual tag commit cannot be resolved. "
         "The release history is ambiguous, so version preparation is blocked."
@@ -204,19 +218,25 @@ def decide_version(current: str, fingerprint: str, history: list[ReleaseRecord],
 
 
 def read_current_version() -> str:
-    data = json.loads((ROOT / TEMPLATE_PATH).read_text(encoding="utf-8-sig"))
-    version = str(data.get("ModuleVersion", "")).strip()
-    parse_version(version)
-    return version
+    path = ROOT / TEMPLATE_PATH
+    try:
+        version = read_component_version(path.read_text(encoding="utf-8"), is_template=True, source=str(path))
+        parse_version(version)
+        return version
+    except (ComponentManifestError, UnicodeDecodeError, ValueError) as error:
+        raise RuntimeError(f"Could not read ModuleVersion from {path}: {error}") from error
 
 
 def write_version(version: str) -> None:
+    parse_version(version)
     path = ROOT / TEMPLATE_PATH
-    content = path.read_text(encoding="utf-8-sig")
-    pattern = re.compile(r'("ModuleVersion"\s*:\s*")[^"]+(")')
-    updated, count = pattern.subn(lambda match: match.group(1) + version + match.group(2), content, count=1)
-    if count != 1:
-        raise RuntimeError("Could not update exactly one ModuleVersion field in component.json.template.")
+    content = path.read_text(encoding="utf-8")
+    # Validate the old value before changing the only permitted field.
+    read_component_version(content, is_template=True, source=str(path))
+    try:
+        updated = replace_top_level_string_field(content, "ModuleVersion", version)
+    except ComponentManifestError as error:
+        raise RuntimeError(f"Could not update ModuleVersion in {path}: {error}") from error
     path.write_text(updated, encoding="utf-8", newline="")
 
 
@@ -235,8 +255,7 @@ def main() -> int:
     if not re.fullmatch(r"[0-9a-fA-F]{40}", args.target_commit):
         raise RuntimeError("Release preparation requires a full source commit SHA.")
     if not args.github_token:
-        raise RuntimeError("GITHUB_TOKEN is required to compare published and draft GitHub releases.")
-
+        raise RuntimeError("GITHUB_TOKEN is required to include private drafts in release history safely.")
     releases = get_history(args.repository, args.github_token)
     current_version = read_current_version()
     target_fingerprint = get_fingerprint(args.target_commit)

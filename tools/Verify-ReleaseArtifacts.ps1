@@ -1,7 +1,8 @@
 #Requires -Version 7.0
 param(
     [Parameter(Mandatory)] [string] $BuildRoot,
-    [Parameter(Mandatory)] [ValidatePattern('^[0-9a-fA-F]{40}$')] [string] $ExpectedCommit
+    [Parameter(Mandatory)] [ValidatePattern('^[0-9a-fA-F]{40}$')] [string] $ExpectedCommit,
+    [Parameter()] [switch] $AllowLocalEndToEnd
 )
 
 Set-StrictMode -Version Latest
@@ -11,6 +12,17 @@ $BuildRoot = [System.IO.Path]::GetFullPath($BuildRoot)
 
 function Get-Sha256([string] $Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+
+function Start-ProcessWithTimeout([string] $FilePath, [string] $Arguments, [int] $TimeoutSeconds, [hashtable] $Environment) {
+    $process = Start-Process -FilePath $FilePath -ArgumentList $Arguments -PassThru -Environment $Environment
+    if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
+        try { $process.Kill($true) } catch { }
+        try { $null = $process.WaitForExit(10000) } catch { }
+        throw "Process '$FilePath' exceeded its $TimeoutSeconds second verification timeout (PID $($process.Id))."
+    }
+    $process.Refresh()
+    return $process
 }
 
 function Assert-SignedBytes([byte[]] $Bytes, [string] $SignaturePath, [string] $Description) {
@@ -66,9 +78,7 @@ $externalModuleManifestPath = Join-Path $BuildRoot 'SmartBpModuleManifest.json'
 $moduleManifestBytes = [System.IO.File]::ReadAllBytes($externalModuleManifestPath)
 Assert-SignedBytes $moduleManifestBytes (Join-Path $BuildRoot 'SmartBpModuleManifest.json.sig') 'SmartBP module manifest'
 $component = Get-Content -LiteralPath $componentPath -Raw | ConvertFrom-Json
-$moduleManifest = [System.Text.Json.JsonSerializer]::Deserialize(
-    $moduleManifestBytes,
-    [System.Text.Json.JsonSerializerOptions]@{ PropertyNameCaseInsensitive = $true })
+$moduleManifest = [System.Text.Encoding]::UTF8.GetString($moduleManifestBytes) | ConvertFrom-Json
 $expectedModuleUrl = 'https://github.com/PLFJY/neo-bpsys-wpf/releases/download/' + [Uri]::EscapeDataString($tag) + '/SmartBpModule.7z'
 if ($moduleManifest.Asset.Url -ne $expectedModuleUrl) { throw 'SmartBP module manifest asset URL does not match the installer ProductVersion tag.' }
 if ($component.ModuleVersion -ne $moduleManifest.ModuleVersion -or
@@ -82,7 +92,7 @@ if ($component.ModuleVersion -ne $moduleManifest.ModuleVersion -or
 $releaseManifestPath = Join-Path $BuildRoot 'ReleaseAssets.json'
 $releaseManifestBytes = [System.IO.File]::ReadAllBytes($releaseManifestPath)
 Assert-SignedBytes $releaseManifestBytes (Join-Path $BuildRoot 'ReleaseAssets.json.sig') 'Release asset manifest'
-$releaseManifest = $releaseManifestBytes | ConvertFrom-Json
+$releaseManifest = [System.Text.Encoding]::UTF8.GetString($releaseManifestBytes) | ConvertFrom-Json
 if ($releaseManifest.SchemaVersion -ne 1 -or $releaseManifest.Tag -ne $tag -or $releaseManifest.ProductVersion -ne $tag) {
     throw 'Release tag and host ProductVersion do not match the signed release asset manifest.'
 }
@@ -149,19 +159,35 @@ foreach ($file in $metadataFiles) {
     }
 }
 
-# Run the actual Full Installer on the disposable GitHub-hosted runner. This verifies that its embedded signed archive reaches the production transaction path and produces byte-identical module files.
-if ($env:GITHUB_ACTIONS -ne 'true') { throw 'End-to-end Full Installer verification only runs on the disposable GitHub Actions runner.' }
+# Run the actual Full Installer and production SmartBP loader. Local opt-in keeps all test data under %TEMP%.
+$isGitHubActionsRunner = $env:GITHUB_ACTIONS -eq 'true'
+if (-not $isGitHubActionsRunner -and -not $AllowLocalEndToEnd) {
+    throw 'End-to-end Full Installer verification requires a disposable GitHub Actions runner or the explicit -AllowLocalEndToEnd switch.'
+}
 $verificationId = [Guid]::NewGuid().ToString('N')
 $verificationTemp = Join-Path ([System.IO.Path]::GetTempPath()) "neo-bpsys-release-verify-$verificationId"
+$diagnosticsRoot = Join-Path $BuildRoot 'release-verification-diagnostics'
 $appInstallRoot = Join-Path $verificationTemp 'app'
-$moduleInstallRoot = Join-Path $env:USERPROFILE "SmartBpModuleVerify-$verificationId"
+$moduleInstallRoot = if ($isGitHubActionsRunner) {
+    Join-Path $env:USERPROFILE "SmartBpModuleVerify-$verificationId"
+} else {
+    Join-Path (Join-Path $env:LOCALAPPDATA "neo-bpsys-release-verify-$verificationId") 'module'
+}
+$moduleIsolationRoot = if ($isGitHubActionsRunner) { $moduleInstallRoot } else { Split-Path -Parent $moduleInstallRoot }
+$appDataRoot = Join-Path $verificationTemp 'appdata'
+$localAppDataRoot = Join-Path $verificationTemp 'localappdata'
 $installLog = Join-Path $verificationTemp 'full-installer.log'
 $extractedArchiveRoot = Join-Path $verificationTemp 'archive'
-New-Item -ItemType Directory -Path $verificationTemp, $appInstallRoot, $moduleInstallRoot, $extractedArchiveRoot | Out-Null
+$verificationEnvironment = @{ APPDATA = $appDataRoot; LOCALAPPDATA = $localAppDataRoot; NEO_BPSYS_APPDATA_ROOT = $appDataRoot; TEMP = $verificationTemp; TMP = $verificationTemp }
+if (Test-Path -LiteralPath $diagnosticsRoot) {
+    throw "Release verification diagnostics directory already exists; refusing to overwrite it: $diagnosticsRoot"
+}
+New-Item -ItemType Directory -Path $verificationTemp, $appInstallRoot, $moduleIsolationRoot, $moduleInstallRoot, $extractedArchiveRoot, $appDataRoot, $localAppDataRoot, $diagnosticsRoot | Out-Null
+$verificationSucceeded = $false
 try {
     $fullInstaller = Join-Path $BuildRoot 'neo-bpsys-wpf_Installer_full.exe'
-    $arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$appInstallRoot`" /SMARTBPMODULEDIR=`"$moduleInstallRoot`" /LOG=`"$installLog`""
-    $process = Start-Process -FilePath $fullInstaller -ArgumentList $arguments -Wait -PassThru
+    $arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$appInstallRoot`" /SMARTBPMODULEDIR=`"$moduleInstallRoot`" /LOG=`"$installLog`""
+    $process = Start-ProcessWithTimeout $fullInstaller $arguments 1800 $verificationEnvironment
     if ($process.ExitCode -ne 0) { throw "Full Installer exited with code $($process.ExitCode). See $installLog" }
 
     & $sevenZip x $moduleArchive "-o$extractedArchiveRoot" -y -bso0 -bse2 -bsp0
@@ -182,16 +208,51 @@ try {
     # Load through the installed production host, SmartBpModuleManager and SmartBpModuleLoadContext.
     # This verifies the real shared-contract/DI bridge without running an OCR inference workload.
     $runtimeHost = Join-Path $appInstallRoot 'neo-bpsys-wpf.exe'
-    $runtimeProbe = Start-Process -FilePath $runtimeHost -ArgumentList @('--verify-smartbp-runtime', "`"$moduleInstallRoot`"") -Wait -PassThru
+    $runtimeProbeArguments = "--verify-smartbp-runtime `"$moduleInstallRoot`""
+    $runtimeProbe = Start-ProcessWithTimeout $runtimeHost $runtimeProbeArguments 120 $verificationEnvironment
     if ($runtimeProbe.ExitCode -ne 0) { throw "Production SmartBP load/DI probe exited with code $($runtimeProbe.ExitCode). See the runner app log and $installLog" }
+
+    $verificationSucceeded = $true
+}
+catch {
+    try {
+        if (Test-Path -LiteralPath $installLog) {
+            Copy-Item -LiteralPath $installLog -Destination (Join-Path $diagnosticsRoot 'full-installer.log') -Force
+        }
+        $appLogRoot = Join-Path $appDataRoot 'neo-bpsys-wpf'
+        if (Test-Path -LiteralPath $appLogRoot) {
+            Copy-Item -LiteralPath $appLogRoot -Destination (Join-Path $diagnosticsRoot 'appdata') -Recurse -Force
+        }
+        $failure = @(
+            "Verification failed for tag $tag ($commit).",
+            "Temporary verification directory: $verificationTemp",
+            "Installed module directory: $moduleInstallRoot",
+            "Failure: $($_.Exception.ToString())"
+        ) -join [Environment]::NewLine
+        Set-Content -LiteralPath (Join-Path $diagnosticsRoot 'failure.txt') -Value $failure -Encoding UTF8
+    }
+    catch {
+        Write-Warning "Could not copy all verification diagnostics: $($_.Exception.Message)"
+    }
+    throw
 }
 finally {
-    $safeModuleRoot = [System.IO.Path]::GetFullPath($moduleInstallRoot)
-    $expectedPrefix = [System.IO.Path]::GetFullPath((Join-Path $env:USERPROFILE 'SmartBpModuleVerify-'))
-    if ($safeModuleRoot.StartsWith($expectedPrefix, [StringComparison]::OrdinalIgnoreCase) -and (Test-Path -LiteralPath $safeModuleRoot)) {
-        Remove-Item -LiteralPath $safeModuleRoot -Recurse -Force
+    if ($verificationSucceeded) {
+        $safeModuleRoot = [System.IO.Path]::GetFullPath($moduleIsolationRoot)
+        $expectedPrefix = if ($isGitHubActionsRunner) {
+            [System.IO.Path]::GetFullPath((Join-Path $env:USERPROFILE 'SmartBpModuleVerify-'))
+        } else {
+            [System.IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'neo-bpsys-release-verify-'))
+        }
+        if ($safeModuleRoot.StartsWith($expectedPrefix, [StringComparison]::OrdinalIgnoreCase) -and (Test-Path -LiteralPath $safeModuleRoot)) {
+            Remove-Item -LiteralPath $safeModuleRoot -Recurse -Force -ErrorAction Continue
+        }
+        if (Test-Path -LiteralPath $verificationTemp) { Remove-Item -LiteralPath $verificationTemp -Recurse -Force -ErrorAction Continue }
+        if (Test-Path -LiteralPath $diagnosticsRoot) { Remove-Item -LiteralPath $diagnosticsRoot -Force -ErrorAction Continue }
     }
-    if (Test-Path -LiteralPath $verificationTemp) { Remove-Item -LiteralPath $verificationTemp -Recurse -Force }
+    else {
+        Write-Warning "Full Installer verification failed; installer log and isolated app data are preserved under '$diagnosticsRoot', and temporary files remain under '$verificationTemp'."
+    }
 }
 
 Write-Host "Verified signed release assets, Full Installer transaction, and production SmartBP load/DI path for $tag ($commit)." -ForegroundColor Green

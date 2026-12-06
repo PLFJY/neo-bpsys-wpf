@@ -85,12 +85,11 @@ public sealed class SmartBpReleaseAssetCoordinatorTest
         Assert.EndsWith(".sig", requests[^1].AbsolutePath, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>验证繁体中文先请求 GitHub，避免将所有中文文化归入简体路由。</summary>
+    /// <summary>验证繁体中文先请求 GitHub，且签名缺失时不接受未签名清单。</summary>
     [Fact]
-    public async Task FetchManifestAsync_TraditionalChineseUsesGitHubFirst()
+    public async Task FetchManifestAsync_TraditionalChineseRejectsUnsignedGithubManifest()
     {
-        var tag = AppConstants.AppVersion;
-        var manifestBytes = JsonSerializer.SerializeToUtf8Bytes(CreateManifest(tag, Encoding.UTF8.GetBytes("archive")));
+        var manifestBytes = Encoding.UTF8.GetBytes(SignedManifestJson);
         var requests = new List<Uri>();
         using var handler = new RecordingHandler(uri =>
         {
@@ -101,13 +100,34 @@ public sealed class SmartBpReleaseAssetCoordinatorTest
         });
         var coordinator = CreateCoordinator(handler, "zh-TW");
 
-        var (manifest, source) = await coordinator.FetchManifestAsync(tag, CancellationToken.None);
+        var (manifest, source) = await coordinator.FetchManifestAsync(SignedManifestTag, CancellationToken.None);
 
-        Assert.NotNull(manifest);
-        Assert.Equal("GitHub", source);
-        Assert.Equal(2, requests.Count);
+        Assert.Null(manifest);
+        Assert.Empty(source);
+        Assert.True(requests.Count > 2);
         Assert.Equal("github.com", requests[0].Host);
         Assert.EndsWith(".sig", requests[1].AbsolutePath, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>验证 GitHub 返回权限或服务器错误时不会走旧版未签名兼容。</summary>
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task FetchManifestAsync_RejectsUnavailableSignature(HttpStatusCode signatureStatus)
+    {
+        var manifestBytes = Encoding.UTF8.GetBytes(SignedManifestJson);
+        using var handler = new RecordingHandler(uri =>
+        {
+            if (uri.AbsolutePath.EndsWith(".sig", StringComparison.OrdinalIgnoreCase))
+                return new HttpResponseMessage(signatureStatus);
+            return JsonResponse(manifestBytes);
+        });
+        var coordinator = CreateCoordinator(handler, "en-US");
+
+        var (manifest, source) = await coordinator.FetchManifestAsync(SignedManifestTag, CancellationToken.None);
+
+        Assert.Null(manifest);
+        Assert.Empty(source);
     }
 
     /// <summary>验证 GitCode 归档 404 后自动切换来源并复用已校验缓存。</summary>
@@ -196,30 +216,6 @@ public sealed class SmartBpReleaseAssetCoordinatorTest
         var coordinator = CreateCoordinator(handler, "en-US");
 
         Assert.Null(coordinator.ValidateManifest(bytes, AppConstants.AppVersion));
-    }
-
-    /// <summary>验证公开清单线路全部失败后才请求 Workers 清单兜底。</summary>
-    [Fact]
-    public async Task FetchWorkersFallbackManifestAsync_IsUsedAfterPublicSourcesFail()
-    {
-        var tag = AppConstants.AppVersion;
-        var manifestBytes = JsonSerializer.SerializeToUtf8Bytes(CreateManifest(tag, Encoding.UTF8.GetBytes("archive")));
-        var requests = new List<Uri>();
-        using var handler = new RecordingHandler(uri =>
-        {
-            requests.Add(uri);
-            return uri.Host == "smartbp-module-manifest.plfjy.top"
-                ? JsonResponse(manifestBytes)
-                : new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
-        });
-        var coordinator = CreateCoordinator(handler, "en-US");
-
-        var (publicManifest, _) = await coordinator.FetchManifestAsync(tag, CancellationToken.None);
-        Assert.Null(publicManifest);
-        var fallbackManifest = await coordinator.FetchWorkersFallbackManifestAsync(tag, CancellationToken.None);
-
-        Assert.NotNull(fallbackManifest);
-        Assert.Equal("smartbp-module-manifest.plfjy.top", requests[^1].Host);
     }
 
     /// <summary>验证并发归档摘要不符后在同一来源串行重试，再切换到下一来源。</summary>

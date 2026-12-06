@@ -22,8 +22,7 @@ public class UpdaterService : IUpdaterService
     private enum UpdateDownloadStage
     {
         None,
-        Installer,
-        Sha256
+        Installer
     }
 
     /// <summary>
@@ -75,8 +74,8 @@ public class UpdaterService : IUpdaterService
     private readonly Lock _downloadLock = new();
     private IFileDownloadOperation? _currentDownload;
     private CancellationTokenSource? _downloadCts;
-
-    private static ILogger<UpdaterService>? StaticLogger => IAppHost.TryGetService<ILogger<UpdaterService>>();
+    private ReleaseAssetDigest? _verifiedInstallerDigest;
+    private string? _verifiedInstallerTag;
 
     /// <summary>
     /// 初始化更新服务。
@@ -117,12 +116,18 @@ public class UpdaterService : IUpdaterService
             || string.IsNullOrWhiteSpace(asset.BrowserDownloadUrl)
             || string.IsNullOrWhiteSpace(sha256Asset.BrowserDownloadUrl))
         {
+            lock (_downloadLock)
+            {
+                _verifiedInstallerDigest = null;
+                _verifiedInstallerTag = null;
+            }
             CleanupDownloadedUpdateFiles();
             return MessageBoxHelper.ShowErrorAsync(I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "AppUpdateHashFileMissing"));
         }
 
+        var releaseTag = NewVersionInfo.TagName;
         var sources = AppUpdateAssetSourceRouter.BuildCandidates(
-            NewVersionInfo.TagName,
+            releaseTag,
             mirror,
             _settingsHostService.Settings.CultureInfo.Name);
 
@@ -135,6 +140,8 @@ public class UpdaterService : IUpdaterService
 
             IsDownloading = true;
             IsDownloadFinished = false;
+            _verifiedInstallerDigest = null;
+            _verifiedInstallerTag = null;
             DownloadProgress = 0;
             DownloadBytesPerSecond = 0;
             _downloadCts = new CancellationTokenSource();
@@ -144,7 +151,7 @@ public class UpdaterService : IUpdaterService
 
         try
         {
-            _ = DownloadUpdateFilesAsync(sources, _downloadCts.Token);
+            _ = DownloadUpdateFilesAsync(sources, releaseTag, _downloadCts.Token);
         }
         catch (Exception ex)
         {
@@ -158,6 +165,7 @@ public class UpdaterService : IUpdaterService
 
     private async Task DownloadUpdateFilesAsync(
         IReadOnlyList<AppUpdateAssetSource> sources,
+        string releaseTag,
         CancellationToken cancellationToken)
     {
         try
@@ -182,9 +190,7 @@ public class UpdaterService : IUpdaterService
                 var sourceSha256Path = Path.Combine(sourceDirectory, InstallerSha256FileName);
                 try
                 {
-                    var signedDigest = await TryFetchSignedInstallerDigestAsync(source, cancellationToken);
-                    if (signedDigest is null && !string.Equals(source.Label, "GitHub", StringComparison.Ordinal))
-                        throw new InvalidDataException("This mirror has no publisher-signed release manifest; its installer and hash file are not trusted.");
+                    var signedDigest = await TryFetchSignedInstallerDigestAsync(source, releaseTag, cancellationToken);
 
                     if (!File.Exists(sourceInstallerPath))
                         await DownloadUpdateFileAsync(
@@ -200,13 +206,6 @@ public class UpdaterService : IUpdaterService
                     }
                     RaiseDownloadStateChanged();
 
-                    if (signedDigest is null && !File.Exists(sourceSha256Path))
-                        await DownloadUpdateFileAsync(
-                            source.Sha256Url,
-                            sourceSha256Path,
-                            UpdateDownloadStage.Sha256,
-                            cancellationToken);
-
                     lock (_downloadLock)
                     {
                         IsVerifyingHash = true;
@@ -216,13 +215,16 @@ public class UpdaterService : IUpdaterService
                     }
                     RaiseDownloadStateChanged();
                     await Task.Run(
-                        () => ValidateDownloadedInstaller(sourceInstallerPath, sourceSha256Path, signedDigest),
+                        () => ValidateDownloadedInstaller(sourceInstallerPath, signedDigest),
                         cancellationToken);
 
                     File.Move(sourceInstallerPath, Path.Combine(Path.GetTempPath(), InstallerFileName), overwrite: true);
-                    if (signedDigest is null)
-                        File.Move(sourceSha256Path, Path.Combine(Path.GetTempPath(), InstallerSha256FileName), overwrite: true);
-                    _logger.LogInformation("Application update assets verified. Tag={Tag}, Source={Source}", NewVersionInfo.TagName, source.Label);
+                    lock (_downloadLock)
+                    {
+                        _verifiedInstallerDigest = signedDigest;
+                        _verifiedInstallerTag = releaseTag;
+                    }
+                    _logger.LogInformation("Application update assets verified. Tag={Tag}, Source={Source}", releaseTag, source.Label);
                     verified = true;
                     break;
                 }
@@ -234,7 +236,7 @@ public class UpdaterService : IUpdaterService
                 {
                     lastSourceError = ex;
                     DiscardUpdateAttemptFiles(sourceInstallerPath, sourceSha256Path);
-                    _logger.LogWarning("Application update source failed verification. Tag={Tag}, Source={Source}, ErrorType={ErrorType}", NewVersionInfo.TagName, source.Label, ex.GetType().Name);
+                    _logger.LogWarning("Application update source failed verification. Tag={Tag}, Source={Source}, ErrorType={ErrorType}", releaseTag, source.Label, ex.GetType().Name);
                 }
                 catch (Exception ex)
                 {
@@ -242,7 +244,7 @@ public class UpdaterService : IUpdaterService
                     var statusCode = ex is HttpRequestException requestException && requestException.StatusCode is { } status
                         ? (int?)status
                         : null;
-                    _logger.LogWarning("Application update source failed. Tag={Tag}, Source={Source}, HttpStatus={HttpStatus}, ErrorType={ErrorType}", NewVersionInfo.TagName, source.Label, statusCode, ex.GetType().Name);
+                    _logger.LogWarning("Application update source failed. Tag={Tag}, Source={Source}, HttpStatus={HttpStatus}, ErrorType={ErrorType}", releaseTag, source.Label, statusCode, ex.GetType().Name);
                 }
             }
 
@@ -278,16 +280,17 @@ public class UpdaterService : IUpdaterService
         }
     }
 
-    private async Task<ReleaseAssetDigest?> TryFetchSignedInstallerDigestAsync(
+    private async Task<ReleaseAssetDigest> TryFetchSignedInstallerDigestAsync(
         AppUpdateAssetSource source,
+        string expectedTag,
         CancellationToken cancellationToken)
     {
         using var manifestResponse = await _httpClient.GetAsync(
             source.SignedManifestUrl,
             HttpCompletionOption.ResponseHeadersRead,
             cancellationToken);
-        if (manifestResponse.StatusCode == System.Net.HttpStatusCode.NotFound)
-            return null;
+        if (!manifestResponse.IsSuccessStatusCode)
+            throw new InvalidDataException($"Signed release manifest is unavailable (HTTP {(int)manifestResponse.StatusCode}).");
         manifestResponse.EnsureSuccessStatusCode();
         var manifestBytes = await ReadBoundedContentAsync(manifestResponse.Content, 8 * 1024 * 1024, cancellationToken);
 
@@ -301,7 +304,7 @@ public class UpdaterService : IUpdaterService
         var manifest = ReleaseAssetSignatureService.Verify(
             manifestBytes,
             System.Text.Encoding.UTF8.GetString(signatureBytes),
-            NewVersionInfo.TagName);
+            expectedTag);
         return ReleaseAssetSignatureService.RequireAsset(manifest, InstallerFileName);
     }
 
@@ -570,51 +573,71 @@ public class UpdaterService : IUpdaterService
     /// <returns>异步任务。</returns>
     public async Task InstallUpdate()
     {
-        _settingsHostService.Settings.ShowAfterUpdateTip = true;
-        await _settingsHostService.SaveConfigAsync();
-        var fileName = Path.Combine(
-            Path.GetTempPath(),
-            NewVersionInfo.Assets.First(a => a.Name == InstallerFileName).Name
-        );
-        Process p = new();
-        p.StartInfo.FileName = fileName;
-        p.StartInfo.Arguments = "/silent";
-        p.Start();
-        Application.Current.Shutdown();
+        try
+        {
+            ReleaseAssetDigest? expected;
+            string? expectedTag;
+            lock (_downloadLock)
+            {
+                expected = _verifiedInstallerDigest;
+                expectedTag = _verifiedInstallerTag;
+            }
+            if (expected is null)
+                throw new InvalidOperationException("The update installer has no verified publisher digest.");
+            if (!string.Equals(expectedTag, NewVersionInfo.TagName, StringComparison.Ordinal))
+                throw new InvalidOperationException("The verified installer belongs to a different release tag. Download the selected update again.");
+
+            var fileName = Path.Combine(Path.GetTempPath(), InstallerFileName);
+            await using var installer = new FileStream(
+                fileName, FileMode.Open, FileAccess.Read, FileShare.Read, 1024 * 1024,
+                FileOptions.Asynchronous | FileOptions.SequentialScan);
+            if (installer.Length != expected.Size)
+                throw new InvalidDataException("The installer changed after verification; download it again before installing.");
+
+            var actualHash = Convert.ToHexString(await SHA256.HashDataAsync(installer)).ToLowerInvariant();
+            if (!string.Equals(expected.Sha256, actualHash, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("The installer changed after verification; download it again before installing.");
+
+            _settingsHostService.Settings.ShowAfterUpdateTip = true;
+            await _settingsHostService.SaveConfigAsync();
+            using var process = Process.Start(new ProcessStartInfo
+            {
+                FileName = fileName,
+                Arguments = "/silent",
+                UseShellExecute = false
+            }) ?? throw new IOException("Windows did not start the verified update installer.");
+            Application.Current.Shutdown();
+            lock (_downloadLock)
+            {
+                _verifiedInstallerDigest = null;
+                _verifiedInstallerTag = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            lock (_downloadLock)
+            {
+                _verifiedInstallerDigest = null;
+                _verifiedInstallerTag = null;
+            }
+            CleanupDownloadedUpdateFiles();
+            _logger.LogError(ex, "Verified application update could not be started. Tag={Tag}", NewVersionInfo.TagName);
+            await MessageBoxHelper.ShowErrorAsync(
+                $"{I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "DownloadFails")}: {ex.Message}");
+        }
     }
 
     private static void ValidateDownloadedInstaller(
         string installerPath,
-        string sha256FilePath,
-        ReleaseAssetDigest? signedDigest)
+        ReleaseAssetDigest signedDigest)
     {
-        var expectedHash = signedDigest?.Sha256 ?? ReadExpectedSha256(sha256FilePath);
-        if (signedDigest is not null && new FileInfo(installerPath).Length != signedDigest.Size)
+        if (new FileInfo(installerPath).Length != signedDigest.Size)
             throw new InvalidDataException("Downloaded installer size does not match the signed release manifest.");
         var actualHash = ComputeFileSha256(installerPath);
-        if (!string.Equals(expectedHash, actualHash, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(signedDigest.Sha256, actualHash, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidDataException(I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "AppUpdateSha256Mismatch"));
         }
-    }
-
-    private static string ReadExpectedSha256(string sha256FilePath)
-    {
-        var content = File.ReadAllText(sha256FilePath).Trim();
-        if (string.IsNullOrWhiteSpace(content))
-        {
-            throw new InvalidDataException(I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "AppUpdateInvalidHashFile"));
-        }
-
-        var hash = content
-            .Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
-            .FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(hash))
-        {
-            throw new InvalidDataException(I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "AppUpdateInvalidHashFile"));
-        }
-
-        return NormalizeSha256(hash);
     }
 
     private static string ComputeFileSha256(string filePath)
@@ -624,17 +647,6 @@ public class UpdaterService : IUpdaterService
         return Convert.ToHexString(hashBytes).ToLowerInvariant();
     }
 
-    private static string NormalizeSha256(string value)
-    {
-        var normalized = value.Trim().Replace("-", string.Empty, StringComparison.Ordinal).ToLowerInvariant();
-        if (normalized.Length != 64 || normalized.Any(c => !Uri.IsHexDigit(c)))
-        {
-            StaticLogger?.LogError("Invalid hash value: {Value}", value);
-            throw new InvalidDataException(I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "AppUpdateInvalidHashFile"));
-        }
-
-        return normalized;
-    }
 
     private void CleanupResidualUpdateFile(string fileName)
     {

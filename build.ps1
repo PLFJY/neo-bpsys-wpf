@@ -531,6 +531,42 @@ $ModuleArchiveHash = Get-Sha256Hash -LiteralPath $ModuleArchive
 $ModuleArchiveSize = (Get-Item -LiteralPath $ModuleArchive).Length
 $ModuleManifestPath = Join-Path $RepoRoot "build\SmartBpModuleManifest.json"
 $escapedReleaseTag = [Uri]::EscapeDataString($ReleaseTag)
+$moduleProjectXml = [System.Xml.XmlDocument]::new()
+$moduleProjectXml.Load($ModuleProjPath)
+$packageVersions = [ordered]@{}
+foreach ($packageId in @(
+    'OpenCvSharp4.Windows.Slim',
+    'OpenCvSharp4.WpfExtensions',
+    'Sdcb.PaddleInference.runtime.win64.mkl',
+    'Sdcb.PaddleOCR',
+    'Sdcb.PaddleOCR.Models.Online'
+)) {
+    $packageReferences = @($moduleProjectXml.SelectNodes('//PackageReference') | Where-Object { $_.GetAttribute('Include') -eq $packageId })
+    if ($packageReferences.Count -ne 1) {
+        throw "Expected exactly one SmartBP PackageReference for '$packageId'."
+    }
+
+    $packageVersion = $packageReferences[0].GetAttribute('Version')
+    if ([string]::IsNullOrWhiteSpace($packageVersion)) {
+        $packageVersionNode = $packageReferences[0].SelectSingleNode('Version')
+        if ($null -ne $packageVersionNode) { $packageVersion = $packageVersionNode.InnerText.Trim() }
+    }
+
+    $propertyMatch = [regex]::Match($packageVersion, '^\$\(([^)]+)\)$')
+    if ($propertyMatch.Success) {
+        $propertyName = $propertyMatch.Groups[1].Value
+        $propertyValues = @($moduleProjectXml.SelectNodes("/Project/PropertyGroup/$propertyName") | ForEach-Object { $_.InnerText.Trim() } | Select-Object -Unique)
+        if ($propertyValues.Count -ne 1) {
+            throw "Could not resolve one project value for SmartBP package property '$propertyName'."
+        }
+        $packageVersion = $propertyValues[0]
+    }
+
+    if ($packageVersion -notmatch '^\d+(?:\.\d+){1,3}(?:[-+][0-9A-Za-z.-]+)?$') {
+        throw "SmartBP package '$packageId' has an invalid or unresolved version '$packageVersion'."
+    }
+    $packageVersions[$packageId] = $packageVersion
+}
 $ModuleManifest = [ordered]@{
     ComponentId = [string]$ComponentManifest.ComponentId
     ModuleVersion = $ModuleVersion
@@ -540,13 +576,7 @@ $ModuleManifest = [ordered]@{
     EntryType = [string]$ComponentManifest.EntryType
     RequiredAppVersion = $RequiredAppVersion
     Integrity = $ModuleIntegrity
-    PackageVersions = [ordered]@{
-        "OpenCvSharp4.Windows.Slim" = "4.13.0.20260602"
-        "OpenCvSharp4.WpfExtensions" = "4.13.0.20260602"
-        "Sdcb.PaddleInference.runtime.win64.mkl" = "3.3.1.70"
-        "Sdcb.PaddleOCR" = "3.3.1"
-        "Sdcb.PaddleOCR.Models.Online" = "3.3.1"
-    }
+    PackageVersions = $packageVersions
     Asset = [ordered]@{
         Name = "SmartBpModule.7z"
         Url = "https://github.com/PLFJY/neo-bpsys-wpf/releases/download/$escapedReleaseTag/SmartBpModule.7z"
@@ -565,7 +595,8 @@ $FullInstallerIss = Join-Path $RepoRoot "Installer\build_Installer_full.iss"
 Invoke-External -FilePath $IsccPath -Arguments @(
     $FullInstallerIss,
     "/DSmartBpModuleVersion=$ModuleVersion",
-    "/DSmartBpRuntimeAbiVersion=$ModuleRuntimeAbiVersion"
+    "/DSmartBpRuntimeAbiVersion=$ModuleRuntimeAbiVersion",
+    "/DSmartBpModuleArchiveSize=$ModuleArchiveSize"
 ) -ErrorMessage "Full Inno Setup packaging failed"
 $FullInstaller = Join-Path $RepoRoot "build\neo-bpsys-wpf_Installer_full.exe"
 $FullHash = Join-Path $RepoRoot "build\neo-bpsys-wpf_Installer_full.exe.sha256"

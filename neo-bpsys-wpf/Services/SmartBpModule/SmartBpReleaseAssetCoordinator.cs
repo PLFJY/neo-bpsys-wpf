@@ -95,21 +95,14 @@ public sealed class SmartBpReleaseAssetCoordinator
 
                     var bytes = await ReadBoundedContentAsync(response.Content, SmartBpModuleConstants.MaxManifestBytes, timeout.Token).ConfigureAwait(false);
                     using var signatureResponse = await client.GetAsync(source.Url + ".sig", HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
-                    var isOfficialGitHub = string.Equals(source.Label, "GitHub", StringComparison.Ordinal);
-                    if (signatureResponse.IsSuccessStatusCode)
+                    if (!signatureResponse.IsSuccessStatusCode)
                     {
-                        var signatureBytes = await ReadBoundedContentAsync(signatureResponse.Content, 4096, timeout.Token).ConfigureAwait(false);
-                        ReleaseAssetSignatureService.VerifySignature(bytes, System.Text.Encoding.UTF8.GetString(signatureBytes));
-                    }
-                    else if (!isOfficialGitHub)
-                    {
-                        _logger.LogWarning("Unsigned SmartBP manifest rejected from mirror source. Tag={Tag}, Source={Source}, SignatureStatus={Status}", tag, source.Label, (int)signatureResponse.StatusCode);
+                        _logger.LogWarning("SmartBP release manifest signature is unavailable. Tag={Tag}, Source={Source}, HttpStatus={Status}", tag, source.Label, (int)signatureResponse.StatusCode);
                         continue;
                     }
-                    else
-                    {
-                        _logger.LogInformation("Using the official GitHub legacy manifest compatibility path. Tag={Tag}", tag);
-                    }
+
+                    var signatureBytes = await ReadBoundedContentAsync(signatureResponse.Content, 4096, timeout.Token).ConfigureAwait(false);
+                    ReleaseAssetSignatureService.VerifySignature(bytes, System.Text.Encoding.UTF8.GetString(signatureBytes));
 
                     var manifest = DeserializeAndValidateManifest(bytes, tag);
                     if (manifest is null)
@@ -134,56 +127,6 @@ public sealed class SmartBpReleaseAssetCoordinator
             }
 
             return (null, string.Empty);
-        }
-        finally
-        {
-            _manifestGate.Release();
-        }
-    }
-
-    /// <summary>在 GitCode 与 GitHub 公开来源失败后读取现有 Workers 清单兜底。</summary>
-    /// <param name="tag">当前应用版本 tag。</param>
-    /// <param name="cancellationToken">请求取消令牌。</param>
-    /// <returns>校验通过的清单；服务不可用或内容无效时返回 <see langword="null"/>。</returns>
-    public async Task<SmartBpModuleManifest?> FetchWorkersFallbackManifestAsync(string tag, CancellationToken cancellationToken)
-    {
-        await _manifestGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            if (_manifestCache.TryGetValue(tag, out var cached) &&
-                _manifestCacheExpiry.TryGetValue(tag, out var expires) && expires > DateTimeOffset.UtcNow)
-                return cached;
-
-            var fallback = "https://smartbp-module-manifest.plfjy.top/?tag=" + Uri.EscapeDataString(tag);
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(ManifestTimeout);
-            try
-            {
-                using var client = _httpClientFactory.CreateClient("SmartBpReleaseAssets");
-                client.DefaultRequestHeaders.UserAgent.ParseAdd(AppConstants.AppName);
-                using var response = await client.GetAsync(fallback, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode)
-                {
-                    _logger.LogWarning("SmartBP Workers manifest fallback failed. Tag={Tag}, HttpStatus={Status}", tag, (int)response.StatusCode);
-                    return null;
-                }
-                var bytes = await ReadBoundedContentAsync(response.Content, SmartBpModuleConstants.MaxManifestBytes, timeout.Token).ConfigureAwait(false);
-                var manifest = ValidateManifest(bytes, tag);
-                if (manifest is null)
-                    _logger.LogWarning("SmartBP Workers manifest fallback returned an invalid release contract. Tag={Tag}", tag);
-                else
-                {
-                    _manifestCache[tag] = manifest;
-                    _manifestCacheExpiry[tag] = DateTimeOffset.UtcNow.Add(ManifestCacheDuration);
-                }
-                return manifest;
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-            catch (Exception ex)
-            {
-                _logger.LogWarning("SmartBP Workers manifest fallback failed. Tag={Tag}, ErrorType={ErrorType}", tag, ex.GetType().Name);
-                return null;
-            }
         }
         finally
         {
@@ -231,8 +174,7 @@ public sealed class SmartBpReleaseAssetCoordinator
         await _archiveCacheGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-        var assetIdentity = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
-            $"{tag}\n{asset.Name}\n{asset.Size}\n{asset.Sha256.ToUpperInvariant()}"))).ToLowerInvariant();
+        var assetIdentity = GetAssetIdentity(tag, asset);
         cancellationToken.ThrowIfCancellationRequested();
         var verifiedDirectory = Path.Combine(workingRoot, "verified");
         var partialDirectory = Path.Combine(workingRoot, "partials");
@@ -351,6 +293,127 @@ public sealed class SmartBpReleaseAssetCoordinator
         finally
         {
             _archiveCacheGate.Release();
+        }
+    }
+
+    /// <summary>Moves a signed offline installer archive into the target volume's verified cache.</summary>
+    /// <param name="archivePath">Temporary archive extracted by the installer.</param>
+    /// <param name="manifest">Publisher-verified SmartBP release manifest.</param>
+    /// <param name="tag">Release tag used to identify the archive cache entry.</param>
+    /// <param name="targetRoot">Selected module installation directory.</param>
+    /// <param name="cancellationToken">Cancellation token for the copy and verification.</param>
+    /// <returns>A read-leased archive in the target volume cache.</returns>
+    /// <exception cref="InvalidDataException">The archive does not match the signed size and SHA-256.</exception>
+    /// <exception cref="IOException">The target volume lacks space or its cache is unsafe.</exception>
+    public async Task<SmartBpVerifiedArchive> StageVerifiedOfflineArchiveAsync(
+        string archivePath,
+        SmartBpModuleManifest manifest,
+        string tag,
+        string targetRoot,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
+        var asset = manifest.Asset;
+        if (!IsValidAsset(asset))
+            throw new InvalidDataException("The signed SmartBP manifest contains an invalid archive identity.");
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var workingRoot = EnsureCacheRoot(targetRoot);
+        await _archiveCacheGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var verifiedDirectory = Path.Combine(workingRoot, "verified");
+            var partialDirectory = Path.Combine(workingRoot, "partials");
+            Directory.CreateDirectory(verifiedDirectory);
+            Directory.CreateDirectory(partialDirectory);
+            EnsurePathHasNoReparsePoints(verifiedDirectory);
+            EnsurePathHasNoReparsePoints(partialDirectory);
+
+            var assetIdentity = GetAssetIdentity(tag, asset);
+            PruneCache(verifiedDirectory, partialDirectory, assetIdentity);
+            var verifiedPath = Path.Combine(verifiedDirectory, $"{assetIdentity}-{Path.GetFileName(asset.Name)}");
+            var existing = await TryOpenVerifiedArchiveAsync(
+                verifiedPath, workingRoot, asset, "offline verified cache", reusedCache: true, cancellationToken).ConfigureAwait(false);
+            if (existing.Archive is not null)
+            {
+                DeleteOfflineSourceIfDifferent(archivePath, verifiedPath);
+                return existing.Archive;
+            }
+            if (File.Exists(verifiedPath))
+                File.Delete(verifiedPath);
+
+            EnsureExtractionSpace(targetRoot, asset.Size, archiveAlreadyCached: false);
+            var sourceInfo = new FileInfo(archivePath);
+            if (!sourceInfo.Exists || sourceInfo.Length != asset.Size ||
+                (File.GetAttributes(archivePath) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("The offline SmartBP archive is missing, has the wrong size, or is a reparse point.");
+            var temporaryPath = Path.Combine(verifiedDirectory, $".{assetIdentity}-{Guid.NewGuid():N}.offline-partial");
+            try
+            {
+                await using (var input = new FileStream(
+                    archivePath, FileMode.Open, FileAccess.Read, FileShare.Read, 1024 * 1024,
+                    FileOptions.Asynchronous | FileOptions.SequentialScan))
+                await using (var output = new FileStream(
+                    temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1024 * 1024,
+                    FileOptions.Asynchronous | FileOptions.SequentialScan))
+                using (var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+                {
+                    if (input.Length != asset.Size)
+                        throw new InvalidDataException("The offline SmartBP archive size differs from the signed manifest.");
+                    var buffer = new byte[1024 * 1024];
+                    long length = 0;
+                    while (true)
+                    {
+                        var read = await input.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+                        if (read == 0) break;
+                        length = checked(length + read);
+                        hash.AppendData(buffer, 0, read);
+                        await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                    }
+                    await output.FlushAsync(cancellationToken).ConfigureAwait(false);
+                    if (length != asset.Size || !string.Equals(
+                            Convert.ToHexString(hash.GetHashAndReset()), asset.Sha256, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("The offline SmartBP archive changed or no longer matches the signed size and SHA-256.");
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                File.Move(temporaryPath, verifiedPath, overwrite: true);
+                var verified = await TryOpenVerifiedArchiveAsync(
+                    verifiedPath, workingRoot, asset, "offline installer", reusedCache: false, cancellationToken).ConfigureAwait(false);
+                if (verified.Archive is null)
+                    throw new InvalidDataException("The staged offline SmartBP archive failed its final size or SHA-256 check.");
+                DeleteOfflineSourceIfDifferent(archivePath, verifiedPath);
+                _logger.LogInformation("Staged signed offline SmartBP archive on the target volume. Size={Size}, Sha256={Sha256}",
+                    verified.ActualSize, verified.ActualSha256);
+                return verified.Archive;
+            }
+            finally
+            {
+                if (File.Exists(temporaryPath))
+                    File.Delete(temporaryPath);
+            }
+        }
+        finally
+        {
+            _archiveCacheGate.Release();
+        }
+    }
+
+    private static string GetAssetIdentity(string tag, SmartBpModuleAsset asset) =>
+        Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+            $"{tag}\n{asset.Name}\n{asset.Size}\n{asset.Sha256.ToUpperInvariant()}"))).ToLowerInvariant();
+
+    private void DeleteOfflineSourceIfDifferent(string sourcePath, string verifiedPath)
+    {
+        if (string.Equals(Path.GetFullPath(sourcePath), Path.GetFullPath(verifiedPath), StringComparison.OrdinalIgnoreCase))
+            return;
+        try
+        {
+            if (File.Exists(sourcePath)) File.Delete(sourcePath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "The temporary Full Installer archive could not be removed after target-volume staging. Path={ArchivePath}", sourcePath);
         }
     }
 

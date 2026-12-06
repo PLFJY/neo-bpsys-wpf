@@ -26,6 +26,7 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}
+AppMutex={#MyAppName}
 DefaultDirName={autopf}\{#MyAppName}
 UninstallDisplayIcon={app}\{#MyAppExeName}
 DisableWelcomePage=no
@@ -52,6 +53,10 @@ WizardStyle=modern
 [Languages]
 Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[CustomMessages]
+chinesesimplified.UserDataCurrentAccount=是否删除当前 Windows 账户的用户数据？(包括日志、自定义 UI、设置、插件、SmartBP OCR 模型和 Runtime)
+english.UserDataCurrentAccount=Delete this Windows account's user data? (including logs, custom UI, settings, plugins, SmartBP OCR models and runtimes)
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkablealone
@@ -224,7 +229,7 @@ begin
   Result := ModuleRoot <> '';
 end;
 
-procedure DeleteSmartBpModuleDirectory(ModuleRoot: string);
+procedure DeleteSmartBpModuleDirectory(ModuleRoot: string; DeleteUserAssets: Boolean);
 begin
   if ModuleRoot = '' then
     exit;
@@ -236,25 +241,17 @@ begin
   end;
 
   if DirExists(ModuleRoot) then
-  begin
-    if SmartBpCanDeleteModuleDirectory(ModuleRoot) then
-    begin
-      Log('Deleting confirmed SmartBP module directory during uninstall: ' + ModuleRoot);
-      DelTree(ModuleRoot, True, True, True);
-    end
-    else
-      Log('Preserved SmartBP module directory because ownership or full file inventory could not be confirmed: ' + ModuleRoot);
-  end;
+    SmartBpRemoveOwnedModuleFiles(ModuleRoot, DeleteUserAssets);
 end;
 
-procedure DeleteSmartBpModuleOnUninstall();
+procedure DeleteSmartBpModuleOnUninstall(DeleteUserAssets: Boolean);
 var
   ModuleRoot, RegistryRoot: string;
 begin
   Log('SmartBP uninstall identity: User=' + GetUserNameString + ', UserAppData=' + ExpandConstant('{userappdata}'));
   if TryReadSmartBpModuleRootFromState(ModuleRoot) then
   begin
-    DeleteSmartBpModuleDirectory(ModuleRoot);
+    DeleteSmartBpModuleDirectory(ModuleRoot, DeleteUserAssets);
     if RegQueryStringValue(HKCU, 'Software\neo-bpsys-wpf\SmartBpModule', 'ModuleRoot', RegistryRoot) and
        (CompareText(ExpandFileName(RegistryRoot), ExpandFileName(ModuleRoot)) <> 0) then
       Log('Ignored SmartBP registry path because it does not match this uninstall account state: ' + RegistryRoot);
@@ -269,14 +266,28 @@ end;
 procedure CurUninstallStepChanged (CurUninstallStep: TUninstallStep);
 var
     mres : integer;
+    MutexHandle: LongWord;
 begin
    case CurUninstallStep of
      usUninstall:
        begin
-         DeleteSmartBpModuleOnUninstall();
-         mres := MsgBox('是否删除用户数据？(包括日志、自定义UI、自定义设置)', mbConfirmation, MB_YESNO or MB_DEFBUTTON2);
-         if mres = IDYES then
-           DelTree(ExpandConstant('{userappdata}\neo-bpsys-wpf'), True, True, True);
+         mres := IDNO;
+         if not UninstallSilent then
+           mres := MsgBox(CustomMessage('UserDataCurrentAccount'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2)
+         else
+           Log('Silent uninstall keeps user data by policy.');
+         if not SmartBpAcquireModuleLifecycleMutex(MutexHandle) then
+         begin
+           Log('SmartBP module and user data were preserved because lifecycle ownership is unavailable.');
+           exit;
+         end;
+         try
+           DeleteSmartBpModuleOnUninstall(mres = IDYES);
+           if mres = IDYES then
+             SmartBpDeleteKnownCurrentAccountData();
+         finally
+           SmartBpReleaseModuleLifecycleMutex(MutexHandle);
+         end;
       end;
   end;
 end;

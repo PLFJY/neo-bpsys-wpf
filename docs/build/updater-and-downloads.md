@@ -59,27 +59,26 @@ Release 中还会发布：
 | `ReleaseAssets.json` | 当前 tag 所有七项主要发布资产的签名摘要清单 |
 | `ReleaseAssets.json.sig` | `ReleaseAssets.json` 的发布者分离签名 |
 
-`SmartBpModuleManifest.json` 只用于 SmartBP 模块安装/加载，不参与主 installer 的 SHA-256 校验。模块管理器对新发布要求同 tag 的 `.sig`，手动离线导入和 Full Installer 也验证该签名。
+`SmartBpModuleManifest.json` 只用于 SmartBP 模块安装/加载，不参与主 installer 的 SHA-256 校验。当前宿主的在线安装和 Full Installer 离线入口必须验证同 tag 的 `.sig`。旧版未签名 Release 不会作为当前宿主的在线可信发布；手动选择归档导入是独立的用户操作，只校验模块结构、ABI 和包内完整性，不能视为发布者身份认证。Debug 开发目录加载也沿用开发目录校验，不走正式发布信任链。
 manifest 中的 `Asset.Name`、`Asset.Url`、`Asset.Size` 和 `Asset.Sha256` 指向同次构建生成的 `SmartBpModule.7z`。运行时仍接受旧 `SmartBpModule.zip` 包，用户不需要单独安装 7-Zip；应用随包携带官方 x64 `7z.exe` 和 `7z.dll`（位于 `<AppBase>/Tools/7Zip/`）。
 
-应用更新先获取 `ReleaseAssets.json` 和 `.sig`，用宿主嵌入的固定 P-256 公钥离线验证清单及当前 tag，再按签名的 installer 大小和 SHA-256 验证下载文件。GitCode 与用户镜像只有在签名有效时才会被接受，因此不能通过同时替换安装包与 `.sha256` 绕过校验。为了兼容尚未发布签名资产的旧版官方 GitHub Release，只有官方 GitHub 直接来源在签名清单 404 时才可退回同源 `.sha256`；GitCode 和代理不接受无签名摘要。
+应用更新先获取 `ReleaseAssets.json` 和 `.sig`，用宿主嵌入的固定 P-256 公钥离线验证清单及当前 tag，再按签名的 installer 大小和 SHA-256 验证下载文件。GitCode 与用户镜像只作为字节来源；它们返回的 Manifest、签名和 installer 均须通过固定公钥及已签名摘要校验。当前宿主不把历史 `.sha256` 当发布者信任依据：签名清单或签名返回 404、403、5xx、超时或无效内容时会尝试下一来源，所有来源失败则停止更新。历史未签名 Release 只保留给仍运行旧版客户端的原有行为；不要在新客户端增加按 HTTP 错误状态放宽签名要求的回退。
 
 下载位置在系统临时目录：
 
 ```text
 %TEMP%\neo-bpsys-wpf_Installer.exe
-%TEMP%\neo-bpsys-wpf_Installer.exe.sha256
 ```
 
-安装包及旧摘要 partial 位于 `%TEMP%\neo-bpsys-update\partials\{source-hash}`，来源身份包含 tag、安装包、摘要、签名清单和签名 URL；不同来源不会共用 partial。新签名路线只下载安装包本体，签名清单中的大小和 SHA-256 均通过后才移动到安装位置。旧 GitHub 路线同时取 `.sha256` 并逐字节验证摘要。
+安装包 partial 位于 `%TEMP%\neo-bpsys-update\partials\{source-hash}`，来源身份包含 tag、安装包、摘要、签名清单和签名 URL；不同来源不会共用 partial。客户端只下载 installer 本体，签名清单中的大小和 SHA-256 均通过后才移动到安装位置。`neo-bpsys-wpf_Installer.exe.sha256` 仍随 Release 发布以兼容旧客户端，但当前客户端不会单独信任它。
 
 流程：
 
 1. 对当前 tag 的候选来源请求签名清单及分离签名，校验签名、版本和 installer 条目。
-2. 下载 installer 并检查签名条目中的字节数及 SHA-256；旧 GitHub 发布退回时下载 `.sha256` 并校验。
+2. 下载 installer 并检查签名条目中的字节数及 SHA-256。
 3. 来源缺件、签名错误或摘要不匹配时清理该来源的 partial 并自动尝试下一条线路。
 4. 只有受信 installer 才会标记下载完成并询问是否安装。
-5. 安装时以 `/silent` 启动 installer，然后关闭当前应用。
+5. 用户确认安装后，客户端重新打开 installer 并在禁止写入/删除的文件句柄下再次校验签名摘要，随后以 `/silent` 启动安装器，再关闭当前应用。
 
 构造 `UpdaterService` 时会清理残留 installer 和 sha256 文件。
 
@@ -113,9 +112,9 @@ ReleaseAssets.json.sig
 
 | 类型 | 服务 | 下载内容 | 校验 |
 | --- | --- | --- | --- |
-| 应用更新 | `UpdaterService` | Lite 安装包、签名摘要清单及其签名；仅旧官方 GitHub Release 可退回 `.sha256` | 优先验证公钥签名、签名大小和 SHA-256；旧版直连 GitHub 校验同源 SHA-256 |
+| 应用更新 | `UpdaterService` | Lite 安装包、签名摘要清单及其签名 | 验证固定公钥签名、签名大小和 SHA-256；确认安装时对同一文件句柄再次校验 |
 | 插件市场 | `PluginMarketService` + `PluginPageViewModel` | 插件 `.zip` 或 `.7z` | 市场条目有 `Sha256` 时校验归档文件 |
-| SmartBP 模块 | `SmartBpModuleManager` + `SmartBpReleaseAssetCoordinator` | 当前 tag 的已签名 `SmartBpModuleManifest.json` 和 `SmartBpModule.7z`，兼容手动导入旧 `.zip` | 先验证固定公钥签名，再校验 Manifest、归档大小和 SHA-256；GitCode/镜像无签名时回退来源；已验证归档可复用 |
+| SmartBP 模块 | `SmartBpModuleManager` + `SmartBpReleaseAssetCoordinator` | 当前 tag 的已签名 `SmartBpModuleManifest.json` 和 `SmartBpModule.7z`；另有明确的手动归档导入入口 | 正式在线/Full 离线安装先验证固定公钥签名，再校验 Manifest、归档大小和 SHA-256；签名缺失或无效时切换来源，Workers 裸 Manifest 不作为可信兜底；手动导入只代表用户主动选择文件，不代表发布者认证；已验证归档可复用 |
 | OCR 模型 | 模块内 `OcrService` | PaddleOCR det/cls/rec 模型归档 | 依赖下载/解压和模型文件完整性检查 |
 
 不要把这些下载的临时目录、状态字段或重启语义混在一起。插件安装/更新需要重启进入 DI；应用更新会运行安装包并关闭当前应用；SmartBP 模块在页面内动态加载；OCR 模型切换不需要重启。

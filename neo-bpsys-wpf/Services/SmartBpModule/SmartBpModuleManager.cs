@@ -63,8 +63,6 @@ public sealed partial class SmartBpModuleManager : IDisposable
         }
     }
 
-    private const string ModuleManifestAssetName = "SmartBpModuleManifest.json";
-    private const string ModuleManifestFallbackBaseUrl = "https://smartbp-module-manifest.plfjy.top/";
     private const string ModuleRegistrySubKey = @"Software\neo-bpsys-wpf\SmartBpModule";
     private const string ModuleRegistryRootValueName = "ModuleRoot";
     private const string PendingArchiveImportDirectoryName = "SmartBpModulePending";

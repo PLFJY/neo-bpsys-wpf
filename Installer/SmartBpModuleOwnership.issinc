@@ -1,5 +1,75 @@
 #include "SmartBpManagedAssetCode.generated.issinc"
 
+type
+  TSmartBpMutexSecurityAttributes = record
+    nLength: LongWord;
+    lpSecurityDescriptor: LongWord;
+    bInheritHandle: LongBool;
+  end;
+
+function ConvertStringSecurityDescriptorToSecurityDescriptorW(SecurityDescriptorString: string;
+  Revision: LongWord; var SecurityDescriptor: LongWord; var SecurityDescriptorSize: LongWord): LongBool;
+  external 'ConvertStringSecurityDescriptorToSecurityDescriptorW@advapi32.dll stdcall';
+function LocalFree(Memory: LongWord): LongWord; external 'LocalFree@kernel32.dll stdcall';
+function CreateMutexW(var MutexAttributes: TSmartBpMutexSecurityAttributes; InitialOwner: LongBool; Name: string): LongWord;
+  external 'CreateMutexW@kernel32.dll stdcall';
+function WaitForSingleObject(Handle: LongWord; Milliseconds: LongWord): LongWord;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function ReleaseMutex(Handle: LongWord): LongBool; external 'ReleaseMutex@kernel32.dll stdcall';
+function CloseHandle(Handle: LongWord): LongBool; external 'CloseHandle@kernel32.dll stdcall';
+
+function SmartBpAcquireModuleLifecycleMutex(var MutexHandle: LongWord): Boolean;
+var
+  SecurityDescriptor, SecurityDescriptorSize, WaitResult: LongWord;
+  Attributes: TSmartBpMutexSecurityAttributes;
+begin
+  Result := False;
+  MutexHandle := 0;
+  SecurityDescriptor := 0;
+  if not ConvertStringSecurityDescriptorToSecurityDescriptorW(
+       'D:(A;;GA;;;AU)(A;;GA;;;SY)(A;;GA;;;BA)', 1, SecurityDescriptor, SecurityDescriptorSize) then
+  begin
+    Log('Could not create the SmartBP lifecycle mutex security descriptor.');
+    exit;
+  end;
+
+  try
+    Attributes.nLength := SizeOf(Attributes);
+    Attributes.lpSecurityDescriptor := SecurityDescriptor;
+    Attributes.bInheritHandle := False;
+    MutexHandle := CreateMutexW(Attributes, False, 'Global\neo-bpsys-wpf.SmartBpModuleLifecycle.v1');
+  finally
+    LocalFree(SecurityDescriptor);
+  end;
+
+  if MutexHandle = 0 then
+  begin
+    Log('Could not create or open the SmartBP lifecycle mutex.');
+    exit;
+  end;
+
+  WaitResult := WaitForSingleObject(MutexHandle, 120000);
+  if (WaitResult = 0) or (WaitResult = $80) then
+  begin
+    Result := True;
+    exit;
+  end;
+
+  Log('Could not acquire the SmartBP lifecycle mutex. Wait result=' + IntToStr(WaitResult));
+  CloseHandle(MutexHandle);
+  MutexHandle := 0;
+end;
+
+procedure SmartBpReleaseModuleLifecycleMutex(var MutexHandle: LongWord);
+begin
+  if MutexHandle = 0 then
+    exit;
+  if not ReleaseMutex(MutexHandle) then
+    Log('Could not release the SmartBP lifecycle mutex.');
+  CloseHandle(MutexHandle);
+  MutexHandle := 0;
+end;
+
 function SmartBpFindString(SearchText, Text: string; StartAt: Integer): Integer;
 var
   Index: Integer;
@@ -414,7 +484,7 @@ begin
   ProtectedSubtrees[4] := AppDir;
   ProtectedSubtrees[5] := ExpandConstant('{userappdata}');
   ProtectedSubtrees[6] := ExpandConstant('{userappdata}\\neo-bpsys-wpf');
-  ProtectedSubtrees[7] := ExpandConstant('{temp}');
+  ProtectedSubtrees[7] := ExpandConstant('{tmp}');
   ProtectedSubtrees[8] := ExpandConstant('{commonappdata}');
   for I := 0 to GetArrayLength(ProtectedSubtrees) - 1 do
   begin
@@ -426,9 +496,11 @@ begin
   end;
 
   SetArrayLength(ProtectedAncestors, 3);
-  ProtectedAncestors[0] := ExpandConstant('{userprofile}');
+  ProtectedAncestors[0] := GetEnv('USERPROFILE');
+  if ProtectedAncestors[0] = '' then
+    exit;
   ProtectedAncestors[1] := ExpandConstant('{localappdata}');
-  ProtectedAncestors[2] := ExpandConstant('{temp}');
+  ProtectedAncestors[2] := ExpandConstant('{tmp}');
   for I := 0 to GetArrayLength(ProtectedAncestors) - 1 do
   begin
     PathToProtect := ProtectedAncestors[I];
@@ -455,4 +527,215 @@ begin
     exit;
   end;
   Result := SmartBpDirectoryIsEmpty(FullPath) or SmartBpIsOwnedModuleDirectory(FullPath);
+end;
+
+procedure SmartBpDeleteManagedAssetTree(ModuleRoot, CurrentPath, RelativeDirectory: string);
+var
+  FindRec: TFindRec;
+  EntryPath, RelativePath: string;
+begin
+  if SmartBpPathHasReparsePoint(CurrentPath) then
+  begin
+    Log('Skipped reparse point while removing opted-in SmartBP user assets: ' + CurrentPath);
+    exit;
+  end;
+  if not FindFirst(AddBackslash(CurrentPath) + '*', FindRec) then
+    exit;
+  try
+    repeat
+      if (FindRec.Name <> '.') and (FindRec.Name <> '..') then
+      begin
+        EntryPath := AddBackslash(CurrentPath) + FindRec.Name;
+        if RelativeDirectory = '' then
+          RelativePath := FindRec.Name
+        else
+          RelativePath := RelativeDirectory + '/' + FindRec.Name;
+
+        if (FindRec.Attributes and $400) <> 0 then
+          Log('Skipped reparse point while removing opted-in SmartBP user assets: ' + EntryPath)
+        else if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+        begin
+          SmartBpDeleteManagedAssetTree(ModuleRoot, EntryPath, RelativePath);
+          if SmartBpIsManagedAssetDirectory(RelativePath) and SmartBpDirectoryIsEmpty(EntryPath) then
+            RemoveDir(EntryPath);
+        end
+        else if SmartBpIsManagedAssetPath(RelativePath) then
+        begin
+          if not DeleteFile(EntryPath) then
+            Log('Could not remove opted-in SmartBP user asset: ' + EntryPath);
+        end;
+      end;
+    until not FindNext(FindRec);
+  finally
+    FindClose(FindRec);
+  end;
+end;
+
+procedure SmartBpRemoveEmptyOwnedDirectories(ModuleRoot, CurrentPath, RelativeDirectory: string; Files: TStringList);
+var
+  FindRec: TFindRec;
+  EntryPath, RelativePath: string;
+begin
+  if SmartBpPathHasReparsePoint(CurrentPath) then
+    exit;
+  if not FindFirst(AddBackslash(CurrentPath) + '*', FindRec) then
+    exit;
+  try
+    repeat
+      if (FindRec.Name <> '.') and (FindRec.Name <> '..') and
+         ((FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0) and
+         ((FindRec.Attributes and $400) = 0) then
+      begin
+        EntryPath := AddBackslash(CurrentPath) + FindRec.Name;
+        if RelativeDirectory = '' then
+          RelativePath := FindRec.Name
+        else
+          RelativePath := RelativeDirectory + '/' + FindRec.Name;
+        SmartBpRemoveEmptyOwnedDirectories(ModuleRoot, EntryPath, RelativePath, Files);
+        if SmartBpDirectoryIsEmpty(EntryPath) and
+           (SmartBpIsManagedAssetDirectory(RelativePath) or SmartBpInventoryListsChild(Files, RelativePath)) then
+          RemoveDir(EntryPath);
+      end;
+    until not FindNext(FindRec);
+  finally
+    FindClose(FindRec);
+  end;
+end;
+
+procedure SmartBpRemoveOwnedModuleFiles(ModuleRoot: string; DeleteUserAssets: Boolean);
+var
+  Files: TStringList;
+  I: Integer;
+  RelativePath, FullPath: string;
+begin
+  if not SmartBpIsOwnedModuleDirectory(ModuleRoot) then
+  begin
+    Log('Preserved SmartBP module directory because ownership could not be confirmed: ' + ModuleRoot);
+    exit;
+  end;
+
+  Files := TStringList.Create;
+  try
+    if not SmartBpReadOwnershipInventory(ModuleRoot, Files) then
+    begin
+      Log('Preserved SmartBP module files because the ownership inventory could not be verified: ' + ModuleRoot);
+      exit;
+    end;
+
+    for I := 0 to Files.Count - 1 do
+    begin
+      RelativePath := Files[I];
+      if SmartBpIsManagedAssetPath(RelativePath) then
+        continue;
+      if (not DeleteUserAssets) and (CompareText(RelativePath, 'component.json') = 0) then
+        continue;
+
+      FullPath := AddBackslash(ModuleRoot) + RelativePath;
+      StringChange(FullPath, '/', '\');
+      if not FileExists(FullPath) then
+        continue;
+      if SmartBpPathHasReparsePoint(FullPath) then
+      begin
+        Log('Skipped reparse point in SmartBP ownership inventory: ' + FullPath);
+        continue;
+      end;
+      if not DeleteFile(FullPath) then
+        Log('Could not remove confirmed SmartBP program file: ' + FullPath);
+    end;
+
+    if DeleteUserAssets then
+    begin
+      SmartBpDeleteManagedAssetTree(ModuleRoot, ModuleRoot, '');
+      FullPath := AddBackslash(ModuleRoot) + 'SmartBpModuleOwnership.txt';
+      if FileExists(FullPath) and not SmartBpPathHasReparsePoint(FullPath) then
+        DeleteFile(FullPath);
+    end;
+
+    SmartBpRemoveEmptyOwnedDirectories(ModuleRoot, ModuleRoot, '', Files);
+    if DeleteUserAssets and SmartBpDirectoryIsEmpty(ModuleRoot) then
+      RemoveDir(ModuleRoot);
+    if not DeleteUserAssets then
+      Log('Removed SmartBP program files while retaining OCR models, runtimes, and module identity: ' + ModuleRoot);
+  finally
+    Files.Free;
+  end;
+end;
+
+procedure SmartBpDeleteKnownDataTree(CurrentPath: string);
+var
+  FindRec: TFindRec;
+  EntryPath: string;
+begin
+  if not DirExists(CurrentPath) then
+    exit;
+  if SmartBpPathHasReparsePoint(CurrentPath) then
+  begin
+    Log('Skipped reparse point in opted-in application data directory: ' + CurrentPath);
+    exit;
+  end;
+  if not FindFirst(AddBackslash(CurrentPath) + '*', FindRec) then
+    exit;
+  try
+    repeat
+      if (FindRec.Name <> '.') and (FindRec.Name <> '..') then
+      begin
+        EntryPath := AddBackslash(CurrentPath) + FindRec.Name;
+        if (FindRec.Attributes and $400) <> 0 then
+          Log('Skipped reparse point in opted-in application data directory: ' + EntryPath)
+        else if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+        begin
+          SmartBpDeleteKnownDataTree(EntryPath);
+          if SmartBpDirectoryIsEmpty(EntryPath) then
+            RemoveDir(EntryPath);
+        end
+        else if not DeleteFile(EntryPath) then
+          Log('Could not remove opted-in application data file: ' + EntryPath);
+      end;
+    until not FindNext(FindRec);
+  finally
+    FindClose(FindRec);
+  end;
+  if SmartBpDirectoryIsEmpty(CurrentPath) then
+    RemoveDir(CurrentPath);
+end;
+
+procedure SmartBpDeleteKnownCurrentAccountData();
+var
+  DataRoot, Path: string;
+  Paths: TStringList;
+  I: Integer;
+begin
+  DataRoot := ExpandConstant('{userappdata}\neo-bpsys-wpf');
+  Paths := TStringList.Create;
+  try
+    Paths.Add('Log');
+    Paths.Add('FrontedLayouts');
+    Paths.Add('FrontedLayoutPackages');
+    Paths.Add('Plugins');
+    Paths.Add('PluginConfigs');
+    Paths.Add('Cache\PluginMarket');
+    Paths.Add('RemoteAnnouncements');
+    Paths.Add('SmartBpModulePending');
+    for I := 0 to Paths.Count - 1 do
+      SmartBpDeleteKnownDataTree(AddBackslash(DataRoot) + Paths[I]);
+
+    for I := 0 to 5 do
+    begin
+      case I of
+        0: Path := 'Config.json';
+        1: Path := 'PluginStatus.json';
+        2: Path := 'SmartBpModuleState.json';
+        3: Path := 'SmartBpModuleTransaction.json';
+        4: Path := 'SmartBpModuleMovePending.json';
+        5: Path := 'Config.json.v2.backup';
+      end;
+      Path := AddBackslash(DataRoot) + Path;
+      if FileExists(Path) and not SmartBpPathHasReparsePoint(Path) then
+        DeleteFile(Path);
+    end;
+    if DirExists(DataRoot) and SmartBpDirectoryIsEmpty(DataRoot) then
+      RemoveDir(DataRoot);
+  finally
+    Paths.Free;
+  end;
 end;
