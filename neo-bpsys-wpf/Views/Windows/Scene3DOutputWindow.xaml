@@ -1,0 +1,34 @@
+<Window
+    x:Class="neo_bpsys_wpf.Views.Windows.Scene3DOutputWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    Title="3D 场景输出"
+    Width="1280"
+    Height="720"
+    Background="#0B0E12"
+    ResizeMode="NoResize"
+    ShowInTaskbar="True"
+    SizeToContent="Manual"
+    WindowStartupLocation="CenterScreen"
+    WindowStyle="None"
+    mc:Ignorable="d">
+    <!-- 前台输出窗口：供 OBS 窗口捕获；不透明背景保证 Viewport3D 稳定渲染 -->
+    <!-- 不套 Viewbox：Grid 直接铺满窗口，Viewport3D 按真实像素渲染，任意宽高比例都清晰且无缩放开销。 -->
+    <Grid Background="#0B0E12">
+        <!-- 天空贴图：作为视口下层的 2D 背景，Viewport3D 背景透明，避免逐帧 3D 开销 -->
+        <Border x:Name="SkyBackground" Visibility="Collapsed" />
+        <Viewport3D x:Name="SceneViewport">
+            <Viewport3D.Camera>
+                <PerspectiveCamera
+                    x:Name="SceneCamera"
+                    Position="0,5,-10"
+                    LookDirection="0,-0.3,1"
+                    UpDirection="0,1,0"
+                    FieldOfView="60" />
+            </Viewport3D.Camera>
+            <ModelVisual3D x:Name="SceneRoot" />
+        </Viewport3D>
+    </Grid>
+</Window>

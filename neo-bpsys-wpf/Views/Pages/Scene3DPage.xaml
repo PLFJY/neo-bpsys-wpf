@@ -1,0 +1,1086 @@
+<Page
+    x:Class="neo_bpsys_wpf.Views.Pages.Scene3DPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    xmlns:lex="http://wpflocalizeextension.codeplex.com"
+    xmlns:vm="clr-namespace:neo_bpsys_wpf.ViewModels.Pages"
+    Title="Scene3DPage"
+    d:DataContext="{d:DesignInstance Type=vm:Scene3DPageViewModel, IsDesignTimeCreatable=True}"
+    d:DesignHeight="900"
+    d:DesignWidth="1200"
+    lex:ResxLocalizationProvider.DefaultAssembly="neo-bpsys-wpf"
+    lex:ResxLocalizationProvider.DefaultDictionary="neo_bpsys_wpf.Locales.Common"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+    mc:Ignorable="d">
+    <Page.Resources>
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+    </Page.Resources>
+
+    <!--
+        页面宿主 ModernFrame 在测量时可能提供无限高度，星号行会被右侧面板内容撑高，
+        把 3D 视口推到屏幕外。页面高度由代码按宿主可视高度锁定（见 Scene3DPage.xaml.cs），
+        右侧参数面板在自身 ScrollViewer 内滚动。
+    -->
+    <Grid x:Name="RootLayout" MinHeight="520">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="360" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- 左侧：3D 视口 -->
+        <!-- 不在此 Border 上使用 Effect：对 Viewport3D 的祖先应用特效会让 3D 每帧多走一次离屏合成，明显拖低帧率。 -->
+        <Border
+            Grid.Row="0"
+            Grid.Column="0"
+            Margin="10,10,10,6"
+            CornerRadius="10"
+            Background="{DynamicResource Elevation1Background}">
+            <Grid>
+                <!-- 天空贴图：作为视口下层的 2D 背景，Viewport3D 背景透明，避免逐帧 3D 开销 -->
+                <Border x:Name="SkyBackground" Visibility="Collapsed" />
+                <Viewport3D x:Name="SceneViewport" Focusable="True">
+                    <Viewport3D.Camera>
+                        <PerspectiveCamera
+                            x:Name="SceneCamera"
+                            Position="0,5,-10"
+                            LookDirection="0,-0.3,1"
+                            UpDirection="0,1,0"
+                            FieldOfView="45" />
+                    </Viewport3D.Camera>
+
+                    <ModelVisual3D>
+                        <ModelVisual3D.Content>
+                            <Model3DGroup>
+                        <!-- 灯光 (代码中由 SceneStageBuilder 统一构建) -->
+                        <Model3DGroup x:Name="SceneLightingGroup" />
+
+                        <!-- 场景模型 (changjing.wpfmesh，启动时自动加载) -->
+                        <Model3DGroup x:Name="SceneModelGroup" />
+
+                        <!-- 地面 (无场景模型时使用) -->
+                        <GeometryModel3D x:Name="GroundModel">
+                            <GeometryModel3D.Geometry>
+                                <MeshGeometry3D
+                                    Positions="-10,0,-10  -10,0,10  10,0,10  10,0,-10"
+                                    TriangleIndices="0 1 2  0 2 3" />
+                            </GeometryModel3D.Geometry>
+                            <GeometryModel3D.Material>
+                                <DiffuseMaterial Brush="#2a3a2a" />
+                            </GeometryModel3D.Material>
+                        </GeometryModel3D>
+
+                        <!-- 角色阵容：4 求生 + 1 监管，由共享角色服务驱动，与输出窗口同步 -->
+                        <Model3DGroup x:Name="CharacterSlotsGroup" />
+
+                        <!-- 场景装饰柱 -->
+                        <GeometryModel3D>
+                            <GeometryModel3D.Geometry>
+                                <MeshGeometry3D
+                                    Positions="-4.15,0,1.85  -3.85,0,1.85  -3.85,2,1.85  -4.15,2,1.85  -4.15,0,2.15  -3.85,0,2.15  -3.85,2,2.15  -4.15,2,2.15"
+                                    TriangleIndices="0 1 3  1 2 3  4 7 5  5 7 6  0 4 5  0 5 1  3 2 6  3 6 7  0 3 7  0 7 4  1 5 6  1 6 2" />
+                            </GeometryModel3D.Geometry>
+                            <GeometryModel3D.Material>
+                                <DiffuseMaterial Brush="#5a4a3a" />
+                            </GeometryModel3D.Material>
+                        </GeometryModel3D>
+                            </Model3DGroup>
+                        </ModelVisual3D.Content>
+                    </ModelVisual3D>
+                </Viewport3D>
+
+                <!-- 信息覆盖层 -->
+                <StackPanel
+                    Margin="16"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top">
+                    <Border
+                        Padding="12,6"
+                        CornerRadius="6"
+                        Background="#800e1513">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon FontSize="16" Foreground="#84d6c2" Symbol="Map24" />
+                            <TextBlock
+                                Margin="8,0,0,0"
+                                VerticalAlignment="Center"
+                                FontWeight="SemiBold"
+                                Text="{Binding SelectedScene.Name}" />
+                        </StackPanel>
+                    </Border>
+                    <Border
+                        Margin="0,8,0,0"
+                        Padding="12,6"
+                        CornerRadius="6"
+                        Background="#800e1513">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon FontSize="16" Foreground="#FF7F24" Symbol="Person24" />
+                            <TextBlock
+                                Margin="8,0,0,0"
+                                VerticalAlignment="Center"
+                                Text="{Binding LineupSummary}" />
+                        </StackPanel>
+                    </Border>
+                    <!-- 相机状态实时显示 -->
+                    <Border
+                        Margin="0,8,0,0"
+                        Padding="12,6"
+                        CornerRadius="6"
+                        Background="#800e1513">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon FontSize="16" Foreground="#84d6c2" Symbol="Camera24" />
+                            <TextBlock x:Name="CameraPositionTextBlock" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" Text="{Binding CameraPositionText}" />
+                            <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="FOV" />
+                            <TextBlock x:Name="CameraFovTextBlock" Margin="4,0,0,0" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" Text="{Binding CameraFovText}" />
+                            <Border Margin="10,0,0,0" Padding="6,2" CornerRadius="4" Background="#4084d6c2">
+                                <TextBlock x:Name="CameraModeTextBlock" FontSize="10" FontWeight="SemiBold" Foreground="#84d6c2" Text="{Binding CameraModeText}" />
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- 鼠标交互提示（底部） -->
+                <Border
+                    Margin="16"
+                    Padding="12,6"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Bottom"
+                    CornerRadius="6"
+                    Background="#600e1513">
+                    <TextBlock
+                        FontSize="11"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Text="{lex:Loc Scene3DCameraInputHelp}" />
+                </Border>
+                <!-- 首次使用：启用功能并导入独立模型安装包 -->
+                <Grid
+                    Background="#CC0E1513"
+                    Visibility="{Binding ShowScene3DSetup, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <Border
+                        MaxWidth="460"
+                        Margin="24"
+                        Padding="24"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        CornerRadius="12"
+                        Background="{DynamicResource Elevation2Background}">
+                        <StackPanel>
+                            <ui:SymbolIcon
+                                FontSize="36"
+                                HorizontalAlignment="Center"
+                                Foreground="#84d6c2"
+                                Symbol="Cube24" />
+                            <TextBlock
+                                Margin="0,12,0,0"
+                                HorizontalAlignment="Center"
+                                FontSize="20"
+                                FontWeight="SemiBold"
+                                Text="启用 3D 场景" />
+                            <TextBlock
+                                Margin="0,10,0,16"
+                                FontSize="12"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="{Binding Scene3DSetupMessage}"
+                                TextAlignment="Center"
+                                TextWrapping="Wrap" />
+                            <CheckBox
+                                Margin="0,0,0,12"
+                                Content="启用 3D 场景功能"
+                                IsChecked="{Binding IsScene3DEnabled, Mode=TwoWay}" />
+                            <ui:Button
+                                Appearance="Primary"
+                                Content="导入模型安装包（.pvg3d / .zip）"
+                                Icon="{ui:SymbolIcon Symbol=FolderOpen24}"
+                                Click="ImportModelPackageButton_Click" />
+                            <TextBlock
+                                Margin="0,12,0,0"
+                                FontSize="10"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                Text="模型独立安装，不会并入主程序；升级模型时重新导入安装包即可。"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Border>
+        <Border
+            Grid.Row="0"
+            Grid.Column="1"
+            Margin="0,10,10,10"
+            Padding="0"
+            CornerRadius="10"
+            Background="{DynamicResource Elevation2Background}"
+            Effect="{DynamicResource Elevation2Shadow}"
+            IsEnabled="{Binding IsScene3DReady}">
+
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="16">
+
+                    <!-- ======== 场景 ======== -->
+                    <TextBlock FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="场景" />
+                    <ListBox
+                        Margin="0,8,0,12"
+                        MaxHeight="100"
+                        ItemsSource="{Binding ScenePresets}"
+                        SelectedItem="{Binding SelectedScene}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="4">
+                                    <TextBlock FontWeight="Medium" Text="{Binding Name}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <ui:Button
+                        Appearance="Secondary"
+                        Content="{lex:Loc Scene3DReplaceModel}"
+                        Icon="{ui:SymbolIcon Symbol=FolderOpen24}"
+                        Click="ImportSceneButton_Click" />
+                    <ui:Button
+                        Margin="0,6,0,0"
+                        Appearance="Secondary"
+                        Content="{lex:Loc Scene3DRestoreDefaultModel}"
+                        Icon="{ui:SymbolIcon Symbol=ArrowReset24}"
+                        Click="RestoreDefaultSceneButton_Click" />
+
+                    <CheckBox
+                        Margin="2,8,0,0"
+                        Content="{lex:Loc Scene3DShowModel}"
+                        IsChecked="True"
+                        Checked="ToggleScene_Checked"
+                        Unchecked="ToggleScene_Unchecked" />
+
+                    <Rectangle Height="1" Margin="0,8,0,12" Fill="{DynamicResource ControlStrokeColorSecondaryBrush}" />
+
+                    <!-- ======== 角色阵容（4 求生 + 1 监管） ======== -->
+                    <TextBlock FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{lex:Loc Scene3DCharacterLineup}" />
+                    <TextBlock
+                        Margin="0,6,0,4"
+                        FontSize="11"
+                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                        TextWrapping="Wrap"
+                        Text="{lex:Loc Scene3DCharacterFollowHint}" />
+                    <CheckBox
+                        x:Name="AutoFollowBpCheckBox"
+                        Margin="2,0,0,6"
+                        Content="{lex:Loc Scene3DAutoFollowBp}"
+                        IsChecked="{Binding AutoFollowBp, Mode=TwoWay}" />
+
+                    <Border
+                        Margin="0,0,0,6"
+                        Padding="8,6"
+                        CornerRadius="6"
+                        Background="#33FFB300"
+                        Visibility="{Binding IsCalibrating, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <StackPanel>
+                            <TextBlock
+                                FontSize="11"
+                                TextWrapping="Wrap"
+                                Text="场景模型已替换：正在校准人物位置。已放入 4 名幸运儿与厂长，请逐个选中并调整位置 / 旋转 / 缩放。" />
+                            <ui:Button
+                                Margin="0,6,0,0"
+                                Padding="10,4"
+                                HorizontalAlignment="Left"
+                                Content="完成校准"
+                                Icon="{ui:SymbolIcon Symbol=Checkmark24}"
+                                Click="FinishCalibrationButton_Click" />
+                        </StackPanel>
+                    </Border>
+
+                    <ui:Button
+                        Margin="0,0,0,8"
+                        Padding="10,4"
+                        Appearance="Secondary"
+                        Content="重新校准人物位置"
+                        Icon="{ui:SymbolIcon Symbol=ArrowReset24}"
+                        Click="RecalibrateCharactersButton_Click" />
+
+                    <ListBox
+                        x:Name="CharacterSlotListBox"
+                        MaxHeight="230"
+                        Margin="0,0,0,4"
+                        ItemsSource="{Binding CharacterSlots}"
+                        SelectedItem="{Binding SelectedSlot}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="2,3">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="60" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock
+                                        Grid.Column="0"
+                                        VerticalAlignment="Center"
+                                        FontSize="11"
+                                        Text="{Binding DisplayName}" />
+                                    <ComboBox
+                                        Grid.Column="1"
+                                        Margin="4,0"
+                                        FontSize="11"
+                                        DisplayMemberPath="DisplayName"
+                                        IsEditable="True"
+                                        IsTextSearchEnabled="True"
+                                        TextSearch.TextPath="DisplayName"
+                                        ItemsSource="{Binding DataContext.AvailableCharacters, RelativeSource={RelativeSource AncestorType=Page}}"
+                                        SelectedItem="{Binding SelectedEntry, Mode=TwoWay}" />
+                                    <ui:Button
+                                        Grid.Column="2"
+                                        Padding="6,2"
+                                        Appearance="Secondary"
+                                        Content="{lex:Loc Scene3DClearSlot}"
+                                        Click="ClearCharacterSlot_Click" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <TextBlock
+                        x:Name="CharacterStatusText"
+                        Margin="0,2,0,4"
+                        FontSize="11"
+                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                        Text="{Binding ObjStatus}"
+                        TextWrapping="Wrap" />
+
+                    <ui:Button
+                        x:Name="ImportCharacterButton"
+                        Margin="0,4,0,0"
+                        Appearance="Secondary"
+                        Content="{lex:Loc Scene3DImportCharacter}"
+                        Icon="{ui:SymbolIcon Symbol=FolderOpen24}"
+                        Click="ImportObjButton_Click" />
+
+                    <!-- 出场动画 -->
+                    <ui:Button
+                        Margin="0,8,0,0"
+                        Content="{Binding EnterButtonLabel}"
+                        Icon="{ui:SymbolIcon Symbol=ArrowUpRight24}"
+                        Click="EnterAnimationButton_Click"
+                        IsEnabled="{Binding ObjLoaded}" />
+
+                    <Rectangle Height="1" Margin="0,16,0,12" Fill="{DynamicResource ControlStrokeColorSecondaryBrush}" />
+
+                    <!-- ======== 选中槽位位置 ======== -->
+                    <TextBlock FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="选中槽位位置" />
+                    <TextBlock
+                        Margin="0,4,0,0"
+                        FontSize="11"
+                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                        Text="{Binding SelectedCharacterName}" />
+
+                    <!-- Pos X -->
+                    <Grid Margin="0,8,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="24" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" FontSize="11" Foreground="#4fb3f7" Text="X" />
+                        <Slider
+                            Grid.Column="1"
+                            Minimum="-10" Maximum="10" SmallChange="0.1" LargeChange="0.5"
+                            Value="{Binding CharPosX, Mode=TwoWay}" />
+                        <TextBlock Grid.Column="2" Width="40" FontSize="10" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="{Binding CharPosX, StringFormat='{}{0:F1}'}" />
+                    </Grid>
+                    <!-- Pos Y -->
+                    <Grid Margin="0,4,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="24" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" FontSize="11" Foreground="#84d6c2" Text="Y" />
+                        <Slider
+                            Grid.Column="1"
+                            Minimum="-1" Maximum="5" SmallChange="0.05" LargeChange="0.25"
+                            Value="{Binding CharPosY, Mode=TwoWay}" />
+                        <TextBlock Grid.Column="2" Width="40" FontSize="10" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="{Binding CharPosY, StringFormat='{}{0:F1}'}" />
+                    </Grid>
+                    <!-- Pos Z -->
+                    <Grid Margin="0,4,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="24" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" FontSize="11" Foreground="#e0876a" Text="Z" />
+                        <Slider
+                            Grid.Column="1"
+                            Minimum="-10" Maximum="15" SmallChange="0.1" LargeChange="0.5"
+                            Value="{Binding CharPosZ, Mode=TwoWay}" />
+                        <TextBlock Grid.Column="2" Width="40" FontSize="10" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="{Binding CharPosZ, StringFormat='{}{0:F1}'}" />
+                    </Grid>
+
+                    <!-- Yaw (旋转) -->
+                    <Grid Margin="0,8,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="旋转" />
+                        <Slider
+                            Grid.Column="1"
+                            Minimum="-180" Maximum="180" SmallChange="1" LargeChange="15"
+                            Value="{Binding CharYaw, Mode=TwoWay}" />
+                        <TextBlock Grid.Column="2" Width="40" FontSize="10" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="{Binding CharYaw, StringFormat='{}{0:F0}°'}" />
+                    </Grid>
+
+                    <!-- Scale -->
+                    <Grid Margin="0,4,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="缩放" />
+                        <Slider
+                            Grid.Column="1"
+                            Minimum="0.2" Maximum="3" SmallChange="0.05" LargeChange="0.25"
+                            Value="{Binding CharScale, Mode=TwoWay}" />
+                        <TextBlock Grid.Column="2" Width="40" FontSize="10" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="{Binding CharScale, StringFormat='{}{0:F2}x'}" />
+                    </Grid>
+
+                    <ui:Button
+                        Margin="0,8,0,0"
+                        Appearance="Secondary"
+                        Content="重置选中槽位"
+                        Click="ResetTransformButton_Click" />
+
+                    <Rectangle Height="1" Margin="0,16,0,12" Fill="{DynamicResource ControlStrokeColorSecondaryBrush}" />
+
+                    <!-- ======== BP 联动状态 ======== -->
+                    <TextBlock FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="SmartBP 联动" />
+                    <TextBlock
+                        Margin="0,6,0,8"
+                        FontSize="11"
+                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                        TextWrapping="Wrap"
+                        Text="{lex:Loc Scene3DCharacterFollowHint}" />
+                    <Border
+                        Padding="8"
+                        CornerRadius="6"
+                        Background="{DynamicResource Elevation1Background}">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon FontSize="14" Foreground="#84d6c2" Symbol="Link24" />
+                            <TextBlock
+                                Margin="6,0,0,0"
+                                FontSize="12"
+                                Text="{Binding SelectedCharacterName}" />
+                        </StackPanel>
+                    </Border>
+
+                    <Rectangle Height="1" Margin="0,16,0,12" Fill="{DynamicResource ControlStrokeColorSecondaryBrush}" />
+
+                    <!-- ======== 相机与输出窗口 ======== -->
+                    <TextBlock FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="相机与输出窗口" />
+                    <TextBlock
+                        Margin="0,6,0,8"
+                        FontSize="11"
+                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                        Text="调节相机（鼠标 / WASD / 路径）会实时同步到独立的 3D 输出窗口，供 OBS 捕获。" TextWrapping="Wrap" />
+
+                    <Grid Margin="0,2,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="38" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="{lex:Loc Scene3DMovementSpeed}" />
+                        <Slider
+                            x:Name="MovementSpeedSlider"
+                            Grid.Column="1"
+                            Margin="8,0"
+                            Minimum="0.5"
+                            Maximum="20"
+                            TickFrequency="0.5"
+                            IsSnapToTickEnabled="True"
+                            Value="{Binding MovementSpeed, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" FontSize="10" Text="{Binding MovementSpeed, StringFormat='{}{0:F1}'}" />
+                    </Grid>
+
+                    <Grid Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="{lex:Loc Scene3DCameraPosition}" />
+                        <TextBox x:Name="CameraPosXTextBox" Grid.Column="1" Margin="2,0" FontSize="10" Text="{Binding CameraPosX, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBox x:Name="CameraPosYTextBox" Grid.Column="2" Margin="2,0" FontSize="10" Text="{Binding CameraPosY, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBox x:Name="CameraPosZTextBox" Grid.Column="3" Margin="2,0" FontSize="10" Text="{Binding CameraPosZ, UpdateSourceTrigger=PropertyChanged}" />
+                    </Grid>
+                    <Grid Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="{lex:Loc Scene3DCameraLookDirection}" />
+                        <TextBox x:Name="CameraLookXTextBox" Grid.Column="1" Margin="2,0" FontSize="10" Text="{Binding CameraLookX, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBox x:Name="CameraLookYTextBox" Grid.Column="2" Margin="2,0" FontSize="10" Text="{Binding CameraLookY, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBox x:Name="CameraLookZTextBox" Grid.Column="3" Margin="2,0" FontSize="10" Text="{Binding CameraLookZ, UpdateSourceTrigger=PropertyChanged}" />
+                    </Grid>
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="FOV" />
+                        <TextBox x:Name="CameraFovTextBox" Grid.Column="1" Margin="2,0" FontSize="10" Text="{Binding CameraFieldOfView, UpdateSourceTrigger=PropertyChanged}" />
+                    </Grid>
+                    <TextBlock
+                        Margin="0,0,0,6"
+                        FontSize="10"
+                        Foreground="#e0876a"
+                        TextWrapping="Wrap"
+                        Text="{lex:Loc Scene3DInvalidCamera}"
+                        Visibility="{Binding HasCameraEditError, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    <ui:Button
+                        x:Name="ApplyCameraEditButton"
+                        Margin="0,0,0,8"
+                        Appearance="Secondary"
+                        Content="{lex:Loc Scene3DApplyCamera}"
+                        Icon="{ui:SymbolIcon Symbol=Checkmark24}"
+                        Click="ApplyCameraEdit_Click" />
+                    <ui:Button
+                        x:Name="OutputWindowButton"
+                        Margin="0,0,0,8"
+                        Content="{Binding OutputWindowButtonLabel}"
+                        Icon="{ui:SymbolIcon Symbol=Video24}"
+                        Click="ToggleOutputWindow_Click" />
+                    <Grid Margin="0,2,0,2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="40" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="48" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="宽" />
+                        <Slider
+                            Grid.Column="1"
+                            Margin="8,0"
+                            Minimum="320"
+                            Maximum="3840"
+                            IsSnapToTickEnabled="False"
+                            IsMoveToPointEnabled="True"
+                            Value="{Binding OutputWindowWidth, Mode=TwoWay}" />
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" FontSize="10" Text="{Binding OutputWindowWidth, StringFormat='{}{0:F0}'}" />
+                    </Grid>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="40" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="48" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="高" />
+                        <Slider
+                            Grid.Column="1"
+                            Margin="8,0"
+                            Minimum="180"
+                            Maximum="2160"
+                            IsSnapToTickEnabled="False"
+                            IsMoveToPointEnabled="True"
+                            Value="{Binding OutputWindowHeight, Mode=TwoWay}" />
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" FontSize="10" Text="{Binding OutputWindowHeight, StringFormat='{}{0:F0}'}" />
+                    </Grid>
+
+                    <Rectangle Height="1" Margin="0,16,0,12" Fill="{DynamicResource ControlStrokeColorSecondaryBrush}" />
+
+                    <!-- ======== 多机位镜头 ======== -->
+                    <TextBlock FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="多机位镜头" />
+                    <TextBlock
+                        Margin="0,6,0,8"
+                        FontSize="11"
+                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                        Text="把当前机位保存为镜头；切换到该镜头时自动播放设定好的位移 / 旋转 / 缩放运镜。" TextWrapping="Wrap" />
+
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBox Grid.Column="0" Margin="0,0,4,0" FontSize="11" Text="{Binding ShotName, UpdateSourceTrigger=PropertyChanged}" />
+                        <ui:Button Grid.Column="1" Content="记录当前机位" Icon="{ui:SymbolIcon Symbol=Add24}" Click="CaptureShot_Click" />
+                    </Grid>
+
+                    <ListBox
+                        Margin="0,2,0,6"
+                        MaxHeight="120"
+                        DisplayMemberPath="Name"
+                        ItemsSource="{Binding CameraShots}"
+                        SelectedItem="{Binding SelectedCameraShot}" />
+
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <ui:Button Grid.Column="0" Margin="0,0,4,0" Content="切换播放" Icon="{ui:SymbolIcon Symbol=Play24}" Click="ActivateShot_Click" IsEnabled="{Binding HasSelectedCameraShot}" />
+                        <ui:Button Grid.Column="1" Margin="0,0,4,0" Appearance="Secondary" Content="停止" Icon="{ui:SymbolIcon Symbol=Stop24}" Click="StopShot_Click" />
+                        <ui:Button Grid.Column="2" Appearance="Secondary" Content="删除" Icon="{ui:SymbolIcon Symbol=Delete24}" Click="DeleteShot_Click" IsEnabled="{Binding HasSelectedCameraShot}" />
+                    </Grid>
+
+                    <Border Padding="8" CornerRadius="6" Background="{DynamicResource Elevation1Background}" IsEnabled="{Binding HasSelectedCameraShot}">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,4">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="52"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" FontSize="11" VerticalAlignment="Center" Text="名称" />
+                                <TextBox Grid.Column="1" FontSize="11" Text="{Binding SelectedCameraShot.Name, UpdateSourceTrigger=PropertyChanged}" />
+                            </Grid>
+                            <Grid Margin="0,0,0,4">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="52"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" FontSize="11" VerticalAlignment="Center" Text="触发动作" />
+                                <ComboBox
+                                    Grid.Column="1"
+                                    FontSize="11"
+                                    ItemsSource="{Binding GameActionOptions}"
+                                    SelectedItem="{Binding SelectedCameraShot.TriggerAction, Mode=TwoWay}" />
+                            </Grid>
+                            <TextBlock
+                                Margin="0,0,0,6"
+                                FontSize="9"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                Text="设为非空时，对局引导到达该动作会自动播放此镜头（None 表示不自动触发）。"
+                                TextWrapping="Wrap" />
+
+                            <!-- 起始机位 -->
+                            <TextBlock Margin="0,6,0,2" FontSize="11" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="起始机位" />
+                            <Grid Margin="0,0,0,4">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" FontSize="10" VerticalAlignment="Center" Text="X" />
+                                <TextBox Grid.Column="1" Margin="2,0" FontSize="10" Text="{Binding ShotPositionX, UpdateSourceTrigger=LostFocus}" />
+                                <TextBlock Grid.Column="2" FontSize="10" VerticalAlignment="Center" Text="Y" />
+                                <TextBox Grid.Column="3" Margin="2,0" FontSize="10" Text="{Binding ShotPositionY, UpdateSourceTrigger=LostFocus}" />
+                                <TextBlock Grid.Column="4" FontSize="10" VerticalAlignment="Center" Text="Z" />
+                                <TextBox Grid.Column="5" Margin="2,0" FontSize="10" Text="{Binding ShotPositionZ, UpdateSourceTrigger=LostFocus}" />
+                            </Grid>
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="52"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" FontSize="11" VerticalAlignment="Center" Text="视场角" />
+                                <TextBox Grid.Column="1" Margin="2,0" FontSize="10" Text="{Binding ShotFieldOfView, UpdateSourceTrigger=LostFocus}" />
+                                <ui:Button Grid.Column="2" Margin="6,0,0,0" Appearance="Secondary" Content="用当前机位更新" Click="UpdateShotStart_Click" />
+                            </Grid>
+
+                            <!-- 关键帧（启用后运镜效果不可用） -->
+                            <CheckBox
+                                Margin="0,2,0,4"
+                                Content="启用关键帧（WASD 移动 / 鼠标转向后添加）"
+                                IsChecked="{Binding UseShotKeyframes, Mode=TwoWay}" />
+                            <StackPanel IsEnabled="{Binding UseShotKeyframes}">
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <ListBox
+                                        Grid.Column="0"
+                                        Margin="0,0,4,0"
+                                        MaxHeight="96"
+                                        ItemsSource="{Binding ShotKeyframes}"
+                                        SelectedItem="{Binding SelectedShotKeyframe}">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock FontSize="11">
+                                                    <Run Text="关键帧 " /><Run Text="{Binding Index, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding DurationMs, Mode=OneWay}" /><Run Text="ms" />
+                                                </TextBlock>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                    <ui:Button Grid.Column="1" Margin="0,0,4,0" Content="添加" Icon="{ui:SymbolIcon Symbol=Add24}" Click="AddShotKeyframe_Click" />
+                                    <ui:Button Grid.Column="2" Appearance="Secondary" Content="删除" Icon="{ui:SymbolIcon Symbol=Delete24}" Click="RemoveShotKeyframe_Click" IsEnabled="{Binding HasSelectedShotKeyframe}" />
+                                </Grid>
+                                <StackPanel IsEnabled="{Binding HasSelectedShotKeyframe}">
+                                    <Border Margin="0,0,0,6" Padding="6" CornerRadius="4" Background="{DynamicResource Elevation1Background}">
+                                        <StackPanel>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock FontSize="10" Foreground="{DynamicResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" Text="机位 " />
+                                                <TextBlock FontSize="10" VerticalAlignment="Center" Text="{Binding SelectedShotKeyframe.PositionDisplay, Mode=OneWay}" />
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                <TextBlock FontSize="10" Foreground="{DynamicResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" Text="面朝 " />
+                                                <TextBlock FontSize="10" VerticalAlignment="Center" Text="{Binding SelectedShotKeyframe.FacingDisplay, Mode=OneWay}" />
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                <TextBlock FontSize="10" Foreground="{DynamicResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" Text="视场角 " />
+                                                <TextBlock FontSize="10" VerticalAlignment="Center" Text="{Binding SelectedShotKeyframe.FieldOfView, Mode=OneWay, StringFormat={}{0:F1}°}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="52"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" FontSize="11" VerticalAlignment="Center" Text="曲线" />
+                                        <ComboBox Grid.Column="1" FontSize="11" ItemsSource="{Binding EasingOptions}" SelectedItem="{Binding SelectedShotKeyframe.Easing, Mode=TwoWay}" />
+                                        <TextBlock Grid.Column="2" Margin="8,0" FontSize="11" VerticalAlignment="Center" Text="过渡(ms)" />
+                                    </Grid>
+                                    <TextBox FontSize="10" Text="{Binding SelectedShotKeyframe.DurationMs, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- 运镜效果（可叠加多个；启用关键帧后不可用） -->
+                            <TextBlock Margin="0,2,0,2" FontSize="11" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="运镜效果（可叠加）" />
+                            <Grid Margin="0,0,0,4" IsEnabled="{Binding CanEditShotEffects}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <ListBox
+                                    Grid.Column="0"
+                                    Margin="0,0,4,0"
+                                    MaxHeight="96"
+                                    ItemsSource="{Binding ShotEffects}"
+                                    SelectedItem="{Binding SelectedShotEffect}">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock FontSize="11" Text="{Binding Motion}" />
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <ui:Button Grid.Column="1" Width="Auto" Margin="0,0,4,0" Content="添加" Icon="{ui:SymbolIcon Symbol=Add24}" Click="AddShotEffect_Click" />
+                                <ui:Button Grid.Column="2" Width="Auto" Appearance="Secondary" Content="删除" Icon="{ui:SymbolIcon Symbol=Delete24}" Click="RemoveShotEffect_Click" IsEnabled="{Binding HasSelectedShotEffect}" />
+                            </Grid>
+
+                            <StackPanel IsEnabled="{Binding CanEditShotEffects}">
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="52"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" FontSize="11" VerticalAlignment="Center" Text="动画" />
+                                    <ComboBox
+                                        Grid.Column="1"
+                                        FontSize="11"
+                                        DisplayMemberPath="Label"
+                                        ItemsSource="{Binding ShotMotionOptions}"
+                                        SelectedValue="{Binding SelectedShotEffect.Motion, Mode=TwoWay}"
+                                        SelectedValuePath="Value" />
+                                </Grid>
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="52"/><ColumnDefinition Width="*"/><ColumnDefinition Width="38"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" FontSize="11" VerticalAlignment="Center" Text="时长" />
+                                    <TextBox Grid.Column="1" Margin="2,0" FontSize="10" Text="{Binding SelectedShotEffect.DurationMs, UpdateSourceTrigger=PropertyChanged}" />
+                                    <TextBlock Grid.Column="2" FontSize="11" VerticalAlignment="Center" Margin="4,0" Text="幅度" />
+                                    <TextBox Grid.Column="3" Margin="2,0" FontSize="10" Text="{Binding SelectedShotEffect.Amplitude, UpdateSourceTrigger=PropertyChanged}" />
+                                </Grid>
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="52"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" FontSize="11" VerticalAlignment="Center" Text="曲线" />
+                                    <ComboBox Grid.Column="1" FontSize="11" ItemsSource="{Binding EasingOptions}" SelectedItem="{Binding SelectedShotEffect.Easing, Mode=TwoWay}" />
+                                    <CheckBox Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center" Content="循环" IsChecked="{Binding SelectedShotEffect.Loop, Mode=TwoWay}" />
+                                </Grid>
+                            </StackPanel>
+
+                            <ui:Button HorizontalAlignment="Stretch" Appearance="Secondary" Content="保存镜头设置" Icon="{ui:SymbolIcon Symbol=Save24}" Click="SaveShot_Click" />
+                        </StackPanel>
+                    </Border>
+
+                    <Rectangle Height="1" Margin="0,16,0,12" Fill="{DynamicResource ControlStrokeColorSecondaryBrush}" />
+
+                    <!-- ======== 灯光设置 ======== -->
+                    <TextBlock FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="灯光设置" />
+                    <TextBlock
+                        Margin="0,6,0,8"
+                        FontSize="11"
+                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                        Text="调整舞台各光源强度与色温，设置会同步到 3D 输出窗口并自动保存。" TextWrapping="Wrap" />
+
+                    <Grid Margin="0,2,0,4">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="32"/></Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="环境" />
+                        <Slider Grid.Column="1" Margin="8,0" Minimum="0" Maximum="3" Value="{Binding LightAmbient, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" FontSize="10" Text="{Binding LightAmbient, StringFormat='{}{0:F1}'}" />
+                    </Grid>
+                    <Grid Margin="0,2,0,4">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="32"/></Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="主光" />
+                        <Slider Grid.Column="1" Margin="8,0" Minimum="0" Maximum="3" Value="{Binding LightKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" FontSize="10" Text="{Binding LightKey, StringFormat='{}{0:F1}'}" />
+                    </Grid>
+                    <Grid Margin="0,2,0,4">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="32"/></Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="补光" />
+                        <Slider Grid.Column="1" Margin="8,0" Minimum="0" Maximum="3" Value="{Binding LightFill, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" FontSize="10" Text="{Binding LightFill, StringFormat='{}{0:F1}'}" />
+                    </Grid>
+                    <Grid Margin="0,2,0,4">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="32"/></Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="轮廓" />
+                        <Slider Grid.Column="1" Margin="8,0" Minimum="0" Maximum="3" Value="{Binding LightRim, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" FontSize="10" Text="{Binding LightRim, StringFormat='{}{0:F1}'}" />
+                    </Grid>
+                    <Grid Margin="0,2,0,4">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="32"/></Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="点光" />
+                        <Slider Grid.Column="1" Margin="8,0" Minimum="0" Maximum="3" Value="{Binding LightSpot, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" FontSize="10" Text="{Binding LightSpot, StringFormat='{}{0:F1}'}" />
+                    </Grid>
+                    <Grid Margin="0,2,0,6">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="32"/></Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="色温" />
+                        <Slider Grid.Column="1" Margin="8,0" Minimum="-1" Maximum="1" Value="{Binding LightWarmth, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" FontSize="10" Text="{Binding LightWarmth, StringFormat='{}{0:F1}'}" />
+                    </Grid>
+                    <ui:Button HorizontalAlignment="Stretch" Appearance="Secondary" Content="恢复默认灯光" Icon="{ui:SymbolIcon Symbol=ArrowReset24}" Click="ResetLighting_Click" />
+
+                    <Rectangle Height="1" Margin="0,16,0,12" Fill="{DynamicResource ControlStrokeColorSecondaryBrush}" />
+
+                    <!-- ======== 天空贴图 ======== -->
+                    <TextBlock FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="天空贴图" />
+                    <TextBlock
+                        Margin="0,6,0,8"
+                        FontSize="11"
+                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                        Text="设置场景背景的天空 / 环境图，会同步到 3D 输出窗口并自动保存。" TextWrapping="Wrap" />
+                    <Border
+                        Margin="0,0,0,8"
+                        Padding="8,6"
+                        CornerRadius="6"
+                        Background="{DynamicResource Elevation1Background}">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon FontSize="14" Foreground="#84d6c2" Symbol="Image24" />
+                            <TextBlock
+                                Margin="6,0,0,0"
+                                VerticalAlignment="Center"
+                                FontSize="11"
+                                Text="{Binding SkyImageName}"
+                                TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Border>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <ui:Button Grid.Column="0" Margin="0,0,4,0" Appearance="Secondary" Content="选择天空贴图" Icon="{ui:SymbolIcon Symbol=FolderOpen24}" Click="PickSkyImage_Click" />
+                        <ui:Button Grid.Column="1" Appearance="Secondary" Content="清除" Icon="{ui:SymbolIcon Symbol=Delete24}" Click="ClearSkyImage_Click" />
+                    </Grid>
+
+                    <Rectangle Height="1" Margin="0,16,0,12" Fill="{DynamicResource ControlStrokeColorSecondaryBrush}" />
+
+                    <!-- ======== 对局引导运镜 ======== -->
+                    <TextBlock FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="对局引导运镜" />
+                    <TextBlock
+                        Margin="0,6,0,8"
+                        FontSize="11"
+                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                        Text="BP 选出求生 / 监管者时自动播放对应运镜（SineInOut，默认 10000ms），等待时随机轮播。播放默认运镜时手动切换自定义镜头 / 自由操控视为接管，超过 5s 无操作预设运镜从起点重新接管；对局进入选择区域及以后停止所有自动切换。更换场景后自动禁用，调整任一预设关键帧并应用后恢复。"
+                        TextWrapping="Wrap" />
+
+                    <!-- 更换场景后未调整预设时的常驻提示 -->
+                    <Border
+                        Margin="0,0,0,8"
+                        Padding="8,6"
+                        CornerRadius="6"
+                        BorderBrush="#FFFF8A3C"
+                        BorderThickness="1"
+                        Background="#3FFF8A3C"
+                        Visibility="{Binding GuideCamera.ShowSceneRecalibrationHint, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon FontSize="14" Foreground="#FFFF8A3C" Symbol="Warning24" />
+                            <TextBlock
+                                Margin="6,0,0,0"
+                                FontSize="11"
+                                Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                Text="场景已更换：请在下方编辑器中调整任一预设运镜的关键帧位置并点击「应用」，以重新启用引导运镜。"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 状态提示：暂停自动切换 / 用户接管中 -->
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                        <Border
+                            Padding="5,2"
+                            CornerRadius="4"
+                            Background="{DynamicResource Elevation1Background}"
+                            Visibility="{Binding GuideCamera.IsAutoSwitchingPaused, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <TextBlock FontSize="10" Text="已暂停自动切换（对局进入选择区域及以后）" />
+                        </Border>
+                        <Border
+                            Margin="4,0,0,0"
+                            Padding="5,2"
+                            CornerRadius="4"
+                            Background="{DynamicResource Elevation1Background}"
+                            Visibility="{Binding GuideCamera.IsUserTakenOver, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <TextBlock FontSize="10" Text="用户接管中，无操作后预设运镜将从起点接管" />
+                        </Border>
+                    </StackPanel>
+
+                    <Border Margin="0,0,0,8" Padding="8,6" CornerRadius="6" Background="{DynamicResource Elevation1Background}">
+                        <StackPanel>
+                            <CheckBox Content="启用对局引导运镜" IsChecked="{Binding GuideCamera.Enabled, Mode=TwoWay}" />
+                            <CheckBox Margin="0,6,0,0" Content="等待时随机轮播运镜" IsChecked="{Binding GuideCamera.IdleEnabled, Mode=TwoWay}" IsEnabled="{Binding GuideCamera.Enabled}" />
+                            <Grid Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="80"/></Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" FontSize="11" VerticalAlignment="Center" Text="等待间隔 (ms)" />
+                                <TextBox Grid.Column="1" FontSize="11" Text="{Binding GuideCamera.IdleDelayMs, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </Grid>
+                            <Grid Margin="0,6,0,0">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="80"/></Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" FontSize="11" VerticalAlignment="Center" Text="选角运镜时长 (ms)" />
+                                <TextBox Grid.Column="1" FontSize="11" Text="{Binding GuideCamera.PickDurationMs, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </Grid>
+                            <Grid Margin="0,6,0,0">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="80"/></Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" FontSize="11" VerticalAlignment="Center" Text="随机运镜时长 (ms)" />
+                                <TextBox Grid.Column="1" FontSize="11" Text="{Binding GuideCamera.IdleDurationMs, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </Grid>
+                            <Grid Margin="0,6,0,0">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="80"/></Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" FontSize="11" VerticalAlignment="Center" Text="接管恢复时长 (ms)" />
+                                <TextBox Grid.Column="1" FontSize="11" Text="{Binding GuideCamera.TakeoverTimeoutMs, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 预设运镜参数编辑器：手动编辑每个预设运镜的起止关键帧，点击「应用」生效 -->
+                    <TextBlock
+                        Margin="0,4,0,6"
+                        FontSize="11"
+                        Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                        Text="编辑每个预设运镜的起止关键帧（X / Y / Z / 偏航° / 俯仰° / 视场角），点击「应用」生效。"
+                        TextWrapping="Wrap" />
+
+                    <Border
+                        Margin="0,0,0,8"
+                        Padding="8,6"
+                        CornerRadius="6"
+                        BorderBrush="{DynamicResource ControlStrokeColorSecondaryBrush}"
+                        BorderThickness="1"
+                        Background="{DynamicResource Elevation1Background}"
+                        Visibility="{Binding GuideCamera.IsDirectClipEditing, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <StackPanel>
+                            <TextBlock FontSize="11" FontWeight="SemiBold" Text="{Binding GuideCamera.DirectClipEditDescription}" />
+                            <TextBlock
+                                Margin="0,3,0,0"
+                                FontSize="10"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="在左侧视口直接用 WASD / QE 移动，鼠标左键拖动转向、右键拖动平移，参数会实时写入；编辑期间不会自动轮播或接管。再次点击同一编辑按钮可结束，点击该段「应用」保存并结束。"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <Expander Margin="0,0,0,6" IsExpanded="False" Header="选角预设运镜（求生 1-4 / 监管者）">
+                        <ItemsControl ItemsSource="{Binding GuideCamera.PickClipEditors}" Margin="0,4,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Margin="0,0,0,6" Padding="6" CornerRadius="5" Background="{DynamicResource Elevation1Background}">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,4">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <TextBlock FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Text="{Binding Label}" />
+                                                <ui:Button
+                                                    Grid.Column="1"
+                                                    Appearance="Primary"
+                                                    FontSize="10"
+                                                    Padding="10,2"
+                                                    Content="应用"
+                                                    Command="{Binding DataContext.GuideCamera.ApplyClipEditCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                    CommandParameter="{Binding}" />
+                                            </Grid>
+                                            <Grid Margin="0,0,0,4">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                <ui:Button
+                                                    Grid.Column="0"
+                                                    Margin="0,0,3,0"
+                                                    Appearance="Secondary"
+                                                    FontSize="9"
+                                                    Padding="4,2"
+                                                    Content="编辑起点（WASD/QE/鼠标）"
+                                                    Command="{Binding DataContext.GuideCamera.EditClipStartCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                    CommandParameter="{Binding}" />
+                                                <ui:Button
+                                                    Grid.Column="1"
+                                                    Margin="3,0,0,0"
+                                                    Appearance="Secondary"
+                                                    FontSize="9"
+                                                    Padding="4,2"
+                                                    Content="编辑终点"
+                                                    Command="{Binding DataContext.GuideCamera.EditClipEndCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                    CommandParameter="{Binding}" />
+                                            </Grid>
+                                            <TextBlock FontSize="9" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="起点：X / Y / Z / 偏航° / 俯仰° / 视场角" />
+                                            <Grid Margin="0,1,0,3">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox Grid.Column="0" Margin="1,0" FontSize="9" Text="{Binding Sx, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                <TextBox Grid.Column="1" Margin="1,0" FontSize="9" Text="{Binding Sy, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                <TextBox Grid.Column="2" Margin="1,0" FontSize="9" Text="{Binding Sz, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                <TextBox Grid.Column="3" Margin="1,0" FontSize="9" Text="{Binding Syaw, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                <TextBox Grid.Column="4" Margin="1,0" FontSize="9" Text="{Binding Spitch, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                <TextBox Grid.Column="5" Margin="1,0" FontSize="9" Text="{Binding Sfov, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                            </Grid>
+                                            <TextBlock FontSize="9" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="终点：X / Y / Z / 偏航° / 俯仰° / 视场角" />
+                                            <Grid Margin="0,1,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox Grid.Column="0" Margin="1,0" FontSize="9" Text="{Binding Ex, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                <TextBox Grid.Column="1" Margin="1,0" FontSize="9" Text="{Binding Ey, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                <TextBox Grid.Column="2" Margin="1,0" FontSize="9" Text="{Binding Ez, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                <TextBox Grid.Column="3" Margin="1,0" FontSize="9" Text="{Binding Eyaw, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                <TextBox Grid.Column="4" Margin="1,0" FontSize="9" Text="{Binding Epitch, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                <TextBox Grid.Column="5" Margin="1,0" FontSize="9" Text="{Binding Efov, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Expander>
+
+                    <Expander Margin="0,0,0,6" IsExpanded="False" Header="等待随机运镜">
+                        <ItemsControl ItemsSource="{Binding GuideCamera.IdleClipEditors}" Margin="0,4,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Margin="0,0,0,6" Padding="6" CornerRadius="5" Background="{DynamicResource Elevation1Background}">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,4">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <TextBlock FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Text="{Binding Label}" />
+                                                <ui:Button
+                                                    Grid.Column="1"
+                                                    Appearance="Primary"
+                                                    FontSize="10"
+                                                    Padding="10,2"
+                                                    Content="应用"
+                                                    Command="{Binding DataContext.GuideCamera.ApplyClipEditCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                    CommandParameter="{Binding}" />
+                                            </Grid>
+                                            <Grid Margin="0,0,0,4">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                <ui:Button
+                                                    Grid.Column="0"
+                                                    Margin="0,0,3,0"
+                                                    Appearance="Secondary"
+                                                    FontSize="9"
+                                                    Padding="4,2"
+                                                    Content="编辑起点（WASD/QE/鼠标）"
+                                                    Command="{Binding DataContext.GuideCamera.EditClipStartCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                    CommandParameter="{Binding}" />
+                                                <ui:Button
+                                                    Grid.Column="1"
+                                                    Margin="3,0,0,0"
+                                                    Appearance="Secondary"
+                                                    FontSize="9"
+                                                    Padding="4,2"
+                                                    Content="编辑终点"
+                                                    Command="{Binding DataContext.GuideCamera.EditClipEndCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                    CommandParameter="{Binding}" />
+                                            </Grid>
+                                            <TextBlock FontSize="9" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="起点：X / Y / Z / 偏航° / 俯仰° / 视场角" />
+                                            <Grid Margin="0,1,0,3">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox Grid.Column="0" Margin="1,0" FontSize="9" Text="{Binding Sx, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                <TextBox Grid.Column="1" Margin="1,0" FontSize="9" Text="{Binding Sy, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                <TextBox Grid.Column="2" Margin="1,0" FontSize="9" Text="{Binding Sz, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                <TextBox Grid.Column="3" Margin="1,0" FontSize="9" Text="{Binding Syaw, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                <TextBox Grid.Column="4" Margin="1,0" FontSize="9" Text="{Binding Spitch, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                <TextBox Grid.Column="5" Margin="1,0" FontSize="9" Text="{Binding Sfov, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                            </Grid>
+                                            <TextBlock FontSize="9" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="终点：X / Y / Z / 偏航° / 俯仰° / 视场角" />
+                                            <Grid Margin="0,1,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox Grid.Column="0" Margin="1,0" FontSize="9" Text="{Binding Ex, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                <TextBox Grid.Column="1" Margin="1,0" FontSize="9" Text="{Binding Ey, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                <TextBox Grid.Column="2" Margin="1,0" FontSize="9" Text="{Binding Ez, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                <TextBox Grid.Column="3" Margin="1,0" FontSize="9" Text="{Binding Eyaw, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                <TextBox Grid.Column="4" Margin="1,0" FontSize="9" Text="{Binding Epitch, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                <TextBox Grid.Column="5" Margin="1,0" FontSize="9" Text="{Binding Efov, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Expander>
+
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</Page>

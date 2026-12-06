@@ -1,0 +1,122 @@
+<Window
+    x:Class="neo_bpsys_wpf.Views.Windows.StartupSplashWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Width="520"
+    Height="300"
+    AllowsTransparency="True"
+    Background="Transparent"
+    Opacity="0"
+    ResizeMode="NoResize"
+    ShowInTaskbar="False"
+    SizeToContent="Manual"
+    Title="neo-bpsys-wpf"
+    WindowStartupLocation="CenterScreen"
+    WindowStyle="None">
+    <Window.Resources>
+        <LinearGradientBrush x:Key="AccentBrush" StartPoint="0,0" EndPoint="1,0">
+            <GradientStop Color="#60A5FA" Offset="0" />
+            <GradientStop Color="#A78BFA" Offset="1" />
+        </LinearGradientBrush>
+        <Storyboard x:Key="FadeInStoryboard">
+            <DoubleAnimation
+                Storyboard.TargetProperty="Opacity"
+                To="1"
+                Duration="0:0:0.15" />
+        </Storyboard>
+        <Storyboard x:Key="FadeOutStoryboard">
+            <DoubleAnimation
+                Storyboard.TargetProperty="Opacity"
+                To="0"
+                Duration="0:0:0.25" />
+        </Storyboard>
+        <Storyboard x:Key="LoadingStoryboard">
+            <DoubleAnimation
+                Storyboard.TargetName="ProgressIndicator"
+                Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)"
+                From="-100"
+                To="300"
+                Duration="0:0:1.2"
+                RepeatBehavior="Forever">
+                <DoubleAnimation.EasingFunction>
+                    <QuadraticEase EasingMode="EaseInOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+        </Storyboard>
+    </Window.Resources>
+
+    <Border
+        Margin="8"
+        Background="#F0202020"
+        BorderBrush="#FF3F3F46"
+        BorderThickness="1"
+        CornerRadius="12">
+        <Grid Margin="36,28,36,22">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Image
+                    Width="72"
+                    Height="72"
+                    HorizontalAlignment="Center"
+                    Source="/Assets/icon.png" />
+                <TextBlock
+                    Margin="0,12,0,0"
+                    HorizontalAlignment="Center"
+                    FontFamily="{StaticResource NotoSans}"
+                    FontSize="30"
+                    FontWeight="SemiBold"
+                    Foreground="#FFF4F4F5"
+                    Text="neo-bpsys-wpf" />
+                <TextBlock
+                    x:Name="TaglineText"
+                    Margin="0,5,0,0"
+                    HorizontalAlignment="Center"
+                    FontFamily="{StaticResource NotoSans}"
+                    FontSize="13"
+                    Foreground="#FFA1A1AA" />
+
+                <Border
+                    Width="280"
+                    Height="4"
+                    Margin="0,24,0,0"
+                    HorizontalAlignment="Center"
+                    Background="#FF3F3F46"
+                    ClipToBounds="True"
+                    CornerRadius="2">
+                    <Border
+                        x:Name="ProgressIndicator"
+                        Width="80"
+                        HorizontalAlignment="Left"
+                        Background="{StaticResource AccentBrush}"
+                        CornerRadius="2"
+                        RenderTransformOrigin="0.5,0.5">
+                        <Border.RenderTransform>
+                            <TranslateTransform X="-100" />
+                        </Border.RenderTransform>
+                    </Border>
+                </Border>
+                <TextBlock
+                    x:Name="StatusText"
+                    Margin="0,12,0,0"
+                    HorizontalAlignment="Center"
+                    FontFamily="{StaticResource NotoSans}"
+                    FontSize="12"
+                    Foreground="#FFD4D4D8"
+                    Text="正在检查运行环境" />
+            </StackPanel>
+
+            <TextBlock
+                x:Name="AuthorText"
+                Grid.Row="1"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Bottom"
+                FontFamily="{StaticResource NotoSans}"
+                FontSize="11"
+                Foreground="#FF71717A" />
+        </Grid>
+    </Border>
+</Window>

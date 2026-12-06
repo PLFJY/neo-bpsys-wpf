@@ -252,4 +252,25 @@
   <data name="ResumeDownload" xml:space="preserve">
     <value>ダウンロードを再開</value>
   </data>
+  <data name="Scene3DReplaceModel" xml:space="preserve"><value>シーンモデルを置換</value></data>
+  <data name="Scene3DRestoreDefaultModel" xml:space="preserve"><value>デフォルトシーンに戻す</value></data>
+  <data name="Scene3DShowModel" xml:space="preserve"><value>シーンモデルを表示</value></data>
+  <data name="Scene3DCameraInputHelp" xml:space="preserve"><value>左ドラッグ：視点回転 · 右/中ドラッグ：平行移動 · ホイール：前後移動 · ビューポート上で WASD 移動 / Q/E 昇降 / Shift 加速</value></data>
+  <data name="Scene3DMovementSpeed" xml:space="preserve"><value>移動速度</value></data>
+  <data name="Scene3DCameraPosition" xml:space="preserve"><value>位置</value></data>
+  <data name="Scene3DCameraLookDirection" xml:space="preserve"><value>向き</value></data>
+  <data name="Scene3DApplyCamera" xml:space="preserve"><value>カメラを適用</value></data>
+  <data name="Scene3DInvalidCamera" xml:space="preserve"><value>有限の座標、ゼロ以外の向き、0°～180° の FOV を入力してください。</value></data>
+  <data name="Scene3DPlaybackSpeed" xml:space="preserve"><value>再生速度</value></data>
+  <data name="Scene3DLoopPlayback" xml:space="preserve"><value>ループ再生</value></data>
+  <data name="Scene3DStopPlayback" xml:space="preserve"><value>停止</value></data>
+  <data name="Scene3DReloadDemoTimeline" xml:space="preserve"><value>デモパスを読み込む</value></data>
+  <data name="Scene3DFitTimeline" xml:space="preserve"><value>パス全体を表示</value></data>
+  <data name="Scene3DTimelineInputHelp" xml:space="preserve"><value>クリック：シーク · 再生ヘッド：プレビュー · 菱形ドラッグ：時間調整 · 右クリック：削除 · ホイール：ズーム · Esc：キャンセル</value></data>
+  <data name="Scene3DDeleteKeyframe" xml:space="preserve"><value>選択キーフレームを削除</value></data>
+  <data name="Scene3DCharacterLineup" xml:space="preserve"><value>キャラ編成（生存者4＋ハンター1）</value></data>
+  <data name="Scene3DCharacterFollowHint" xml:space="preserve"><value>BP で選択されたキャラを対応スロットへ自動で読み込みます。手動選択は一時的で、次回の BP 選択で上書きされます。</value></data>
+  <data name="Scene3DAutoFollowBp" xml:space="preserve"><value>BP に自動追従</value></data>
+  <data name="Scene3DImportCharacter" xml:space="preserve"><value>選択スロットへ GLTF/OBJ をインポート</value></data>
+  <data name="Scene3DClearSlot" xml:space="preserve"><value>クリア</value></data>
 </root>
