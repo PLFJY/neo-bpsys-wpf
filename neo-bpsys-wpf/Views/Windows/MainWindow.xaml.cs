@@ -35,6 +35,9 @@ public partial class MainWindow : FluentWindow, INavigationWindow
     private readonly ITutorialRunner _tutorialRunner;
     private readonly ISettingsHostService _settingsHostService;
     private bool _firstRunWelcomeAttempted;
+    private bool _startupCompleted;
+    private readonly TaskCompletionSource _firstContentRendered =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Storyboard? _themeStoryboard;
 
     internal bool ForceCloseForTest { get; set; }
@@ -101,15 +104,6 @@ public partial class MainWindow : FluentWindow, INavigationWindow
                     }, TimeSpan.FromSeconds(10), true
                 );
             };
-        if (Resources["StartupLoading"] is Storyboard startupLoading)
-        {
-            startupLoading.Completed += async (_, _) =>
-            {
-                await TryShowFirstRunWelcomeAsync();
-                if (DataContext is MainWindowViewModel viewModel)
-                    viewModel.AnnouncementCenter.NotifyShellReady();
-            };
-        }
     }
 
     private void OnThemeTransition(object? sender, EventArgs e) => SetThemeMask(SystemParameters.ClientAreaAnimation);
@@ -147,6 +141,24 @@ public partial class MainWindow : FluentWindow, INavigationWindow
         };
         _themeStoryboard = storyboard;
         storyboard.Begin(this, true);
+    }
+
+    protected override void OnContentRendered(EventArgs e)
+    {
+        base.OnContentRendered(e);
+        _firstContentRendered.TrySetResult();
+    }
+
+    internal Task WaitForFirstRenderAsync() => _firstContentRendered.Task;
+
+    internal async Task CompleteStartupAsync()
+    {
+        if (_startupCompleted) return;
+        _startupCompleted = true;
+
+        await TryShowFirstRunWelcomeAsync();
+        if (DataContext is MainWindowViewModel viewModel)
+            viewModel.AnnouncementCenter.NotifyShellReady();
     }
 
     private async Task TryShowFirstRunWelcomeAsync()

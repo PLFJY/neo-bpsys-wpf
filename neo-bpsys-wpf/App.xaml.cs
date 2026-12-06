@@ -14,6 +14,7 @@ using neo_bpsys_wpf.Services.Abstractions;
 using neo_bpsys_wpf.Services.SmartBpModule;
 using neo_bpsys_wpf.Themes;
 using neo_bpsys_wpf.Tutorial;
+using neo_bpsys_wpf.Views.Windows;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
@@ -26,6 +27,7 @@ using Wpf.Ui.Appearance;
 using WPFLocalizeExtension.Engine;
 using Wpf.Ui;
 using Wpf.Ui.Controls;
+using MainShellWindow = neo_bpsys_wpf.Views.Windows.MainWindow;
 
 namespace neo_bpsys_wpf;
 
@@ -43,6 +45,7 @@ public partial class App : AppBase
     private Mutex? _diagnosticMutex;
     private bool _ownsDiagnosticMutex;
     private readonly ApplicationRunDiagnostics _runDiagnostics = new(AppConstants.LogPath);
+    private StartupSplashWindow? _startupSplashWindow;
 
     /// <summary>在 WPF 启动和 Host 构建之前安装同步异常诊断入口。</summary>
     public App()
@@ -100,6 +103,23 @@ public partial class App : AppBase
             return;
         }
 
+        _startupSplashWindow = new StartupSplashWindow();
+        try
+        {
+            _startupSplashWindow.Show();
+            await Dispatcher.Yield(DispatcherPriority.Render);
+            await StartupCoreAsync(e);
+        }
+        catch
+        {
+            CloseStartupSplashImmediately();
+            throw;
+        }
+    }
+
+    private async Task StartupCoreAsync(StartupEventArgs e)
+    {
+        _startupSplashWindow?.UpdateStatus("正在检查运行环境");
         // 重启会提前释放单实例锁；等待旧进程归档，避免覆盖 latest 和运行状态。
         _diagnosticMutex = new Mutex(false, AppConstants.AppName + ".run-diagnostics");
         try
@@ -119,6 +139,7 @@ public partial class App : AppBase
         _ = new FileLoggerProvider(AppConstants.LogPath, GetInitialAppLogLevel());
         _runDiagnostics.Start();
 
+        _startupSplashWindow?.UpdateStatus("正在初始化核心服务");
         IAppHost.Host = Host
             .CreateDefaultBuilder(e.Args)
             .ConfigureLogging(loggingBuilder =>
@@ -147,6 +168,7 @@ public partial class App : AppBase
 
         CurrentLifetime = ApplicationLifetime.StartingOffline;
         //读取设置
+        _startupSplashWindow?.UpdateStatus("正在读取配置");
         var settingsHostService = IAppHost.Host.Services.GetRequiredService<ISettingsHostService>();
         await settingsHostService.LoadConfig();
         IAppHost.Host.Services
@@ -169,6 +191,7 @@ public partial class App : AppBase
 
         CurrentLifetime = ApplicationLifetime.StartingOnline;
         //添加不同颜色的icon到resources里面
+        _startupSplashWindow?.UpdateStatus("正在准备界面资源");
         Current.Resources["scoreGlobal_surIcon"] = ImageHelper.GetUiImageSource("surIcon");
         Current.Resources["scoreGlobal_hunIcon"] = ImageHelper.GetUiImageSource("hunIcon");
         Current.Resources["mapBpV2_surIcon"] = ImageHelper.GetUiImageSource("surIcon");
@@ -191,9 +214,23 @@ public partial class App : AppBase
         LocalizeDictionary.Instance.Culture = settingService.Settings.CultureInfo;
         Application.Current.Resources["CurrentLanguage"] = XmlLanguage.GetLanguage(settingService.Settings.CultureInfo.Name);
         ProductTourFontResourceHelper.Apply(settingService.Settings.CultureInfo);
+        _startupSplashWindow?.UpdateLocalizedText();
 
         //启动host
+        _startupSplashWindow?.UpdateStatus("正在加载主界面");
         await IAppHost.Host.StartAsync();
+        MainWindow = (FluentWindow)IAppHost.Host.Services.GetRequiredService<INavigationWindow>();
+        if (MainWindow is MainShellWindow mainWindow && mainWindow.IsVisible)
+        {
+            await mainWindow.WaitForFirstRenderAsync();
+            await CloseStartupSplashAsync();
+            _ = mainWindow.CompleteStartupAsync();
+        }
+        else
+        {
+            await CloseStartupSplashAsync();
+        }
+
         await IAppHost.Host.Services
             .GetRequiredService<FrontedCustomWindowRegistrySynchronizer>()
             .RefreshAsync();
@@ -204,8 +241,6 @@ public partial class App : AppBase
         {
             _ = bpuiFileActivationService.OpenPackageAsync(initialPackagePath);
         }
-
-        MainWindow = (FluentWindow)IAppHost.Host.Services.GetRequiredService<INavigationWindow>();
 
         _ = RunRemoteAnnouncementStartupAsync(
             IAppHost.Host.Services.GetRequiredService<IRemoteAnnouncementService>(), logger);
@@ -218,6 +253,21 @@ public partial class App : AppBase
         logger.LogInformation("Update checking on start up");
         await IAppHost.Host.Services.GetRequiredService<IUpdaterService>().UpdateCheck(true);
 #endif
+    }
+
+    private async Task CloseStartupSplashAsync()
+    {
+        var splashWindow = _startupSplashWindow;
+        if (splashWindow is null) return;
+        await splashWindow.CloseAsync();
+        _startupSplashWindow = null;
+    }
+
+    private void CloseStartupSplashImmediately()
+    {
+        var splashWindow = _startupSplashWindow;
+        _startupSplashWindow = null;
+        splashWindow?.CloseImmediately();
     }
 
     private static async Task RunRemoteAnnouncementStartupAsync(
@@ -272,6 +322,7 @@ public partial class App : AppBase
 
     protected override void OnExit(ExitEventArgs e)
     {
+        CloseStartupSplashImmediately();
         if (!_ownsDiagnosticMutex)
         {
             base.OnExit(e);

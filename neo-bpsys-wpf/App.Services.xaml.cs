@@ -14,6 +14,7 @@ using neo_bpsys_wpf.Controls.FrontedLayout;
 using neo_bpsys_wpf.Services.Abstractions;
 using neo_bpsys_wpf.Services;
 using neo_bpsys_wpf.Services.FrontedDesigner;
+using neo_bpsys_wpf.Services.Scene3D;
 using neo_bpsys_wpf.Services.SmartBpModule;
 using neo_bpsys_wpf.ProductTour;
 using neo_bpsys_wpf.Tutorial;
@@ -131,6 +132,11 @@ public partial class App
             sp.GetRequiredService<SmartBpAutoRecognitionGlobalControl>());
         services.AddSingleton<ISmartBpAutoRecognitionGlobalControlSink>(sp =>
             sp.GetRequiredService<SmartBpAutoRecognitionGlobalControl>());
+        services.AddSingleton<SmartBpLivePhaseService>();
+        services.AddSingleton<ISmartBpLivePhaseProvider>(sp =>
+            sp.GetRequiredService<SmartBpLivePhaseService>());
+        services.AddSingleton<ISmartBpLivePhaseSink>(sp =>
+            sp.GetRequiredService<SmartBpLivePhaseService>());
 
         //Additional Feature Services
         services.AddSingleton<IGameGuidanceService, GameGuidanceService>();
@@ -282,6 +288,7 @@ public partial class App
         services.AddBackendPage<FrontManagePage, FrontManagePageViewModel>();
         services.AddBackendPage<PluginPage, PluginPageViewModel>();
         services.AddBackendPage<SmartBpPage, SmartBpPageViewModel>();
+        services.AddBackendPage<Scene3DPage, Scene3DPageViewModel>();
 
         // 注册内置 v3 Layout 前台窗口（Canonical ID = LocalId，无 PackageId）
         services.AddFrontedV3LayoutWindow("BpWindow", isBuiltIn: true);
@@ -292,6 +299,16 @@ public partial class App
         services.AddFrontedV3LayoutWindow("GameDataWindow", isBuiltIn: true);
         services.AddFrontedV3LayoutWindow("BpOverviewWindow", isBuiltIn: true);
         services.AddFrontedV3LayoutWindow("MapV2Window", isBuiltIn: true);
+
+        // 3D 场景：功能/模型包管理 + 工作台与输出窗口共享状态
+        services.AddSingleton<Scene3DModelPackageService>();
+        services.AddSingleton<Scene3DContentService>();
+        services.AddSingleton<Scene3DCameraService>();
+        services.AddSingleton<Scene3DCharacterService>();
+        services.AddSingleton<Scene3DLightingService>();
+        services.AddSingleton<Scene3DSkyService>();
+        services.AddSingleton<Scene3DGuideCameraService>();
+        services.AddSingleton<Scene3DOutputWindowService>();
 
         PluginService.InitializePlugins(context, services);
     }

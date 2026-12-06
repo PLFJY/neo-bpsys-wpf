@@ -246,4 +246,25 @@
   <data name="ResumeDownload" xml:space="preserve">
     <value>Resume download</value>
   </data>
+  <data name="Scene3DReplaceModel" xml:space="preserve"><value>Replace scene model</value></data>
+  <data name="Scene3DRestoreDefaultModel" xml:space="preserve"><value>Restore default scene</value></data>
+  <data name="Scene3DShowModel" xml:space="preserve"><value>Show scene model</value></data>
+  <data name="Scene3DCameraInputHelp" xml:space="preserve"><value>Left-drag: look around · Right/middle-drag: pan · Wheel: dolly · Hover/focus viewport: WASD move, Q/E elevation, Shift boost</value></data>
+  <data name="Scene3DMovementSpeed" xml:space="preserve"><value>Move speed</value></data>
+  <data name="Scene3DCameraPosition" xml:space="preserve"><value>Position</value></data>
+  <data name="Scene3DCameraLookDirection" xml:space="preserve"><value>Look</value></data>
+  <data name="Scene3DApplyCamera" xml:space="preserve"><value>Apply camera</value></data>
+  <data name="Scene3DInvalidCamera" xml:space="preserve"><value>Enter finite coordinates, a non-zero look direction, and a FOV between 0° and 180°.</value></data>
+  <data name="Scene3DPlaybackSpeed" xml:space="preserve"><value>Playback speed</value></data>
+  <data name="Scene3DLoopPlayback" xml:space="preserve"><value>Loop playback</value></data>
+  <data name="Scene3DStopPlayback" xml:space="preserve"><value>Stop</value></data>
+  <data name="Scene3DReloadDemoTimeline" xml:space="preserve"><value>Load demo path</value></data>
+  <data name="Scene3DFitTimeline" xml:space="preserve"><value>Fit entire path</value></data>
+  <data name="Scene3DTimelineInputHelp" xml:space="preserve"><value>Click track: seek · Drag playhead: preview · Drag diamond: retime · Right-click diamond: delete · Wheel: zoom · Esc: cancel</value></data>
+  <data name="Scene3DDeleteKeyframe" xml:space="preserve"><value>Delete selected keyframe</value></data>
+  <data name="Scene3DCharacterLineup" xml:space="preserve"><value>Lineup (4 Survivors + 1 Hunter)</value></data>
+  <data name="Scene3DCharacterFollowHint" xml:space="preserve"><value>Characters picked in BP are loaded into their slots automatically. Manual picks are temporary and are overwritten by the next BP pick.</value></data>
+  <data name="Scene3DAutoFollowBp" xml:space="preserve"><value>Follow BP automatically</value></data>
+  <data name="Scene3DImportCharacter" xml:space="preserve"><value>Import GLTF/OBJ into selected slot</value></data>
+  <data name="Scene3DClearSlot" xml:space="preserve"><value>Clear</value></data>
 </root>

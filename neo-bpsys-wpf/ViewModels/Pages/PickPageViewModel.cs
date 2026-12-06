@@ -1,11 +1,13 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using neo_bpsys_wpf.Controls;
 using neo_bpsys_wpf.Core;
 using neo_bpsys_wpf.Core.Abstractions;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Enums;
 using neo_bpsys_wpf.Core.Models;
+using neo_bpsys_wpf.Core.Messages;
 using neo_bpsys_wpf.Tutorial;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -194,6 +196,19 @@ public partial class PickPageViewModel : ViewModelBase
             await _characterSelectionService.SelectSurvivorAsync(Index, SelectedChara, true, _settingsHostService.Settings.IsRecordGlobalBan);
             PreviewImage = ThisPlayer.Character?.HeaderImage;
             PublishPickSurvivorSelected(Index);
+
+            // 保留 pvg 的 3D 场景选角消息联动。
+            if (ThisPlayer.Character != null)
+            {
+                WeakReferenceMessenger.Default.Send(new BpCharacterSelectedMessage(
+                    new BpCharacterSelectionPayload(
+                        CharacterName: ThisPlayer.Character.Name ?? "",
+                        Camp: Camp.Sur,
+                        Action: BpAction.Pick,
+                        SlotIndex: Index,
+                        SlotName: $"求生者{Index + 1}号")));
+            }
+
             if (SharedDataService.CurrentGame.SurPlayerList.All(player => player.Character != null))
             {
                 TutorialSignalPublisher.Publish(TutorialSignalIds.PickSurvivorSlotsCompleted);
@@ -279,6 +294,19 @@ public partial class PickPageViewModel : ViewModelBase
         {
             await _characterSelectionService1.SelectHunterAsync(SelectedChara, true, _settingsHostService.Settings.IsRecordGlobalBan);
             PreviewImage = SharedDataService.CurrentGame.HunPlayer.Character?.HeaderImage;
+
+            // 保留 pvg 的 3D 场景监管者选角消息联动。
+            var hunChara = SharedDataService.CurrentGame.HunPlayer.Character;
+            if (hunChara != null)
+            {
+                WeakReferenceMessenger.Default.Send(new BpCharacterSelectedMessage(
+                    new BpCharacterSelectionPayload(
+                        CharacterName: hunChara.Name ?? "",
+                        Camp: Camp.Hun,
+                        Action: BpAction.Pick,
+                        SlotIndex: 0,
+                        SlotName: "监管者")));
+            }
         }
 
         protected override void SyncCharaFromSourceAsync()
