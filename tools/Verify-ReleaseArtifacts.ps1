@@ -2,6 +2,7 @@
 param(
     [Parameter(Mandatory)] [string] $BuildRoot,
     [Parameter(Mandatory)] [ValidatePattern('^[0-9a-fA-F]{40}$')] [string] $ExpectedCommit,
+    [Parameter()] [string] $ExpectedModuleVersion,
     [Parameter()] [switch] $AllowLocalEndToEnd
 )
 
@@ -78,6 +79,12 @@ $externalModuleManifestPath = Join-Path $BuildRoot 'SmartBpModuleManifest.json'
 $moduleManifestBytes = [System.IO.File]::ReadAllBytes($externalModuleManifestPath)
 $component = Get-Content -LiteralPath $componentPath -Raw | ConvertFrom-Json
 $moduleManifest = [System.Text.Encoding]::UTF8.GetString($moduleManifestBytes) | ConvertFrom-Json
+if ($ExpectedModuleVersion) {
+    $null = [Version]::Parse($ExpectedModuleVersion)
+    if ([Version]$ExpectedModuleVersion -eq [Version]'0.0.0' -or $moduleManifest.ModuleVersion -cne $ExpectedModuleVersion) {
+        throw 'Release ModuleVersion must match the prepared version and cannot be the local placeholder.'
+    }
+}
 $expectedModuleUrl = 'https://github.com/PLFJY/neo-bpsys-wpf/releases/download/' + [Uri]::EscapeDataString($tag) + '/SmartBpModule.7z'
 if ($moduleManifest.Asset.Name -ne 'SmartBpModule.7z' -or $moduleManifest.Asset.Url -ne $expectedModuleUrl) { throw 'SmartBP module manifest asset identity does not match the installer ProductVersion tag.' }
 if ([long]$moduleManifest.Asset.Size -ne (Get-Item -LiteralPath (Join-Path $BuildRoot 'SmartBpModule.7z')).Length -or
@@ -118,6 +125,9 @@ if ($archivePaths | Where-Object { $_ -match '^SmartBpModule/' }) { throw 'Smart
 
 $ownershipPath = Join-Path $moduleRoot 'SmartBpModuleOwnership.txt'
 $ownershipLines = [System.IO.File]::ReadAllLines($ownershipPath)
+if ($ownershipLines -cnotcontains "ModuleVersion=$($moduleManifest.ModuleVersion)") {
+    throw 'SmartBP ownership inventory ModuleVersion does not match the published manifest.'
+}
 $filesIndex = [Array]::IndexOf($ownershipLines, 'Files:')
 if ($filesIndex -lt 0) { throw 'SmartBpModuleOwnership.txt has no Files inventory.' }
 $ownedPaths = @($ownershipLines[($filesIndex + 1)..($ownershipLines.Length - 1)] | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })

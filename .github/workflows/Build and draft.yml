@@ -15,27 +15,23 @@ on:
 
 run-name: Build and draft ${{ inputs.release_channel }}
 
-# Serializes Release/Beta/Preview version decisions and avoids racing the main-to-dev rebase.
+# Serialize all channels through Draft asset upload so version reservations cannot race.
 concurrency:
-  group: branch-maintenance-${{ github.repository }}
+  group: smartbp-release-${{ github.repository }}
   cancel-in-progress: false
 
 permissions:
   contents: write
-  pull-requests: write
 
 jobs:
   prepare_release:
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 10
+    permissions:
+      contents: read
     outputs:
-      final_sha: ${{ steps.finish.outputs.final_sha }}
-      target_branch: ${{ steps.finish.outputs.target_branch }}
-      needs_bump: ${{ steps.version.outputs.needs_bump }}
+      final_sha: ${{ steps.target.outputs.source_sha }}
       module_version: ${{ steps.version.outputs.module_version }}
-      previous_version: ${{ steps.version.outputs.previous_version }}
-      baseline_tag: ${{ steps.version.outputs.baseline_tag }}
-      reason: ${{ steps.version.outputs.reason }}
 
     steps:
       - name: Validate release ref
@@ -50,18 +46,14 @@ jobs:
         with:
           ref: ${{ github.ref_name }}
           fetch-depth: 0
-          persist-credentials: true
+          persist-credentials: false
 
-      - name: Refresh target branch and release tags
+      - name: Record the selected source commit
         id: target
         shell: pwsh
         run: |
-          git fetch --prune origin "refs/heads/${{ github.ref_name }}:refs/remotes/origin/${{ github.ref_name }}" --tags
-          if ($LASTEXITCODE -ne 0) { throw 'Could not fetch current target branch and release tags.' }
-          $sha = (git rev-parse "origin/${{ github.ref_name }}").Trim()
-          if ($LASTEXITCODE -ne 0 -or $sha -notmatch '^[0-9a-fA-F]{40}$') { throw 'Could not resolve the current target branch commit.' }
-          git checkout --detach $sha
-          if ($LASTEXITCODE -ne 0) { throw 'Could not checkout the current target branch commit.' }
+          $sha = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $sha -notmatch '^[0-9a-fA-F]{40}$') { throw 'Could not resolve the selected source commit.' }
           "source_sha=$sha" >> $env:GITHUB_OUTPUT
 
       - name: Set up Python
@@ -82,148 +74,6 @@ jobs:
           python tools/prepare_release.py
           --repository '${{ github.repository }}'
           --target-commit '${{ steps.target.outputs.source_sha }}'
-          --target-branch '${{ github.ref_name }}'
-          --channel '${{ inputs.release_channel }}'
-
-      - name: Require GitHub App credentials when a version PR is needed
-        if: steps.version.outputs.needs_bump == 'true'
-        shell: pwsh
-        env:
-          SMARTBP_APP_ID: ${{ secrets.SMARTBP_APP_ID }}
-          SMARTBP_APP_PRIVATE_KEY: ${{ secrets.SMARTBP_APP_PRIVATE_KEY }}
-        run: |
-          if ([string]::IsNullOrWhiteSpace($env:SMARTBP_APP_ID) -or [string]::IsNullOrWhiteSpace($env:SMARTBP_APP_PRIVATE_KEY)) {
-            throw 'A SmartBP ModuleVersion bump is required. Configure SMARTBP_APP_ID and SMARTBP_APP_PRIVATE_KEY GitHub Actions secrets for a GitHub App with Contents: Read and write, Pull requests: Read and write, Checks: Read, and Commit statuses: Read on this repository.'
-          }
-
-      - name: Create GitHub App installation token
-        id: app-token
-        if: steps.version.outputs.needs_bump == 'true'
-        uses: actions/create-github-app-token@v3
-        with:
-          app-id: ${{ secrets.SMARTBP_APP_ID }}
-          private-key: ${{ secrets.SMARTBP_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: neo-bpsys-wpf
-          permission-contents: write
-          permission-pull-requests: write
-          permission-checks: read
-          permission-statuses: read
-
-      - name: Create or update the ModuleVersion pull request
-        id: version-pr
-        if: steps.version.outputs.needs_bump == 'true'
-        uses: peter-evans/create-pull-request@v8
-        with:
-          token: ${{ steps.app-token.outputs.token }}
-          base: ${{ github.ref_name }}
-          branch: codex/smartbp-module-version-${{ github.ref_name }}
-          add-paths: neo-bpsys-wpf.SmartBp.Module/component.json.template
-          commit-message: "chore(smartbp): bump module version to ${{ steps.version.outputs.module_version }}"
-          title: "chore(smartbp): bump module version to ${{ steps.version.outputs.module_version }}"
-          body: |
-            Automated SmartBP module version update for the ${{ inputs.release_channel }} release channel.
-
-            - Previous ModuleVersion: `${{ steps.version.outputs.previous_version }}`
-            - New ModuleVersion: `${{ steps.version.outputs.module_version }}`
-            - Comparison baseline: `${{ steps.version.outputs.baseline_tag }}`
-            - Target branch: `${{ github.ref_name }}`
-            - SmartBP release input fingerprint: `${{ steps.version.outputs.target_fingerprint }}`
-            - Reason: ${{ steps.version.outputs.reason }}
-
-      - name: Wait for required checks and merge the version pull request
-        id: merge
-        if: steps.version.outputs.needs_bump == 'true'
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-        run: |
-          $prNumber = '${{ steps.version-pr.outputs.pull-request-number }}'
-          if ([string]::IsNullOrWhiteSpace($prNumber)) { throw 'The version update did not produce a pull request number.' }
-          $checksReady = $false
-          $prState = $null
-          $checkText = ''
-          for ($attempt = 1; $attempt -le 120; $attempt++) {
-            $checksPending = $false
-            $checkOutput = gh pr checks $prNumber --required --json name,state,bucket 2>&1
-            $checkExitCode = $LASTEXITCODE
-            $checkText = ($checkOutput | Out-String).Trim()
-
-            if ($checkText.StartsWith('[')) {
-              try { $checks = @($checkText | ConvertFrom-Json -ErrorAction Stop) }
-              catch { throw "Could not parse required check results (exit $checkExitCode): $checkText" }
-              $failedChecks = @($checks | Where-Object { $_.bucket -in @('fail', 'cancel') })
-              if ($failedChecks.Count -gt 0) {
-                $details = ($failedChecks | ForEach-Object { "$($_.name): $($_.state)" }) -join ', '
-                throw "Required checks failed or were cancelled: $details"
-              }
-              $pendingChecks = @($checks | Where-Object { $_.bucket -eq 'pending' })
-              $checksPending = $pendingChecks.Count -gt 0 -or $checkExitCode -eq 8
-              if ($checkExitCode -notin @(0, 8)) {
-                throw "Could not read required checks for PR #$prNumber (exit $checkExitCode): $checkText"
-              }
-            }
-            elseif ($checkExitCode -ne 0 -and $checkText -notmatch 'no checks reported|no required checks reported') {
-              throw "Could not read required checks for PR #$prNumber (exit $checkExitCode): $checkText"
-            }
-
-            $prStateText = gh pr view $prNumber --json mergeStateStatus 2>&1
-            if ($LASTEXITCODE -ne 0) {
-              throw "Could not read the version PR merge state: $(($prStateText | Out-String).Trim())"
-            }
-            $prState = $prStateText | ConvertFrom-Json
-            if ($prState.mergeStateStatus -eq 'CLEAN' -and -not $checksPending) {
-              $checksReady = $true
-              break
-            }
-
-            if ($attempt -lt 120) { Start-Sleep -Seconds 10 }
-          }
-          if (-not $checksReady) {
-            $lastState = if ($prState) { $prState.mergeStateStatus } else { 'unknown' }
-            throw "Required checks did not become merge-ready within 20 minutes. MergeStateStatus=$lastState; last check response=$checkText"
-          }
-          $mergeOutput = gh pr merge $prNumber --merge --delete-branch 2>&1
-          $mergeExitCode = $LASTEXITCODE
-          if ($mergeExitCode -ne 0) { throw "The version pull request could not be merged under the repository rules. No admin or bypass merge was attempted. gh output: $(($mergeOutput | Out-String).Trim())" }
-          $mergeInfo = gh pr view $prNumber --json state,mergeCommit
-          if ($LASTEXITCODE -ne 0) { throw 'Could not read the merged version pull request commit.' }
-          $parsed = $mergeInfo | ConvertFrom-Json
-          if ($parsed.state -ne 'MERGED' -or $parsed.mergeCommit.oid -notmatch '^[0-9a-fA-F]{40}$') { throw 'The version pull request has no verified merge commit.' }
-          "final_sha=$($parsed.mergeCommit.oid)" >> $env:GITHUB_OUTPUT
-
-      - name: Resolve the final source commit
-        id: finish
-        shell: pwsh
-        env:
-          MERGED_SHA: ${{ steps.merge.outputs.final_sha }}
-          SOURCE_SHA: ${{ steps.target.outputs.source_sha }}
-          TARGET_BRANCH: ${{ github.ref_name }}
-          NEEDS_BUMP: ${{ steps.version.outputs.needs_bump }}
-          TARGET_FINGERPRINT: ${{ steps.version.outputs.target_fingerprint }}
-          EXPECTED_MODULE_VERSION: ${{ steps.version.outputs.module_version }}
-        run: |
-          $sha = if ($env:NEEDS_BUMP -eq 'true') { $env:MERGED_SHA } else { $env:SOURCE_SHA }
-          if ($sha -notmatch '^[0-9a-fA-F]{40}$') { throw 'Release preparation did not provide a full final source SHA.' }
-          if ($env:NEEDS_BUMP -eq 'true') {
-            git fetch --no-tags origin "refs/heads/$($env:TARGET_BRANCH):refs/remotes/origin/$($env:TARGET_BRANCH)"
-            if ($LASTEXITCODE -ne 0) { throw 'Could not refresh the target branch after merging the ModuleVersion pull request.' }
-          }
-          git cat-file -e "$sha^{commit}"
-          if ($LASTEXITCODE -ne 0) { throw 'The final release source commit is not available after version preparation.' }
-          $sourceModuleVersion = python .\tools\read_smartbp_module_version.py $sha
-          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($sourceModuleVersion)) { throw 'Could not read ModuleVersion from the final release source commit.' }
-          $sourceModuleVersion = $sourceModuleVersion.Trim()
-          if ($sourceModuleVersion -ne $env:EXPECTED_MODULE_VERSION) {
-            throw "The final source ModuleVersion '$sourceModuleVersion' differs from the prepared version '$($env:EXPECTED_MODULE_VERSION)'."
-          }
-          $finalFingerprint = & .\tools\Get-SmartBpInputFingerprint.ps1 -RepositoryRoot (Get-Location).Path -Commit $sha
-          if ($LASTEXITCODE -ne 0 -or $finalFingerprint -notmatch '^[0-9a-fA-F]{64}$') { throw 'Could not fingerprint SmartBP release inputs from the final source commit.' }
-          if ($finalFingerprint -ne $env:TARGET_FINGERPRINT) {
-            throw 'SmartBP release inputs changed while the version pull request was being prepared. No release was built; rerun the workflow on the updated target branch.'
-          }
-          "final_sha=$sha" >> $env:GITHUB_OUTPUT
-          "target_branch=$($env:TARGET_BRANCH)" >> $env:GITHUB_OUTPUT
 
   build_and_draft_release:
     needs: prepare_release
@@ -279,11 +129,11 @@ jobs:
 
       - name: Build installers and SmartBP module
         shell: pwsh
-        run: .\build.ps1 -Configuration ${{ steps.build_options.outputs.configuration }}
+        run: .\build.ps1 -Configuration ${{ steps.build_options.outputs.configuration }} -ModuleVersion '${{ needs.prepare_release.outputs.module_version }}'
 
       - name: Verify release assets and source identity
         shell: pwsh
-        run: .\tools\Verify-ReleaseArtifacts.ps1 -BuildRoot .\build -ExpectedCommit '${{ needs.prepare_release.outputs.final_sha }}'
+        run: .\tools\Verify-ReleaseArtifacts.ps1 -BuildRoot .\build -ExpectedCommit '${{ needs.prepare_release.outputs.final_sha }}' -ExpectedModuleVersion '${{ needs.prepare_release.outputs.module_version }}'
 
       - name: Upload Full Installer verification diagnostics
         if: failure()

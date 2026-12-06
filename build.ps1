@@ -2,11 +2,15 @@
 param(
     [Parameter()]
     [ValidateSet("Release", "Beta", "Preview")]
-    [string] $Configuration = "Release"
+    [string] $Configuration = "Release",
+    [Parameter()]
+    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?$')]
+    [string] $ModuleVersion = "0.0.0"
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+$null = [Version]::Parse($ModuleVersion)
 
 function Get-ScriptDirectory {
     # Works in Windows PowerShell 5.1 and PowerShell 7+
@@ -320,7 +324,8 @@ Invoke-External -FilePath "dotnet" -Arguments @(
     "-c", $Configuration,
     "-o", $ModuleBuildPath,
     "-r", $RuntimeIdentifier,
-    "--self-contained", $SelfContained
+    "--self-contained", $SelfContained,
+    "/p:SmartBpModuleVersion=$ModuleVersion"
 ) -ErrorMessage "SmartBP module publish failed"
 
 $AssemblyOwnershipPath = Join-Path $RepoRoot 'SmartBpModuleAssemblyOwnership.json'
@@ -377,9 +382,8 @@ if (-not (Test-Path -LiteralPath $ComponentManifestPath)) {
     throw "SmartBP module component manifest missing: $ComponentManifestPath"
 }
 $ComponentManifest = Get-Content -LiteralPath $ComponentManifestPath -Raw | ConvertFrom-Json
-$ModuleVersion = [string]$ComponentManifest.ModuleVersion
-if ([string]::IsNullOrWhiteSpace($ModuleVersion)) {
-    throw "SmartBP module component manifest has empty ModuleVersion: $ComponentManifestPath"
+if ([string]$ComponentManifest.ModuleVersion -cne $ModuleVersion) {
+    throw "Published SmartBP component version does not match requested ModuleVersion: $ModuleVersion"
 }
 $null = [Version]::Parse($ModuleVersion)
 $RuntimeAbiValue = $ComponentManifest.RuntimeAbiVersion

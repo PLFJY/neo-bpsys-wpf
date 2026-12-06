@@ -30,8 +30,11 @@
     <ReadLinesFromFile File="$(MSBuildProjectDirectory)\component.json.template">
       <Output TaskParameter="Lines" ItemName="_SmartBpComponentManifestLines" />
     </ReadLinesFromFile>
+    <ItemGroup>
+      <_SmartBpVersionedManifestLines Include="@(_SmartBpComponentManifestLines-&gt;Replace('@@SmartBpModuleVersion@@','$(SmartBpModuleVersion)'))" />
+    </ItemGroup>
     <WriteLinesToFile File="$(IntermediateOutputPath)component.json"
-                      Lines="@(_SmartBpComponentManifestLines-&gt;Replace('@@SmartBpRuntimeAbiVersion@@','$(SmartBpRuntimeAbiVersion)'))"
+                      Lines="@(_SmartBpVersionedManifestLines-&gt;Replace('@@SmartBpRuntimeAbiVersion@@','$(SmartBpRuntimeAbiVersion)'))"
                       Overwrite="true" />
     <ItemGroup>
       <Content Remove="$(IntermediateOutputPath)component.json" />

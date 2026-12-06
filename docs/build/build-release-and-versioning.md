@@ -90,18 +90,17 @@ SmartBpModuleManifest.json
 
 SmartBP 模块通过在线下载、设置页导入或 SmartBP 页面手动导入 `.7z` / `.zip` 升级时，只替换模块程序文件；模块目录下的托管 OCR 资产根目录 `OCRModels/` 和 `tessdata/` 会原地保留。这里包含 PaddleOCR、RapidOCR 模型和 Tesseract traineddata。`Runtime/Paddle/cuda/`、`Runtime/Paddle/Dependencies/`、`Runtime/Paddle/Downloads/` 和 `PaddleRuntimeDownload/` 也作为已安装资产保留，覆盖 Paddle CUDA、CUDA/cuDNN 依赖和下载缓存；升级包带有同名文件时仍保留原有内容。lite/full 安装器使用相同的目录排除规则，full 更新默认复用已记录的模块位置。即使归档包误带同名资产目录，也不得覆盖用户已经下载好的 OCR 资产。
 
-SmartBP 模块版本独立维护在模块源码的 `component.json.template`，`build.ps1` 从发布后的组件清单读取 `ModuleVersion` 并写入 `SmartBpModuleManifest.json`。更新检查使用已加载模块的 `component.json` 版本，通过 .NET `Version` 做数值比较，支持三段、四段日期版本；应用版本、模块版本和 Runtime ABI 是三个独立契约。
-
-`tools/prepare_release.py` 以 GitHub 历史中含 `SmartBpModule.7z` 的 Release、Beta、Preview 和 Draft 为比较基线，解析每项资产实际 tag commit，并兼容旧提交中的 `component.json`。`tools/Get-SmartBpInputFingerprint.ps1` 对模块项目、ProductTour、Core 对外模型/接口、构建依赖及资产/程序集所有权契约做 Git blob 指纹；仅把模板的 `ModuleVersion` 替换为占位值，所以只改版本不会误触发下一次递增。源码输入变化、历史版本冲突或当前版本低于历史时，按上海日期 `yy.M.d` 递增；同日已有更高第四段时递增第四段。手动提高到高于历史的版本会保留；相同版本与相同输入重跑保持幂等。Release/Beta/Preview 共用版本空间。
+SmartBP `ModuleVersion` 是构建时注入的产物属性，与应用版本、Runtime ABI 相互独立。`component.json.template` 使用 `@@SmartBpModuleVersion@@` 占位符，由 `Directory.Build.targets` 替换为 MSBuild 属性 `SmartBpModuleVersion`；与 `BuildMeta` 类似，本地默认值在 `Directory.Build.props` 中定义为 `0.0.0`，兼容 Debug/Preview 及 .NET `Version` 解析。本地可运行 `build.ps1 -Configuration Preview -ModuleVersion 26.12.6.1`，或为模块 `dotnet publish` 传入 `-p:SmartBpModuleVersion=26.12.6.1`。构建脚本验证发布后的组件版本与传入值一致，再将同一值写入远程 Manifest、所有权清单及 Full Installer 元数据；Full Installer 携带同一归档和 Manifest。无需将发布版本写回源码。
 
 ## 自动版本与 Draft Release
 
-GitHub Actions 的 `Build and draft` 只允许从 `main` 或 `dev` 手动触发。Release 准备作业与 `Sync dev branch with main` 使用同一 concurrency group，先刷新目标分支与 tags，再比较指纹。需要递增时，工作流通过 GitHub App 创建或更新只修改 `component.json.template` 的 PR，等待检查并按仓库规则使用 merge commit 合并；当前 `main` 规则集只允许该合并方式，不会绕过保护规则。检查、创建或合并失败时停止，不进入构建。合并成功后，后续作业重新 checkout 实际 merge commit SHA，确认最终源码指纹与版本仍匹配，再检查 tag、构建/验证资产并创建或更新 Draft Release。自动流程止于 Draft，不正式发布。
+GitHub Actions 的 `Build and draft` 只允许从 `main` 或 `dev` 手动触发。流程为：选定源码完整 SHA → 确定模块版本 → checkout 该 SHA → 注入版本并构建 → 验证六项资产 → 创建或更新 Draft Release。自动流程止于 Draft，不正式发布，不修改源码、提交或创建 PR；仅使用现有 `GITHUB_TOKEN`，不需要 GitHub App 凭据和 PR 写权限。
 
-一次性配置：
+`tools/prepare_release.py` 读取所有渠道的 Release 列表，只考虑同时包含 `SmartBpModule.7z` 与 `SmartBpModuleManifest.json` 的条目，包含完整资产的 Draft，按 Release 创建顺序（ID）选取最新有效基线。版本直接读取 Release Asset 的 Manifest，不读取历史源码模板。比较提交由实际 tag 解析并剥离 annotated tag；尚未创建 tag 的 Draft 只接受记录的完整 `target_commitish` SHA，不能用分支名推测源码。无法解析提交、历史请求或 Manifest 下载/解析失败时停止，不能降级为首次发布。
 
-1. 仅当自动版本 PR 需要写入分支时，配置 `SMARTBP_APP_ID` 与 `SMARTBP_APP_PRIVATE_KEY`。GitHub App 安装范围限于本仓库，权限为 Contents: Read and write、Pull requests: Read and write、Checks: Read、Commit statuses: Read。工作流生成仅持有这些权限的短期安装 token，并只等待必需检查；如果仓库要求的 review 或检查不允许该 App 合并，工作流应失败并由维护者按正常流程处理。
-2. 不需要修改分支保护、自动合并或 Releases 设置，也不配置 GitCode 凭据。
+版本判断使用基线提交与当前源码提交之间的 Git diff，仅覆盖模块及 ProductTour 源码/资源、模块使用的 Core 共享接口、比赛/设置/区域模型、枚举、事件和辅助代码、项目依赖、ABI、程序集所有权与托管资产契约、公共构建属性/targets 和 `build.ps1`。文档、测试、后台页面及其他插件不参与判断；所列共享契约和必要构建文件按文件变化保守递增，不解析历史构建脚本或重算历史源码指纹。新增相关输入时同步维护脚本中的 `INPUT_PATHS`。
+
+无相关变化时沿用基线 Manifest 的 `ModuleVersion`；首次发布或有相关变化时使用 UTC+8 当天的 `yy.M.d`，若历史各渠道（含 Draft）已占用当天版本，则采用当天最高第四段加一。各渠道共用一个版本序列。工作流使用独立的全渠道 concurrency group，锁覆盖从版本判断到 Draft 资产上传的整个流程，避免并发占用相同版本。CI 资产验证要求产物版本等于准备阶段输出且不是本地 `0.0.0`。
 
 创建 Draft 前会校验安装器 `.sha256`、SmartBP Manifest、归档摘要与来源信息；另会在 disposable Windows Actions runner 使用 Full Installer 的静默安装命令，将嵌入的模块归档送入生产事务入口，逐文件比对独立 `SmartBpModule.7z`，再由已安装宿主通过正式 `SmartBpModuleManager`、生产 ALC 和模块 DI 完成一次激活。安装器和 Runtime Probe 均有超时；校验运行在隔离的 AppData 下，失败时保留安装日志、应用日志和事务状态供 CI Artifact 下载，成功时清理隔离数据。该步骤不执行 OCR 推理或 GPU 硬件矩阵。
 
@@ -174,6 +173,7 @@ build/neo-bpsys-wpf_Installer_full.exe
 | 概念 | 位置 | 说明 |
 | --- | --- | --- |
 | 应用版本 | `neo-bpsys-wpf.csproj` 的 `VersionPrefix/VersionSuffix` | 应用发布版本 |
+| SmartBP 模块版本 | 构建注入 `SmartBpModuleVersion` | 本地 `0.0.0`；CI 从历史 Manifest 与源码 diff 确定 |
 | BuildMeta | 构建脚本传入 `/p:BuildMeta=$GitHash` | 写入 `InformationalVersion` |
 | 插件 API 版本 | 插件 `manifest.yml` 的 `apiVersion` | 宿主加载兼容性判断 |
 | PluginSdk 源码引用版本 | 插件项目引用的 `neo-bpsys-wpf.PluginSdk` 仓库提交 | 编译和打包 SDK 来源 |
