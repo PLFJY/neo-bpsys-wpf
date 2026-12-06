@@ -1,4 +1,6 @@
 #:property TargetFramework=net10.0
+#:property PublishAot=false
+#:property PublishTrimmed=false
 
 using System.Diagnostics;
 using System.Globalization;
@@ -47,7 +49,7 @@ try
 }
 catch (Exception exception)
 {
-    Console.Error.WriteLine($"SmartBP release preparation blocked: {exception.Message}");
+    Console.Error.WriteLine($"SmartBP release preparation blocked: {exception}");
     Environment.ExitCode = 1;
 }
 
@@ -141,7 +143,7 @@ static async Task<List<ReleaseRecord>> GetHistoryAsync(HttpClient client, string
     {
         using var document = await GetJsonAsync(client, $"https://api.github.com/repos/{repository}/releases?per_page=100&page={page}", token);
         var values = document.RootElement.EnumerateArray().ToArray();
-        releases.AddRange(values);
+        releases.AddRange(values.Select(value => value.Clone()));
         if (values.Length < 100) break;
     }
     var history = new List<ReleaseRecord>();
