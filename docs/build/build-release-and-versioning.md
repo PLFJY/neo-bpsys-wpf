@@ -111,7 +111,9 @@ GitHub Actions 的 `Build and draft` 只允许从 `main` 或 `dev` 手动触发�
 
 创建 Draft 前的集中校验包含所有签名/摘要与来源信息；另会在 disposable Windows Actions runner 使用 Full Installer 的静默安装命令，将嵌入的模块归档送入生产事务入口，逐文件比对独立 `SmartBpModule.7z`，再由已安装宿主通过正式 `SmartBpModuleManager`、生产 ALC 和模块 DI 完成一次激活。安装器和 Runtime Probe 均有超时；校验运行在隔离的 AppData 下，失败时保留安装日志、应用日志和事务状态供 CI Artifact 下载，成功时清理隔离数据。该步骤不执行 OCR 推理或 GPU 硬件矩阵。
 
-本机可对临时构建的已签名资产显式运行 `pwsh -File tools/Verify-ReleaseArtifacts.ps1 -BuildRoot <本地构建目录> -ExpectedCommit <40 位源码 SHA> -AllowLocalEndToEnd`。本地模式把应用、AppData 与临时文件放在 `%TEMP%` 验收目录下，并在 `%LOCALAPPDATA%` 创建唯一 SmartBP 模块验收目录（成功后清理，失败时保留）；该目录避开安装器禁止的 `%TEMP%` 模块目标。宿主通过进程环境变量 `NEO_BPSYS_APPDATA_ROOT` 显式选择本次隔离数据根，因为 Windows 的 `Environment.SpecialFolder.ApplicationData` 不随 `APPDATA` 环境变量重定向。它仍执行 Full Installer 事务入口、归档逐文件比对和生产 Runtime Probe；只应对隔离的本地测试包或一次性环境使用。制作本地测试安装包时可去掉安装器的注册表关联等机器范围动作。该校验不创建或发布 Release；CI 仍在 disposable Windows Actions runner 上运行，无需 `-AllowLocalEndToEnd`。
+本机运行 `pwsh -File tools/Verify-ReleaseArtifacts.ps1 -BuildRoot <本地构建目录> -ExpectedCommit <40 位源码 SHA>` 仅验证签名、归档和生产 Runtime 加载，宿主从构建目录的 `neo-bpsys-wpf` 子目录启动，模块从临时解包目录加载，数据用 `NEO_BPSYS_APPDATA_ROOT` 隔离。旧参数 `-AllowLocalEndToEnd` 不再允许本机执行安装器。真实 Full Installer 仅在一次性 Windows Actions runner 中执行，验证注册表、卸载及文件关联的场景必须使用一次性虚拟机。Full Installer 子进程失败会返回非零退出码，静默模式不显示错误消息框，保留私有暂存归档和签名供离线重试；成功后由安装器清理。协调器始终保留调用方提供的原始归档。
+
+模板出现之前、只有旧 `component.json` 的 Release 使用历史指纹策略：规范化 ModuleVersion，并保守纳入旧 props 和完整构建脚本的 Git blob。现代模板版本仍严格要求 ABI 与构建函数契约；历史与现代输入不同会触发一次必要递增，重跑按相同输入和版本保持幂等。
 
 ## Draft 发布与 GitCode 同步清单
 

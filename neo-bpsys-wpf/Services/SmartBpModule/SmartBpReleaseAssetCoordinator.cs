@@ -336,7 +336,6 @@ public sealed class SmartBpReleaseAssetCoordinator
                 verifiedPath, workingRoot, asset, "offline verified cache", reusedCache: true, cancellationToken).ConfigureAwait(false);
             if (existing.Archive is not null)
             {
-                DeleteOfflineSourceIfDifferent(archivePath, verifiedPath);
                 return existing.Archive;
             }
             if (File.Exists(verifiedPath))
@@ -382,7 +381,6 @@ public sealed class SmartBpReleaseAssetCoordinator
                     verifiedPath, workingRoot, asset, "offline installer", reusedCache: false, cancellationToken).ConfigureAwait(false);
                 if (verified.Archive is null)
                     throw new InvalidDataException("The staged offline SmartBP archive failed its final size or SHA-256 check.");
-                DeleteOfflineSourceIfDifferent(archivePath, verifiedPath);
                 _logger.LogInformation("Staged signed offline SmartBP archive on the target volume. Size={Size}, Sha256={Sha256}",
                     verified.ActualSize, verified.ActualSha256);
                 return verified.Archive;
@@ -403,19 +401,8 @@ public sealed class SmartBpReleaseAssetCoordinator
         Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
             $"{tag}\n{asset.Name}\n{asset.Size}\n{asset.Sha256.ToUpperInvariant()}"))).ToLowerInvariant();
 
-    private void DeleteOfflineSourceIfDifferent(string sourcePath, string verifiedPath)
-    {
-        if (string.Equals(Path.GetFullPath(sourcePath), Path.GetFullPath(verifiedPath), StringComparison.OrdinalIgnoreCase))
-            return;
-        try
-        {
-            if (File.Exists(sourcePath)) File.Delete(sourcePath);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            _logger.LogWarning(ex, "The temporary Full Installer archive could not be removed after target-volume staging. Path={ArchivePath}", sourcePath);
-        }
-    }
+    // The offline source belongs to its caller. Full Installer removes its marked
+    // private staging directory only after the entire transaction succeeds.
 
     private void PruneCache(string verifiedDirectory, string partialDirectory, string currentAssetIdentity)
     {

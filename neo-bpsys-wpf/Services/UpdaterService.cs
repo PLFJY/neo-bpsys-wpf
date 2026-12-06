@@ -604,7 +604,8 @@ public class UpdaterService : IUpdaterService
             {
                 FileName = fileName,
                 Arguments = "/silent",
-                UseShellExecute = false
+                UseShellExecute = true,
+                Verb = "runas"
             }) ?? throw new IOException("Windows did not start the verified update installer.");
             Application.Current.Shutdown();
             lock (_downloadLock)
@@ -612,6 +613,10 @@ public class UpdaterService : IUpdaterService
                 _verifiedInstallerDigest = null;
                 _verifiedInstallerTag = null;
             }
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            _logger.LogInformation("The user cancelled update installer elevation. Tag={Tag}", NewVersionInfo.TagName);
         }
         catch (Exception ex)
         {

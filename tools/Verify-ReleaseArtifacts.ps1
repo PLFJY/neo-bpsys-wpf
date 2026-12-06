@@ -159,11 +159,9 @@ foreach ($file in $metadataFiles) {
     }
 }
 
-# Run the actual Full Installer and production SmartBP loader. Local opt-in keeps all test data under %TEMP%.
-$isGitHubActionsRunner = $env:GITHUB_ACTIONS -eq 'true'
-if (-not $isGitHubActionsRunner -and -not $AllowLocalEndToEnd) {
-    throw 'End-to-end Full Installer verification requires a disposable GitHub Actions runner or the explicit -AllowLocalEndToEnd switch.'
-}
+# Execute installers only on disposable GitHub-hosted runners; local validation uses the published host.
+$isGitHubActionsRunner = $env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-hosted'
+if ($AllowLocalEndToEnd -and -not $isGitHubActionsRunner) { Write-Warning 'Local installer execution is disabled; validating artifacts and runtime only.' }
 $verificationId = [Guid]::NewGuid().ToString('N')
 $verificationTemp = Join-Path ([System.IO.Path]::GetTempPath()) "neo-bpsys-release-verify-$verificationId"
 $diagnosticsRoot = Join-Path $BuildRoot 'release-verification-diagnostics'
@@ -185,29 +183,35 @@ if (Test-Path -LiteralPath $diagnosticsRoot) {
 New-Item -ItemType Directory -Path $verificationTemp, $appInstallRoot, $moduleIsolationRoot, $moduleInstallRoot, $extractedArchiveRoot, $appDataRoot, $localAppDataRoot, $diagnosticsRoot | Out-Null
 $verificationSucceeded = $false
 try {
-    $fullInstaller = Join-Path $BuildRoot 'neo-bpsys-wpf_Installer_full.exe'
-    $arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$appInstallRoot`" /SMARTBPMODULEDIR=`"$moduleInstallRoot`" /LOG=`"$installLog`""
-    $process = Start-ProcessWithTimeout $fullInstaller $arguments 1800 $verificationEnvironment
-    if ($process.ExitCode -ne 0) { throw "Full Installer exited with code $($process.ExitCode). See $installLog" }
+    if ($isGitHubActionsRunner) {
+        $fullInstaller = Join-Path $BuildRoot 'neo-bpsys-wpf_Installer_full.exe'
+        $arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$appInstallRoot`" /SMARTBPMODULEDIR=`"$moduleInstallRoot`" /LOG=`"$installLog`""
+        $process = Start-ProcessWithTimeout $fullInstaller $arguments 1800 $verificationEnvironment
+        if ($process.ExitCode -ne 0) { throw "Full Installer exited with code $($process.ExitCode). See $installLog" }
 
+    }
     & $sevenZip x $moduleArchive "-o$extractedArchiveRoot" -y -bso0 -bse2 -bsp0
     if ($LASTEXITCODE -ne 0) { throw 'Could not extract the independent SmartBP archive for Full Installer comparison.' }
     $archiveFiles = @(Get-ChildItem -LiteralPath $extractedArchiveRoot -Recurse -File | ForEach-Object {
         [PSCustomObject]@{ Path = [System.IO.Path]::GetRelativePath($extractedArchiveRoot, $_.FullName).Replace('\', '/'); Hash = Get-Sha256 $_.FullName }
     } | Sort-Object Path)
-    $installedFiles = @(Get-ChildItem -LiteralPath $moduleInstallRoot -Recurse -File | ForEach-Object {
-        [PSCustomObject]@{ Path = [System.IO.Path]::GetRelativePath($moduleInstallRoot, $_.FullName).Replace('\', '/'); Hash = Get-Sha256 $_.FullName }
-    } | Sort-Object Path)
-    if ($archiveFiles.Count -ne $installedFiles.Count) { throw "Full Installer module file count differs from SmartBpModule.7z. See $installLog" }
-    for ($index = 0; $index -lt $archiveFiles.Count; $index++) {
-        if ($archiveFiles[$index].Path -ne $installedFiles[$index].Path -or $archiveFiles[$index].Hash -ne $installedFiles[$index].Hash) {
-            throw "Full Installer module differs from the standalone archive at '$($archiveFiles[$index].Path)'. See $installLog"
+    if ($isGitHubActionsRunner) {
+        $installedFiles = @(Get-ChildItem -LiteralPath $moduleInstallRoot -Recurse -File | ForEach-Object {
+            [PSCustomObject]@{ Path = [System.IO.Path]::GetRelativePath($moduleInstallRoot, $_.FullName).Replace('\', '/'); Hash = Get-Sha256 $_.FullName }
+        } | Sort-Object Path)
+        if ($archiveFiles.Count -ne $installedFiles.Count) { throw "Full Installer module file count differs from SmartBpModule.7z. See $installLog" }
+        for ($index = 0; $index -lt $archiveFiles.Count; $index++) {
+            if ($archiveFiles[$index].Path -ne $installedFiles[$index].Path -or $archiveFiles[$index].Hash -ne $installedFiles[$index].Hash) {
+                throw "Full Installer module differs from the standalone archive at '$($archiveFiles[$index].Path)'. See $installLog"
+            }
         }
+
     }
 
     # Load through the installed production host, SmartBpModuleManager and SmartBpModuleLoadContext.
     # This verifies the real shared-contract/DI bridge without running an OCR inference workload.
-    $runtimeHost = Join-Path $appInstallRoot 'neo-bpsys-wpf.exe'
+    $runtimeHost = if ($isGitHubActionsRunner) { Join-Path $appInstallRoot 'neo-bpsys-wpf.exe' } else { Join-Path $BuildRoot 'neo-bpsys-wpf/neo-bpsys-wpf.exe' }
+    if (-not $isGitHubActionsRunner) { $moduleInstallRoot = $extractedArchiveRoot }
     $runtimeProbeArguments = "--verify-smartbp-runtime `"$moduleInstallRoot`""
     $runtimeProbe = Start-ProcessWithTimeout $runtimeHost $runtimeProbeArguments 120 $verificationEnvironment
     if ($runtimeProbe.ExitCode -ne 0) { throw "Production SmartBP load/DI probe exited with code $($runtimeProbe.ExitCode). See the runner app log and $installLog" }
@@ -255,4 +259,4 @@ finally {
     }
 }
 
-Write-Host "Verified signed release assets, Full Installer transaction, and production SmartBP load/DI path for $tag ($commit)." -ForegroundColor Green
+Write-Host "Verified signed release assets and production SmartBP load/DI path (installer transaction only on disposable Actions runners) for $tag ($commit)." -ForegroundColor Green

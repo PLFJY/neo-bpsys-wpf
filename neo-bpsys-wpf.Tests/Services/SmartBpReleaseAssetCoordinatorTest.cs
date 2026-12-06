@@ -266,6 +266,35 @@ public sealed class SmartBpReleaseAssetCoordinatorTest
         }
     }
 
+    /// <summary>离线验证首次复制及复用缓存均保留调用方的原始归档。</summary>
+    [Fact]
+    public async Task StageVerifiedOfflineArchiveAsync_PreservesCallerSourceOnCopyAndCacheReuse()
+    {
+        var bytes = Encoding.UTF8.GetBytes("caller owned offline archive");
+        var tag = AppConstants.AppVersion;
+        var manifest = CreateManifest(tag, bytes);
+        var root = Path.Combine(Path.GetTempPath(), $"smartbp-offline-owner-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var source = Path.Combine(root, "user.7z");
+            await File.WriteAllBytesAsync(source, bytes);
+            using var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
+            var coordinator = CreateCoordinator(handler, "en-US");
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                using var archive = await coordinator.StageVerifiedOfflineArchiveAsync(
+                    source, manifest, tag, Path.Combine(root, "module"));
+                Assert.Equal(bytes, await File.ReadAllBytesAsync(source));
+                Assert.Equal(bytes, await File.ReadAllBytesAsync(archive.ArchivePath));
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     /// <summary>验证旧版归档与续传目录按来源保留上限回收。</summary>
     [Fact]
     public async Task DownloadArchiveAsync_PrunesOldVerifiedAndPartialCacheEntries()

@@ -78,6 +78,7 @@ Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 [Code]
 
 var
+  SmartBpInstallExitCode: Integer;
   SmartBpDirPage: TInputDirWizardPage;
   SmartBpDirPageCreated: Boolean;
   SmartBpModuleDirValue: string;
@@ -331,7 +332,8 @@ end;
 
 procedure DeinitializeSetup();
 begin
-  CleanupSmartBpInstallerStaging();
+  if SmartBpInstallExitCode = 0 then
+    CleanupSmartBpInstallerStaging();
 end;
 
 function InitializeSetup: Boolean;
@@ -602,17 +604,32 @@ begin
     if not Started then
     begin
       Log('Could not start the SmartBP transaction installer as the original user. Win32 error=' + IntToStr(ResultCode));
-      MsgBox('SmartBP 安装事务未能启动。原有模块和模型文件已保留，请关闭应用后重试。', mbError, MB_OK);
+      if ResultCode > 0 then
+        SmartBpInstallExitCode := ResultCode
+      else
+        SmartBpInstallExitCode := 20;
+      if not WizardSilent then
+        MsgBox('SmartBP 安装事务未能启动。原有模块和离线修复材料已保留，请关闭应用后重试。', mbError, MB_OK);
     end
     else if ResultCode <> 0 then
     begin
       Log('SmartBP transaction installer failed. ExitCode=' + IntToStr(ResultCode));
-      MsgBox('SmartBP 模块未能安装。原有模块和模型文件已保留；可启动应用后从 SmartBP 页面重试。', mbError, MB_OK);
+      SmartBpInstallExitCode := ResultCode;
+      if not WizardSilent then
+        MsgBox('SmartBP 模块未能安装。原有模块和离线修复材料已保留，请关闭应用后重试。', mbError, MB_OK);
     end
     else
       Log('SmartBP module installed through the shared transactional installer.');
-    CleanupSmartBpInstallerStaging();
+    if SmartBpInstallExitCode = 0 then
+      CleanupSmartBpInstallerStaging();
   end;
+  if (CurStep = ssDone) and (SmartBpInstallExitCode <> 0) then
+    WizardForm.FinishedLabel.Caption := 'SmartBP 模块安装失败。原有模块和离线修复材料已保留，请关闭应用后重试。';
+end;
+
+function GetCustomSetupExitCode(): Integer;
+begin
+  Result := SmartBpInstallExitCode;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

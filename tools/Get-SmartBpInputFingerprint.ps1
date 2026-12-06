@@ -114,10 +114,14 @@ $selected = @($treeEntries | ForEach-Object {
     if ($included) { [PSCustomObject]@{ Path = $path; Blob = $metadata[2] } }
 }) | Sort-Object Path -CaseSensitive
 
+# Pre-template releases use a conservative, versioned historical fingerprint.
+# Never apply this compatibility policy to a malformed modern template release.
+$legacyComponent = @($selected | Where-Object { $_.Path -eq 'neo-bpsys-wpf.SmartBp.Module/component.json' }).Count -eq 1 -and
+    @($selected | Where-Object { $_.Path -eq 'neo-bpsys-wpf.SmartBp.Module/component.json.template' }).Count -eq 0
 $fingerprintLines = [System.Collections.Generic.List[string]]::new()
 foreach ($item in $selected) {
     $path = $item.Path
-    if ($path -eq 'neo-bpsys-wpf.SmartBp.Module/component.json.template') {
+    if ($path -in @('neo-bpsys-wpf.SmartBp.Module/component.json.template', 'neo-bpsys-wpf.SmartBp.Module/component.json')) {
         $content = Get-GitText $path
         $moduleVersion = & python (Join-Path $RepositoryRoot 'tools/read_smartbp_module_version.py') $Commit
         if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($moduleVersion | Out-String))) {
@@ -129,6 +133,9 @@ foreach ($item in $selected) {
         $content = [System.Text.RegularExpressions.Regex]::Replace($content, $versionPattern, '$1__MODULE_VERSION__$2', 1)
         $bytes = [System.Text.Encoding]::UTF8.GetBytes($content)
         $contentHash = Get-Sha256Hex $bytes
+    }
+    elseif ($legacyComponent -and $path -in @('Directory.Build.props', 'build.ps1')) {
+        $contentHash = 'legacy-v1:' + $item.Blob
     }
     elseif ($path -eq 'Directory.Build.props') {
         [xml]$props = Get-GitText $path
