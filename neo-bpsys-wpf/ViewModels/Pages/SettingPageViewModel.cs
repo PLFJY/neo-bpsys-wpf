@@ -40,7 +40,6 @@ public partial class SettingPageViewModel : ViewModelBase
 
     private readonly ISettingsHostService _settingsHostService;
     private Core.Models.Settings? _observedSettings;
-    private readonly IPluginMarketService _pluginMarketService;
     private readonly IBpuiFileAssociationService _bpuiFileAssociationService;
     private readonly IFilePickerService _filePickerService;
     private readonly SmartBpModuleManager _smartBpModuleManager;
@@ -99,7 +98,6 @@ public partial class SettingPageViewModel : ViewModelBase
         AppVersion = AppConstants.AppVersion;
         UpdaterService = updaterService;
         _settingsHostService = settingsHostService;
-        _pluginMarketService = pluginMarketService;
         _bpuiFileAssociationService = bpuiFileAssociationService;
         _filePickerService = filePickerService;
         _smartBpModuleManager = smartBpModuleManager;
@@ -230,7 +228,9 @@ public partial class SettingPageViewModel : ViewModelBase
 
     private void Settings_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(_settingsHostService.Settings.GhProxyMirror))
+        if (e.PropertyName != nameof(_settingsHostService.Settings.ReleaseAssetGhProxyMirror)
+            && e.PropertyName != nameof(_settingsHostService.Settings.PreferredDownloadSource)
+            && e.PropertyName != nameof(_settingsHostService.Settings.CultureInfo))
         {
             return;
         }

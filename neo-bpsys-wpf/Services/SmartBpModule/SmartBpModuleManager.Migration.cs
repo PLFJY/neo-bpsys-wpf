@@ -1033,8 +1033,9 @@ public sealed partial class SmartBpModuleManager
         var sources = ReleaseAssetUrlBuilder.BuildReleaseAssetCandidates(
             tag,
             ModuleManifestAssetName,
-            _settingsHostService.Settings.GhProxyMirror,
-            _settingsHostService.Settings.CultureInfo.Name);
+            _settingsHostService.Settings.ReleaseAssetGhProxyMirror ?? _settingsHostService.Settings.GhProxyMirror,
+            _settingsHostService.Settings.CultureInfo.Name,
+            _settingsHostService.Settings.PreferredDownloadSource);
         foreach (var source in sources)
         {
             var manifest = await TryDownloadModuleManifestAsync(source.Url, source.Label);

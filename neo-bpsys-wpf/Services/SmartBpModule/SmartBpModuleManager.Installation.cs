@@ -72,8 +72,9 @@ public sealed partial class SmartBpModuleManager
         var sources = ReleaseAssetUrlBuilder.BuildReleaseAssetCandidates(
             AppConstants.AppVersion,
             manifest.Asset.Name,
-            _settingsHostService.Settings.GhProxyMirror,
-            _settingsHostService.Settings.CultureInfo.Name);
+            _settingsHostService.Settings.ReleaseAssetGhProxyMirror ?? _settingsHostService.Settings.GhProxyMirror,
+            _settingsHostService.Settings.CultureInfo.Name,
+            _settingsHostService.Settings.PreferredDownloadSource);
         for (var sourceIndex = 0; sourceIndex < sources.Count; sourceIndex++)
         {
             cancellationToken.ThrowIfCancellationRequested();

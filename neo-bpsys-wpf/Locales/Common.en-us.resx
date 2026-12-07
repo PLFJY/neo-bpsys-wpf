@@ -213,6 +213,12 @@
   <data name="PluginMarketDirectConnectionNoProxy" xml:space="preserve">
     <value>Direct Connection (No Proxy)</value>
   </data>
+  <data name="DownloadSourceGitCode" xml:space="preserve">
+    <value>GitCode</value>
+  </data>
+  <data name="DownloadSourceGitHubDirect" xml:space="preserve">
+    <value>GitHub (direct)</value>
+  </data>
   <data name="InputTruncated" xml:space="preserve">
     <value>Input was truncated to the length limit</value>
   </data>

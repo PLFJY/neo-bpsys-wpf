@@ -9,6 +9,7 @@ using neo_bpsys_wpf.Core.Models.Archives;
 using neo_bpsys_wpf.Core.Models.SmartBpModule;
 using neo_bpsys_wpf.Helpers;
 using neo_bpsys_wpf.Models.Plugins;
+using neo_bpsys_wpf.Services;
 using neo_bpsys_wpf.Services.Abstractions;
 using neo_bpsys_wpf.Services.SmartBpModule;
 using neo_bpsys_wpf.Tutorial;
@@ -29,7 +30,6 @@ public partial class SmartBpPageViewModel : ViewModelBase
     private readonly IFilePickerService _filePickerService = null!;
     private readonly IGlobalRestartService _globalRestartService = null!;
     private readonly ISettingsHostService _settingsHostService = null!;
-    private readonly IPluginMarketService _pluginMarketService = null!;
     private bool _isSyncingGhProxyMirror;
 
     /// <summary>
@@ -71,7 +71,6 @@ public partial class SmartBpPageViewModel : ViewModelBase
         _filePickerService = filePickerService;
         _globalRestartService = globalRestartService;
         _settingsHostService = settingsHostService;
-        _pluginMarketService = pluginMarketService;
         SelectedModulePath = _moduleManager.GetPreferredModuleRoot();
         ConfigureLocalOnlyOverlayForDebugOrPreview();
         _moduleManager.ModuleStateChanged += (_, _) => SyncModuleState();
@@ -148,8 +147,8 @@ public partial class SmartBpPageViewModel : ViewModelBase
     public partial bool IsAdvancedOptionsExpanded { get; set; }
 
     /// <summary>
-    /// 获取或设置 SmartBP 模块下载使用的 GhProxy 镜像地址。
-    /// 该值与软件更新和插件市场共用 <c>Settings.GhProxyMirror</c>。
+    /// 获取或设置 SmartBP 模块下载使用的发布代理镜像地址。
+    /// 该值与软件更新共用，不影响插件市场镜像。
     /// </summary>
     [ObservableProperty]
     public partial string SelectedSmartBpModuleMirror { get; set; } = string.Empty;
@@ -206,20 +205,21 @@ public partial class SmartBpPageViewModel : ViewModelBase
     /// <returns>持久化完成后结束的任务。</returns>
     private async Task PersistSmartBpModuleMirrorAsync(string value)
     {
-        _settingsHostService.Settings.GhProxyMirror = value;
-        _pluginMarketService.ResetMirrorCache();
+        _settingsHostService.Settings.ReleaseAssetGhProxyMirror = value;
+        _settingsHostService.Settings.PreferredDownloadSource = ReleaseAssetUrlBuilder.MirrorSource;
         await _settingsHostService.SaveConfigAsync();
     }
 
     /// <summary>
-    /// 将共享的 GhProxy 镜像设置同步到 SmartBP 模块下载选项。
+    /// 将发布代理镜像设置同步到 SmartBP 模块下载选项。
     /// </summary>
     private void SyncGhProxyMirrorFromSettings()
     {
         _isSyncingGhProxyMirror = true;
         try
         {
-            SelectedSmartBpModuleMirror = _settingsHostService.Settings.GhProxyMirror;
+            SelectedSmartBpModuleMirror = _settingsHostService.Settings.ReleaseAssetGhProxyMirror
+                ?? _settingsHostService.Settings.GhProxyMirror;
             IsSmartBpModuleMirrorSettingVisible = IsChineseCultureForGitHubMirror();
         }
         finally
@@ -254,7 +254,7 @@ public partial class SmartBpPageViewModel : ViewModelBase
     /// <param name="e">设置属性变更事件参数。</param>
     private void Settings_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(_settingsHostService.Settings.GhProxyMirror)
+        if (e.PropertyName != nameof(_settingsHostService.Settings.ReleaseAssetGhProxyMirror)
             && e.PropertyName != nameof(_settingsHostService.Settings.CultureInfo))
         {
             return;

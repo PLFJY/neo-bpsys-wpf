@@ -7,16 +7,24 @@ namespace neo_bpsys_wpf.Services;
 /// <summary>集中构造当前仓库 GitHub 与 GitCode Release 附件 URL。</summary>
 internal static class ReleaseAssetUrlBuilder
 {
+    internal const string GitCodeSource = "gitcode";
+    internal const string GitHubSource = "github";
+    internal const string MirrorSource = "mirror";
+
     internal sealed record AppUpdateAssetSource(string Label, string InstallerUrl, string Sha256Url, string Identity);
     internal sealed record ReleaseAssetCandidate(string Label, string Url, string SourceIdentity);
 
-    internal static IReadOnlyList<AppUpdateAssetSource> BuildAppUpdateCandidates(string tag, string? preferredMirror, string cultureName)
+    internal static IReadOnlyList<AppUpdateAssetSource> BuildAppUpdateCandidates(
+        string tag,
+        string? preferredMirror,
+        string cultureName,
+        string? preferredSource = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tag);
         const string installer = "neo-bpsys-wpf_Installer.exe";
         var sources = new List<AppUpdateAssetSource>();
-        var installerSources = BuildReleaseAssetCandidates(tag, installer, preferredMirror, cultureName);
-        var hashSources = BuildReleaseAssetCandidates(tag, installer + ".sha256", preferredMirror, cultureName)
+        var installerSources = BuildReleaseAssetCandidates(tag, installer, preferredMirror, cultureName, preferredSource);
+        var hashSources = BuildReleaseAssetCandidates(tag, installer + ".sha256", preferredMirror, cultureName, preferredSource)
             .ToDictionary(source => source.SourceIdentity, StringComparer.OrdinalIgnoreCase);
         foreach (var source in installerSources)
         {
@@ -33,7 +41,8 @@ internal static class ReleaseAssetUrlBuilder
         string tag,
         string fileName,
         string? preferredMirror,
-        string cultureName)
+        string cultureName,
+        string? preferredSource = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tag);
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
@@ -47,29 +56,76 @@ internal static class ReleaseAssetUrlBuilder
         var github = GitHub(tag, fileName);
         var gitCode = GitCode(tag, fileName);
         var mirror = TryBuildMirror(preferredMirror, github);
-        var simplified = cultureName.Equals("zh-CN", StringComparison.OrdinalIgnoreCase)
-            || cultureName.Equals("zh-Hans", StringComparison.OrdinalIgnoreCase)
-            || cultureName.StartsWith("zh-Hans-", StringComparison.OrdinalIgnoreCase)
-            || cultureName.Equals("zh-CHS", StringComparison.OrdinalIgnoreCase)
-            || cultureName.Equals("zh-SG", StringComparison.OrdinalIgnoreCase)
-            || cultureName.Equals("zh-MY", StringComparison.OrdinalIgnoreCase);
-        if (simplified)
+        var simplified = IsSimplifiedChinese(cultureName);
+        var selectedSource = preferredSource?.Trim().ToLowerInvariant();
+        switch (selectedSource)
         {
-            Add("GitCode", "gitcode", gitCode);
-            if (mirror is not null) Add("user GitHub proxy", "user:" + preferredMirror, mirror);
-            Add("GitHub", "github", github);
+            case GitCodeSource:
+                Add("GitCode", GitCodeSource, gitCode);
+                AddUserMirror();
+                Add("GitHub", GitHubSource, github);
+                break;
+            case GitHubSource:
+                Add("GitHub", GitHubSource, github);
+                AddUserMirror();
+                Add("GitCode", GitCodeSource, gitCode);
+                break;
+            case MirrorSource when mirror is not null:
+                Add("user GitHub proxy", "user:" + preferredMirror, mirror);
+                AddLocalizedDirectSources();
+                break;
+            default:
+                AddDefaultSources();
+                break;
         }
-        else
+
+        void AddUserMirror()
         {
             if (mirror is not null) Add("user GitHub proxy", "user:" + preferredMirror, mirror);
-            Add("GitHub", "github", github);
-            Add("GitCode", "gitcode", gitCode);
+        }
+
+        void AddDefaultSources()
+        {
+            if (simplified)
+            {
+                Add("GitCode", GitCodeSource, gitCode);
+                AddUserMirror();
+                Add("GitHub", GitHubSource, github);
+            }
+            else
+            {
+                Add("GitHub", GitHubSource, github);
+                AddUserMirror();
+                Add("GitCode", GitCodeSource, gitCode);
+            }
+        }
+
+        void AddLocalizedDirectSources()
+        {
+            if (simplified)
+            {
+                Add("GitCode", GitCodeSource, gitCode);
+                Add("GitHub", GitHubSource, github);
+            }
+            else
+            {
+                Add("GitHub", GitHubSource, github);
+                Add("GitCode", GitCodeSource, gitCode);
+            }
         }
         foreach (var preset in DownloadMirrorPresets.GhProxyMirrorList)
             if (TryBuildMirror(preset, github) is { } presetUrl)
                 Add("preset GitHub proxy", "preset:" + preset, presetUrl);
         return sources;
     }
+
+    internal static bool IsSimplifiedChinese(string cultureName) =>
+        cultureName.Equals("zh-CN", StringComparison.OrdinalIgnoreCase)
+        || cultureName.Equals("zh-Hans", StringComparison.OrdinalIgnoreCase)
+        || cultureName.StartsWith("zh-Hans-", StringComparison.OrdinalIgnoreCase)
+        || cultureName.Equals("zh-CHS", StringComparison.OrdinalIgnoreCase)
+        || cultureName.Equals("zh-SG", StringComparison.OrdinalIgnoreCase)
+        || cultureName.Equals("zh-MY", StringComparison.OrdinalIgnoreCase);
 
     private static string? TryBuildMirror(string? mirror, string github)
     {

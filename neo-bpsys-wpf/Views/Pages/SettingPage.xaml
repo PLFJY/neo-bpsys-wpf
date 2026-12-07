@@ -153,7 +153,7 @@
                                 <ComboBox
                                     Margin="10,0,0,0"
                                     ItemsSource="{Binding MirrorList}"
-                                    SelectedValue="{Binding Mirror}"
+                                    SelectedValue="{Binding SelectedDownloadSourceOption, Mode=TwoWay}"
                                     SelectedValuePath="Value">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate>

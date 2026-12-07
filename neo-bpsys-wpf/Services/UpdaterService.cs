@@ -125,7 +125,8 @@ public class UpdaterService : IUpdaterService
         var sources = ReleaseAssetUrlBuilder.BuildAppUpdateCandidates(
             releaseTag,
             mirror,
-            _settingsHostService.Settings.CultureInfo.Name);
+            _settingsHostService.Settings.CultureInfo.Name,
+            _settingsHostService.Settings.PreferredDownloadSource);
 
         lock (_downloadLock)
         {
@@ -516,12 +517,9 @@ public class UpdaterService : IUpdaterService
 
     private string NormalizeMirror(string mirror)
     {
-        if (!_settingsHostService.Settings.CultureInfo.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
-        {
-            return string.Empty;
-        }
-
-        return string.IsNullOrWhiteSpace(mirror) ? _settingsHostService.Settings.GhProxyMirror : mirror;
+        var configuredMirror = _settingsHostService.Settings.ReleaseAssetGhProxyMirror
+                               ?? _settingsHostService.Settings.GhProxyMirror;
+        return string.IsNullOrWhiteSpace(mirror) ? configuredMirror : mirror;
     }
 
     /// <summary>
