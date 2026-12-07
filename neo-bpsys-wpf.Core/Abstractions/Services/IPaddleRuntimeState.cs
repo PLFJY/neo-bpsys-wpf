@@ -10,9 +10,6 @@ public interface IPaddleRuntimeState
     /// </summary>
     OcrInferenceBackend ActiveBackend { get; }
 
-    /// <summary>当前进程是否已加载 <c>paddle_inference_c.dll</c>；Predictor 仍可能不可用。</summary>
-    bool RuntimeLoaded { get; }
-
     /// <summary>
     /// 实际使用的 CUDA 设备 ID；<see cref="ActiveBackend"/> 非 Cuda 时为 -1。
     /// </summary>

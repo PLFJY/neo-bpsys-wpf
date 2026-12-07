@@ -331,7 +331,7 @@ BanSur[0,1] → PickSur[0,1] → BanSur[2] → PickSur[2]
 
 ### OCR Provider
 
-SmartBP 支持三种相互独立的 OCR Provider。每次请求按用户首选 Provider 排序，首选未启用、模型/Runtime 未就绪或识别抛错时，尝试其他已启用且就绪的 Provider；回退不会改写用户首选设置，也不会把结果拼成跨 Provider ensemble。成功识别时记录实际 Provider，BP 调试诊断包含首选、实际 Provider 和是否发生回退。失败 Provider 进入短时冷却，同一故障状态只记录一次，避免逐帧重复错误。
+SmartBP 支持三种相互独立的 OCR Provider。每次请求只使用用户明确选择的 PaddleOCR、RapidOCR 或 Tesseract；选定引擎未启用、模型/Runtime 未就绪或识别失败时报告该引擎的状态或错误，不自动切换到其他引擎。PaddleOCR 自身的 CUDA / CPU 安全降级保持独立，不改变 OCR Provider 选择。成功识别时记录实际 Provider，保留运行状态诊断。
 
 | Provider | 接口 | 适用场景 | 依赖 |
 | --- | --- | --- | --- |
@@ -339,7 +339,7 @@ SmartBP 支持三种相互独立的 OCR Provider。每次请求按用户首选 P
 | Tesseract | `TesseractOcrProvider : IOcrProvider` | 可选引擎，手动切换 | Tesseract 原生库 + `traineddata` 语言文件 |
 | RapidOCR | `RapidOcrNetProvider : IOcrProvider` | 可选引擎，手动切换 | RapidOcrNet + 托管中文 det/cls/rec/dict |
 
-`SmartBpOcrProviderSelector` 根据 `SmartBpRecognitionSettings.OcrProviderMode` 固定首选 Provider 并产生回退顺序。Provider 和 native 引擎按需初始化；一个 Provider 的构造或 native 初始化失败会记录状态，不阻断模块或其他 Provider。Paddle 的 Predictor 创建、识别、模型切换和释放由同一运行锁串行。Tesseract 首次就绪检查会在需要时初始化本地引擎以验证 native 库和语言数据。RapidOCR 持有活动模型租约，profile 在 ONNX 会话释放前不能删除或替换。Tesseract 的 `traineddata` 通过 `ITesseractDataAssetManager` 管理。RapidOCR 资产由 `IRapidOcrModelAssetManager` 下载到 `{SmartBpModuleRoot}\OCRModels\RapidOCR\Models\{profileId}`；只有选中 profile 的 det、cls、rec、dict 完整、匹配 SHA-256 清单且 RapidOcrNet 能初始化时才为 ready，不隐式使用包内拉丁模型。
+`SmartBpOcrProviderSelector` 根据 `SmartBpRecognitionSettings.OcrProviderMode` 选择唯一的 Provider。Provider 和 native 引擎按需初始化；一个 Provider 的构造或 native 初始化失败会记录状态，不阻断模块或其他 Provider。Paddle 的 Predictor 创建、识别、模型切换和释放由同一运行锁串行。Tesseract 首次就绪检查会在需要时初始化本地引擎以验证 native 库和语言数据。RapidOCR 持有活动模型租约，profile 在 ONNX 会话释放前不能删除或替换。Tesseract 的 `traineddata` 通过 `ITesseractDataAssetManager` 管理。RapidOCR 资产由 `IRapidOcrModelAssetManager` 下载到 `{SmartBpModuleRoot}\OCRModels\RapidOCR\Models\{profileId}`；只有选中 profile 的 det、cls、rec、dict 完整、匹配 SHA-256 清单且 RapidOcrNet 能初始化时才为 ready，不隐式使用包内拉丁模型。
 
 RapidOCR manifest 预置中、日、英三个官方组合。检测、分类、识别模型和匹配字典的完整 ModelScope URL 摘自 RapidOCR 官方 `python/rapidocr/default_models.yaml`，不在代码中推导或拼接；四个资产都要求 SHA-256。下载经 `SmartBpParallelDownload` 复用统一服务的暂停、续传、重试和取消能力；在私有 profile 暂存目录校验完整后，按同卷目录换名提交并保留失败恢复所需的旧目录。安装清单记录实际文件名、大小和 SHA-256；ONNX 会话持有期间，安装/删除该 profile 会被拒绝。
 

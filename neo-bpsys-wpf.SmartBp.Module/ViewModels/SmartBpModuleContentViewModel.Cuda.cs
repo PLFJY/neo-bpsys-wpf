@@ -473,7 +473,7 @@ public partial class SmartBpModuleContentViewModel
             }
         }
         else if (runtimeState.ActiveBackend == OcrInferenceBackend.Unavailable
-                 && runtimeState.RuntimeLoaded
+                 && runtimeState is neo_bpsys_wpf.SmartBp.Module.PaddleRuntime.PaddleRuntimeState { RuntimeLoaded: true }
                  && runtimeState.RestartRequired)
         {
             statusKey = "CudaStatusRestartRequired";
