@@ -190,7 +190,10 @@ public class UpdaterService : IUpdaterService
 
                 var sourceDirectory = GetUpdateSourceDirectory(releaseTag);
                 Directory.CreateDirectory(sourceDirectory);
-                var sourceSha256Path = Path.Combine(sourceDirectory, InstallerSha256FileName);
+                var shaSourceIdentity = Convert.ToHexString(SHA256.HashData(
+                    System.Text.Encoding.UTF8.GetBytes(source.Sha256Url))).ToLowerInvariant();
+                var sourceSha256Path = Path.Combine(sourceDirectory,
+                    $"{InstallerSha256FileName}.{shaSourceIdentity}");
                 string? sourceInstallerPath = null;
                 try
                 {
@@ -338,6 +341,10 @@ public class UpdaterService : IUpdaterService
                 return;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (OperationCanceledException ex) when (attempt < 3)
+            {
+                lastError = new TimeoutException("The download attempt timed out.", ex);
+            }
             catch (Exception ex)
             {
                 lastError = ex;

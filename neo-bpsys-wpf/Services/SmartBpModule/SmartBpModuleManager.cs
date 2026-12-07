@@ -101,6 +101,7 @@ public sealed partial class SmartBpModuleManager : IDisposable
     private bool _isModuleVersionOutdated;
     private IFileDownloadOperation? _currentModuleDownload;
     private string _currentModuleDownloadSource = string.Empty;
+    private int _moduleDownloadCancelRequested;
     private readonly object _manifestFetchSync = new();
     private string? _manifestFetchTag;
     private Task<SmartBpModuleManifest?>? _manifestFetchTask;
@@ -173,7 +174,11 @@ public sealed partial class SmartBpModuleManager : IDisposable
     /// <summary>
     /// 取消当前模块包下载并保留部分文件以供下次续传。
     /// </summary>
-    public void CancelDownload() => _currentModuleDownload?.Cancel();
+    public void CancelDownload()
+    {
+        Interlocked.Exchange(ref _moduleDownloadCancelRequested, 1);
+        _currentModuleDownload?.Cancel();
+    }
 
     /// <summary>
     /// 已加载模块的本地版本低于远程发布标签要求的版本时触发。

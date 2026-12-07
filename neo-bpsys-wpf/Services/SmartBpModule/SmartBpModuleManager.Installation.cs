@@ -39,6 +39,7 @@ public sealed partial class SmartBpModuleManager
         _logger.LogInformation("Starting SmartBP module download and install. TargetRoot={TargetRoot}", targetRoot);
         LastFailureMessage = string.Empty;
         _currentModuleDownloadSource = string.Empty;
+        Interlocked.Exchange(ref _moduleDownloadCancelRequested, 0);
         if (IsPreviewBuild())
         {
             _logger.LogInformation("SmartBP module online install is disabled in Preview builds.");
@@ -77,6 +78,8 @@ public sealed partial class SmartBpModuleManager
             _settingsHostService.Settings.PreferredDownloadSource);
         for (var sourceIndex = 0; sourceIndex < sources.Count; sourceIndex++)
         {
+            if (Volatile.Read(ref _moduleDownloadCancelRequested) != 0)
+                return false;
             cancellationToken.ThrowIfCancellationRequested();
             var source = sources[sourceIndex];
             _currentModuleDownloadSource = source.Label;
@@ -117,6 +120,18 @@ public sealed partial class SmartBpModuleManager
                             break;
                         }
                         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+                        catch (OperationCanceledException) when (Volatile.Read(ref _moduleDownloadCancelRequested) != 0)
+                        {
+                            LastFailureMessage = "SmartBP module download was canceled.";
+                            return false;
+                        }
+                        catch (OperationCanceledException ex)
+                        {
+                            lastDownloadError = new TimeoutException("The SmartBP download attempt timed out.", ex);
+                            if (attempt == 3)
+                                throw lastDownloadError;
+                            _logger.LogWarning(ex, "SmartBP archive attempt timed out; retrying on the same source. Source={Source}, Attempt={Attempt}", source.Label, attempt);
+                        }
                         catch (Exception ex)
                         {
                             lastDownloadError = ex;
@@ -138,7 +153,12 @@ public sealed partial class SmartBpModuleManager
                 if (manifest.Asset.Size > 0 && new FileInfo(archivePath).Length != manifest.Asset.Size)
                 {
                     LastFailureMessage = "Downloaded SmartBP module size does not match the manifest.";
-                    File.Delete(archivePath);
+                    try { File.Delete(archivePath); }
+                    catch (Exception ex)
+                    {
+                        LastFailureMessage = FormatExceptionForUser(ex);
+                        return false;
+                    }
                     continue;
                 }
                 var actual = await Task.Run(() => ComputeSha256(archivePath), cancellationToken);
@@ -146,10 +166,17 @@ public sealed partial class SmartBpModuleManager
                 {
                     _logger.LogWarning("SmartBP module hash mismatch. Source={Source}, Expected={Expected}, Actual={Actual}", source.Label, manifest.Asset.Sha256, actual);
                     LastFailureMessage = "Downloaded SmartBP module SHA-256 verification failed.";
-                    File.Delete(archivePath);
+                    try { File.Delete(archivePath); }
+                    catch (Exception ex)
+                    {
+                        LastFailureMessage = FormatExceptionForUser(ex);
+                        return false;
+                    }
                     continue;
                 }
 
+                if (Volatile.Read(ref _moduleDownloadCancelRequested) != 0)
+                    return false;
                 cancellationToken.ThrowIfCancellationRequested();
                 progress?.Report(80);
                 bool installed;

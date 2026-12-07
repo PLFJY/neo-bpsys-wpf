@@ -31,6 +31,7 @@ public partial class SmartBpPageViewModel : ViewModelBase
     private readonly IGlobalRestartService _globalRestartService = null!;
     private readonly ISettingsHostService _settingsHostService = null!;
     private bool _isSyncingGhProxyMirror;
+    private bool _isInitializingModulePath;
     private int _pathInspectionGeneration;
 
     /// <summary>
@@ -72,7 +73,9 @@ public partial class SmartBpPageViewModel : ViewModelBase
         _filePickerService = filePickerService;
         _globalRestartService = globalRestartService;
         _settingsHostService = settingsHostService;
+        _isInitializingModulePath = true;
         SelectedModulePath = _moduleManager.GetPreferredModuleRoot();
+        _isInitializingModulePath = false;
         ConfigureLocalOnlyOverlayForDebugOrPreview();
         _moduleManager.ModuleStateChanged += (_, _) =>
         {
@@ -526,8 +529,9 @@ public partial class SmartBpPageViewModel : ViewModelBase
             return;
         }
 
+        OverlayMessage = L("SmartBpModuleLoading");
         IsProgressVisible = true;
-        IsProgressIndeterminate = false;
+        IsProgressIndeterminate = true;
         ProgressValue = 0;
         ProgressDisplayText = "0%";
 
@@ -606,6 +610,7 @@ public partial class SmartBpPageViewModel : ViewModelBase
         }
         finally
         {
+            IsProgressVisible = false;
             IsModuleOperationBusy = false;
             SyncModuleState();
             if (!IsModuleLoaded && !_moduleManager.IsRestartRequiredForPendingModuleImport)
@@ -682,6 +687,7 @@ public partial class SmartBpPageViewModel : ViewModelBase
         {
             IsProgressVisible = true;
             IsProgressIndeterminate = true;
+            OverlayMessage = L("SmartBpModuleLoading");
             if (!await _moduleManager.LoadModuleFromDirectoryAsync(folder))
             {
                 OverlayMessage = IsDebugMode
@@ -716,6 +722,7 @@ public partial class SmartBpPageViewModel : ViewModelBase
         Interlocked.Increment(ref _pathInspectionGeneration);
         try
         {
+        OverlayMessage = L("SmartBpModuleArchiveImporting");
         IsProgressVisible = true;
         IsProgressIndeterminate = false;
         ProgressValue = 0;
@@ -760,7 +767,8 @@ public partial class SmartBpPageViewModel : ViewModelBase
     partial void OnSelectedModulePathChanged(string value)
     {
         TryPersistSelectedModulePathPreference(value);
-        _ = InspectSelectedPathAsync();
+        if (!_isInitializingModulePath)
+            _ = InspectSelectedPathAsync();
     }
 
     /// <summary>
