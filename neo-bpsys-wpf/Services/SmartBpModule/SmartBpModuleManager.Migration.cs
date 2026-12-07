@@ -331,17 +331,10 @@ public sealed partial class SmartBpModuleManager
         var targetExists = Directory.Exists(targetRoot);
         if (targetExists && Directory.EnumerateFileSystemEntries(targetRoot).Any())
         {
-            if (!ValidateModuleDirectory(
-                    targetRoot,
-                    allowDevelopmentDirectory: IsDebugBuild(),
-                    out var manifest,
-                    out var targetValidationError) && manifest?.ComponentId != SmartBpModuleConstants.ComponentId)
-            {
+            if (!HasSmartBpComponentIdentity(targetRoot))
                 throw new InvalidOperationException(
-                    $"Target directory already contains non-SmartBP files or an invalid module: {targetValidationError}");
-            }
+                    "Target directory is not empty and does not contain a SmartBP component manifest.");
         }
-
     }
 
     private void TryRecoverPendingModuleMigration(SmartBpModuleMovePendingState pending)
@@ -869,30 +862,8 @@ public sealed partial class SmartBpModuleManager
             {
                 if (Directory.Exists(normalizedTargetRoot))
                 {
-                    try
-                    {
-                        Directory.Move(normalizedTargetRoot, backupRoot);
-                        targetMoved = true;
-                    }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                    {
-                        // An incomplete installation is already unusable. A locked unrelated
-                        // file can prevent renaming its parent directory, so restore the
-                        // validated module files in place and leave that file untouched.
-                        if (ValidateModuleDirectory(normalizedTargetRoot, allowDevelopmentDirectory: false, out _, out _))
-                        {
-                            throw;
-                        }
-
-                        _logger.LogWarning(ex, "SmartBP module target is incomplete and cannot be renamed. Restoring module files in place. TargetRoot={TargetRoot}", normalizedTargetRoot);
-                        CopyDirectory(replacementRoot, normalizedTargetRoot);
-                        if (!ValidateModuleDirectoryCore(normalizedTargetRoot, allowDevelopmentDirectory: false, out _, out var restoredError, verifyHashes: true))
-                        {
-                            throw new InvalidOperationException($"Restored SmartBP module failed validation: {restoredError}");
-                        }
-
-                        return;
-                    }
+                    Directory.Move(normalizedTargetRoot, backupRoot);
+                    targetMoved = true;
                 }
 
                 Directory.Move(replacementRoot, normalizedTargetRoot);
@@ -1083,36 +1054,45 @@ public sealed partial class SmartBpModuleManager
     /// <returns>成功下载并反序列化时返回 manifest；失败时返回 <see langword="null"/>。</returns>
     private async Task<SmartBpModuleManifest?> TryDownloadModuleManifestAsync(string url, string sourceLabel)
     {
-        try
+        for (var attempt = 1; attempt <= 3; attempt++)
         {
-            using var httpClient = new HttpClient
+            try
             {
-                MaxResponseContentBufferSize = SmartBpModuleConstants.MaxManifestBytes
-            };
-            httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(AppConstants.AppName);
-            _logger.LogInformation("Downloading SmartBP module manifest from {Source}. Url={Url}", sourceLabel, url);
-            // ResponseContentRead 在无 Content-Length 或分块响应下也执行缓冲区上限；
-            // 不经整份 UTF-16 字符串，解析显式放到后台，避免缓冲命中时占用 UI 线程。
-            using var response = await httpClient.GetAsync(url, HttpCompletionOption.ResponseContentRead).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            var bytes = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
-            if (bytes.Length == 0 || bytes.Length > SmartBpModuleConstants.MaxManifestBytes)
+                using var httpClient = new HttpClient
+                {
+                    Timeout = TimeSpan.FromSeconds(15),
+                    MaxResponseContentBufferSize = SmartBpModuleConstants.MaxManifestBytes
+                };
+                httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(AppConstants.AppName);
+                _logger.LogInformation("Downloading SmartBP module manifest from {Source}. Url={Url}, Attempt={Attempt}", sourceLabel, url, attempt);
+                using var response = await httpClient.GetAsync(url, HttpCompletionOption.ResponseContentRead).ConfigureAwait(false);
+                response.EnsureSuccessStatusCode();
+                var bytes = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                if (bytes.Length == 0 || bytes.Length > SmartBpModuleConstants.MaxManifestBytes)
+                    return null;
+                var manifest = JsonSerializer.Deserialize<SmartBpModuleManifest>(bytes, JsonOptions);
+                if (manifest is null || manifest.ComponentId != SmartBpModuleConstants.ComponentId
+                    || !Version.TryParse(manifest.ModuleVersion, out _)
+                    || manifest.Asset.Name != "SmartBpModule.7z"
+                    || manifest.Asset.Size <= 0
+                    || manifest.Asset.Sha256.Length != 64
+                    || !manifest.Asset.Sha256.All(Uri.IsHexDigit))
+                    return null;
+                return manifest;
+            }
+            catch (Exception ex) when (attempt < 3)
+            {
+                _logger.LogWarning(ex, "SmartBP module manifest request failed; retrying. Source={Source}, Url={Url}, Attempt={Attempt}", sourceLabel, url, attempt);
+                await Task.Delay(TimeSpan.FromMilliseconds(250 * attempt)).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to fetch SmartBP module manifest from {Source}. Url={Url}", sourceLabel, url);
                 return null;
-            var manifest = JsonSerializer.Deserialize<SmartBpModuleManifest>(bytes, JsonOptions);
-            if (manifest is null || manifest.ComponentId != SmartBpModuleConstants.ComponentId
-                || !Version.TryParse(manifest.ModuleVersion, out _)
-                || manifest.Asset.Name != "SmartBpModule.7z"
-                || manifest.Asset.Size <= 0
-                || manifest.Asset.Sha256.Length != 64
-                || !manifest.Asset.Sha256.All(Uri.IsHexDigit))
-                return null;
-            return manifest;
+            }
         }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to fetch SmartBP module manifest from {Source}. Url={Url}", sourceLabel, url);
-            return null;
-        }
+
+        return null;
     }
 
     /// <summary>

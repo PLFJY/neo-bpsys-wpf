@@ -45,9 +45,14 @@ public sealed partial class SmartBpModuleManager
             return false;
         }
 
-        if (IsUnsafeInstallPath(targetRoot))
+        try
         {
-            _logger.LogWarning("SmartBP module target root is unsafe or not writable: {TargetRoot}", targetRoot);
+            EnsureInstallTargetIsSafe(Path.GetFullPath(targetRoot));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or JsonException)
+        {
+            LastFailureMessage = FormatExceptionForUser(ex);
+            _logger.LogWarning(ex, "Rejected SmartBP module installation target: {TargetRoot}", targetRoot);
             return false;
         }
 
@@ -73,7 +78,8 @@ public sealed partial class SmartBpModuleManager
         {
             cancellationToken.ThrowIfCancellationRequested();
             var source = sources[sourceIndex];
-            var sourceRoot = Path.Combine(downloadRoot, sourceIndex.ToString("D2"));
+            var sourceId = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(source.Url)));
+            var sourceRoot = Path.Combine(downloadRoot, sourceId);
             Directory.CreateDirectory(sourceRoot);
             var archivePath = Path.Combine(sourceRoot, Path.GetFileName(manifest.Asset.Name));
             try
@@ -86,28 +92,29 @@ public sealed partial class SmartBpModuleManager
                 _logger.LogInformation("Downloading SmartBP module package. Source={Source}, Url={Url}", source.Label, source.Url);
                 if (!canReuseArchive)
                 {
-                    var operation = _fileDownloadService.CreateDownload(new FileDownloadRequest(
-                        new Uri(source.Url, UriKind.Absolute), archivePath)
+                    var request = new FileDownloadRequest(new Uri(source.Url, UriKind.Absolute), archivePath)
                     {
-                        UserAgent = AppConstants.AppName
-                    });
-                    _currentModuleDownload = operation;
-                    operation.StateChanged += OnModuleDownloadStateChanged;
+                        UserAgent = AppConstants.AppName,
+                        RequestTimeout = TimeSpan.FromMinutes(15),
+                        MaxRetries = 3
+                    };
+                    var operation = _fileDownloadService.CreateDownload(request);
                     try
                     {
-                        operation.StateChanged += (_, _) =>
-                        {
-                            if (operation.Progress.Percentage is { } percentage)
-                                progress?.Report(5 + percentage * 0.65);
-                        };
-                        await operation.StartAsync(cancellationToken);
+                        await StartModuleDownloadAsync(operation, progress, cancellationToken);
                     }
-                    finally
+                    catch (Exception ex) when (ex is not OperationCanceledException)
                     {
-                        operation.StateChanged -= OnModuleDownloadStateChanged;
-                        if (ReferenceEquals(_currentModuleDownload, operation))
-                            _currentModuleDownload = null;
-                        DownloadStateChanged?.Invoke(this, EventArgs.Empty);
+                        _logger.LogWarning(ex, "Parallel SmartBP module download failed; retrying with a single connection. Source={Source}", source.Label);
+                        operation = _fileDownloadService.CreateDownload(new FileDownloadRequest(
+                            new Uri(source.Url, UriKind.Absolute), archivePath)
+                        {
+                            UserAgent = AppConstants.AppName,
+                            RequestTimeout = TimeSpan.FromMinutes(15),
+                            MaxRetries = 3,
+                            ParallelDownload = false
+                        });
+                        await StartModuleDownloadAsync(operation, progress, cancellationToken);
                     }
                 }
 
@@ -151,5 +158,32 @@ public sealed partial class SmartBpModuleManager
 
     private void OnModuleDownloadStateChanged(object? sender, EventArgs e) =>
         DownloadStateChanged?.Invoke(this, EventArgs.Empty);
+
+    private async Task StartModuleDownloadAsync(
+        IFileDownloadOperation operation,
+        IProgress<double>? progress,
+        CancellationToken cancellationToken)
+    {
+        _currentModuleDownload = operation;
+        operation.StateChanged += OnModuleDownloadStateChanged;
+        EventHandler progressHandler = (_, _) =>
+        {
+            if (operation.Progress.Percentage is { } percentage)
+                progress?.Report(5 + percentage * 0.65);
+        };
+        operation.StateChanged += progressHandler;
+        try
+        {
+            await operation.StartAsync(cancellationToken);
+        }
+        finally
+        {
+            operation.StateChanged -= OnModuleDownloadStateChanged;
+            operation.StateChanged -= progressHandler;
+            if (ReferenceEquals(_currentModuleDownload, operation))
+                _currentModuleDownload = null;
+            DownloadStateChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
 
 }

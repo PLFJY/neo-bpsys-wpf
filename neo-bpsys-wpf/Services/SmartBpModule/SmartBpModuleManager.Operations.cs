@@ -164,6 +164,50 @@ public sealed partial class SmartBpModuleManager
         return true;
     }
 
+    private void EnsureInstallTargetIsSafe(string targetRoot)
+    {
+        if (IsUnsafeInstallPath(targetRoot))
+            throw new InvalidOperationException("Target module path is unsafe or not writable.");
+
+        var userDataRoot = Path.GetFullPath(AppConstants.AppDataPath);
+        if (IsSameOrChildPath(targetRoot, userDataRoot) || IsSameOrChildPath(userDataRoot, targetRoot))
+            throw new InvalidOperationException("SmartBP module path must not overlap application user data.");
+
+        var pending = ReadMovePendingState();
+        var roots = new[]
+        {
+            IsModulePhysicallyLoaded ? ModuleRoot : null,
+            ReadState()?.ModuleRoot,
+            pending?.SourceRoot,
+            pending?.TargetRoot
+        };
+        foreach (var root in roots.Where(root => !string.IsNullOrWhiteSpace(root)))
+        {
+            var normalizedRoot = Path.GetFullPath(root!);
+            if (!string.Equals(normalizedRoot, targetRoot, StringComparison.OrdinalIgnoreCase) &&
+                (IsSameOrChildPath(normalizedRoot, targetRoot) || IsSameOrChildPath(targetRoot, normalizedRoot)))
+                throw new InvalidOperationException("Target module path must not overlap another module directory.");
+        }
+
+        EnsureMigrationTargetIsModuleOrEmpty(targetRoot);
+    }
+
+    private static bool HasSmartBpComponentIdentity(string moduleRoot)
+    {
+        var componentPath = Path.Combine(moduleRoot, "component.json");
+        if (!File.Exists(componentPath))
+            return false;
+
+        using var stream = File.OpenRead(componentPath);
+        if (stream.Length > SmartBpModuleConstants.MaxManifestBytes)
+            return false;
+        using var document = JsonDocument.Parse(stream);
+        return document.RootElement.ValueKind == JsonValueKind.Object &&
+               document.RootElement.TryGetProperty("ComponentId", out var componentId) &&
+               componentId.ValueKind == JsonValueKind.String &&
+               string.Equals(componentId.GetString(), SmartBpModuleConstants.ComponentId, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// 判断路径是否不适合作为模块安装目录。
     /// </summary>

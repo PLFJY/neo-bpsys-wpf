@@ -485,10 +485,10 @@ public sealed partial class SmartBpModuleManager : IDisposable
             return false;
         }
 
-        var (sourceValid, sourceManifest, sourceValidationError) = await Task.Run(() =>
+        var (sourceValid, sourceValidationError) = await Task.Run(() =>
         {
-            var valid = ValidateModuleDirectoryCore(normalizedSource, false, out var manifest, out var error, verifyHashes: true);
-            return (valid, manifest, error);
+            var valid = ValidateModuleDirectoryCore(normalizedSource, false, out _, out var error, verifyHashes: true);
+            return (valid, error);
         });
         if (!sourceValid)
         {
@@ -514,20 +514,6 @@ public sealed partial class SmartBpModuleManager : IDisposable
 
             // 先发布操作意图；复制中断时下次启动仍知道完整来源，不能把半成品当作安装结果。
             await CopyModuleRootForMigrationAsync(normalizedSource, normalizedTarget);
-
-            WriteState(new SmartBpModuleState
-            {
-                ModuleRoot = normalizedTarget,
-                ModuleVersion = sourceManifest?.ModuleVersion ?? state?.ModuleVersion,
-                RuntimeAbiVersion = sourceManifest?.RuntimeAbiVersion ?? state?.RuntimeAbiVersion,
-                Rid = sourceManifest?.Rid ?? state?.Rid,
-                InstallKind = "PathMigrationPending",
-                LastLoadedSuccessfully = false,
-                LastLoadedAt = null,
-                LegacyOcrModelMigration = state?.LegacyOcrModelMigration ?? new SmartBpLegacyOcrModelMigrationState()
-            });
-
-            ModuleRoot = normalizedTarget;
             LastFailureMessage = string.Empty;
             _logger.LogInformation(
                 "SmartBP module path migration prepared. SourceRoot={SourceRoot}, TargetRoot={TargetRoot}, Marker={Marker}",

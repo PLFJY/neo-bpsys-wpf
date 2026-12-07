@@ -75,9 +75,14 @@ public sealed partial class SmartBpModuleManager
             archivePath,
             normalizedTargetRoot,
             installKind);
-        if (IsUnsafeInstallPath(normalizedTargetRoot))
+        try
         {
-            _logger.LogWarning("SmartBP module import target is unsafe or not writable: {TargetRoot}", normalizedTargetRoot);
+            EnsureInstallTargetIsSafe(normalizedTargetRoot);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or JsonException)
+        {
+            LastFailureMessage = FormatExceptionForUser(ex);
+            _logger.LogWarning(ex, "Rejected SmartBP module import target: {TargetRoot}", normalizedTargetRoot);
             return false;
         }
 
