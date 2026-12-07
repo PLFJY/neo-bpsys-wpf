@@ -206,7 +206,7 @@ public sealed class WebRendererInfrastructureTest
     public void SidecarWindowsAreUnavailableBeforeIpcHandshake()
     {
         var settings = new host::SidecarSettings("test-pipe", Environment.ProcessId, Process.GetCurrentProcess().StartTime.ToUniversalTime().Ticks,
-            System.Net.IPAddress.Loopback, 19527, "test");
+            System.Net.IPAddress.Loopback, 19527, "test", "test-token");
         var state = new host::WebRendererHostState(settings, "test-client");
 
         var result = state.Windows();

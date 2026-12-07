@@ -468,7 +468,7 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
 
             var archive = Path.Combine(_root, "repair.zip");
             CreateModuleArchive(archive, ArchiveFormat.Zip);
-            Assert.True(await manager.ImportArchiveAsync(archive, targetRoot));
+            Assert.True(await manager.ImportArchiveAsync(archive, targetRoot), manager.LastFailureMessage);
             Assert.False(manager.IsRestartRequiredForPendingModuleImport);
             Assert.False(manager.IsModuleRepairRequired);
             Assert.Equal("1.0.0", manager.LoadedModuleVersion);

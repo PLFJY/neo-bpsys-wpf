@@ -22,6 +22,22 @@ public sealed class TesseractDataAssetManager(
         new("eng", "SmartBpTesseractLanguageEnglish", "https://github.com/tesseract-ocr/tessdata/raw/ced78752cc61322fb554c280d13360b35b8684e4/eng.traineddata", "daa0c97d651c19fba3b25e81317cd697e9908c8208090c94c3905381c23fc047"),
         new("jpn", "SmartBpTesseractLanguageJapanese", "https://github.com/tesseract-ocr/tessdata/raw/ced78752cc61322fb554c280d13360b35b8684e4/jpn.traineddata", "6f416b902d129d8cc28e99c33244034b1cf52549e8560f6320b06d317852159a")
     ];
+
+    private IReadOnlyList<TesseractManagedLanguage> _assets = Assets;
+
+    /// <summary>
+    /// 测试专用入口：以自定义语言清单替换内置的固定哈希清单。
+    /// </summary>
+    internal TesseractDataAssetManager(
+        ISmartBpModuleStorageProvider storage,
+        ISmartBpRecognitionSettingsService settingsService,
+        IGitHubDownloadUrlResolver urlResolver,
+        IFileDownloadService fileDownloadService,
+        IReadOnlyList<TesseractManagedLanguage> assets)
+        : this(storage, settingsService, urlResolver, fileDownloadService)
+    {
+        _assets = assets;
+    }
     private CancellationTokenSource? _downloadCts;
     private IFileDownloadOperation? _currentDownload;
 
@@ -33,7 +49,7 @@ public sealed class TesseractDataAssetManager(
     {
         cancellationToken.ThrowIfCancellationRequested();
         var path = GetManagedPath();
-        var installed = Assets.Select(x => x.Language)
+        var installed = _assets.Select(x => x.Language)
             .Where(language => File.Exists(Path.Combine(path, $"{language}.traineddata")))
             .ToArray();
         var required = ParseLanguages(settingsService.Settings.TesseractLanguages).ToArray();
@@ -43,7 +59,7 @@ public sealed class TesseractDataAssetManager(
 
     /// <inheritdoc />
     public IReadOnlyList<TesseractLanguageAsset> GetAvailableLanguages() =>
-        Assets.Select(asset => new TesseractLanguageAsset(asset.Language, asset.DisplayNameKey)).ToArray();
+        _assets.Select(asset => new TesseractLanguageAsset(asset.Language, asset.DisplayNameKey)).ToArray();
 
     /// <inheritdoc />
     public async Task InstallLanguagesAsync(IEnumerable<string> languages, CancellationToken cancellationToken = default)
@@ -193,7 +209,7 @@ public sealed class TesseractDataAssetManager(
     /// <summary>
     /// 将语言代码解析为受支持的托管语言资产。
     /// </summary>
-    private static IEnumerable<TesseractManagedLanguage> ResolveAssets(IEnumerable<string> languages)
+    private IEnumerable<TesseractManagedLanguage> ResolveAssets(IEnumerable<string> languages)
     {
         var requested = languages
             .Where(language => !string.IsNullOrWhiteSpace(language))
@@ -202,7 +218,7 @@ public sealed class TesseractDataAssetManager(
             .ToArray();
         foreach (var language in requested)
         {
-            var asset = Assets.FirstOrDefault(item => item.Language.Equals(language, StringComparison.OrdinalIgnoreCase));
+            var asset = _assets.FirstOrDefault(item => item.Language.Equals(language, StringComparison.OrdinalIgnoreCase));
             if (asset is null)
                 throw new InvalidOperationException($"Unsupported Tesseract language data asset: {language}");
             yield return asset;
@@ -223,5 +239,5 @@ public sealed class TesseractDataAssetManager(
         language.Length <= 64
         && language.All(character => char.IsAsciiLetterOrDigit(character) || character == '_');
 
-    private sealed record TesseractManagedLanguage(string Language, string DisplayNameKey, string Url, string Sha256);
+    internal sealed record TesseractManagedLanguage(string Language, string DisplayNameKey, string Url, string Sha256);
 }

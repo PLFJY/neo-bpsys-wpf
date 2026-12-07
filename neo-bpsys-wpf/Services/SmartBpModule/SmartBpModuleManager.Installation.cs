@@ -2,7 +2,6 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
-using System.Security.Cryptography;
 using System.Net.Http;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,6 +13,7 @@ using neo_bpsys_wpf.Core.Models;
 using neo_bpsys_wpf.Core.Models.Archives;
 using neo_bpsys_wpf.Core.Models.SmartBpModule;
 using neo_bpsys_wpf.ProductTour;
+using neo_bpsys_wpf.Services;
 
 namespace neo_bpsys_wpf.Services.SmartBpModule;
 
@@ -38,15 +38,22 @@ public sealed partial class SmartBpModuleManager
     {
         _logger.LogInformation("Starting SmartBP module download and install. TargetRoot={TargetRoot}", targetRoot);
         LastFailureMessage = string.Empty;
+        _currentModuleDownloadSource = string.Empty;
+        Interlocked.Exchange(ref _moduleDownloadCancelRequested, 0);
         if (IsPreviewBuild())
         {
             _logger.LogInformation("SmartBP module online install is disabled in Preview builds.");
             return false;
         }
 
-        if (IsUnsafeInstallPath(targetRoot))
+        try
         {
-            _logger.LogWarning("SmartBP module target root is unsafe or not writable: {TargetRoot}", targetRoot);
+            EnsureInstallTargetIsSafe(Path.GetFullPath(targetRoot));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or JsonException)
+        {
+            LastFailureMessage = FormatExceptionForUser(ex);
+            _logger.LogWarning(ex, "Rejected SmartBP module installation target: {TargetRoot}", targetRoot);
             return false;
         }
 
@@ -56,107 +63,165 @@ public sealed partial class SmartBpModuleManager
             _logger.LogWarning("SmartBP module manifest is unavailable or missing asset URL.");
             return false;
         }
+        if (string.IsNullOrWhiteSpace(manifest.Asset.Sha256))
+        {
+            // Dev 分支允许多源重试，但哈希是安装器唯一的完整性锚点：清单未提供时失败关闭。
+            _logger.LogWarning("SmartBP module manifest is missing the SHA-256 hash; refusing to install.");
+            LastFailureMessage = "SmartBP module manifest is missing the SHA-256 hash.";
+            return false;
+        }
 
-        var url = GetMirroredDownloadUrl(manifest.Asset.Url.Replace("{tag}", AppConstants.AppVersion, StringComparison.OrdinalIgnoreCase));
         var downloadRoot = Path.Combine(
             AppConstants.AppTempPath,
             "SmartBpModule",
             "Downloads",
             AppConstants.AppVersion);
-        var archivePath = Path.Combine(downloadRoot, Path.GetFileName(manifest.Asset.Name));
         Directory.CreateDirectory(downloadRoot);
-        try
+        var sources = ReleaseAssetUrlBuilder.BuildReleaseAssetCandidates(
+            AppConstants.AppVersion,
+            manifest.Asset.Name,
+            _settingsHostService.Settings.ReleaseAssetGhProxyMirror ?? _settingsHostService.Settings.GhProxyMirror,
+            _settingsHostService.Settings.CultureInfo.Name,
+            _settingsHostService.Settings.PreferredDownloadSource);
+        for (var sourceIndex = 0; sourceIndex < sources.Count; sourceIndex++)
         {
-            var canReuseArchive = File.Exists(archivePath) &&
-                                  !string.IsNullOrWhiteSpace(manifest.Asset.Sha256) &&
-                                  string.Equals(await Task.Run(() => ComputeSha256(archivePath), cancellationToken),
-                                      manifest.Asset.Sha256, StringComparison.OrdinalIgnoreCase);
-            progress?.Report(5);
-            _logger.LogInformation(
-                "Downloading SmartBP module package. Url={Url}, ArchivePath={ArchivePath}",
-                url,
-                archivePath);
-            if (!canReuseArchive)
+            if (Volatile.Read(ref _moduleDownloadCancelRequested) != 0)
+                return false;
+            cancellationToken.ThrowIfCancellationRequested();
+            var source = sources[sourceIndex];
+            _currentModuleDownloadSource = source.Label;
+            DownloadStateChanged?.Invoke(this, EventArgs.Empty);
+            var sourceRoot = downloadRoot;
+            Directory.CreateDirectory(sourceRoot);
+            var archiveName = Path.GetFileName(manifest.Asset.Name);
+            var archivePath = Path.Combine(sourceRoot, $"{archiveName}.{manifest.Asset.Size}.{manifest.Asset.Sha256.ToLowerInvariant()}");
+            try
             {
-                var operation = _fileDownloadService.CreateDownload(new FileDownloadRequest(
-                    new Uri(url, UriKind.Absolute),
-                    archivePath)
+                var canReuseArchive = File.Exists(archivePath) &&
+                                      !string.IsNullOrWhiteSpace(manifest.Asset.Sha256) &&
+                                      (manifest.Asset.Size <= 0 || new FileInfo(archivePath).Length == manifest.Asset.Size) &&
+                                      string.Equals(await Task.Run(() => ComputeSha256(archivePath), cancellationToken),
+                                          manifest.Asset.Sha256, StringComparison.OrdinalIgnoreCase);
+                progress?.Report(5);
+                _logger.LogInformation("Downloading SmartBP module package. Source={Source}, Url={Url}", source.Label, source.Url);
+                if (!canReuseArchive)
                 {
-                    UserAgent = AppConstants.AppName
-                });
-                _currentModuleDownload = operation;
-                operation.StateChanged += OnModuleDownloadStateChanged;
-                try
-                {
-                    operation.StateChanged += (_, _) =>
+                    Exception? lastDownloadError = null;
+                    for (var attempt = 1; attempt <= 3; attempt++)
                     {
-                        if (operation.Progress.Percentage is { } percentage)
-                            progress?.Report(5 + percentage * 0.65);
-                    };
-                    await operation.StartAsync(cancellationToken);
+                        cancellationToken.ThrowIfCancellationRequested();
+                        progress?.Report(5);
+                        DownloadStateChanged?.Invoke(this, EventArgs.Empty);
+                        var operation = _fileDownloadService.CreateDownload(new FileDownloadRequest(
+                            new Uri(source.Url, UriKind.Absolute), archivePath)
+                        {
+                            UserAgent = AppConstants.AppName,
+                            RequestTimeout = TimeSpan.FromMinutes(15),
+                            MaxRetries = 0,
+                            ParallelDownload = attempt == 1
+                        });
+                        try
+                        {
+                            await StartModuleDownloadAsync(operation, progress, cancellationToken);
+                            lastDownloadError = null;
+                            break;
+                        }
+                        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+                        catch (OperationCanceledException) when (Volatile.Read(ref _moduleDownloadCancelRequested) != 0)
+                        {
+                            LastFailureMessage = "SmartBP module download was canceled.";
+                            return false;
+                        }
+                        catch (OperationCanceledException ex)
+                        {
+                            lastDownloadError = new TimeoutException("The SmartBP download attempt timed out.", ex);
+                            if (attempt == 3)
+                                throw lastDownloadError;
+                            _logger.LogWarning(ex, "SmartBP archive attempt timed out; retrying on the same source. Source={Source}, Attempt={Attempt}", source.Label, attempt);
+                        }
+                        catch (Exception ex)
+                        {
+                            lastDownloadError = ex;
+                            var httpError = ex as HttpRequestException ?? ex.GetBaseException() as HttpRequestException;
+                            if (httpError?.StatusCode is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.NotFound
+                                || ex is UnauthorizedAccessException
+                                || IsDiskFull(ex)
+                                || attempt == 3
+                                || ex is not (HttpRequestException or TimeoutException or IOException))
+                                throw;
+                            _logger.LogWarning(ex, "SmartBP archive attempt failed; retrying on the same source. Source={Source}, Attempt={Attempt}", source.Label, attempt);
+                        }
+                    }
+                    if (lastDownloadError is not null)
+                        throw lastDownloadError;
                 }
-                finally
-                {
-                    operation.StateChanged -= OnModuleDownloadStateChanged;
-                    if (ReferenceEquals(_currentModuleDownload, operation))
-                        _currentModuleDownload = null;
-                    DownloadStateChanged?.Invoke(this, EventArgs.Empty);
-                }
-            }
 
-            progress?.Report(70);
-            if (!canReuseArchive)
-            {
-                // 模块包会被宿主加载执行，完整性校验必须失败关闭：清单缺少哈希时拒绝安装。
-                var expectedHash = (manifest.Asset.Sha256 ?? string.Empty).Trim();
-                if (string.IsNullOrWhiteSpace(expectedHash))
+                progress?.Report(70);
+                if (manifest.Asset.Size > 0 && new FileInfo(archivePath).Length != manifest.Asset.Size)
                 {
-                    _logger.LogError(
-                        "SmartBP module manifest does not provide a SHA-256 hash; refusing to install the downloaded archive. ArchivePath={ArchivePath}",
-                        archivePath);
-                    LastFailureMessage = "SmartBP module manifest is missing the SHA-256 hash.";
+                    LastFailureMessage = "Downloaded SmartBP module size does not match the manifest.";
                     TryDeleteDownloadedArchive(archivePath);
-                    return false;
+                    continue;
                 }
-
                 var actual = await Task.Run(() => ComputeSha256(archivePath), cancellationToken);
-                if (!string.Equals(actual, expectedHash, StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(actual, manifest.Asset.Sha256, StringComparison.OrdinalIgnoreCase))
                 {
-                    _logger.LogWarning("SmartBP module hash mismatch. Expected={Expected}, Actual={Actual}", expectedHash, actual);
+                    _logger.LogWarning("SmartBP module hash mismatch. Source={Source}, Expected={Expected}, Actual={Actual}", source.Label, manifest.Asset.Sha256, actual);
                     LastFailureMessage = "Downloaded SmartBP module SHA-256 verification failed.";
                     TryDeleteDownloadedArchive(archivePath);
+                    continue;
+                }
+
+                if (Volatile.Read(ref _moduleDownloadCancelRequested) != 0)
+                    return false;
+                cancellationToken.ThrowIfCancellationRequested();
+                progress?.Report(80);
+                bool installed;
+                try
+                {
+                    installed = await ImportArchiveAsync(archivePath, targetRoot, "LiteDownload", extractionProgress);
+                }
+                catch (Exception ex)
+                {
+                    LastFailureMessage = FormatExceptionForUser(ex);
+                    _logger.LogWarning(ex, "SmartBP archive installation failed after download verification.");
                     return false;
                 }
+                _logger.LogInformation("SmartBP module download install completed. Source={Source}, Installed={Installed}", source.Label, installed);
+                if (installed)
+                {
+                    try { File.Delete(archivePath); }
+                    catch (Exception ex) { _logger.LogWarning(ex, "Failed to clean installed SmartBP module archive: {ArchivePath}", archivePath); }
+                    progress?.Report(100);
+                    return true;
+                }
+                if (!string.IsNullOrWhiteSpace(LastFailureMessage))
+                    _logger.LogWarning("SmartBP package from source {Source} failed validation or installation: {Reason}", source.Label, LastFailureMessage);
+                return false;
             }
-
-            cancellationToken.ThrowIfCancellationRequested();
-            progress?.Report(80);
-            var installed = await ImportArchiveAsync(archivePath, targetRoot, "LiteDownload", extractionProgress);
-            _logger.LogInformation("SmartBP module download install completed. Installed={Installed}", installed);
-            if (installed)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                try { File.Delete(archivePath); }
-                catch (Exception ex) { _logger.LogWarning(ex, "Failed to clean installed SmartBP module archive: {ArchivePath}", archivePath); }
+                throw;
             }
-            progress?.Report(installed ? 100 : 80);
-            return installed;
+            catch (Exception ex)
+            {
+                if (ex is UnauthorizedAccessException || IsDiskFull(ex))
+                {
+                    LastFailureMessage = FormatExceptionForUser(ex);
+                    return false;
+                }
+                LastFailureMessage = FormatExceptionForUser(ex);
+                _logger.LogWarning(ex, "SmartBP module source failed. Source={Source}, Url={Url}", source.Label, source.Url);
+            }
         }
-        catch (Exception ex)
-        {
-            LastFailureMessage = FormatExceptionForUser(ex);
-            _logger.LogWarning(ex, "Failed to download and install SmartBP module.");
-            return false;
-        }
+
+        return false;
     }
 
     private void OnModuleDownloadStateChanged(object? sender, EventArgs e) =>
         DownloadStateChanged?.Invoke(this, EventArgs.Empty);
 
-
-    /// <summary>
-    /// 删除校验失败或不可用的下载归档，删除失败只记录日志，不覆盖原始错误。
-    /// </summary>
-    /// <param name="archivePath">归档文件路径。</param>
+    /// <summary>删除未通过校验的模块压缩包；删除失败不影响后续数据源重试。</summary>
     private void TryDeleteDownloadedArchive(string archivePath)
     {
         try
@@ -166,6 +231,41 @@ public sealed partial class SmartBpModuleManager
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to delete rejected SmartBP module archive: {ArchivePath}", archivePath);
+        }
+    }
+
+    private static bool IsDiskFull(Exception exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+            if (current is IOException ioException && (ioException.HResult & 0xFFFF) is 0x70 or 0x27)
+                return true;
+        return false;
+    }
+
+    private async Task StartModuleDownloadAsync(
+        IFileDownloadOperation operation,
+        IProgress<double>? progress,
+        CancellationToken cancellationToken)
+    {
+        _currentModuleDownload = operation;
+        operation.StateChanged += OnModuleDownloadStateChanged;
+        EventHandler progressHandler = (_, _) =>
+        {
+            if (operation.Progress.Percentage is { } percentage)
+                progress?.Report(5 + percentage * 0.65);
+        };
+        operation.StateChanged += progressHandler;
+        try
+        {
+            await operation.StartAsync(cancellationToken);
+        }
+        finally
+        {
+            operation.StateChanged -= OnModuleDownloadStateChanged;
+            operation.StateChanged -= progressHandler;
+            if (ReferenceEquals(_currentModuleDownload, operation))
+                _currentModuleDownload = null;
+            DownloadStateChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 

@@ -12,6 +12,7 @@ using neo_bpsys_wpf.Core.Helpers;
 using neo_bpsys_wpf.Core.Models;
 using neo_bpsys_wpf.Helpers;
 using neo_bpsys_wpf.Models.Plugins;
+using neo_bpsys_wpf.Services;
 using neo_bpsys_wpf.Views.Windows;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
@@ -104,14 +105,21 @@ public partial class SettingPageViewModel : ViewModelBase
     [ObservableProperty]
     public partial string MbPerSecondSpeed { get; set; } = string.Empty;
 
+    /// <summary>Currently active app update source name.</summary>
+    [ObservableProperty]
+    public partial string CurrentDownloadSourceText { get; set; } = string.Empty;
+
     /// <summary>
     /// GitHub 代理镜像地址。
     /// </summary>
     [ObservableProperty]
     public partial string Mirror { get; set; } = DownloadMirrorPresets.DefaultMirror;
 
+    [ObservableProperty]
+    public partial string SelectedDownloadSourceOption { get; set; } = ReleaseAssetUrlBuilder.GitHubSource;
+
     /// <summary>
-    /// 获取或设置 GitHub 镜像设置入口是否可见。
+    /// 获取或设置下载源选择器是否可见。
     /// </summary>
     [ObservableProperty]
     public partial bool IsGitHubMirrorSettingVisible { get; set; }
@@ -123,17 +131,49 @@ public partial class SettingPageViewModel : ViewModelBase
     public partial bool IsFindPreRelease { get; set; }
 
     /// <summary>
-    /// 代理镜像选项列表。
+    /// GitCode、GitHub 直连及原有代理镜像选项。
     /// </summary>
     public ObservableCollection<PluginMarketMirrorOption> MirrorList { get; } =
-        new(DownloadMirrorPresets.GhProxyMirrorList.Select(
+        new(new[]
+            {
+                new PluginMarketMirrorOption { DisplayNameKey = "DownloadSourceGitCode", Value = ReleaseAssetUrlBuilder.GitCodeSource },
+                new PluginMarketMirrorOption { DisplayNameKey = "DownloadSourceGitHubDirect", Value = ReleaseAssetUrlBuilder.GitHubSource }
+            }.Concat(DownloadMirrorPresets.GhProxyMirrorList.Select(
             mirror => new PluginMarketMirrorOption
             {
                 DisplayNameKey = string.IsNullOrWhiteSpace(mirror)
                     ? "PluginMarketDirectConnectionNoProxy"
                     : mirror,
                 Value = mirror
-            }));
+            })));
+
+    partial void OnSelectedDownloadSourceOptionChanged(string value)
+    {
+        if (_isSyncingMirror || _settingsHostService == null)
+            return;
+
+        var settings = _settingsHostService.Settings;
+        if (value is ReleaseAssetUrlBuilder.GitCodeSource or ReleaseAssetUrlBuilder.GitHubSource)
+        {
+            settings.PreferredDownloadSource = value;
+        }
+        else
+        {
+            settings.PreferredDownloadSource = ReleaseAssetUrlBuilder.MirrorSource;
+            settings.ReleaseAssetGhProxyMirror = value;
+            _isSyncingMirror = true;
+            try
+            {
+                Mirror = value;
+            }
+            finally
+            {
+                _isSyncingMirror = false;
+            }
+        }
+
+        _ = _settingsHostService.SaveConfigAsync();
+    }
 
     partial void OnMirrorChanged(string value)
     {
@@ -142,8 +182,7 @@ public partial class SettingPageViewModel : ViewModelBase
             return;
         }
 
-        _settingsHostService.Settings.GhProxyMirror = value;
-        _pluginMarketService.ResetMirrorCache();
+        _settingsHostService.Settings.ReleaseAssetGhProxyMirror = value;
         _ = _settingsHostService.SaveConfigAsync();
     }
 
@@ -181,6 +220,9 @@ public partial class SettingPageViewModel : ViewModelBase
         DownloadProgressText = IsUpdateDownloadProgressVisible ? $"{DownloadProgress:0.00}%" : string.Empty;
         MbPerSecondSpeed = IsUpdateDownloadProgressVisible
             ? $"{(UpdaterService.DownloadBytesPerSecond / 1024 / 1024):0.00} MB/s"
+            : string.Empty;
+        CurrentDownloadSourceText = IsUpdateDownloadProgressVisible && UpdaterService is neo_bpsys_wpf.Services.UpdaterService concreteUpdater
+            ? string.Format(I18nHelper.GetLocalizedString(AppI18nDictionaries.Common, "CurrentDownloadSourceFormat"), concreteUpdater.CurrentDownloadSource)
             : string.Empty;
         IsDownloadFinished = UpdaterService.IsDownloadFinished;
     }
@@ -221,14 +263,24 @@ public partial class SettingPageViewModel : ViewModelBase
     
     private void SyncMirrorFromSettings()
     {
-        var mirror = _settingsHostService.Settings.GhProxyMirror;
+        var settings = _settingsHostService.Settings;
+        var mirror = settings.ReleaseAssetGhProxyMirror ?? settings.GhProxyMirror;
         _isSyncingMirror = true;
         _isSyncingPreRelease = true;
         try
         {
             Mirror = mirror;
-            IsGitHubMirrorSettingVisible = IsChineseCultureForGitHubMirror();
-            IsFindPreRelease = _settingsHostService.Settings.IsFindPreRelease;
+            SelectedDownloadSourceOption = settings.PreferredDownloadSource switch
+            {
+                ReleaseAssetUrlBuilder.GitCodeSource => ReleaseAssetUrlBuilder.GitCodeSource,
+                ReleaseAssetUrlBuilder.GitHubSource => ReleaseAssetUrlBuilder.GitHubSource,
+                ReleaseAssetUrlBuilder.MirrorSource => mirror,
+                _ => ReleaseAssetUrlBuilder.IsSimplifiedChinese(settings.CultureInfo.Name)
+                    ? ReleaseAssetUrlBuilder.GitCodeSource
+                    : ReleaseAssetUrlBuilder.GitHubSource
+            };
+            IsGitHubMirrorSettingVisible = true;
+            IsFindPreRelease = settings.IsFindPreRelease;
             UpdaterService.IsFindPreRelease = IsFindPreRelease;
         }
         finally
@@ -237,9 +289,6 @@ public partial class SettingPageViewModel : ViewModelBase
             _isSyncingPreRelease = false;
         }
     }
-
-    private bool IsChineseCultureForGitHubMirror() =>
-        _settingsHostService.Settings.CultureInfo.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// 是否正在测试镜像延迟。
@@ -256,7 +305,7 @@ public partial class SettingPageViewModel : ViewModelBase
         "(KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36";
 
     /// <summary>
-    /// 测试所有镜像的延迟。
+    /// 测试所有下载源和镜像的延迟。
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanTestMirrorLatency))]
     private async Task TestMirrorLatency()
@@ -277,10 +326,12 @@ public partial class SettingPageViewModel : ViewModelBase
 
             var tasks = MirrorList.Select(async item =>
             {
-                // 直连模式测试 GitHub 本身
-                var testUrl = string.IsNullOrWhiteSpace(item.Value)
-                    ? "https://github.com/"
-                    : item.Value;
+                var testUrl = item.Value switch
+                {
+                    ReleaseAssetUrlBuilder.GitCodeSource => ReleaseAssetUrlBuilder.GitCode(AppConstants.AppVersion, "SmartBpModuleManifest.json"),
+                    ReleaseAssetUrlBuilder.GitHubSource => ReleaseAssetUrlBuilder.GitHub(AppConstants.AppVersion, "SmartBpModuleManifest.json"),
+                    _ => string.IsNullOrWhiteSpace(item.Value) ? "https://github.com/" : item.Value
+                };
 
                 try
                 {
@@ -303,7 +354,7 @@ public partial class SettingPageViewModel : ViewModelBase
 
             if (DownloadMirrorPresets.FindLowestLatencyOption(MirrorList) is { } fastestMirror)
             {
-                Mirror = fastestMirror.Value;
+                SelectedDownloadSourceOption = fastestMirror.Value;
             }
         }
         finally

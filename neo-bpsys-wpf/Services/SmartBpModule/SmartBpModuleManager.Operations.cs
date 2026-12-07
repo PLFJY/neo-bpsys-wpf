@@ -164,6 +164,107 @@ public sealed partial class SmartBpModuleManager
         return true;
     }
 
+    private void EnsureInstallTargetIsSafe(string targetRoot)
+    {
+        targetRoot = Path.GetFullPath(targetRoot);
+        EnsureNoReparsePoints(targetRoot, includeDescendants: true);
+        if (IsUnsafeInstallPath(targetRoot))
+            throw new InvalidOperationException("Target module path is unsafe or not writable.");
+
+        if (File.Exists(targetRoot))
+            throw new InvalidOperationException("Target module path is a file, not a directory.");
+
+        var userDataRoot = Path.GetFullPath(AppConstants.AppDataPath);
+        if (IsSameOrChildPath(targetRoot, userDataRoot) || IsSameOrChildPath(userDataRoot, targetRoot))
+            throw new InvalidOperationException("SmartBP module path must not overlap application user data.");
+
+        var pending = ReadMovePendingState();
+        var roots = new[]
+        {
+            IsModulePhysicallyLoaded ? ModuleRoot : null,
+            ReadState()?.ModuleRoot,
+            pending?.SourceRoot,
+            pending?.TargetRoot
+        };
+        foreach (var root in roots.Where(root => !string.IsNullOrWhiteSpace(root)))
+        {
+            var normalizedRoot = Path.GetFullPath(root!);
+            if (!string.Equals(normalizedRoot, targetRoot, StringComparison.OrdinalIgnoreCase) &&
+                (IsSameOrChildPath(normalizedRoot, targetRoot) || IsSameOrChildPath(targetRoot, normalizedRoot)))
+                throw new InvalidOperationException("Target module path must not overlap another module directory.");
+        }
+
+        EnsureMigrationTargetIsModuleOrEmpty(targetRoot);
+    }
+
+    private static void EnsureNoReparsePoints(string path, bool includeDescendants = false)
+    {
+        var fullPath = Path.GetFullPath(path);
+        var current = fullPath;
+        while (!string.IsNullOrWhiteSpace(current))
+        {
+            try
+            {
+                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidOperationException($"SmartBP path contains a reparse point: {current}");
+            }
+            catch (FileNotFoundException)
+            {
+            }
+            catch (DirectoryNotFoundException)
+            {
+            }
+
+            var trimmed = Path.TrimEndingDirectorySeparator(current);
+            var parent = Path.GetDirectoryName(trimmed);
+            if (string.IsNullOrWhiteSpace(parent) || string.Equals(parent, current, StringComparison.OrdinalIgnoreCase))
+                break;
+            current = parent;
+        }
+
+        if (!includeDescendants || !Directory.Exists(fullPath))
+            return;
+
+        var directories = new Stack<string>();
+        directories.Push(fullPath);
+        while (directories.Count > 0)
+        {
+            var directory = directories.Pop();
+            foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
+            {
+                var attributes = File.GetAttributes(entry);
+                if ((attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidOperationException($"SmartBP directory contains a reparse point: {entry}");
+                if ((attributes & FileAttributes.Directory) != 0)
+                    directories.Push(entry);
+            }
+        }
+    }
+
+    private static bool HasSmartBpComponentIdentity(string moduleRoot)
+    {
+        var componentPath = Path.Combine(moduleRoot, "component.json");
+        if (!File.Exists(componentPath))
+            return false;
+
+        try
+        {
+            using var stream = File.OpenRead(componentPath);
+            if (stream.Length > SmartBpModuleConstants.MaxManifestBytes)
+                return false;
+            using var document = JsonDocument.Parse(stream);
+            return document.RootElement.ValueKind == JsonValueKind.Object &&
+                   document.RootElement.TryGetProperty("ComponentId", out var componentId) &&
+                   componentId.ValueKind == JsonValueKind.String &&
+                   string.Equals(componentId.GetString(), SmartBpModuleConstants.ComponentId, StringComparison.Ordinal);
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            // 损坏或不可读的清单不构成身份证明；由调用方按“是否本模块目录”继续判断。
+            return false;
+        }
+    }
+
     /// <summary>
     /// 判断路径是否不适合作为模块安装目录。
     /// </summary>

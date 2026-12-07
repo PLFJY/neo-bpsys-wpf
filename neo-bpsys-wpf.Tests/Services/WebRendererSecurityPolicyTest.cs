@@ -29,12 +29,26 @@ public sealed class WebRendererSecurityPolicyTest
     [InlineData("http://127.0.0.1:1234", "127.0.0.1", 19527, false)]
     [InlineData("null", "127.0.0.1", 19527, false)]
     [InlineData("file:///C:/page.html", "127.0.0.1", 19527, false)]
-    [InlineData("http://192.168.1.5:19527", "0.0.0.0", 19527, true)]
     [InlineData("http://192.168.1.5:19527", "192.168.1.5", 19527, true)]
     [InlineData("http://192.168.1.6:19527", "192.168.1.5", 19527, false)]
     public void WebSocketOriginPolicyMatchesListenEndpoint(string? origin, string listenAddress, int port, bool expected)
     {
         Assert.Equal(expected, WebSocketOriginPolicy.IsAllowed(origin, IPAddress.Parse(listenAddress), port));
+    }
+
+    /// <summary>通配监听时只接受指向本机地址的 Origin，跨站主机仍被拒绝。</summary>
+    [Fact]
+    public void WebSocketOriginPolicyAcceptsLocalAddressWhenListeningOnWildcard()
+    {
+        var local = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+            .Where(item => item.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up)
+            .SelectMany(item => item.GetIPProperties().UnicastAddresses)
+            .Select(item => item.Address)
+            .FirstOrDefault(item => item.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !System.Net.IPAddress.IsLoopback(item));
+
+        Assert.NotNull(local);
+        Assert.True(WebSocketOriginPolicy.IsAllowed($"http://{local}:19527", System.Net.IPAddress.Any, 19527));
+        Assert.False(WebSocketOriginPolicy.IsAllowed("http://192.0.2.1:19527", System.Net.IPAddress.Any, 19527));
     }
 
     /// <summary>远端版本号只能包含安全字符，且不得形成路径穿越。</summary>

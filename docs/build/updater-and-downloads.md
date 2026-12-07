@@ -4,13 +4,19 @@
 
 `UpdaterService` 实现应用更新检查、安装包下载、SHA-256 校验和静默安装启动。它不是插件市场下载器，也不是 OCR 模型下载器。
 
-更新信息来源当前写死为：
+更新信息先从 GitHub Releases API 获取：
+
+```text
+https://api.github.com/repos/PLFJY/neo-bpsys-wpf/releases
+```
+
+请求失败时使用现有备用 Release API：
 
 ```text
 https://gh-releases.plfjy.top/?repo=PLFJY/neo-bpsys-wpf&ua=neo-bpsys-wpf
 ```
 
-如果 `IsFindPreRelease` 为 false，请求会追加 `&latest=true`，并按单个 `ReleaseInfo` 解析；如果为 true，会按 `ReleaseInfo[]` 解析并取第一个。
+当 `IsFindPreRelease` 为 false，主线路追加 `/latest`，备用线路追加 `&latest=true`，并按单个 `ReleaseInfo` 解析；如果为 true，两条线路都按 `ReleaseInfo[]` 解析并取第一个。资产下载随后独立按 tag 路由，简体中文优先 GitCode，不需要客户端直连 GitHub API 成功才能开始下载。
 
 ## 启动检查与手动检查
 
@@ -32,12 +38,12 @@ await UpdaterService.UpdateCheck(false, Mirror);
 
 ## 下载流程
 
-应用更新下载固定寻找两个 release asset：
+应用更新仍固定以两个兼容名称定位 Lite installer 及其旧式摘要：
 
 | 文件 | 用途 |
 | --- | --- |
-| `neo-bpsys-wpf_Installer.exe` | lite 默认安装包，也是旧 updater 固定目标 |
-| `neo-bpsys-wpf_Installer.exe.sha256` | lite 默认安装包哈希，只对应 `neo-bpsys-wpf_Installer.exe` |
+| `neo-bpsys-wpf_Installer.exe` | lite 默认安装包，也是 updater 固定目标 |
+| `neo-bpsys-wpf_Installer.exe.sha256` | lite 默认安装包哈希，只对应 `neo-bpsys-wpf_Installer.exe`；当前 updater 下载并校验此文件 |
 
 为保持旧 updater 兼容，不得重命名这两个 asset，也不得让 `neo-bpsys-wpf_Installer.exe.sha256` 指向 full 安装包或 SmartBP 模块。
 
@@ -56,24 +62,26 @@ Release 中还会发布：
 | `SmartBpModule.7z` | SmartBP 重型运行时模块官方 release artifact |
 | `SmartBpModuleManifest.json` | SmartBP 模块兼容性、版本、大小和 SHA-256 信息 |
 
-`SmartBpModuleManifest.json` 只用于 SmartBP 模块安装/加载，不参与主 installer 的 SHA-256 校验。
+`SmartBpModuleManifest.json` 只用于 SmartBP 模块安装/加载，不参与主 installer 的 SHA-256 校验。在线安装、Full Installer 离线安装和归档导入均按清单中的归档名称、大小及 SHA-256 校验 SmartBP 包；Debug 开发目录加载沿用开发目录校验。
 manifest 中的 `Asset.Name`、`Asset.Url`、`Asset.Size` 和 `Asset.Sha256` 指向同次构建生成的 `SmartBpModule.7z`。运行时仍接受旧 `SmartBpModule.zip` 包，用户不需要单独安装 7-Zip；应用随包携带官方 x64 `7z.exe` 和 `7z.dll`（位于 `<AppBase>/Tools/7Zip/`）。
+
+应用更新按候选来源下载同 tag 的 installer 与 `.sha256`，验证摘要后才移动到安装位置。来源缺件、无效摘要或校验不匹配时会尝试下一来源；失败来源的断点文件独立保留或在校验失败时清理。GitCode、用户镜像和 GitHub 使用同一 `.sha256` 完整性流程。
 
 下载位置在系统临时目录：
 
 ```text
 %TEMP%\neo-bpsys-wpf_Installer.exe
-%TEMP%\neo-bpsys-wpf_Installer.exe.sha256
 ```
+
+安装包与 `.sha256` partial 位于 `%TEMP%\neo-bpsys-update\partials\{source-hash}`，来源身份包含 installer 与摘要 URL；不同来源不会共用 partial。只有 `.sha256` 格式正确且 installer 的 SHA-256 匹配后，才移动到安装位置。
 
 流程：
 
-1. 下载 installer。
-2. 下载 `.sha256`。
-3. 读取 `.sha256` 第一个 token，规范化为 64 位十六进制。
-4. 计算 installer SHA-256。
-5. 匹配后标记下载完成，并询问是否安装。
-6. 安装时以 `/silent` 启动 installer，然后关闭当前应用。
+1. 对当前 tag 的候选来源下载 installer `.sha256` 文件。
+2. 下载 installer 并检查 `.sha256` 中的 SHA-256。
+3. 来源缺件、摘要格式错误或摘要不匹配时自动尝试下一条线路。
+4. SHA-256 校验通过后标记下载完成并询问是否安装。
+5. 用户确认安装后，客户端重新打开 installer 并在禁止写入/删除的文件句柄下再次校验摘要，随后通过 Windows Shell 的 `runas` 请求 UAC 提升，以 `/silent` 启动安装器，再关闭当前应用。
 
 构造 `UpdaterService` 时会清理残留 installer 和 sha256 文件。
 
@@ -83,18 +91,33 @@ full 安装包优先沿用状态文件中已有、可写且安全的模块根目
 
 ## 镜像设置
 
-应用更新、插件市场和 SmartBP 模块下载都使用 `DownloadMirrorPresets.GhProxyMirrorList` 作为 UI 候选；空字符串表示直连。设置页、插件市场设置和 SmartBP 模块下载高级选项共用 `Settings.GhProxyMirror` 持久化字段，切换后会重置插件市场镜像缓存。三个入口均可测试候选镜像延迟；测试完成后自动选中延迟最低的成功项，全部失败时保留原选择。
+应用更新和 SmartBP 模块下载共用 `ReleaseAssetUrlBuilder` 的发布资产地址与镜像候选；模块管理器在下载失败或 SHA-256 不匹配时继续尝试其他来源。简体中文优先 GitCode、用户镜像、GitHub，再尝试内置镜像；其他语言优先用户镜像、GitHub、GitCode，再尝试内置镜像。公开 Manifest 均不可用时保留 Workers Manifest 兜底。设置页和插件市场仍使用 `DownloadMirrorPresets.GhProxyMirrorList` 作为 UI 候选。
 
-应用更新下载会把 `mirror` 直接拼在 release asset URL 前。插件市场则只在中文环境且目标 URL 是 GitHub/GitHubusercontent 时自动应用镜像，并会探测候选镜像可用性。
+应用更新仍通过 GitHub API 或现有备用 API 获取 Release 元数据；资产下载使用该 Release 的 `TagName` 和固定资产名，不会改为 latest 资产路径。简体中文顺序为 GitCode、当前设置镜像、GitHub；其他语言保留已选镜像优先（该设置现仅在中文环境可用），再尝试 GitHub 和 GitCode。`.sha256` 与安装包均从同一来源获取；下载 partial 按来源及 tag 分开存放，失败来源自动切换且不弹中间错误框。GitCode 与 GitHub 附件分别使用 `https://gitcode.com/PLFJY/neo-bpsys-wpf/releases/download/{tag}/{assetName}` 和 `https://github.com/PLFJY/neo-bpsys-wpf/releases/download/{tag}/{assetName}`；tag 和文件名作为独立路径段各编码一次。
+
+发布者手动同步 GitCode Release 时，同 tag 上传以下六个资产：
+
+```text
+neo-bpsys-wpf_Installer.exe
+neo-bpsys-wpf_Installer.exe.sha256
+neo-bpsys-wpf_Installer_full.exe
+neo-bpsys-wpf_Installer_full.exe.sha256
+SmartBpModule.7z
+SmartBpModuleManifest.json
+```
+
+客户端不需要账号、Token 或修改模块 Manifest 中的 GitHub 地址。应用更新会验证主安装包 `.sha256`，SmartBP 会验证 Manifest 声明的归档大小和 SHA-256。
 
 ## 三类下载的差异
 
 | 类型 | 服务 | 下载内容 | 校验 |
 | --- | --- | --- | --- |
-| 应用更新 | `UpdaterService` | 安装包和 `.sha256` | 必须校验 installer SHA-256 |
+| 应用更新 | `UpdaterService` | Lite 安装包及 `.sha256` | SHA-256 校验；确认安装时对同一文件句柄再次校验 |
 | 插件市场 | `PluginMarketService` + `PluginPageViewModel` | 插件 `.zip` 或 `.7z` | 市场条目有 `Sha256` 时校验归档文件 |
-| SmartBP 模块 | `SmartBpModuleManager` | `SmartBpModuleManifest.json` 和 `SmartBpModule.7z`，兼容旧 `.zip` | manifest asset 有 `Sha256` 时校验归档文件 |
+| SmartBP 模块 | `SmartBpModuleManager` + `FileDownloadService` | 当前 tag 的 `SmartBpModuleManifest.json` 和 `SmartBpModule.7z`；另有明确的手动归档导入入口 | 校验模块身份、文件 SHA-256 与模块内 `Integrity.Files`；来源失败后自动切换并保留 Workers Manifest 兜底 |
 | OCR 模型 | 模块内 `OcrService` | PaddleOCR det/cls/rec 模型归档 | 依赖下载/解压和模型文件完整性检查 |
+
+应用更新安装前保留文件句柄完成摘要复核，随后使用 Windows Shell 的 `runas` 请求 UAC 提升。用户取消 UAC（1223）时保留已验证安装包和摘要状态，可再次点击安装；再次安装仍会重新校验文件。
 
 不要把这些下载的临时目录、状态字段或重启语义混在一起。插件安装/更新需要重启进入 DI；应用更新会运行安装包并关闭当前应用；SmartBP 模块在页面内动态加载；OCR 模型切换不需要重启。
 

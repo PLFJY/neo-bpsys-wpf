@@ -142,8 +142,12 @@ public class SettingsHostService : ISettingsHostService
             var settings = JsonSerializer.Deserialize<Settings>(json, _jsonSerializerOptions);
             if (settings != null)
             {
+                var migrateReleaseMirror = settings.ReleaseAssetGhProxyMirror is null;
+                settings.ReleaseAssetGhProxyMirror ??= settings.GhProxyMirror;
                 Settings = settings;
                 Settings.Version ??= SettingsConfigVersionHelper.CurrentSettingsVersion;
+                if (migrateReleaseMirror)
+                    await SaveConfigAsync();
             }
             else
             {
@@ -174,6 +178,7 @@ public class SettingsHostService : ISettingsHostService
     public async Task ResetConfigAsync()
     {
         Settings = new Settings();
+        Settings.ReleaseAssetGhProxyMirror = Settings.GhProxyMirror;
         await SaveConfigAsync();
     }
 

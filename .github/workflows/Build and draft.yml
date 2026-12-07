@@ -15,6 +15,13 @@ on:
 
 run-name: Build and draft ${{ inputs.release_channel }}
 
+concurrency:
+  group: smartbp-release-${{ github.repository }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
 jobs:
   build_and_draft_release:
     env:
@@ -32,7 +39,7 @@ jobs:
     - name: Checkout
       uses: actions/checkout@v4
       with:
-        fetch-depth: 1
+        fetch-depth: 0
         submodules: recursive
 
     - name: Install .NET 10
@@ -84,9 +91,16 @@ jobs:
         echo "release_name_prefix=$($selected.ReleaseNamePrefix)" >> $env:GITHUB_OUTPUT
         echo "is_prerelease=$($selected.Prerelease)" >> $env:GITHUB_OUTPUT
 
+    - name: Prepare SmartBP module version
+      id: smartbp_version
+      shell: pwsh
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: dotnet run --file tools/PrepareRelease.cs -- --repository "${{ github.repository }}" --target-commit "${{ github.sha }}" --github-token "$env:GITHUB_TOKEN" --output-file "$env:GITHUB_OUTPUT"
+
     - name: Build And Pack Installer
       shell: pwsh
-      run: .\build.ps1 -Configuration ${{ steps.build_options.outputs.configuration }}
+      run: .\build.ps1 -Configuration ${{ steps.build_options.outputs.configuration }} -SmartBpModuleVersion ${{ steps.smartbp_version.outputs.module_version }}
 
     - name: Get Version
       shell: pwsh
@@ -148,6 +162,7 @@ jobs:
       with:
         draft: true
         tag_name: ${{ env.VERSION }}
+        target_commitish: ${{ github.sha }}
         files: |
           ${{ env.INSTALLER_OUTPUT }}
           ${{ env.INSTALLER_SHA256_OUTPUT }}

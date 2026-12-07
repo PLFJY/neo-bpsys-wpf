@@ -75,17 +75,24 @@ public sealed partial class SmartBpModuleManager
             archivePath,
             normalizedTargetRoot,
             installKind);
-        if (IsUnsafeInstallPath(normalizedTargetRoot))
+        try
         {
-            _logger.LogWarning("SmartBP module import target is unsafe or not writable: {TargetRoot}", normalizedTargetRoot);
+            EnsureInstallTargetIsSafe(normalizedTargetRoot);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or JsonException)
+        {
+            LastFailureMessage = FormatExceptionForUser(ex);
+            _logger.LogWarning(ex, "Rejected SmartBP module import target: {TargetRoot}", normalizedTargetRoot);
             return false;
         }
 
         var staging = Path.Combine(AppConstants.AppTempPath, "SmartBpModule", Guid.NewGuid().ToString("N"));
+        EnsureNoReparsePoints(staging);
         Directory.CreateDirectory(staging);
         try
         {
             await _archiveService.ExtractToDirectoryAsync(archivePath, staging, progress);
+            EnsureNoReparsePoints(staging, includeDescendants: true);
             var candidateRoot = File.Exists(Path.Combine(staging, "component.json"))
                 ? staging
                 : Directory.EnumerateDirectories(staging).FirstOrDefault() ?? staging;
@@ -128,7 +135,11 @@ public sealed partial class SmartBpModuleManager
         {
             if (Directory.Exists(staging))
             {
-                try { await Task.Run(() => Directory.Delete(staging, recursive: true)); }
+                try
+                {
+                    EnsureNoReparsePoints(staging, includeDescendants: true);
+                    await Task.Run(() => Directory.Delete(staging, recursive: true));
+                }
                 catch (Exception ex) { _logger.LogWarning(ex, "Failed to clean SmartBP archive extraction directory: {Staging}", staging); }
             }
         }

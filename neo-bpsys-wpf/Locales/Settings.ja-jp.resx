@@ -297,6 +297,9 @@
   <data name="SmartBpModuleNotInstalledDescription" xml:space="preserve">
     <value>スマートBP は独立したモジュールであり、別途ダウンロードしてインストールする必要があります。</value>
   </data>
+  <data name="SmartBpModuleLoading" xml:space="preserve">
+    <value>SmartBP モジュールを読み込み中…</value>
+  </data>
   <data name="SmartBpModuleAdvancedOptions" xml:space="preserve">
     <value>詳細オプション</value>
   </data>

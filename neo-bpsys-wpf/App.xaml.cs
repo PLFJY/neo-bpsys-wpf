@@ -11,6 +11,7 @@ using neo_bpsys_wpf.Helpers;
 using neo_bpsys_wpf.Logging;
 using neo_bpsys_wpf.ProductTour;
 using neo_bpsys_wpf.Services.Abstractions;
+using neo_bpsys_wpf.Services.SmartBpModule;
 using neo_bpsys_wpf.Themes;
 using neo_bpsys_wpf.Tutorial;
 using System.Diagnostics;
@@ -72,6 +73,12 @@ public partial class App : AppBase
         _mutex = new Mutex(true, AppConstants.AppName, out _createdNew);
         if (!_createdNew)
         {
+            if (e.Args.Length == 3 && string.Equals(e.Args[0], "--install-smartbp-offline", StringComparison.Ordinal))
+            {
+                Current.Shutdown(24);
+                return;
+            }
+
             var startupPackagePath = FindStartupBpuiPackagePath(e.Args);
             if (!string.IsNullOrWhiteSpace(startupPackagePath)
                 && await TryForwardStartupBpuiPathAsync(startupPackagePath))
@@ -83,6 +90,13 @@ public partial class App : AppBase
             _ = MessageBoxHelper.ShowInfoAsync("程序已在运行\nThe program is already running",
                 "Warning");
             Current.Shutdown();
+            return;
+        }
+
+        if (e.Args.Length == 3 && string.Equals(e.Args[0], "--install-smartbp-offline", StringComparison.Ordinal))
+        {
+            var exitCode = await InstallSmartBpArchiveAsync(e.Args[1], e.Args[2]);
+            Current.Shutdown(exitCode);
             return;
         }
 
@@ -221,6 +235,40 @@ public partial class App : AppBase
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Remote announcements could not be initialized; application startup continues.");
+        }
+    }
+
+    private static async Task<int> InstallSmartBpArchiveAsync(string archivePath, string targetRoot)
+    {
+        IHost? host = null;
+        try
+        {
+            host = Host.CreateDefaultBuilder(Array.Empty<string>())
+                .ConfigureServices(ConfigureServices)
+                .Build();
+            IAppHost.Host = host;
+            var manager = host.Services.GetRequiredService<SmartBpModuleManager>();
+            if (await manager.ImportArchiveAsync(archivePath, targetRoot, "FullInstaller"))
+                return 0;
+
+            Console.Error.WriteLine(string.IsNullOrWhiteSpace(manager.LastFailureMessage)
+                ? "SmartBP module installation failed."
+                : manager.LastFailureMessage);
+            return 1;
+        }
+        catch (Exception exception)
+        {
+            Console.Error.WriteLine($"SmartBP module installation failed: {exception.Message}");
+            return 1;
+        }
+        finally
+        {
+            if (host is not null)
+            {
+                host.Dispose();
+                if (ReferenceEquals(IAppHost.Host, host))
+                    IAppHost.Host = null;
+            }
         }
     }
 

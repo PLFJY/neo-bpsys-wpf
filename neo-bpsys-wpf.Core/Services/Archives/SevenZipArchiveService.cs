@@ -106,10 +106,11 @@ public sealed class SevenZipArchiveService : IArchiveService
             "-sccUTF-8",
         };
 
+        // 直接转发而不是用 Progress<T>:Progress<T> 会把回调异步投递到构造时的同步上下文,
+        // 让“解压完成”与“最后一次进度到达”产生竞态。调用方需要 UI 线程时应自行用 Progress<T> 包装。
         var progressAdapter = progress is null
             ? null
-            : new Progress<(int Percentage, string? CurrentFile)>(p =>
-                progress.Report(new ArchiveProgress(p.Percentage, p.CurrentFile)));
+            : new ForwardingProgress(progress);
 
         SevenZipProcessRunner.SevenZipProcessResult result;
         try
@@ -150,6 +151,15 @@ public sealed class SevenZipArchiveService : IArchiveService
         ValidateNoReparsePoints(destinationDirectory);
 
         return format;
+    }
+
+    /// <summary>把 7z 进度元组同步转发给调用方的 <see cref="ArchiveProgress"/> 报告器。</summary>
+    private sealed class ForwardingProgress(IProgress<ArchiveProgress> inner)
+        : IProgress<(int Percentage, string? CurrentFile)>
+    {
+        /// <inheritdoc />
+        public void Report((int Percentage, string? CurrentFile) value)
+            => inner.Report(new ArchiveProgress(value.Percentage, value.CurrentFile));
     }
 
     /// <summary>
