@@ -149,7 +149,20 @@ internal sealed record SidecarSettings(string PipeName, int ParentProcessId, lon
 /// </summary>
 internal static class SidecarRequestHostPolicy
 {
-    private static readonly Lazy<HashSet<string>> LocalAddresses = new(LoadLocalAddresses);
+    // 网卡地址会随 VPN 连接、网线插拔和 DHCP 续租变化。缓存带 TTL 并在网络地址变化时失效，
+    // 避免进程启动后新接入的本机地址被永久判为“非本机”，让局域网 OBS 页面无法连接。
+    private static readonly TimeSpan LocalAddressTtl = TimeSpan.FromSeconds(30);
+    private static readonly object LocalAddressGate = new();
+    private static HashSet<string>? _localAddresses;
+    private static DateTimeOffset _localAddressesRefreshedAt;
+    private static int _networkChangeSubscribed;
+    private static long _localAddressGeneration;
+
+    /// <summary>时钟；测试可替换为手动时钟以验证 TTL 过期刷新。</summary>
+    internal static TimeProvider Clock { get; set; } = TimeProvider.System;
+
+    /// <summary>本机地址已重新枚举的次数（测试用）。</summary>
+    internal static long LocalAddressGeneration => Interlocked.Read(ref _localAddressGeneration);
 
     /// <summary>
     /// 判断请求 Host 是否允许访问 sidecar。
@@ -167,7 +180,7 @@ internal static class SidecarRequestHostPolicy
             if (!listenAddress.Equals(IPAddress.Any) && !listenAddress.Equals(IPAddress.IPv6Any)
                 && parsed.Equals(listenAddress))
                 return true;
-            return LocalAddresses.Value.Contains(parsed.ToString());
+            return GetLocalAddresses().Contains(parsed.ToString());
         }
 
         return IsLocalHostName(host);
@@ -182,7 +195,62 @@ internal static class SidecarRequestHostPolicy
     {
         if (string.IsNullOrWhiteSpace(host)) return false;
         if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)) return true;
-        return IPAddress.TryParse(host.Trim('[', ']'), out var parsed) && LocalAddresses.Value.Contains(parsed.ToString());
+        return IPAddress.TryParse(host.Trim('[', ']'), out var parsed) && GetLocalAddresses().Contains(parsed.ToString());
+    }
+
+    /// <summary>清空本机地址缓存；下次判定时重新枚举网卡。</summary>
+    internal static void InvalidateLocalAddressCache()
+    {
+        lock (LocalAddressGate)
+        {
+            _localAddresses = null;
+        }
+    }
+
+    /// <summary>返回当前缓存的本机地址快照（测试用）。</summary>
+    /// <returns>本机地址字符串集合。</returns>
+    internal static IReadOnlyCollection<string> SnapshotLocalAddresses()
+    {
+        lock (LocalAddressGate)
+        {
+            return GetLocalAddressesCore();
+        }
+    }
+
+    private static HashSet<string> GetLocalAddresses()
+    {
+        lock (LocalAddressGate)
+        {
+            return GetLocalAddressesCore();
+        }
+    }
+
+    private static HashSet<string> GetLocalAddressesCore()
+    {
+        EnsureNetworkChangeSubscription();
+        var now = Clock.GetUtcNow();
+        if (_localAddresses is not null && now - _localAddressesRefreshedAt < LocalAddressTtl)
+            return _localAddresses;
+
+        _localAddresses = LoadLocalAddresses();
+        _localAddressesRefreshedAt = now;
+        Interlocked.Increment(ref _localAddressGeneration);
+        return _localAddresses;
+    }
+
+    private static void EnsureNetworkChangeSubscription()
+    {
+        if (Interlocked.Exchange(ref _networkChangeSubscribed, 1) == 1)
+            return;
+
+        try
+        {
+            System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += (_, _) => InvalidateLocalAddressCache();
+        }
+        catch (Exception ex) when (ex is PlatformNotSupportedException or InvalidOperationException)
+        {
+            // 订阅失败时仍依赖 TTL 刷新，不影响功能。
+        }
     }
 
     private static HashSet<string> LoadLocalAddresses()

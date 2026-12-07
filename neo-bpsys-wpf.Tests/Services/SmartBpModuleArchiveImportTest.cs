@@ -213,6 +213,11 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
     {
         await WpfTestThread.RunAsync(async () =>
         {
+            if (!ReadOnlyFileCannotBeDeleted())
+            {
+                Assert.Skip("当前文件系统不阻止删除只读文件，无法构造“无关文件无法删除”场景");
+            }
+
             var targetRoot = Path.Combine(_root, "partial-target");
             var preparedRoot = Path.Combine(_root, "prepared-complete-module");
             CopyTestDirectory(CreateTestModuleDirectory("2.0.0", includePackagedAssetDirectories: false), preparedRoot);
@@ -782,6 +787,42 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
             File.Copy(file, destination, overwrite: true);
         }
     }
+    /// <summary>
+    /// 判断当前文件系统是否阻止删除带只读属性的文件。非 NTFS（如 FAT/exFAT、部分网络盘）
+    /// 或受限容器可能不阻止，此时“无关文件无法删除”的场景不成立，应跳过而不是误报失败。
+    /// </summary>
+    /// <returns>只读文件无法删除时返回 <see langword="true"/>。</returns>
+    private static bool ReadOnlyFileCannotBeDeleted()
+    {
+        var probe = Path.Combine(Path.GetTempPath(), $"bpsys-readonly-probe-{Guid.NewGuid():N}.tmp");
+        try
+        {
+            File.WriteAllText(probe, "probe");
+            File.SetAttributes(probe, FileAttributes.ReadOnly);
+            try
+            {
+                File.Delete(probe);
+                return false;
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+            {
+                return true;
+            }
+        }
+        finally
+        {
+            try
+            {
+                File.SetAttributes(probe, FileAttributes.Normal);
+                File.Delete(probe);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+            {
+                // 清理失败不影响判定结果。
+            }
+        }
+    }
+
 }
 
 public sealed class TestSmartBpModuleEntryPoint : ISmartBpModuleEntryPoint
@@ -794,4 +835,5 @@ public sealed class TestSmartBpModuleEntryPoint : ISmartBpModuleEntryPoint
     public IReadOnlyList<SmartBpFeatureCommand> GetFeatureCommands() => [];
 
     public ISmartBpPostGameRecognitionProgressSource? GetPostGameRecognitionProgressSource() => null;
+
 }
