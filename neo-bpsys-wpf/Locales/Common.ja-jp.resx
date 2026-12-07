@@ -222,6 +222,9 @@
   <data name="DownloadSourceGitCode" xml:space="preserve">
     <value>GitCode</value>
   </data>
+  <data name="CurrentDownloadSourceFormat" xml:space="preserve">
+    <value>接続先: {0}</value>
+  </data>
   <data name="DownloadSourceGitHubDirect" xml:space="preserve">
     <value>GitHub（直接接続）</value>
   </data>

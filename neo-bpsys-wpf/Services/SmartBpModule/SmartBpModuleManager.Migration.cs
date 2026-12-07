@@ -1021,14 +1021,33 @@ public sealed partial class SmartBpModuleManager
     /// 只检查当前应用版本对应的 tag，不会获取最新 release。
     /// </summary>
     /// <returns>要求的模块 manifest；无法获取发布元数据时返回 <see langword="null"/>。</returns>
-    private async Task<SmartBpModuleManifest?> TryFetchCurrentTagManifestAsync()
+    private Task<SmartBpModuleManifest?> TryFetchCurrentTagManifestAsync()
     {
         var tag = AppConstants.AppVersion;
         if (string.IsNullOrWhiteSpace(tag))
         {
             _logger.LogWarning("Skipped SmartBP module manifest fetch because current app version is empty.");
-            return null;
+            return Task.FromResult<SmartBpModuleManifest?>(null);
         }
+
+        lock (_manifestFetchSync)
+        {
+            if (string.Equals(_manifestFetchTag, tag, StringComparison.Ordinal)
+                && _cachedRequiredManifest is not null
+                && _cachedRequiredManifestUntil > DateTimeOffset.UtcNow)
+                return Task.FromResult<SmartBpModuleManifest?>(_cachedRequiredManifest);
+            if (string.Equals(_manifestFetchTag, tag, StringComparison.Ordinal) && _manifestFetchTask is not null)
+                return _manifestFetchTask;
+            _manifestFetchTag = tag;
+            _manifestFetchTask = FetchCurrentTagManifestCoreAsync(tag);
+            return _manifestFetchTask;
+        }
+    }
+
+    private async Task<SmartBpModuleManifest?> FetchCurrentTagManifestCoreAsync(string tag)
+    {
+        try
+        {
 
         var sources = ReleaseAssetUrlBuilder.BuildReleaseAssetCandidates(
             tag,
@@ -1040,11 +1059,36 @@ public sealed partial class SmartBpModuleManager
         {
             var manifest = await TryDownloadModuleManifestAsync(source.Url, source.Label);
             if (manifest is not null)
+            {
+                lock (_manifestFetchSync)
+                {
+                    _cachedRequiredManifest = manifest;
+                    _cachedRequiredManifestUntil = DateTimeOffset.UtcNow.AddMinutes(2);
+                    _manifestFetchTask = null;
+                }
                 return manifest;
+            }
         }
 
         var fallbackUrl = $"{ModuleManifestFallbackBaseUrl}?tag={Uri.EscapeDataString(tag)}";
-        return await TryDownloadModuleManifestAsync(fallbackUrl, "Workers manifest");
+        var manifestFromWorker = await TryDownloadModuleManifestAsync(fallbackUrl, "Workers manifest");
+        lock (_manifestFetchSync)
+        {
+            if (manifestFromWorker is not null)
+            {
+                _cachedRequiredManifest = manifestFromWorker;
+                _cachedRequiredManifestUntil = DateTimeOffset.UtcNow.AddMinutes(2);
+            }
+            _manifestFetchTask = null;
+        }
+        return manifestFromWorker;
+        }
+        catch
+        {
+            lock (_manifestFetchSync)
+                _manifestFetchTask = null;
+            throw;
+        }
     }
 
     /// <summary>
@@ -1061,7 +1105,7 @@ public sealed partial class SmartBpModuleManager
             {
                 using var httpClient = new HttpClient
                 {
-                    Timeout = TimeSpan.FromSeconds(15),
+                    Timeout = TimeSpan.FromSeconds(10),
                     MaxResponseContentBufferSize = SmartBpModuleConstants.MaxManifestBytes
                 };
                 httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(AppConstants.AppName);
@@ -1080,6 +1124,11 @@ public sealed partial class SmartBpModuleManager
                     || !manifest.Asset.Sha256.All(Uri.IsHexDigit))
                     return null;
                 return manifest;
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.NotFound)
+            {
+                _logger.LogWarning("SmartBP module manifest source is unavailable. Source={Source}, Url={Url}, Status={Status}", sourceLabel, url, (int?)ex.StatusCode);
+                return null;
             }
             catch (Exception ex) when (attempt < 3)
             {

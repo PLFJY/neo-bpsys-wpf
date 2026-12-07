@@ -105,6 +105,10 @@ public partial class SettingPageViewModel : ViewModelBase
     [ObservableProperty]
     public partial string MbPerSecondSpeed { get; set; } = string.Empty;
 
+    /// <summary>Currently active app update source name.</summary>
+    [ObservableProperty]
+    public partial string CurrentDownloadSourceText { get; set; } = string.Empty;
+
     /// <summary>
     /// GitHub 代理镜像地址。
     /// </summary>
@@ -216,6 +220,9 @@ public partial class SettingPageViewModel : ViewModelBase
         DownloadProgressText = IsUpdateDownloadProgressVisible ? $"{DownloadProgress:0.00}%" : string.Empty;
         MbPerSecondSpeed = IsUpdateDownloadProgressVisible
             ? $"{(UpdaterService.DownloadBytesPerSecond / 1024 / 1024):0.00} MB/s"
+            : string.Empty;
+        CurrentDownloadSourceText = IsUpdateDownloadProgressVisible && UpdaterService is neo_bpsys_wpf.Services.UpdaterService concreteUpdater
+            ? string.Format(I18nHelper.GetLocalizedString(AppI18nDictionaries.Common, "CurrentDownloadSourceFormat"), concreteUpdater.CurrentDownloadSource)
             : string.Empty;
         IsDownloadFinished = UpdaterService.IsDownloadFinished;
     }

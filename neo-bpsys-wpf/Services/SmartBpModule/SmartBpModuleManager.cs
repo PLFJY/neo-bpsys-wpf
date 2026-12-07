@@ -100,6 +100,12 @@ public sealed partial class SmartBpModuleManager : IDisposable
     private ISmartBpPostGameRecognitionProgressSource? _postGameRecognitionProgressSource;
     private bool _isModuleVersionOutdated;
     private IFileDownloadOperation? _currentModuleDownload;
+    private string _currentModuleDownloadSource = string.Empty;
+    private readonly object _manifestFetchSync = new();
+    private string? _manifestFetchTag;
+    private Task<SmartBpModuleManifest?>? _manifestFetchTask;
+    private SmartBpModuleManifest? _cachedRequiredManifest;
+    private DateTimeOffset _cachedRequiredManifestUntil;
 
     /// <summary>
     /// 初始化 <see cref="SmartBpModuleManager"/> 类的新实例。
@@ -150,6 +156,9 @@ public sealed partial class SmartBpModuleManager : IDisposable
     /// </summary>
     public FileDownloadProgress ModuleDownloadProgress =>
         _currentModuleDownload?.Progress ?? FileDownloadProgress.Empty;
+
+    /// <summary>Gets the label of the source currently serving the SmartBP module archive.</summary>
+    public string CurrentModuleDownloadSource => _currentModuleDownloadSource;
 
     /// <summary>
     /// 暂停当前模块包下载。

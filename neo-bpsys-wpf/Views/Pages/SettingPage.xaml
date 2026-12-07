@@ -244,6 +244,10 @@
                                     VerticalAlignment="Center"
                                     d:Text="10.00 Mb/s"
                                     Text="{Binding MbPerSecondSpeed}" />
+                                <TextBlock
+                                    Margin="10,0,0,0"
+                                    VerticalAlignment="Center"
+                                    Text="{Binding CurrentDownloadSourceText}" />
                                 <ui:Button
                                     Margin="10,0,0,0"
                                     lex:ResxLocalizationProvider.DefaultDictionary="neo_bpsys_wpf.Locales.Common"
