@@ -166,8 +166,13 @@ public sealed partial class SmartBpModuleManager
 
     private void EnsureInstallTargetIsSafe(string targetRoot)
     {
+        targetRoot = Path.GetFullPath(targetRoot);
+        EnsureNoReparsePoints(targetRoot, includeDescendants: true);
         if (IsUnsafeInstallPath(targetRoot))
             throw new InvalidOperationException("Target module path is unsafe or not writable.");
+
+        if (File.Exists(targetRoot))
+            throw new InvalidOperationException("Target module path is a file, not a directory.");
 
         var userDataRoot = Path.GetFullPath(AppConstants.AppDataPath);
         if (IsSameOrChildPath(targetRoot, userDataRoot) || IsSameOrChildPath(userDataRoot, targetRoot))
@@ -190,6 +195,50 @@ public sealed partial class SmartBpModuleManager
         }
 
         EnsureMigrationTargetIsModuleOrEmpty(targetRoot);
+    }
+
+    private static void EnsureNoReparsePoints(string path, bool includeDescendants = false)
+    {
+        var fullPath = Path.GetFullPath(path);
+        var current = fullPath;
+        while (!string.IsNullOrWhiteSpace(current))
+        {
+            try
+            {
+                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidOperationException($"SmartBP path contains a reparse point: {current}");
+            }
+            catch (FileNotFoundException)
+            {
+            }
+            catch (DirectoryNotFoundException)
+            {
+            }
+
+            var trimmed = Path.TrimEndingDirectorySeparator(current);
+            var parent = Path.GetDirectoryName(trimmed);
+            if (string.IsNullOrWhiteSpace(parent) || string.Equals(parent, current, StringComparison.OrdinalIgnoreCase))
+                break;
+            current = parent;
+        }
+
+        if (!includeDescendants || !Directory.Exists(fullPath))
+            return;
+
+        var directories = new Stack<string>();
+        directories.Push(fullPath);
+        while (directories.Count > 0)
+        {
+            var directory = directories.Pop();
+            foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
+            {
+                var attributes = File.GetAttributes(entry);
+                if ((attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidOperationException($"SmartBP directory contains a reparse point: {entry}");
+                if ((attributes & FileAttributes.Directory) != 0)
+                    directories.Push(entry);
+            }
+        }
     }
 
     private static bool HasSmartBpComponentIdentity(string moduleRoot)

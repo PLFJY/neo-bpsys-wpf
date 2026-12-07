@@ -87,10 +87,12 @@ public sealed partial class SmartBpModuleManager
         }
 
         var staging = Path.Combine(AppConstants.AppTempPath, "SmartBpModule", Guid.NewGuid().ToString("N"));
+        EnsureNoReparsePoints(staging);
         Directory.CreateDirectory(staging);
         try
         {
             await _archiveService.ExtractToDirectoryAsync(archivePath, staging, progress);
+            EnsureNoReparsePoints(staging, includeDescendants: true);
             var candidateRoot = File.Exists(Path.Combine(staging, "component.json"))
                 ? staging
                 : Directory.EnumerateDirectories(staging).FirstOrDefault() ?? staging;
@@ -133,7 +135,11 @@ public sealed partial class SmartBpModuleManager
         {
             if (Directory.Exists(staging))
             {
-                try { await Task.Run(() => Directory.Delete(staging, recursive: true)); }
+                try
+                {
+                    EnsureNoReparsePoints(staging, includeDescendants: true);
+                    await Task.Run(() => Directory.Delete(staging, recursive: true));
+                }
                 catch (Exception ex) { _logger.LogWarning(ex, "Failed to clean SmartBP archive extraction directory: {Staging}", staging); }
             }
         }

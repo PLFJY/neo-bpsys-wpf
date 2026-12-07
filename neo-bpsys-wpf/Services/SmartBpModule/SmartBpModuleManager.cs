@@ -381,11 +381,7 @@ public sealed partial class SmartBpModuleManager : IDisposable
         try
         {
             var normalizedTarget = Path.GetFullPath(targetRoot);
-            if (IsUnsafeInstallPath(normalizedTarget))
-            {
-                LastFailureMessage = "Target module path is unsafe or not writable.";
-                return false;
-            }
+            EnsureInstallTargetIsSafe(normalizedTarget);
 
             var state = ReadState();
             var existingPending = ReadMovePendingState();
@@ -459,10 +455,14 @@ public sealed partial class SmartBpModuleManager : IDisposable
         }
 
         var normalizedTarget = Path.GetFullPath(targetRoot);
-        if (IsUnsafeInstallPath(normalizedTarget))
+        try
         {
-            LastFailureMessage = "Target module path is unsafe or not writable.";
-            _logger.LogWarning("Rejected unsafe SmartBP module migration target: {TargetRoot}", normalizedTarget);
+            EnsureInstallTargetIsSafe(normalizedTarget);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or JsonException)
+        {
+            LastFailureMessage = FormatExceptionForUser(ex);
+            _logger.LogWarning(ex, "Rejected unsafe SmartBP module migration target: {TargetRoot}", normalizedTarget);
             return false;
         }
 
@@ -480,6 +480,16 @@ public sealed partial class SmartBpModuleManager : IDisposable
         }
 
         var normalizedSource = Path.GetFullPath(sourceRoot);
+        try
+        {
+            EnsureNoReparsePoints(normalizedSource, includeDescendants: true);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            LastFailureMessage = FormatExceptionForUser(ex);
+            _logger.LogWarning(ex, "Rejected SmartBP module migration source containing a reparse point: {SourceRoot}", normalizedSource);
+            return false;
+        }
         if (string.Equals(normalizedSource, normalizedTarget, StringComparison.OrdinalIgnoreCase))
         {
             _logger.LogDebug("SmartBP module migration target is same as source: {ModuleRoot}", normalizedTarget);

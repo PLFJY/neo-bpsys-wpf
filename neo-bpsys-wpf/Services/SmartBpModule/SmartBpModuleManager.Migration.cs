@@ -85,6 +85,8 @@ public sealed partial class SmartBpModuleManager
     {
         var normalizedCandidateRoot = Path.GetFullPath(candidateRoot);
         var normalizedTargetRoot = Path.GetFullPath(targetRoot);
+        EnsureInstallTargetIsSafe(normalizedTargetRoot);
+        EnsureNoReparsePoints(normalizedCandidateRoot, includeDescendants: true);
         var pendingParent = Path.Combine(AppConstants.AppDataPath, PendingArchiveImportDirectoryName);
         var preparedRoot = Path.Combine(pendingParent, Guid.NewGuid().ToString("N"));
         var state = ReadState();
@@ -98,6 +100,7 @@ public sealed partial class SmartBpModuleManager
         // 已加载模块可能持有 native DLL 句柄，因此压缩包导入先暂存，
         // 并在下一次进程启动、模块加载前完成替换。
         var existingPending = ReadMovePendingState();
+        EnsureNoReparsePoints(pendingParent);
         Directory.CreateDirectory(pendingParent);
         // TEMP 和 APPDATA 可能位于不同卷；完整复制成功后才发布 pending 标记。
         try
@@ -109,7 +112,11 @@ public sealed partial class SmartBpModuleManager
         }
         catch
         {
-            if (Directory.Exists(preparedRoot)) Directory.Delete(preparedRoot, recursive: true);
+            if (Directory.Exists(preparedRoot))
+            {
+                EnsureNoReparsePoints(preparedRoot, includeDescendants: true);
+                Directory.Delete(preparedRoot, recursive: true);
+            }
             throw;
         }
         AbandonPendingModuleOperation(existingPending, "new archive import staged");
@@ -167,6 +174,7 @@ public sealed partial class SmartBpModuleManager
                 IsManagedPendingArchivePath(pending.PreparedRoot) &&
                 Directory.Exists(pending.PreparedRoot))
             {
+                EnsureNoReparsePoints(pending.PreparedRoot, includeDescendants: true);
                 Directory.Delete(pending.PreparedRoot, recursive: true);
             }
         }
@@ -224,6 +232,8 @@ public sealed partial class SmartBpModuleManager
         {
             var preparedRoot = Path.GetFullPath(pending.PreparedRoot);
             var targetRoot = Path.GetFullPath(pending.TargetRoot);
+            EnsureInstallTargetIsSafe(targetRoot);
+            EnsureNoReparsePoints(preparedRoot, includeDescendants: true);
             if (!Directory.Exists(preparedRoot))
             {
                 _logger.LogWarning(
@@ -233,8 +243,7 @@ public sealed partial class SmartBpModuleManager
                 return true;
             }
 
-            if (IsUnsafeInstallPath(targetRoot) ||
-                IsSameOrChildPath(preparedRoot, targetRoot) ||
+            if (IsSameOrChildPath(preparedRoot, targetRoot) ||
                 IsSameOrChildPath(targetRoot, preparedRoot))
             {
                 _logger.LogWarning(
@@ -266,6 +275,7 @@ public sealed partial class SmartBpModuleManager
             {
                 try
                 {
+                    EnsureNoReparsePoints(preparedRoot, includeDescendants: true);
                     Directory.Delete(preparedRoot, recursive: true);
                 }
                 catch (Exception ex)
@@ -323,11 +333,15 @@ public sealed partial class SmartBpModuleManager
     /// <exception cref="InvalidOperationException">目标目录或暂存副本不是有效的 SmartBP 模块时抛出。</exception>
     private async Task CopyModuleRootForMigrationAsync(string sourceRoot, string targetRoot)
     {
+        EnsureNoReparsePoints(sourceRoot, includeDescendants: true);
+        EnsureInstallTargetIsSafe(targetRoot);
         await Task.Run(() => ReplaceModuleRootPreservingManagedAssets(sourceRoot, targetRoot, relocateRuntime: true));
     }
 
     private void EnsureMigrationTargetIsModuleOrEmpty(string targetRoot)
     {
+        if (File.Exists(targetRoot))
+            throw new InvalidOperationException("Target module path is a file, not a directory.");
         var targetExists = Directory.Exists(targetRoot);
         if (targetExists && Directory.EnumerateFileSystemEntries(targetRoot).Any())
         {
@@ -349,8 +363,9 @@ public sealed partial class SmartBpModuleManager
         {
             var sourceRoot = Path.GetFullPath(pending.SourceRoot);
             var targetRoot = Path.GetFullPath(pending.TargetRoot);
+            EnsureNoReparsePoints(sourceRoot, includeDescendants: true);
+            EnsureInstallTargetIsSafe(targetRoot);
             if (IsSameOrChildPath(sourceRoot, targetRoot) || IsSameOrChildPath(targetRoot, sourceRoot) ||
-                IsUnsafeInstallPath(targetRoot) ||
                 ValidateModuleDirectoryCore(targetRoot, false, out _, out _, verifyHashes: true))
                 return;
             if (!ValidateModuleDirectoryCore(sourceRoot, false, out _, out var error, verifyHashes: true))
@@ -554,6 +569,8 @@ public sealed partial class SmartBpModuleManager
 
         try
         {
+            EnsureInstallTargetIsSafe(normalizedTargetRoot);
+            EnsureInstallTargetIsSafe(normalizedSourceRoot);
             if (Directory.Exists(normalizedSourceRoot))
             {
                 CopyManagedAssetsForPathMigration(normalizedSourceRoot, normalizedTargetRoot,
@@ -606,6 +623,9 @@ public sealed partial class SmartBpModuleManager
                 return;
             }
 
+            EnsureNoReparsePoints(sourceRoot, includeDescendants: true);
+            EnsureInstallTargetIsSafe(targetRoot);
+
             CopyManagedAssetsForPathMigration(sourceRoot, targetRoot,
                 overwriteExisting: pending.InstallKind is null or "PathMigrationPending");
             pending.LastCleanupError = null;
@@ -631,6 +651,8 @@ public sealed partial class SmartBpModuleManager
     /// <param name="overwriteExisting">显式路径迁移时以来源为准，修复旧版本留下的截断文件；下载目录变更保持目标已有资产。</param>
     private static void CopyManagedAssetsForPathMigration(string sourceRoot, string targetRoot, bool overwriteExisting)
     {
+        EnsureNoReparsePoints(sourceRoot, includeDescendants: true);
+        EnsureNoReparsePoints(targetRoot, includeDescendants: true);
         foreach (var assetRootName in ManagedAssetRootNames)
         {
             var sourceAssetRoot = Path.Combine(sourceRoot, assetRootName);
@@ -796,6 +818,7 @@ public sealed partial class SmartBpModuleManager
     /// <param name="overwrite">是否覆盖目标已有文件。</param>
     private static void CopyDirectory(string source, string target, bool overwrite = true)
     {
+        EnsureNoReparsePoints(source, includeDescendants: true);
         foreach (var directory in Directory.EnumerateDirectories(source, "*", SearchOption.AllDirectories))
             Directory.CreateDirectory(Path.Combine(target, Path.GetRelativePath(source, directory)));
         foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
@@ -816,6 +839,15 @@ public sealed partial class SmartBpModuleManager
     {
         var normalizedSourceRoot = Path.GetFullPath(sourceRoot);
         var normalizedTargetRoot = Path.GetFullPath(targetRoot);
+        if (IsSameOrChildPath(normalizedSourceRoot, normalizedTargetRoot) ||
+            IsSameOrChildPath(normalizedTargetRoot, normalizedSourceRoot))
+            throw new InvalidOperationException("SmartBP replacement source and target paths overlap.");
+
+        EnsureNoReparsePoints(normalizedSourceRoot, includeDescendants: true);
+        EnsureInstallTargetIsSafe(normalizedTargetRoot);
+        if (!ValidateModuleDirectoryCore(normalizedSourceRoot, allowDevelopmentDirectory: false, out _, out var sourceError, verifyHashes: true))
+            throw new InvalidOperationException($"SmartBP replacement source failed validation: {sourceError}");
+
         var targetParent = Path.GetDirectoryName(normalizedTargetRoot)!;
         var targetName = Path.GetFileName(normalizedTargetRoot);
         Directory.CreateDirectory(targetParent);
@@ -860,6 +892,8 @@ public sealed partial class SmartBpModuleManager
             var targetMoved = false;
             try
             {
+                EnsureInstallTargetIsSafe(normalizedTargetRoot);
+                EnsureNoReparsePoints(replacementRoot, includeDescendants: true);
                 if (Directory.Exists(normalizedTargetRoot))
                 {
                     Directory.Move(normalizedTargetRoot, backupRoot);
@@ -882,6 +916,7 @@ public sealed partial class SmartBpModuleManager
             {
                 try
                 {
+                    EnsureNoReparsePoints(backupRoot, includeDescendants: true);
                     Directory.Delete(backupRoot, recursive: true);
                 }
                 catch (Exception ex)
@@ -896,6 +931,7 @@ public sealed partial class SmartBpModuleManager
             {
                 try
                 {
+                    EnsureNoReparsePoints(replacementRoot, includeDescendants: true);
                     Directory.Delete(replacementRoot, recursive: true);
                 }
                 catch (Exception ex)
@@ -912,6 +948,7 @@ public sealed partial class SmartBpModuleManager
     /// <param name="path">要删除的文件或目录路径。</param>
     private static void DeleteFileSystemEntry(string path)
     {
+        EnsureNoReparsePoints(path, includeDescendants: true);
         if (Directory.Exists(path))
         {
             Directory.Delete(path, recursive: true);
