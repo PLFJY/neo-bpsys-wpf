@@ -161,6 +161,7 @@ jobs:
           elseif ($LASTEXITCODE -ne 1) { throw 'Could not inspect an existing Release with gh CLI.' }
           "VERSION=$version" >> $env:GITHUB_ENV
           "tag=$version" >> $env:GITHUB_OUTPUT
+          exit 0
 
       - name: Upload build artifact bundle
         uses: actions/upload-artifact@v7
