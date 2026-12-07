@@ -85,7 +85,7 @@ full 安装包优先沿用状态文件中已有、可写且安全的模块根目
 
 ## 镜像设置
 
-应用更新和插件市场继续使用 `DownloadMirrorPresets.GhProxyMirrorList` 作为 UI 候选；SmartBP 在线发布下载由 `SmartBpReleaseAssetCoordinator` 自动按语言及故障状态选择来源。设置页、插件市场和 SmartBP 下载仍共用 `Settings.GhProxyMirror` 字段；SmartBP 简体中文来源序列为 GitCode、用户镜像、预设镜像、GitHub，其他语言为 GitHub、GitCode、备用镜像。空镜像不形成重复候选。
+应用更新和 SmartBP 模块下载共用 `ReleaseAssetUrlBuilder` 的发布资产地址与镜像候选；模块管理器在下载失败或 SHA-256 不匹配时继续尝试其他来源。简体中文优先 GitCode、用户镜像、GitHub，再尝试内置镜像；其他语言优先用户镜像、GitHub、GitCode，再尝试内置镜像。公开 Manifest 均不可用时保留 Workers Manifest 兜底。设置页和插件市场仍使用 `DownloadMirrorPresets.GhProxyMirrorList` 作为 UI 候选。
 
 应用更新仍通过 GitHub API 或现有备用 API 获取 Release 元数据；资产下载使用该 Release 的 `TagName` 和固定资产名，不会改为 latest 资产路径。简体中文顺序为 GitCode、当前设置镜像、GitHub；其他语言保留已选镜像优先（该设置现仅在中文环境可用），再尝试 GitHub 和 GitCode。`.sha256` 与安装包均从同一来源获取；下载 partial 按来源及 tag 分开存放，失败来源自动切换且不弹中间错误框。GitCode 与 GitHub 附件分别使用 `https://gitcode.com/PLFJY/neo-bpsys-wpf/releases/download/{tag}/{assetName}` 和 `https://github.com/PLFJY/neo-bpsys-wpf/releases/download/{tag}/{assetName}`；tag 和文件名作为独立路径段各编码一次。
 
@@ -108,7 +108,7 @@ SmartBpModuleManifest.json
 | --- | --- | --- | --- |
 | 应用更新 | `UpdaterService` | Lite 安装包及 `.sha256` | SHA-256 校验；确认安装时对同一文件句柄再次校验 |
 | 插件市场 | `PluginMarketService` + `PluginPageViewModel` | 插件 `.zip` 或 `.7z` | 市场条目有 `Sha256` 时校验归档文件 |
-| SmartBP 模块 | `SmartBpModuleManager` + `SmartBpReleaseAssetCoordinator` | 当前 tag 的 `SmartBpModuleManifest.json` 和 `SmartBpModule.7z`；另有明确的手动归档导入入口 | 校验 Manifest 契约及归档大小和 SHA-256；公开来源失败后保留 Workers Manifest 兜底；已验证归档可复用 |
+| SmartBP 模块 | `SmartBpModuleManager` + `FileDownloadService` | 当前 tag 的 `SmartBpModuleManifest.json` 和 `SmartBpModule.7z`；另有明确的手动归档导入入口 | 校验模块身份、文件 SHA-256 与模块内 `Integrity.Files`；来源失败后自动切换并保留 Workers Manifest 兜底 |
 | OCR 模型 | 模块内 `OcrService` | PaddleOCR det/cls/rec 模型归档 | 依赖下载/解压和模型文件完整性检查 |
 
 应用更新安装前保留文件句柄完成摘要复核，随后使用 Windows Shell 的 `runas` 请求 UAC 提升。用户取消 UAC（1223）时保留已验证安装包和摘要状态，可再次点击安装；再次安装仍会重新校验文件。

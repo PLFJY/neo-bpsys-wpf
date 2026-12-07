@@ -1,8 +1,6 @@
 ;汉化:MonKeyDu 
 ;由 Inno Setup 脚本向导 生成的脚本,有关创建 INNO SETUP 脚本文件的详细信息，请参阅文档！!
 
-#include "SmartBpManagedAssetDefines.generated.issinc"
-
 #define MyAppName "neo-bpsys-wpf"
 ; Extract File Version from EXE
 #define AppExePath "..\build\neo-bpsys-wpf\neo-bpsys-wpf.exe"
@@ -26,7 +24,6 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}
-AppMutex={#MyAppName}
 DefaultDirName={autopf}\{#MyAppName}
 UninstallDisplayIcon={app}\{#MyAppExeName}
 DisableWelcomePage=no
@@ -55,8 +52,8 @@ Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.i
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
-chinesesimplified.UserDataCurrentAccount=是否删除当前 Windows 账户的用户数据？(包括日志、自定义 UI、设置、插件、SmartBP OCR 模型和 Runtime)
-english.UserDataCurrentAccount=Delete this Windows account's user data? (including logs, custom UI, settings, plugins, SmartBP OCR models and runtimes)
+chinesesimplified.DeleteSmartBpModule=是否删除独立 SmartBP 模块？选择“否”会保留模块供其他安装实例继续使用。
+english.DeleteSmartBpModule=Delete the independent SmartBP module? Choose No to keep it available to other app instances.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkablealone
@@ -64,7 +61,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "..\build\neo-bpsys-wpf\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 ; CUDA 依赖和下载缓存归模块管理，即使发布目录误带这些目录也不得通过软件更新覆盖。
-Source: "..\build\neo-bpsys-wpf\*"; DestDir: "{app}"; Excludes: "{#SmartBpManagedAssetExcludes}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\build\neo-bpsys-wpf\*"; DestDir: "{app}"; Excludes: "Runtime\Paddle\cuda,Runtime\Paddle\Dependencies,Runtime\Paddle\Downloads,PaddleRuntimeDownload"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 ; Dependency installer is included; InitializeSetup skips it only under Wine.
@@ -113,11 +110,34 @@ begin
   Result := (NormalParent <> '\') and (Pos(NormalParent, NormalChild) = 1);
 end;
 
-function SmartBpIsUnsafeModulePath(Value, AppDir: string): Boolean; forward;
-
 function IsUnsafeSmartBpModuleDeletePath(Value: string): Boolean;
+var
+  Full, Root, Drive, ProgramFiles, ProgramFilesX86, WindowsDir, SystemDir, AppDir, UserAppData: string;
 begin
-  Result := SmartBpIsUnsafeModulePath(ExpandFileName(ExpandConstant(Value)), ExpandConstant('{app}'));
+  Full := RemoveBackslash(ExpandConstant(Value));
+  Drive := ExtractFileDrive(Full);
+  if (Full = '') or (Drive = '') then
+  begin
+    Result := True;
+    exit;
+  end;
+
+  Root := RemoveBackslash(Drive + '\');
+  ProgramFiles := RemoveBackslash(ExpandConstant('{autopf}'));
+  ProgramFilesX86 := RemoveBackslash(ExpandConstant('{commonpf32}'));
+  WindowsDir := RemoveBackslash(ExpandConstant('{win}'));
+  SystemDir := RemoveBackslash(ExpandConstant('{sys}'));
+  AppDir := RemoveBackslash(ExpandConstant('{app}'));
+  UserAppData := RemoveBackslash(ExpandConstant('{userappdata}\neo-bpsys-wpf'));
+
+  Result :=
+    (CompareText(Full, Root) = 0) or
+    (CompareText(Full, AppDir) = 0) or
+    (CompareText(Full, UserAppData) = 0) or
+    IsSameOrChildPath(Full, ProgramFiles) or
+    IsSameOrChildPath(Full, ProgramFilesX86) or
+    IsSameOrChildPath(Full, WindowsDir) or
+    IsSameOrChildPath(Full, SystemDir);
 end;
 
 function ExtractJsonStringValue(Json: string; Name: string): string;
@@ -213,8 +233,6 @@ begin
   end;
 end;
 
-#include "SmartBpModuleOwnership.issinc"
-
 function TryReadSmartBpModuleRootFromState(var ModuleRoot: string): Boolean;
 var
   StatePath: string;
@@ -229,7 +247,7 @@ begin
   Result := ModuleRoot <> '';
 end;
 
-procedure DeleteSmartBpModuleDirectory(ModuleRoot: string; DeleteUserAssets: Boolean);
+procedure DeleteSmartBpModuleDirectory(ModuleRoot: string);
 begin
   if ModuleRoot = '' then
     exit;
@@ -241,53 +259,39 @@ begin
   end;
 
   if DirExists(ModuleRoot) then
-    SmartBpRemoveOwnedModuleFiles(ModuleRoot, DeleteUserAssets);
+  begin
+    Log('Deleting SmartBP module directory during uninstall: ' + ModuleRoot);
+    DelTree(ModuleRoot, True, True, True);
+  end;
 end;
 
-procedure DeleteSmartBpModuleOnUninstall(DeleteUserAssets: Boolean);
+procedure DeleteSmartBpModuleOnUninstall();
 var
-  ModuleRoot, RegistryRoot: string;
+  ModuleRoot: string;
 begin
-  Log('SmartBP uninstall identity: User=' + GetUserNameString + ', UserAppData=' + ExpandConstant('{userappdata}'));
-  if TryReadSmartBpModuleRootFromState(ModuleRoot) then
-  begin
-    DeleteSmartBpModuleDirectory(ModuleRoot, DeleteUserAssets);
-    if RegQueryStringValue(HKCU, 'Software\neo-bpsys-wpf\SmartBpModule', 'ModuleRoot', RegistryRoot) and
-       (CompareText(ExpandFileName(RegistryRoot), ExpandFileName(ModuleRoot)) <> 0) then
-      Log('Ignored SmartBP registry path because it does not match this uninstall account state: ' + RegistryRoot);
-  end
-  else if RegQueryStringValue(HKCU, 'Software\neo-bpsys-wpf\SmartBpModule', 'ModuleRoot', RegistryRoot) then
-    Log('Ignored SmartBP registry path because no matching state file exists for this uninstall account: ' + RegistryRoot);
+  if RegQueryStringValue(HKCU, 'Software\neo-bpsys-wpf\SmartBpModule', 'ModuleRoot', ModuleRoot) then
+    DeleteSmartBpModuleDirectory(ModuleRoot);
 
+  if TryReadSmartBpModuleRootFromState(ModuleRoot) then
+    DeleteSmartBpModuleDirectory(ModuleRoot);
+
+  DeleteSmartBpModuleDirectory(ExpandConstant('{localappdata}\neo-bpsys-wpf\Components\SmartBpModule'));
   RegDeleteValue(HKCU, 'Software\neo-bpsys-wpf\SmartBpModule', 'ModuleRoot');
 end;
 
-//卸载时仅在状态文件与所有权清单证明目录可安全删除后移除 SmartBP 模块；用户数据仍由用户选择是否删除
 procedure CurUninstallStepChanged (CurUninstallStep: TUninstallStep);
 var
     mres : integer;
-    MutexHandle: LongWord;
 begin
    case CurUninstallStep of
      usUninstall:
        begin
-         mres := IDNO;
-         if not UninstallSilent then
-           mres := MsgBox(CustomMessage('UserDataCurrentAccount'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2)
-         else
-           Log('Silent uninstall keeps user data by policy.');
-         if not SmartBpAcquireModuleLifecycleMutex(MutexHandle) then
-         begin
-           Log('SmartBP module and user data were preserved because lifecycle ownership is unavailable.');
-           exit;
-         end;
-         try
-           DeleteSmartBpModuleOnUninstall(mres = IDYES);
-           if mres = IDYES then
-             SmartBpDeleteKnownCurrentAccountData();
-         finally
-           SmartBpReleaseModuleLifecycleMutex(MutexHandle);
-         end;
+         mres := MsgBox(CustomMessage('DeleteSmartBpModule'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2);
+         if mres = IDYES then
+           DeleteSmartBpModuleOnUninstall();
+         mres := MsgBox('是否删除用户数据？(包括日志、自定义UI、自定义设置)', mbConfirmation, MB_YESNO or MB_DEFBUTTON2);
+         if mres = IDYES then
+           DelTree(ExpandConstant('{userappdata}\neo-bpsys-wpf'), True, True, True);
       end;
   end;
 end;

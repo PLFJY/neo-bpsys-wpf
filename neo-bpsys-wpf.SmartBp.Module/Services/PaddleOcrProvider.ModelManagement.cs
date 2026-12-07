@@ -16,7 +16,6 @@ using System.IO;
 using System.Text;
 using System.Threading;
 using System.Security.Cryptography;
-using System.Text.Json;
 
 namespace neo_bpsys_wpf.Services;
 
@@ -45,12 +44,9 @@ public sealed partial class PaddleOcrProvider
         get
         {
             lock (_ocrLock)
-                return _ocr != null && _runtimeState.ActiveBackend is OcrInferenceBackend.Cpu or OcrInferenceBackend.Cuda;
+                return _ocr != null;
         }
     }
-
-    /// <summary>获取用于 Provider 状态诊断的 Paddle Runtime 快照。</summary>
-    internal IPaddleRuntimeState RuntimeState => _runtimeState;
 
     /// <summary>
     /// 获取可用 OCR 模型定义列表。
@@ -99,19 +95,13 @@ public sealed partial class PaddleOcrProvider
             RaiseDownloadStateChanged();
         }
 
-        var modelRoot = SmartBpOcrModelRegistry.RootDirectory;
-        var transactionId = Guid.NewGuid().ToString("N");
-        var stagingRoot = Path.Combine(modelRoot, $".{definition.Key}.staging-{transactionId}");
-        var backupRoot = Path.Combine(modelRoot, $".{definition.Key}.backup-{transactionId}");
-
         try
         {
-            Directory.CreateDirectory(stagingRoot);
             await DownloadAndExtractModelAssetAsync(
                 PickModelSourceUri(
                     definition.DetModel,
                     L("SmartBpOcrDetModelMetadataEmpty")),
-                Path.Combine(stagingRoot, "det"),
+                SmartBpOcrModelRegistry.GetDetDirectory(definition.Key),
                 L("SmartBpOcrDownloadStageDet"),
                 stepIndex: 1,
                 stepCount: 3,
@@ -121,7 +111,7 @@ public sealed partial class PaddleOcrProvider
                 PickModelSourceUri(
                     definition.ClsModel,
                     L("SmartBpOcrClsModelMetadataEmpty")),
-                Path.Combine(stagingRoot, "cls"),
+                SmartBpOcrModelRegistry.GetClsDirectory(definition.Key),
                 L("SmartBpOcrDownloadStageCls"),
                 stepIndex: 2,
                 stepCount: 3,
@@ -138,7 +128,7 @@ public sealed partial class PaddleOcrProvider
                 PickModelSourceUri(
                     recModel,
                     L("SmartBpOcrRecModelMetadataEmpty")),
-                Path.Combine(stagingRoot, "rec"),
+                SmartBpOcrModelRegistry.GetRecDirectory(definition.Key),
                 L("SmartBpOcrDownloadStageRec"),
                 stepIndex: 3,
                 stepCount: 3,
@@ -152,14 +142,9 @@ public sealed partial class PaddleOcrProvider
                 }
 
                 var dicts = SharedUtils.LoadDicts(recModel.DictName);
-                File.WriteAllLines(Path.Combine(stagingRoot, "dict.txt"), dicts, Encoding.UTF8);
+                Directory.CreateDirectory(SmartBpOcrModelRegistry.GetModelDirectory(definition.Key));
+                File.WriteAllLines(SmartBpOcrModelRegistry.GetRecDictPath(definition.Key), dicts, Encoding.UTF8);
             }
-
-            ValidateStagedModel(definition, stagingRoot);
-            await WriteStagedModelManifestAsync(definition.Key, stagingRoot, _downloadCts.Token);
-
-            cancellationToken.ThrowIfCancellationRequested();
-            CommitStagedModel(definition, stagingRoot, backupRoot);
 
             DownloadProgress = 100;
             DownloadStatusText = L("SmartBpOcrDownloadCompleted");
@@ -174,6 +159,7 @@ public sealed partial class PaddleOcrProvider
         }
         catch
         {
+            CleanupModelDownloadResidue(definition.Key);
             DownloadProgress = null;
             DownloadStatusText = L("SmartBpOcrDownloadFailedSimple");
             RaiseDownloadStateChanged();
@@ -181,131 +167,16 @@ public sealed partial class PaddleOcrProvider
         }
         finally
         {
-            try
+            lock (_downloadLock)
             {
-                if (Directory.Exists(stagingRoot))
-                    Directory.Delete(stagingRoot, recursive: true);
+                IsDownloading = false;
+                _downloadCts?.Dispose();
+                _downloadCts = null;
             }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Failed to remove Paddle model staging directory. Directory={Directory}", stagingRoot);
-            }
-            finally
-            {
-                lock (_downloadLock)
-                {
-                    IsDownloading = false;
-                    _downloadCts?.Dispose();
-                    _downloadCts = null;
-                }
 
-                RaiseDownloadStateChanged();
-            }
+            RaiseDownloadStateChanged();
         }
     }
-
-    private void ValidateStagedModel(SmartBpOcrModelDefinition definition, string stagingRoot)
-    {
-        foreach (var component in new[] { "det", "cls", "rec" })
-        {
-            var directory = Path.Combine(stagingRoot, component);
-            if (!File.Exists(Path.Combine(directory, "inference.pdiparams")) ||
-                (!File.Exists(Path.Combine(directory, "inference.pdmodel")) &&
-                 !File.Exists(Path.Combine(directory, "inference.json"))))
-                throw new InvalidDataException($"The staged Paddle {component} model is incomplete.");
-        }
-
-        if (definition.RecModel.Version != ModelVersion.V5 &&
-            !File.Exists(Path.Combine(stagingRoot, "dict.txt")))
-            throw new InvalidDataException("The staged Paddle recognition dictionary is missing.");
-
-        _ = BuildLocalFullModelFromRoot(definition.Key, definition, stagingRoot);
-    }
-
-    private static async Task WriteStagedModelManifestAsync(
-        string modelKey,
-        string stagingRoot,
-        CancellationToken cancellationToken)
-    {
-        var files = new List<ModelInstallFile>();
-        foreach (var file in Directory.EnumerateFiles(stagingRoot, "*", SearchOption.AllDirectories)
-                     .OrderBy(path => Path.GetRelativePath(stagingRoot, path), StringComparer.OrdinalIgnoreCase))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            await using var stream = File.OpenRead(file);
-            var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, cancellationToken));
-            files.Add(new(Path.GetRelativePath(stagingRoot, file), stream.Length, hash));
-        }
-
-        var manifest = new ModelInstallManifest(modelKey, DateTimeOffset.UtcNow, files);
-        var manifestPath = Path.Combine(stagingRoot, ".smartbp-model-install.json");
-        await File.WriteAllTextAsync(manifestPath,
-            JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }),
-            cancellationToken);
-    }
-
-    private void CommitStagedModel(SmartBpOcrModelDefinition definition, string stagingRoot, string backupRoot)
-    {
-        lock (_ocrLock)
-        {
-            var modelKey = definition.Key;
-            var replaceActivePredictor = _ocr is not null &&
-                string.Equals(CurrentOcrModelKey, modelKey, StringComparison.Ordinal);
-            PaddleOcrAll? candidatePredictor = null;
-            var finalRoot = SmartBpOcrModelRegistry.GetModelDirectory(modelKey);
-            Directory.CreateDirectory(Path.GetDirectoryName(finalRoot)!);
-            var hadPrevious = Directory.Exists(finalRoot);
-            try
-            {
-                if (replaceActivePredictor)
-                {
-                    _logger.LogInformation("Validating a replacement Paddle predictor while preserving the active one. Model={ModelKey}, Backend={Backend}",
-                        modelKey, _runtimeState.ActiveBackend);
-                    candidatePredictor = new PaddleOcrAll(
-                        BuildLocalFullModelFromRoot(modelKey, definition, stagingRoot),
-                        CreatePaddleDevice());
-                    candidatePredictor.AllowRotateDetection = false;
-                    candidatePredictor.Enable180Classification = false;
-                }
-
-                if (hadPrevious)
-                    Directory.Move(finalRoot, backupRoot);
-                Directory.Move(stagingRoot, finalRoot);
-            }
-            catch
-            {
-                if (hadPrevious && !Directory.Exists(finalRoot) && Directory.Exists(backupRoot))
-                    Directory.Move(backupRoot, finalRoot);
-                candidatePredictor?.Dispose();
-                throw;
-            }
-
-            if (candidatePredictor is not null)
-            {
-                var previousPredictor = _ocr;
-                _ocr = candidatePredictor;
-                candidatePredictor = null;
-                CurrentOcrModelKey = modelKey;
-                if (_runtimeState is PaddleRuntimeState concreteState)
-                    concreteState.SetPaddleBackendVerified(true);
-                try { previousPredictor?.Dispose(); }
-                catch (Exception ex) { _logger.LogWarning(ex, "Failed to release the prior Paddle predictor after model replacement. Model={ModelKey}", modelKey); }
-            }
-
-            if (Directory.Exists(backupRoot))
-            {
-                try { Directory.Delete(backupRoot, recursive: true); }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "The Paddle model was committed but its previous backup could not be removed. Model={ModelKey}, Backup={BackupDirectory}", modelKey, backupRoot);
-                }
-            }
-        }
-    }
-
-    private sealed record ModelInstallManifest(string ModelKey, DateTimeOffset InstalledAt, IReadOnlyList<ModelInstallFile> Files);
-
-    private sealed record ModelInstallFile(string Path, long Length, string Sha256);
 
     /// <summary>
     /// 取消当前下载任务。
@@ -346,19 +217,22 @@ public sealed partial class PaddleOcrProvider
 
         try
         {
-            lock (_ocrLock)
+            var deletingCurrent = CurrentOcrModelKey == modelKey;
+            if (deletingCurrent)
             {
-                var deletingCurrent = CurrentOcrModelKey == modelKey;
-                if (deletingCurrent)
+                lock (_ocrLock)
                 {
                     _ocr?.Dispose();
                     _ocr = null;
-                    CurrentOcrModelKey = null;
                 }
 
-                var modelDirectory = SmartBpOcrModelRegistry.GetModelDirectory(modelKey);
-                if (Directory.Exists(modelDirectory))
-                    Directory.Delete(modelDirectory, recursive: true);
+                CurrentOcrModelKey = null;
+            }
+
+            var modelDirectory = SmartBpOcrModelRegistry.GetModelDirectory(modelKey);
+            if (Directory.Exists(modelDirectory))
+            {
+                Directory.Delete(modelDirectory, recursive: true);
             }
 
             if (_settingsHostService.Settings.OcrModelKey == modelKey)
@@ -388,8 +262,7 @@ public sealed partial class PaddleOcrProvider
             OcrInferenceBackend.Cuda => PaddleDevice.Gpu(
                 initialMemoryMB: 1024,
                 deviceId: _runtimeState.ActiveCudaDeviceId),
-            OcrInferenceBackend.Cpu => PaddleDevice.Mkldnn(),
-            _ => throw new InvalidOperationException(_runtimeState.RuntimeLoadError ?? "Paddle runtime is unavailable.")
+            _ => PaddleDevice.Mkldnn()
         };
     }
 

@@ -358,8 +358,7 @@ public class SmartBpService : ISmartBpService, IGameDataRecognitionDebugState, I
         }
     }
 
-    private bool IsOcrReady() => Enum.GetValues<SmartBpOcrProviderKind>()
-        .Any(kind => _ocrService.GetProviderStatus(kind).IsReady);
+    private bool IsOcrReady() => _ocrService.GetProviderStatus(_ocrService.SelectedProvider).IsReady;
 
     private static PlayerData ToHunterData(IReadOnlyList<string> values) => new()
     {

@@ -2,14 +2,12 @@ extern alias smartbp;
 
 using System;
 using System.IO;
-using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Services;
@@ -41,8 +39,8 @@ public sealed class TesseractDataAssetManagerTest
     public async Task StatusReportsInstalledWhenBothFilesExist()
     {
         using var directory = new TemporaryDirectory();
-        await File.WriteAllBytesAsync(Path.Combine(directory.Path, "chi_sim.traineddata"), new byte[2048]);
-        await File.WriteAllBytesAsync(Path.Combine(directory.Path, "eng.traineddata"), new byte[2048]);
+        await File.WriteAllBytesAsync(Path.Combine(directory.Path, "chi_sim.traineddata"), [1]);
+        await File.WriteAllBytesAsync(Path.Combine(directory.Path, "eng.traineddata"), [1]);
         var manager = Create(directory.Path);
 
         var status = await manager.GetStatusAsync();
@@ -53,30 +51,10 @@ public sealed class TesseractDataAssetManagerTest
     }
 
     [Fact]
-    public async Task StatusRestoresAValidBackupAfterInterruptedLanguageReplacement()
-    {
-        using var directory = new TemporaryDirectory();
-        var destination = Path.Combine(directory.Path, "eng.traineddata");
-        var backup = destination + ".backup-interrupted";
-        var previousBytes = Enumerable.Repeat((byte)0x5A, 2048).ToArray();
-        await File.WriteAllBytesAsync(destination, [1]);
-        await File.WriteAllBytesAsync(backup, previousBytes);
-        var manager = Create(directory.Path, "eng");
-
-        var status = await manager.GetStatusAsync();
-
-        Assert.True(status.IsInstalled);
-        Assert.Equal(["eng"], status.InstalledLanguages);
-        Assert.Equal(previousBytes, await File.ReadAllBytesAsync(destination));
-        Assert.False(File.Exists(backup));
-        Assert.Single(Directory.EnumerateFiles(directory.Path, "eng.traineddata.corrupt-*"));
-    }
-
-    [Fact]
     public async Task StatusUsesConfiguredLanguagesInsteadOfHardcodedDefaults()
     {
         using var directory = new TemporaryDirectory();
-        await File.WriteAllBytesAsync(Path.Combine(directory.Path, "jpn.traineddata"), new byte[2048]);
+        await File.WriteAllBytesAsync(Path.Combine(directory.Path, "jpn.traineddata"), [1]);
         var manager = Create(directory.Path, "jpn");
 
         var status = await manager.GetStatusAsync();
@@ -134,17 +112,15 @@ public sealed class TesseractDataAssetManagerTest
     }
 
     [Fact]
-    public async Task InstallSelectedLanguagesClearsGithubMirrorCacheBeforeDownloadingRepairAssets()
+    public async Task InstallSelectedLanguagesClearsGithubMirrorCacheBeforeCheckingAssets()
     {
         using var directory = new TemporaryDirectory();
         await File.WriteAllBytesAsync(Path.Combine(directory.Path, "chi_sim.traineddata"), [1]);
         await File.WriteAllBytesAsync(Path.Combine(directory.Path, "eng.traineddata"), [1]);
         var resolver = new Mock<IGitHubDownloadUrlResolver>();
-        resolver.Setup(x => x.ResolveAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new InvalidOperationException("expected resolver failure"));
-        var manager = new TesseractDataAssetManager(new FakeStorageProvider(directory.Path), new FakeSettingsService(), resolver.Object, CreateDownloadService(), NullLogger<TesseractDataAssetManager>.Instance);
+        var manager = new TesseractDataAssetManager(new FakeStorageProvider(directory.Path), new FakeSettingsService(), resolver.Object, CreateDownloadService());
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => manager.InstallLanguagesAsync(["chi_sim", "eng"]));
+        await manager.InstallLanguagesAsync(["chi_sim", "eng"]);
 
         resolver.Verify(x => x.ResetCache(), Times.Once);
     }
@@ -156,7 +132,7 @@ public sealed class TesseractDataAssetManagerTest
         var resolver = new Mock<IGitHubDownloadUrlResolver>();
         resolver.Setup(x => x.ResolveAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("resolver boom"));
-        var manager = new TesseractDataAssetManager(new FakeStorageProvider(directory.Path), new FakeSettingsService(), resolver.Object, CreateDownloadService(), NullLogger<TesseractDataAssetManager>.Instance);
+        var manager = new TesseractDataAssetManager(new FakeStorageProvider(directory.Path), new FakeSettingsService(), resolver.Object, CreateDownloadService());
         SmartBpDownloadState? lastState = null;
         manager.StateChanged += (_, state) => lastState = state;
 
@@ -170,23 +146,21 @@ public sealed class TesseractDataAssetManagerTest
     }
 
     [Fact]
-    public async Task InstallSelectedLanguageRejectsTruncatedCandidateAndPreservesExistingData()
+    public async Task InstallSelectedLanguageCommitsDownloadedTemporaryFile()
     {
         using var directory = new TemporaryDirectory();
-        var previousBytes = Enumerable.Repeat((byte)0x5A, 2048).ToArray();
-        var destination = Path.Combine(directory.Path, "eng.traineddata");
-        await File.WriteAllBytesAsync(destination, previousBytes);
         var bytes = Encoding.UTF8.GetBytes("traineddata");
         using var server = new SingleResponseHttpServer(bytes);
         var resolver = new Mock<IGitHubDownloadUrlResolver>();
         resolver.Setup(x => x.ResolveAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(server.Url);
-        var manager = new TesseractDataAssetManager(new FakeStorageProvider(directory.Path), new FakeSettingsService(), resolver.Object, CreateDownloadService(), NullLogger<TesseractDataAssetManager>.Instance);
+        var manager = new TesseractDataAssetManager(new FakeStorageProvider(directory.Path), new FakeSettingsService(), resolver.Object, CreateDownloadService());
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => manager.InstallLanguagesAsync(["eng"]));
+        await manager.InstallLanguagesAsync(["eng"]);
 
+        var destination = Path.Combine(directory.Path, "eng.traineddata");
         Assert.True(File.Exists(destination));
-        Assert.Equal(previousBytes, await File.ReadAllBytesAsync(destination));
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(destination));
         Assert.False(File.Exists(destination + ".download"));
     }
 
@@ -196,8 +170,7 @@ public sealed class TesseractDataAssetManagerTest
             new FakeStorageProvider(path),
             new FakeSettingsService(languages),
             Mock.Of<IGitHubDownloadUrlResolver>(),
-            CreateDownloadService(),
-            NullLogger<TesseractDataAssetManager>.Instance);
+            CreateDownloadService());
     }
 
     private static IFileDownloadService CreateDownloadService()

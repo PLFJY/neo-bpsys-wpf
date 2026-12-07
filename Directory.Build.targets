@@ -1,29 +1,4 @@
 <Project>
-  <Target Name="GenerateSmartBpRuntimeAbiConstant"
-          BeforeTargets="CoreCompile"
-          Condition="$([System.String]::Copy('$(MSBuildProjectName)').StartsWith('neo-bpsys-wpf.Core'))">
-    <Error Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(SmartBpRuntimeAbiVersion)', '^[1-9][0-9]*$')) != 'True'"
-           Text="SmartBpRuntimeAbiVersion must be set to a positive integer." />
-    <PropertyGroup>
-      <_SmartBpAbiSource>$(IntermediateOutputPath)SmartBpRuntimeAbiVersion.g.cs</_SmartBpAbiSource>
-    </PropertyGroup>
-    <ItemGroup>
-      <_SmartBpAbiSourceLine Include="namespace neo_bpsys_wpf.Core.Models.SmartBpModule%3B" />
-      <_SmartBpAbiSourceLine Include="public static partial class SmartBpModuleConstants" />
-      <_SmartBpAbiSourceLine Include="{" />
-      <_SmartBpAbiSourceLine Include="    /// &lt;summary&gt;本应用构建所期望的运行时 ABI 版本。&lt;/summary&gt;" />
-      <_SmartBpAbiSourceLine Include="    public const int RuntimeAbiVersion = $(SmartBpRuntimeAbiVersion)%3B" />
-      <_SmartBpAbiSourceLine Include="}" />
-    </ItemGroup>
-    <WriteLinesToFile File="$(_SmartBpAbiSource)"
-                      Overwrite="true"
-                      Lines="@(_SmartBpAbiSourceLine)" />
-    <ItemGroup>
-      <Compile Remove="$(_SmartBpAbiSource)" />
-      <Compile Include="$(_SmartBpAbiSource)" />
-    </ItemGroup>
-  </Target>
-
   <Target Name="GenerateSmartBpComponentManifest"
           BeforeTargets="AssignTargetPaths"
           Condition="$([System.String]::Copy('$(MSBuildProjectName)').StartsWith('neo-bpsys-wpf.SmartBp.Module'))">
@@ -34,7 +9,7 @@
       <_SmartBpVersionedManifestLines Include="@(_SmartBpComponentManifestLines-&gt;Replace('@@SmartBpModuleVersion@@','$(SmartBpModuleVersion)'))" />
     </ItemGroup>
     <WriteLinesToFile File="$(IntermediateOutputPath)component.json"
-                      Lines="@(_SmartBpVersionedManifestLines-&gt;Replace('@@SmartBpRuntimeAbiVersion@@','$(SmartBpRuntimeAbiVersion)'))"
+                      Lines="@(_SmartBpVersionedManifestLines-&gt;Replace('@@SmartBpRuntimeAbiVersion@@','1'))"
                       Overwrite="true" />
     <ItemGroup>
       <Content Remove="$(IntermediateOutputPath)component.json" />

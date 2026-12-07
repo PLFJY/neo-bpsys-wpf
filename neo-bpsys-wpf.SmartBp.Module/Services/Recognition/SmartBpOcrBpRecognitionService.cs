@@ -27,20 +27,11 @@ internal sealed class SmartBpOcrBpRecognitionService(
         CancellationToken cancellationToken = default)
     {
         var diagnostics = new List<string>();
-        diagnostics.Add($"OCR provider preferred: {ocr.SelectedProvider}; actual=pending; fallback=pending.");
+        diagnostics.Add($"OCR provider selected: {ocr.SelectedProvider}; fallback=false.");
         var requestedRegions = BuildRequestedRegions(request);
         var regionTexts = settings.Settings.UseOcrContactSheet
             ? await RecognizeContactSheetAsync(frame, requestedRegions, diagnostics, cancellationToken).ConfigureAwait(false)
             : await RecognizePerRegionAsync(frame, requestedRegions, diagnostics, cancellationToken).ConfigureAwait(false);
-        var providersUsed = regionTexts
-            .SelectMany(item => item.Lines.Select(line => line.Provider).Append(item.Provider))
-            .Where(provider => !string.IsNullOrWhiteSpace(provider))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-        var actualProviders = providersUsed.Length > 0
-            ? string.Join(", ", providersUsed)
-            : "Unavailable";
-        diagnostics[0] = $"OCR provider preferred: {ocr.SelectedProvider}; actual={actualProviders}; fallback={string.Join(",", providersUsed).Split(',', StringSplitOptions.RemoveEmptyEntries).Any(provider => !string.Equals(provider.Trim(), ocr.SelectedProvider.ToString(), StringComparison.OrdinalIgnoreCase))}.";
 
         var dimensions = await GetRegionDimensionsAsync(frame, requestedRegions, cancellationToken).ConfigureAwait(false);
         var phaseLines = regionTexts.FirstOrDefault(item => item.Region == SmartBpRecognitionRegion.PhaseTop)?.Lines ?? [];
@@ -188,12 +179,7 @@ internal sealed class SmartBpOcrBpRecognitionService(
             diagnostics.Add($"provider={result.Provider ?? ocr.SelectedProvider.ToString()}; line_count={result.Lines.Count}; OCR contact sheet regions=[{string.Join(", ", requestedRegions.Select(ToRegionId))}], unmapped={unmapped}.");
             foreach (var region in sheet.Regions.Where(region => region.Region is SmartBpRecognitionRegion.TopCenterStatus or SmartBpRecognitionRegion.TopLeftStatus))
                 AddStatusCropDiagnostics(diagnostics, cropper.CropWithInfo(frame, region.Region));
-            return grouped.Select(item => new SmartBpOcrRegionText
-            {
-                Region = item.Region,
-                Lines = item.Lines,
-                Provider = result.Provider
-            }).ToArray();
+            return grouped;
         }, cancellationToken).ConfigureAwait(false);
     }
 
@@ -212,12 +198,11 @@ internal sealed class SmartBpOcrBpRecognitionService(
                 var crop = cropper.CropWithInfo(frame, region);
                 using var raw = BitmapSourceConverter.ToMat(crop.Image);
                 using var bgr = ToBgr(raw);
-                var block = ocr.RecognizeTextLines(bgr);
-                var result = block.Lines;
+                var result = ocr.RecognizeTextLines(bgr).Lines;
                 if (region is SmartBpRecognitionRegion.TopCenterStatus or SmartBpRecognitionRegion.TopLeftStatus)
                     AddStatusCropDiagnostics(diagnostics, crop);
-                diagnostics.Add($"provider={block.Provider ?? "Unavailable"}; line_count={result.Count}; OCR per-region fallback={ToRegionId(region)}.");
-                groups.Add(new() { Region = region, Lines = result, Provider = block.Provider });
+                diagnostics.Add($"provider={ocr.SelectedProvider}; line_count={result.Count}; OCR per-region fallback={ToRegionId(region)}.");
+                groups.Add(new() { Region = region, Lines = result });
             }
 
             return (IReadOnlyList<SmartBpOcrRegionText>)groups;

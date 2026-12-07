@@ -85,10 +85,6 @@ public interface IRapidOcrModelAssetManager
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>安装路径。</returns>
     Task<RapidOcrInstalledPaths> GetInstalledPathsAsync(CancellationToken cancellationToken = default);
-    /// <summary>登记当前进程正在使用的模型，阻止更新或删除覆盖活动 ONNX 会话。</summary>
-    /// <param name="profileId">正在使用的配置档标识。</param>
-    /// <returns>释放后允许更新或删除模型的使用租约。</returns>
-    IDisposable AcquireModelUse(string profileId);
 }
 
 /// <summary>持久化识别设置。</summary>

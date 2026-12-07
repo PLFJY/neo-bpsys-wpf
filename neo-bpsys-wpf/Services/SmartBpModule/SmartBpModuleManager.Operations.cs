@@ -1,9 +1,9 @@
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 using System.Security.Cryptography;
 using System.Net.Http;
-using System.Reflection;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -102,13 +102,6 @@ public sealed partial class SmartBpModuleManager
             return false;
         }
 
-        if (HasReparsePointInPath(moduleRoot) || ContainsReparsePoint(moduleRoot))
-        {
-            error = "Module directory contains a junction, symbolic link, or other reparse point.";
-            _logger.LogWarning("SmartBP module validation rejected a path alias. ModuleRoot={ModuleRoot}", moduleRoot);
-            return false;
-        }
-
         var entryAssembly = Path.Combine(moduleRoot, SmartBpModuleConstants.EntryAssemblyName);
         if (!File.Exists(entryAssembly) || new FileInfo(entryAssembly).Length == 0)
         {
@@ -138,33 +131,6 @@ public sealed partial class SmartBpModuleManager
         {
             error = "ComponentId mismatch.";
             _logger.LogDebug("SmartBP module directory validation failed: {Error} ComponentPath={ComponentPath}", error, componentPath);
-            return false;
-        }
-
-        if (string.IsNullOrWhiteSpace(manifest.ModuleVersion) ||
-            !Version.TryParse(manifest.ModuleVersion.Replace('-', '.'), out _))
-        {
-            error = "ModuleVersion is missing or malformed.";
-            _logger.LogWarning("SmartBP module manifest has an invalid module version. ModuleRoot={ModuleRoot}, ModuleVersion={ModuleVersion}", moduleRoot, manifest.ModuleVersion);
-            return false;
-        }
-
-        if (!string.Equals(manifest.EntryAssembly, SmartBpModuleConstants.EntryAssemblyName, StringComparison.Ordinal) ||
-            !string.Equals(manifest.EntryType, "neo_bpsys_wpf.SmartBp.Module.SmartBpModuleEntryPoint", StringComparison.Ordinal))
-        {
-            error = "Module entry assembly or entry type does not match the SmartBP host contract.";
-            _logger.LogWarning(
-                "SmartBP module entry metadata does not match the host contract. ModuleRoot={ModuleRoot}, EntryAssembly={EntryAssembly}, EntryType={EntryType}",
-                moduleRoot,
-                manifest.EntryAssembly,
-                manifest.EntryType);
-            return false;
-        }
-
-        if (!Environment.Is64BitProcess || RuntimeInformation.ProcessArchitecture != Architecture.X64)
-        {
-            error = "The current process architecture is not supported by the win-x64 SmartBP module.";
-            _logger.LogWarning("SmartBP module architecture mismatch. ProcessArchitecture={ProcessArchitecture}, Is64BitProcess={Is64BitProcess}, ModuleRoot={ModuleRoot}", RuntimeInformation.ProcessArchitecture, Environment.Is64BitProcess, moduleRoot);
             return false;
         }
 
@@ -208,52 +174,20 @@ public sealed partial class SmartBpModuleManager
         if (string.IsNullOrWhiteSpace(path))
             return true;
 
-        try
-        {
-            var full = NormalizePath(path);
-            var root = Path.GetPathRoot(full);
-            if (string.Equals(full, root, StringComparison.OrdinalIgnoreCase))
-                return true;
-
-            var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            var blocked = new[]
-            {
-                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-                Environment.GetFolderPath(Environment.SpecialFolder.Windows),
-                Environment.SystemDirectory,
-                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-                AppContext.BaseDirectory,
-                AppConstants.AppDataPath,
-                AppConstants.AppTempPath,
-                Path.GetTempPath(),
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)
-            }.Where(value => !string.IsNullOrWhiteSpace(value)).ToArray();
-
-            if (blocked.Any(value => IsSameOrChildPath(full, value)))
-                return true;
-
-            // A selected root must not contain a protected application/data directory.
-            if (blocked.Any(value => IsSameOrChildPath(value, full)))
-                return true;
-
-            // The profile itself and its parent (for example C:\Users) are not module roots.
-            if (!string.IsNullOrWhiteSpace(userProfile) && IsSameOrChildPath(userProfile, full))
-                return true;
-
-            if (!string.IsNullOrWhiteSpace(localAppData) &&
-                (string.Equals(full, NormalizePath(localAppData), StringComparison.OrdinalIgnoreCase) ||
-                 IsSameOrChildPath(localAppData, full)))
-                return true;
-
-            // Read-only path inspection: don't create folders or temporary files while a user edits the textbox.
-            return HasReparsePointInPath(full);
-        }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException or UnauthorizedAccessException)
-        {
+        var full = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var root = Path.GetPathRoot(full)?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (string.Equals(full, root, StringComparison.OrdinalIgnoreCase))
             return true;
-        }
+
+        var blocked = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            Environment.SystemDirectory
+        };
+        return blocked.Any(b => !string.IsNullOrWhiteSpace(b) && IsSameOrChildPath(full, b)) ||
+               !HasWriteAccess(full);
     }
 
     /// <summary>
@@ -271,12 +205,12 @@ public sealed partial class SmartBpModuleManager
     /// 获取当前应用发布标签对应的 SmartBP 模块 manifest。
     /// </summary>
     /// <returns>要求的模块清单；离线、不可用或不需要时返回 <see langword="null"/>。</returns>
-    public async Task<SmartBpModuleManifest?> TryFetchRequiredModuleManifestAsync(CancellationToken cancellationToken = default)
+    public async Task<SmartBpModuleManifest?> TryFetchRequiredModuleManifestAsync()
     {
         if (IsDebugBuild() || IsPreviewBuild())
             return null;
 
-        return await TryFetchCurrentTagManifestAsync(cancellationToken);
+        return await TryFetchCurrentTagManifestAsync();
     }
 
     /// <summary>

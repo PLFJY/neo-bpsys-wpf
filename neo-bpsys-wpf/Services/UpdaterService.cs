@@ -122,7 +122,7 @@ public class UpdaterService : IUpdaterService
         }
 
         var releaseTag = NewVersionInfo.TagName;
-        var sources = AppUpdateAssetSourceRouter.BuildCandidates(
+        var sources = ReleaseAssetUrlBuilder.BuildAppUpdateCandidates(
             releaseTag,
             mirror,
             _settingsHostService.Settings.CultureInfo.Name);
@@ -160,7 +160,7 @@ public class UpdaterService : IUpdaterService
     }
 
     private async Task DownloadUpdateFilesAsync(
-        IReadOnlyList<AppUpdateAssetSource> sources,
+        IReadOnlyList<ReleaseAssetUrlBuilder.AppUpdateAssetSource> sources,
         string releaseTag,
         CancellationToken cancellationToken)
     {
@@ -619,7 +619,7 @@ public class UpdaterService : IUpdaterService
         CleanupResidualUpdateFile(InstallerSha256FileName);
     }
 
-    private static string GetUpdateSourceDirectory(AppUpdateAssetSource source)
+    private static string GetUpdateSourceDirectory(ReleaseAssetUrlBuilder.AppUpdateAssetSource source)
     {
         var identity = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(source.Identity))).ToLowerInvariant();
         return Path.Combine(Path.GetTempPath(), "neo-bpsys-update", "partials", identity);

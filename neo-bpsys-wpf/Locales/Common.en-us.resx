@@ -237,7 +237,4 @@
   <data name="ResumeDownload" xml:space="preserve">
     <value>Resume download</value>
   </data>
-  <data name="SmartBpLifecycleLockBusy" xml:space="preserve">
-    <value>SmartBP module files are in use by another app or installer. Close it and try again.</value>
-  </data>
 </root>

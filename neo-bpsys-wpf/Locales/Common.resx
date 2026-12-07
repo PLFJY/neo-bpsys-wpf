@@ -251,7 +251,4 @@
   <data name="ResumeDownload" xml:space="preserve">
     <value>继续下载</value>
   </data>
-  <data name="SmartBpLifecycleLockBusy" xml:space="preserve">
-    <value>SmartBP 模块目录正在被另一个应用或安装器使用，请关闭该程序后重试。</value>
-  </data>
 </root>

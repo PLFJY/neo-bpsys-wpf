@@ -1,11 +1,5 @@
 ; SmartBP full installer.
 
-#include "SmartBpManagedAssetDefines.generated.issinc"
-
-#ifndef SmartBpModuleArchiveSize
-#define SmartBpModuleArchiveSize 0
-#endif
-
 #define MyAppName "neo-bpsys-wpf"
 #define AppExePath "..\build\neo-bpsys-wpf\neo-bpsys-wpf.exe"
 #define MyAppVersion GetVersionNumbersString(AppExePath)
@@ -26,7 +20,6 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}
-AppMutex={#MyAppName}
 DefaultDirName={autopf}\{#MyAppName}
 UninstallDisplayIcon={app}\{#MyAppExeName}
 DisableWelcomePage=no
@@ -48,16 +41,8 @@ Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.i
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
-chinesesimplified.SmartBpUnsafePath=该路径不适合作为 SmartBP 模块目录。请选择独立的用户目录。
-english.SmartBpUnsafePath=This path is not suitable for SmartBP. Choose a separate user directory.
-chinesesimplified.SmartBpTargetUnowned=目标目录非空且无法确认属于 SmartBP。请选择新的空目录，或选择已有的 SmartBP 模块目录。
-english.SmartBpTargetUnowned=The target is non-empty and cannot be confirmed as a SmartBP module directory. Choose a new empty directory or an existing SmartBP module directory.
-chinesesimplified.UserDataCurrentAccount=是否删除当前 Windows 账户的用户数据？(包括日志、自定义 UI、设置、插件、SmartBP OCR 模型和 Runtime)
-english.UserDataCurrentAccount=Delete this Windows account's user data? (including logs, custom UI, settings, plugins, SmartBP OCR models and runtimes)
-chinesesimplified.SmartBpTargetSpaceUnknown=无法检查模块目标卷的可用空间。请检查目标磁盘后重试。
-english.SmartBpTargetSpaceUnknown=Could not check free space on the SmartBP target volume. Check the target drive and try again.
-chinesesimplified.SmartBpTargetSpaceInsufficient=模块目标卷空间不足。目标：%1；需要约 %2 字节；当前可用 %3 字节。
-english.SmartBpTargetSpaceInsufficient=The SmartBP target volume does not have enough free space. Target: %1; required: about %2 bytes; available: %3 bytes.
+chinesesimplified.DeleteSmartBpModule=是否删除独立 SmartBP 模块？选择“否”会保留模块供其他安装实例继续使用。
+english.DeleteSmartBpModule=Delete the independent SmartBP module? Choose No to keep it available to other app instances.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkablealone
@@ -65,10 +50,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "..\build\neo-bpsys-wpf\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 ; CUDA 依赖和下载缓存归模块管理，完整安装包更新也不能覆盖已下载的文件。
-Source: "..\build\neo-bpsys-wpf\*"; DestDir: "{app}"; Excludes: "{#SmartBpManagedAssetExcludes}"; Flags: ignoreversion recursesubdirs createallsubdirs
-; Put the module archive on the selected module volume so C:\TEMP does not need space for the full archive.
-Source: "..\build\SmartBpModule.7z"; DestDir: "{code:GetSmartBpInstallerStagingDir}"; Flags: ignoreversion
-Source: "..\build\SmartBpModuleManifest.json"; DestDir: "{code:GetSmartBpInstallerStagingDir}"; Flags: ignoreversion
+Source: "..\build\neo-bpsys-wpf\*"; DestDir: "{app}"; Excludes: "Runtime\Paddle\cuda,Runtime\Paddle\Dependencies,Runtime\Paddle\Downloads,PaddleRuntimeDownload"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\build\SmartBpModule.7z"; DestDir: "{tmp}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 ; Dependency installer is included; InitializeSetup skips it only under Wine.
@@ -77,24 +60,11 @@ Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 [Code]
 
 var
-  SmartBpInstallExitCode: Integer;
   SmartBpDirPage: TInputDirWizardPage;
   SmartBpDirPageCreated: Boolean;
   SmartBpModuleDirValue: string;
-  SmartBpInstallerStagingDir: string;
 
 function TryReadSmartBpModuleRootFromState(var ModuleRoot: string): Boolean; forward;
-function SmartBpIsUnsafeModulePath(Value, AppDir: string): Boolean; forward;
-function SmartBpIsSafeInstallTarget(Value, AppDir: string): Boolean; forward;
-function GetSmartBpInstallerStagingDir(Param: string): string; forward;
-function SmartBpPathHasReparsePoint(Value: string): Boolean; forward;
-function SmartBpDirectoryIsEmpty(ModuleRoot: string): Boolean; forward;
-function SmartBpAcquireModuleLifecycleMutex(var MutexHandle: LongWord): Boolean; forward;
-procedure SmartBpReleaseModuleLifecycleMutex(var MutexHandle: LongWord); forward;
-procedure SmartBpRemoveOwnedModuleFiles(ModuleRoot: string; DeleteUserAssets: Boolean); forward;
-procedure SmartBpDeleteKnownCurrentAccountData(); forward;
-function GetCurrentProcessId(): LongWord; external 'GetCurrentProcessId@kernel32.dll stdcall';
-function GetTickCount(): LongWord; external 'GetTickCount@kernel32.dll stdcall';
 
 function IsWine: Boolean;
 begin
@@ -115,58 +85,62 @@ begin
   Result := (NormalParent <> '\') and (Pos(NormalParent, NormalChild) = 1);
 end;
 
-function IsUnsafeSmartBpPath(Value: string): Boolean;
+function IsWritableDirectory(Value: string): Boolean;
+var
+  Full, ProbePath: string;
 begin
-  Result := SmartBpIsUnsafeModulePath(Value, WizardDirValue);
+  Result := False;
+  Full := RemoveBackslash(ExpandConstant(Value));
+  if not ForceDirectories(Full) then
+    exit;
+
+  ProbePath := AddBackslash(Full) + '.smartbp-write-test.tmp';
+  if SaveStringToFile(ProbePath, 'test', False) then
+  begin
+    DeleteFile(ProbePath);
+    Result := True;
+  end;
 end;
 
-function SmartBpEstimateDirectorySize(CurrentPath: string): Int64;
+function IsUnsafeSmartBpPath(Value: string): Boolean;
 var
-  FindRec: TFindRec;
-  EntryPath: string;
+  Full, Root, ProgramFiles, ProgramFilesX86, WindowsDir, SystemDir, AppDir: string;
 begin
-  Result := 0;
-  if not DirExists(CurrentPath) then
-    exit;
-  if SmartBpPathHasReparsePoint(CurrentPath) then
-    RaiseException('Cannot estimate existing SmartBP target size because it contains a reparse point.');
-  if not FindFirst(AddBackslash(CurrentPath) + '*', FindRec) then
-    exit;
-  try
-    repeat
-      if (FindRec.Name <> '.') and (FindRec.Name <> '..') then
-      begin
-        EntryPath := AddBackslash(CurrentPath) + FindRec.Name;
-        if (FindRec.Attributes and $400) <> 0 then
-          RaiseException('Cannot estimate existing SmartBP target size because it contains a reparse point: ' + EntryPath)
-        else if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
-          Result := Result + SmartBpEstimateDirectorySize(EntryPath)
-        else
-          Result := Result + (Int64(FindRec.SizeHigh) shl 32) + Int64(FindRec.SizeLow);
-      end;
-    until not FindNext(FindRec);
-  finally
-    FindClose(FindRec);
-  end;
+  Full := RemoveBackslash(ExpandConstant(Value));
+  Root := RemoveBackslash(ExtractFileDrive(Full) + '\');
+  ProgramFiles := RemoveBackslash(ExpandConstant('{autopf}'));
+  ProgramFilesX86 := RemoveBackslash(ExpandConstant('{commonpf32}'));
+  WindowsDir := RemoveBackslash(ExpandConstant('{win}'));
+  SystemDir := RemoveBackslash(ExpandConstant('{sys}'));
+  AppDir := RemoveBackslash(WizardDirValue);
+
+  Result :=
+    (CompareText(Full, Root) = 0) or
+    IsSameOrChildPath(Full, ProgramFiles) or
+    IsSameOrChildPath(Full, ProgramFilesX86) or
+    IsSameOrChildPath(Full, WindowsDir) or
+    IsSameOrChildPath(Full, SystemDir) or
+    ((IsSameOrChildPath(Full, AppDir)) and (IsSameOrChildPath(AppDir, ProgramFiles) or (not IsWritableDirectory(AppDir)))) or
+    (not IsWritableDirectory(Full));
 end;
 
 // 软件更新默认沿用宿主记录的模块根目录，保留该位置的 CUDA 依赖。
 function GetInitialSmartBpModuleDir(): string;
 var
   ExistingRoot: string;
-  RequestedRoot: string;
 begin
-  RequestedRoot := ExpandConstant('{param:SMARTBPMODULEDIR|}');
-  if RequestedRoot <> '' then
-  begin
-    Result := ExpandFileName(RequestedRoot);
-    exit;
-  end;
-
   if TryReadSmartBpModuleRootFromState(ExistingRoot) then
   begin
-    if not IsUnsafeSmartBpPath(ExistingRoot) and
-       SmartBpIsSafeInstallTarget(ExistingRoot, WizardDirValue) then
+    if DirExists(ExistingRoot) and (not IsUnsafeSmartBpPath(ExistingRoot)) then
+    begin
+      Result := ExistingRoot;
+      exit;
+    end;
+  end;
+
+  if RegQueryStringValue(HKCU, 'Software\neo-bpsys-wpf\SmartBpModule', 'ModuleRoot', ExistingRoot) then
+  begin
+    if DirExists(ExistingRoot) and (not IsUnsafeSmartBpPath(ExistingRoot)) then
     begin
       Result := ExistingRoot;
       exit;
@@ -203,7 +177,7 @@ begin
       wpSelectDir,
       'SmartBP 模块安装位置',
       '选择 SmartBP 模块安装目录',
-      '请选择独立的用户目录。不要选择已有其他文件的目录、Program Files、Windows、System32 或磁盘根目录。',
+      '请选择一个可写的用户目录。不要选择 Program Files、Windows、System32 或磁盘根目录。',
       False,
       '');
     SmartBpDirPage.Add('');
@@ -221,121 +195,14 @@ begin
   begin
     if IsUnsafeSmartBpPath(SmartBpDirPage.Values[0]) then
     begin
-      MsgBox(CustomMessage('SmartBpUnsafePath'), mbError, MB_OK);
-      Result := False;
-    end
-    else if not SmartBpIsSafeInstallTarget(SmartBpDirPage.Values[0], WizardDirValue) then
-    begin
-      MsgBox(CustomMessage('SmartBpTargetUnowned'), mbError, MB_OK);
+      MsgBox('该路径不适合安装 SmartBP 模块，请选择可写的用户目录。', mbError, MB_OK);
       Result := False;
     end;
   end;
-end;
-
-function PrepareToInstall(var NeedsRestart: Boolean): string;
-var
-  StagingDir, TargetRoot: string;
-  FreeBytes, TotalBytes, RequiredBytes: Int64;
-  ExistingTargetBytes: Int64;
-begin
-  Result := '';
-  if IsUnsafeSmartBpPath(GetSmartBpModuleDir('')) then
-    Result := CustomMessage('SmartBpUnsafePath')
-  else if not SmartBpIsSafeInstallTarget(GetSmartBpModuleDir(''), WizardDirValue) then
-    Result := CustomMessage('SmartBpTargetUnowned');
-  if Result <> '' then
-    exit;
-
-  TargetRoot := ExpandFileName(GetSmartBpModuleDir(''));
-  StagingDir := GetSmartBpInstallerStagingDir('');
-  if {#SmartBpModuleArchiveSize} <= 0 then
-  begin
-    Result := CustomMessage('SmartBpTargetSpaceUnknown');
-    exit;
-  end;
-  { One installer staging archive plus cache, extraction, candidate and rollback room. }
-  ExistingTargetBytes := SmartBpEstimateDirectorySize(TargetRoot);
-  RequiredBytes := ({#SmartBpModuleArchiveSize} * 6) + ExistingTargetBytes + 256 * 1024 * 1024;
-  if not GetSpaceOnDisk64(ExtractFileDir(StagingDir), FreeBytes, TotalBytes) then
-    Result := CustomMessage('SmartBpTargetSpaceUnknown')
-  else if FreeBytes < RequiredBytes then
-    Result := FmtMessage(CustomMessage('SmartBpTargetSpaceInsufficient'), [TargetRoot, IntToStr(RequiredBytes), IntToStr(FreeBytes)]);
-end;
-
-function GetSmartBpInstallerStagingDir(Param: string): string;
-var
-  TargetRoot, ParentPath, MarkerPath, MarkerText: string;
-begin
-  if SmartBpInstallerStagingDir = '' then
-  begin
-    TargetRoot := RemoveBackslash(ExpandFileName(GetSmartBpModuleDir('')));
-    ParentPath := ExtractFileDir(TargetRoot);
-    if (TargetRoot = '') or (ParentPath = '') then
-      RaiseException('Cannot create a target-volume staging directory for the Full Installer.');
-    SmartBpInstallerStagingDir := AddBackslash(ParentPath) + '.' + ExtractFileName(TargetRoot) +
-      '.smartbp-full-' + GetDateTimeString('yyyymmddhhnnss', '-', ':') + '-' +
-      IntToStr(Int64(GetCurrentProcessId())) + '-' + IntToStr(Int64(GetTickCount()));
-    if FileOrDirExists(SmartBpInstallerStagingDir) or not ForceDirectories(SmartBpInstallerStagingDir) then
-      RaiseException('Cannot create the Full Installer staging directory on the selected module volume.');
-    MarkerPath := AddBackslash(SmartBpInstallerStagingDir) + '.smartbp-full-installer-stage';
-    MarkerText := 'SmartBpFullInstallerStage=v1'#10 + 'Target=' + TargetRoot;
-    if not SaveStringToFile(MarkerPath, Utf8Encode(MarkerText), False) then
-      RaiseException('Cannot mark the Full Installer staging directory as installer-owned.');
-    Log('Created target-volume Full Installer staging directory: ' + SmartBpInstallerStagingDir);
-  end;
-  Result := SmartBpInstallerStagingDir;
-end;
-
-procedure CleanupSmartBpInstallerStaging();
-var
-  MarkerPath, MarkerText, TargetRoot, Path: string;
-  MarkerBytes: AnsiString;
-  I: Integer;
-  Files: TStringList;
-begin
-  if (SmartBpInstallerStagingDir = '') or not DirExists(SmartBpInstallerStagingDir) or
-     SmartBpPathHasReparsePoint(SmartBpInstallerStagingDir) then
-    exit;
-  TargetRoot := RemoveBackslash(ExpandFileName(GetSmartBpModuleDir('')));
-  MarkerPath := AddBackslash(SmartBpInstallerStagingDir) + '.smartbp-full-installer-stage';
-  MarkerText := 'SmartBpFullInstallerStage=v1'#10 + 'Target=' + TargetRoot;
-  if not LoadStringFromFile(MarkerPath, MarkerBytes) or (MarkerBytes <> Utf8Encode(MarkerText)) then
-  begin
-    Log('Preserved Full Installer staging directory because its ownership marker did not match: ' + SmartBpInstallerStagingDir);
-    exit;
-  end;
-
-  Files := TStringList.Create;
-  try
-    Files.Add('SmartBpModule.7z');
-    Files.Add('SmartBpModuleManifest.json');
-    for I := 0 to Files.Count - 1 do
-    begin
-      Path := AddBackslash(SmartBpInstallerStagingDir) + Files[I];
-      if FileExists(Path) and not SmartBpPathHasReparsePoint(Path) then
-        DeleteFile(Path);
-    end;
-    if not FileExists(AddBackslash(SmartBpInstallerStagingDir) + 'SmartBpModule.7z') and
-       not FileExists(AddBackslash(SmartBpInstallerStagingDir) + 'SmartBpModuleManifest.json') then
-      DeleteFile(MarkerPath);
-    if SmartBpDirectoryIsEmpty(SmartBpInstallerStagingDir) then
-      RemoveDir(SmartBpInstallerStagingDir)
-    else
-      Log('Preserved unexpected files in Full Installer staging directory: ' + SmartBpInstallerStagingDir);
-  finally
-    Files.Free;
-  end;
-end;
-
-procedure DeinitializeSetup();
-begin
-  if SmartBpInstallExitCode = 0 then
-    CleanupSmartBpInstallerStaging();
 end;
 
 function InitializeSetup: Boolean;
 begin
-  SmartBpInstallerStagingDir := '';
   SmartBpModuleDirValue := GetDefaultSmartBpModuleDir();
   if IsWine then
     Log('Wine environment detected: skipping dependency installation. SmartBP module dir=' + SmartBpModuleDirValue)
@@ -347,8 +214,33 @@ begin
 end;
 
 function IsUnsafeSmartBpModuleDeletePath(Value: string): Boolean;
+var
+  Full, Root, Drive, ProgramFiles, ProgramFilesX86, WindowsDir, SystemDir, AppDir, UserAppData: string;
 begin
-  Result := SmartBpIsUnsafeModulePath(ExpandFileName(ExpandConstant(Value)), ExpandConstant('{app}'));
+  Full := RemoveBackslash(ExpandConstant(Value));
+  Drive := ExtractFileDrive(Full);
+  if (Full = '') or (Drive = '') then
+  begin
+    Result := True;
+    exit;
+  end;
+
+  Root := RemoveBackslash(Drive + '\');
+  ProgramFiles := RemoveBackslash(ExpandConstant('{autopf}'));
+  ProgramFilesX86 := RemoveBackslash(ExpandConstant('{commonpf32}'));
+  WindowsDir := RemoveBackslash(ExpandConstant('{win}'));
+  SystemDir := RemoveBackslash(ExpandConstant('{sys}'));
+  AppDir := RemoveBackslash(ExpandConstant('{app}'));
+  UserAppData := RemoveBackslash(ExpandConstant('{userappdata}\neo-bpsys-wpf'));
+
+  Result :=
+    (CompareText(Full, Root) = 0) or
+    (CompareText(Full, AppDir) = 0) or
+    (CompareText(Full, UserAppData) = 0) or
+    IsSameOrChildPath(Full, ProgramFiles) or
+    IsSameOrChildPath(Full, ProgramFilesX86) or
+    IsSameOrChildPath(Full, WindowsDir) or
+    IsSameOrChildPath(Full, SystemDir);
 end;
 
 function ExtractJsonStringValue(Json: string; Name: string): string;
@@ -444,96 +336,6 @@ begin
   end;
 end;
 
-function TryExtractJsonRawValue(Json, Name: string; var RawValue: string): Boolean;
-var
-  Key, Tail, Ch: string;
-  KeyPos, ColonPos, StartPos, I, Depth: Integer;
-  InString, Escaped: Boolean;
-begin
-  Result := False;
-  RawValue := '';
-  Key := '"' + Name + '"';
-  KeyPos := Pos(Key, Json);
-  if KeyPos = 0 then
-    exit;
-  Tail := Copy(Json, KeyPos + Length(Key), Length(Json));
-  ColonPos := Pos(':', Tail);
-  if ColonPos = 0 then
-    exit;
-  StartPos := KeyPos + Length(Key) + ColonPos;
-  while (StartPos <= Length(Json)) and ((Json[StartPos] = ' ') or (Json[StartPos] = #9) or
-         (Json[StartPos] = #10) or (Json[StartPos] = #13)) do
-    StartPos := StartPos + 1;
-  if StartPos > Length(Json) then
-    exit;
-
-  Ch := Json[StartPos];
-  if Ch = '"' then
-  begin
-    I := StartPos + 1;
-    Escaped := False;
-    while I <= Length(Json) do
-    begin
-      Ch := Json[I];
-      if Escaped then
-        Escaped := False
-      else if Ch = '\' then
-        Escaped := True
-      else if Ch = '"' then
-      begin
-        RawValue := Copy(Json, StartPos, I - StartPos + 1);
-        Result := True;
-        exit;
-      end;
-      I := I + 1;
-    end;
-    exit;
-  end;
-
-  if (Ch = '{') or (Ch = '[') then
-  begin
-    Depth := 0;
-    InString := False;
-    Escaped := False;
-    for I := StartPos to Length(Json) do
-    begin
-      Ch := Json[I];
-      if InString then
-      begin
-        if Escaped then
-          Escaped := False
-        else if Ch = '\' then
-          Escaped := True
-        else if Ch = '"' then
-          InString := False;
-      end
-      else if Ch = '"' then
-        InString := True
-      else if (Ch = '{') or (Ch = '[') then
-        Depth := Depth + 1
-      else if (Ch = '}') or (Ch = ']') then
-      begin
-        Depth := Depth - 1;
-        if Depth = 0 then
-        begin
-          RawValue := Copy(Json, StartPos, I - StartPos + 1);
-          Result := True;
-          exit;
-        end;
-      end;
-    end;
-    exit;
-  end;
-
-  I := StartPos;
-  while (I <= Length(Json)) and (Json[I] <> ',') and (Json[I] <> '}') and (Json[I] <> ']') do
-    I := I + 1;
-  RawValue := Trim(Copy(Json, StartPos, I - StartPos));
-  Result := RawValue <> '';
-end;
-
-#include "SmartBpModuleOwnership.issinc"
-
 function TryReadSmartBpModuleRootFromState(var ModuleRoot: string): Boolean;
 var
   StatePath: string;
@@ -548,7 +350,7 @@ begin
   Result := ModuleRoot <> '';
 end;
 
-procedure DeleteSmartBpModuleDirectory(ModuleRoot: string; DeleteUserAssets: Boolean);
+procedure DeleteSmartBpModuleDirectory(ModuleRoot: string);
 begin
   if ModuleRoot = '' then
     exit;
@@ -560,99 +362,63 @@ begin
   end;
 
   if DirExists(ModuleRoot) then
-    SmartBpRemoveOwnedModuleFiles(ModuleRoot, DeleteUserAssets);
+  begin
+    Log('Deleting SmartBP module directory during uninstall: ' + ModuleRoot);
+    DelTree(ModuleRoot, True, True, True);
+  end;
 end;
 
-procedure DeleteSmartBpModuleOnUninstall(DeleteUserAssets: Boolean);
+procedure DeleteSmartBpModuleOnUninstall();
 var
-  ModuleRoot, RegistryRoot: string;
+  ModuleRoot: string;
 begin
-  Log('SmartBP uninstall identity: User=' + GetUserNameString + ', UserAppData=' + ExpandConstant('{userappdata}'));
-  if TryReadSmartBpModuleRootFromState(ModuleRoot) then
-  begin
-    DeleteSmartBpModuleDirectory(ModuleRoot, DeleteUserAssets);
-    if RegQueryStringValue(HKCU, 'Software\neo-bpsys-wpf\SmartBpModule', 'ModuleRoot', RegistryRoot) and
-       (CompareText(ExpandFileName(RegistryRoot), ExpandFileName(ModuleRoot)) <> 0) then
-      Log('Ignored SmartBP registry path because it does not match this uninstall account state: ' + RegistryRoot);
-  end
-  else if RegQueryStringValue(HKCU, 'Software\neo-bpsys-wpf\SmartBpModule', 'ModuleRoot', RegistryRoot) then
-    Log('Ignored SmartBP registry path because no state file exists for this uninstall account: ' + RegistryRoot);
+  if RegQueryStringValue(HKCU, 'Software\neo-bpsys-wpf\SmartBpModule', 'ModuleRoot', ModuleRoot) then
+    DeleteSmartBpModuleDirectory(ModuleRoot);
 
+  if TryReadSmartBpModuleRootFromState(ModuleRoot) then
+    DeleteSmartBpModuleDirectory(ModuleRoot);
+
+  DeleteSmartBpModuleDirectory(ExpandConstant('{localappdata}\neo-bpsys-wpf\Components\SmartBpModule'));
   RegDeleteValue(HKCU, 'Software\neo-bpsys-wpf\SmartBpModule', 'ModuleRoot');
 end;
 
-procedure CurStepChanged(CurStep: TSetupStep);
+procedure InstallSmartBpModuleFromArchive();
 var
-  ArchivePath, ManifestPath, Parameters: string;
+  ArchivePath, Parameters: string;
   ResultCode: Integer;
-  Started: Boolean;
 begin
-  if CurStep = ssPostInstall then
-  begin
-    Log('SmartBP install identity: User=' + GetUserNameString + ', UserAppData=' + ExpandConstant('{userappdata}'));
-    ArchivePath := AddBackslash(GetSmartBpInstallerStagingDir('')) + 'SmartBpModule.7z';
-    ManifestPath := AddBackslash(GetSmartBpInstallerStagingDir('')) + 'SmartBpModuleManifest.json';
-    Parameters := '--install-smartbp-offline "' + ArchivePath + '" "' + ManifestPath + '" "' + GetSmartBpModuleDir('') + '"';
-    if IsWine then
-      Started := Exec(ExpandConstant('{app}\{#MyAppExeName}'), Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode)
-    else
-      Started := ExecAsOriginalUser(ExpandConstant('{app}\{#MyAppExeName}'), Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    if not Started then
-    begin
-      Log('Could not start the SmartBP transaction installer as the original user. Win32 error=' + IntToStr(ResultCode));
-      if ResultCode > 0 then
-        SmartBpInstallExitCode := ResultCode
-      else
-        SmartBpInstallExitCode := 20;
-      if not WizardSilent then
-        MsgBox('SmartBP 安装事务未能启动。原有模块和离线修复材料已保留，请关闭应用后重试。', mbError, MB_OK);
-    end
-    else if ResultCode <> 0 then
-    begin
-      Log('SmartBP transaction installer failed. ExitCode=' + IntToStr(ResultCode));
-      SmartBpInstallExitCode := ResultCode;
-      if not WizardSilent then
-        MsgBox('SmartBP 模块未能安装。原有模块和离线修复材料已保留，请关闭应用后重试。', mbError, MB_OK);
-    end
-    else
-      Log('SmartBP module installed through the shared transactional installer.');
-    if SmartBpInstallExitCode = 0 then
-      CleanupSmartBpInstallerStaging();
-  end;
-  if (CurStep = ssDone) and (SmartBpInstallExitCode <> 0) then
-    WizardForm.FinishedLabel.Caption := 'SmartBP 模块安装失败。原有模块和离线修复材料已保留，请关闭应用后重试。';
+  ArchivePath := ExpandConstant('{tmp}\SmartBpModule.7z');
+  if not FileExists(ArchivePath) then
+    RaiseException('The bundled SmartBP module archive is missing.');
+
+  Parameters := '--install-smartbp-offline "' + ArchivePath + '" "' + GetSmartBpModuleDir('') + '"';
+  if not Exec(ExpandConstant('{app}\{#MyAppExeName}'), Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    RaiseException('Could not start the SmartBP module installer.');
+  if ResultCode <> 0 then
+    RaiseException('SmartBP module installation failed. Check that the selected module directory is writable, then rerun the installer.');
+
+  DeleteFile(ArchivePath);
 end;
 
-function GetCustomSetupExitCode(): Integer;
+procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  Result := SmartBpInstallExitCode;
+  if CurStep = ssPostInstall then
+    InstallSmartBpModuleFromArchive();
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   mres: integer;
-  MutexHandle: LongWord;
 begin
   case CurUninstallStep of
     usUninstall:
       begin
-        mres := IDNO;
-        if not UninstallSilent then
-          mres := MsgBox(CustomMessage('UserDataCurrentAccount'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2)
-        else
-          Log('Silent uninstall keeps user data by policy.');
-        if not SmartBpAcquireModuleLifecycleMutex(MutexHandle) then
-        begin
-          Log('SmartBP module and user data were preserved because lifecycle ownership is unavailable.');
-          exit;
-        end;
-        try
-          DeleteSmartBpModuleOnUninstall(mres = IDYES);
-          if mres = IDYES then
-            SmartBpDeleteKnownCurrentAccountData();
-        finally
-          SmartBpReleaseModuleLifecycleMutex(MutexHandle);
-        end;
+        mres := MsgBox(CustomMessage('DeleteSmartBpModule'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2);
+        if mres = IDYES then
+          DeleteSmartBpModuleOnUninstall();
+        mres := MsgBox('是否删除用户数据？(包括日志、自定义UI、自定义设置)', mbConfirmation, MB_YESNO or MB_DEFBUTTON2);
+        if mres = IDYES then
+          DelTree(ExpandConstant('{userappdata}\neo-bpsys-wpf'), True, True, True);
       end;
   end;
 end;
@@ -669,4 +435,4 @@ Root: HKCU; Subkey: "Software\Classes\{#MyAppName}.bpui\DefaultIcon"; ValueType:
 Root: HKCU; Subkey: "Software\Classes\{#MyAppName}.bpui\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: postinstall shellexec skipifdoesntexist skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: postinstall shellexec skipifdoesntexist

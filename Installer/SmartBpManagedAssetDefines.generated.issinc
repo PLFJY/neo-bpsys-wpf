@@ -1,1 +1,0 @@
-#define SmartBpManagedAssetExcludes "OCRModels,tessdata,AI,RecognitionLogs,Runtime\Paddle\cuda,Runtime\Paddle\Dependencies,Runtime\Paddle\Downloads,PaddleRuntimeDownload"

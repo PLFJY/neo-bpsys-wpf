@@ -100,15 +100,7 @@ public partial class SettingPageViewModel
 
         if (migrationChoice == false)
         {
-            if (!_smartBpModuleManager.PersistModuleRootPreference(normalizedRoot))
-            {
-                SmartBpModulePathStatus = _smartBpModuleManager.LastRequestStatus == SmartBpModuleOperationStatus.Busy
-                    ? I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "SmartBpModulePathOperationBusy")
-                    : string.IsNullOrWhiteSpace(_smartBpModuleManager.LastFailureMessage)
-                    ? I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "SmartBpModulePathMigrationFailed")
-                    : $"{I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "SmartBpModulePathMigrationFailed")}{_smartBpModuleManager.LastFailureMessage}";
-                return;
-            }
+            _smartBpModuleManager.PersistModuleRootPreference(normalizedRoot);
             SmartBpModulePathStatus = I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "SmartBpModulePathSavedWithoutMigration");
             _logger.LogInformation(
                 "SmartBP module root saved from settings without migrating files: {ModuleRoot}",
@@ -126,9 +118,7 @@ public partial class SettingPageViewModel
             return;
         }
 
-        SmartBpModulePathStatus = _smartBpModuleManager.LastRequestStatus == SmartBpModuleOperationStatus.Busy
-            ? I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "SmartBpModulePathOperationBusy")
-            : string.IsNullOrWhiteSpace(_smartBpModuleManager.LastFailureMessage)
+        SmartBpModulePathStatus = string.IsNullOrWhiteSpace(_smartBpModuleManager.LastFailureMessage)
             ? I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "SmartBpModulePathMigrationFailed")
             : $"{I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "SmartBpModulePathMigrationFailed")}{_smartBpModuleManager.LastFailureMessage}";
         _logger.LogWarning(

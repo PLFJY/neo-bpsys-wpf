@@ -243,7 +243,4 @@
   <data name="ResumeDownload" xml:space="preserve">
     <value>ダウンロードを再開</value>
   </data>
-  <data name="SmartBpLifecycleLockBusy" xml:space="preserve">
-    <value>SmartBP モジュールは別のアプリまたはインストーラーが使用中です。終了してから再試行してください。</value>
-  </data>
 </root>

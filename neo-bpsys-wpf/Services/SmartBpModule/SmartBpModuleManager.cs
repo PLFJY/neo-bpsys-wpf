@@ -23,15 +23,8 @@ namespace neo_bpsys_wpf.Services.SmartBpModule;
 public sealed partial class SmartBpModuleManager : IDisposable
 {
     private readonly SemaphoreSlim _moduleLoadGate = new(1, 1);
-    private readonly SemaphoreSlim _moduleLifecycleGate = new(1, 1);
-    private readonly object _loadRequestSync = new();
-    private string? _activeLoadTarget;
-    private Task<bool>? _activeLoadRequest;
-    private string? _currentLifecycleOperationId;
     private volatile bool _hasRuntimeLoadStarted;
     private int _disposed;
-    private Exception? _moduleStateReadError;
-    private Exception? _movePendingReadError;
 
     /// <summary>在宿主退出时释放模块拥有的容器和订阅，不卸载程序集或正在使用的原生 DLL。</summary>
     public void Dispose()
@@ -63,6 +56,8 @@ public sealed partial class SmartBpModuleManager : IDisposable
         }
     }
 
+    private const string ModuleManifestAssetName = "SmartBpModuleManifest.json";
+    private const string ModuleManifestFallbackBaseUrl = "https://smartbp-module-manifest.plfjy.top/";
     private const string ModuleRegistrySubKey = @"Software\neo-bpsys-wpf\SmartBpModule";
     private const string ModuleRegistryRootValueName = "ModuleRoot";
     private const string PendingArchiveImportDirectoryName = "SmartBpModulePending";
@@ -82,15 +77,22 @@ public sealed partial class SmartBpModuleManager : IDisposable
         "zh-cn-v3-slim"
     ];
 
-    private static readonly IReadOnlySet<string> ManagedAssetRootNames =
-        new HashSet<string>(SmartBpManagedAssetCatalog.RootPaths, StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> ManagedAssetRootNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "OCRModels",
+        "tessdata",
+        "AI",
+        "Runtime/Paddle/cuda",
+        "Runtime/Paddle/Dependencies",
+        "Runtime/Paddle/Downloads",
+        "PaddleRuntimeDownload"
+    };
 
     private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<SmartBpModuleManager> _logger;
     private readonly ISettingsHostService _settingsHostService;
     private readonly IArchiveService _archiveService;
     private readonly IFileDownloadService _fileDownloadService;
-    private readonly SmartBpReleaseAssetCoordinator? _releaseAssetCoordinator;
     private static readonly object NativeSearchPathSync = new();
     private static readonly Dictionary<string, IntPtr> RegisteredNativeSearchDirectories = new(StringComparer.OrdinalIgnoreCase);
     private ISmartBpModuleEntryPoint? _entryPoint;
@@ -98,7 +100,6 @@ public sealed partial class SmartBpModuleManager : IDisposable
     private ISmartBpPostGameRecognitionProgressSource? _postGameRecognitionProgressSource;
     private bool _isModuleVersionOutdated;
     private IFileDownloadOperation? _currentModuleDownload;
-    private CancellationTokenSource? _currentCancellableOperation;
 
     /// <summary>
     /// 初始化 <see cref="SmartBpModuleManager"/> 类的新实例。
@@ -108,24 +109,19 @@ public sealed partial class SmartBpModuleManager : IDisposable
     /// <param name="settingsHostService">设置宿主服务。</param>
     /// <param name="archiveService">压缩包解压服务。</param>
     /// <param name="fileDownloadService">统一文件下载服务。</param>
-    /// <param name="releaseAssetCoordinator">可选的当前发布资产协调器。</param>
     public SmartBpModuleManager(
         IServiceProvider serviceProvider,
         ILogger<SmartBpModuleManager> logger,
         ISettingsHostService settingsHostService,
         IArchiveService archiveService,
-        IFileDownloadService fileDownloadService,
-        SmartBpReleaseAssetCoordinator? releaseAssetCoordinator = null)
+        IFileDownloadService fileDownloadService)
     {
         _serviceProvider = serviceProvider;
         _logger = logger;
         _settingsHostService = settingsHostService;
         _archiveService = archiveService;
         _fileDownloadService = fileDownloadService;
-        _releaseAssetCoordinator = releaseAssetCoordinator;
-        ModuleRoot = ReadState()?.ModuleRoot is { Length: > 0 } activeRoot
-            ? activeRoot
-            : GetDefaultModuleRoot();
+        ModuleRoot = GetDefaultModuleRoot();
     }
 
     /// <summary>
@@ -144,9 +140,6 @@ public sealed partial class SmartBpModuleManager : IDisposable
     public bool IsDownloading => _currentModuleDownload?.State
         is FileDownloadState.Downloading or FileDownloadState.Paused;
 
-    /// <summary>获取在线模块下载、清单获取或归档准备流程是否仍在运行。</summary>
-    public bool IsModuleDownloadWorkflowActive => _currentCancellableOperation is not null;
-
     /// <summary>
     /// 获取模块包下载是否已暂停。
     /// </summary>
@@ -157,24 +150,6 @@ public sealed partial class SmartBpModuleManager : IDisposable
     /// </summary>
     public FileDownloadProgress ModuleDownloadProgress =>
         _currentModuleDownload?.Progress ?? FileDownloadProgress.Empty;
-
-    /// <summary>获取正在使用的模块发布下载来源。</summary>
-    public string CurrentModuleDownloadSource { get; private set; } = string.Empty;
-
-    /// <summary>获取模块下载流程当前阶段的本地化资源键。</summary>
-    public string CurrentModuleDownloadPhaseKey { get; private set; } = "SmartBpModuleDownloadPhaseIdle";
-
-    private void SetModuleDownloadPhase(string phaseKey)
-    {
-        CurrentModuleDownloadPhaseKey = phaseKey;
-        DownloadStateChanged?.Invoke(this, EventArgs.Empty);
-    }
-
-    private void SetModuleDownloadSource(string source)
-    {
-        CurrentModuleDownloadSource = source;
-        DownloadStateChanged?.Invoke(this, EventArgs.Empty);
-    }
 
     /// <summary>
     /// 暂停当前模块包下载。
@@ -189,11 +164,7 @@ public sealed partial class SmartBpModuleManager : IDisposable
     /// <summary>
     /// 取消当前模块包下载并保留部分文件以供下次续传。
     /// </summary>
-    public void CancelDownload()
-    {
-        _currentCancellableOperation?.Cancel();
-        _currentModuleDownload?.Cancel();
-    }
+    public void CancelDownload() => _currentModuleDownload?.Cancel();
 
     /// <summary>
     /// 已加载模块的本地版本低于远程发布标签要求的版本时触发。
@@ -207,18 +178,9 @@ public sealed partial class SmartBpModuleManager : IDisposable
     public object? ModuleContent { get; private set; }
 
     /// <summary>
-    /// 获取当前进程实际尝试加载或已加载的模块根目录。模块运行时开始加载后此路径保持冻结。
+    /// 获取当前模块根目录。
     /// </summary>
     public string ModuleRoot { get; private set; }
-
-    /// <summary>获取本进程当前模块运行时使用的根目录。</summary>
-    public string ActiveModuleRoot => ModuleRoot;
-
-    /// <summary>获取用户首选的模块安装目录。</summary>
-    public string PreferredModuleRoot => GetPreferredModuleRoot();
-
-    /// <summary>获取已准备但尚未激活的模块目标目录。</summary>
-    public string? PendingModuleRoot => ReadState()?.PendingModuleRoot ?? ReadMovePendingState()?.TargetRoot;
 
     /// <summary>获取本次成功加载时已验证的模块版本；无需再次读取模块清单。</summary>
     public string? LoadedModuleVersion { get; private set; }
@@ -268,18 +230,6 @@ public sealed partial class SmartBpModuleManager : IDisposable
     /// <summary>获取模块文件是否不完整或启动恢复失败，需要重新安装修复。</summary>
     public bool IsModuleRepairRequired { get; private set; }
 
-    /// <summary>获取最近一次模块生命周期操作的明确结果状态。</summary>
-    public SmartBpModuleOperationStatus LastOperationStatus { get; private set; }
-
-    /// <summary>获取最近一次被拒绝的生命周期请求结果；不改变当前运行操作状态。</summary>
-    public SmartBpModuleOperationStatus LastRequestStatus { get; private set; }
-
-    /// <summary>获取最近一次被拒绝请求的关联标识。</summary>
-    public string? LastRequestId { get; private set; }
-
-    /// <summary>获取最近一次操作的关联标识；无操作时为空。</summary>
-    public string? LastOperationId { get; private set; }
-
     /// <summary>
     /// 获取最近一次模块压缩包导入是否已暂存且需要重启应用才能完成。
     /// </summary>
@@ -311,22 +261,15 @@ public sealed partial class SmartBpModuleManager : IDisposable
         {
             if (!File.Exists(StateFilePath))
             {
-                _moduleStateReadError = null;
                 _logger.LogDebug("SmartBP module state file does not exist: {StateFilePath}", StateFilePath);
                 return null;
             }
 
             _logger.LogDebug("Reading SmartBP module state: {StateFilePath}", StateFilePath);
-            using var stream = new FileStream(StateFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            var state = JsonSerializer.Deserialize<SmartBpModuleState>(stream, JsonOptions);
-            if (state is null)
-                throw new InvalidDataException("SmartBP module state file contains JSON null.");
-            _moduleStateReadError = null;
-            return state;
+            return JsonSerializer.Deserialize<SmartBpModuleState>(File.ReadAllText(StateFilePath), JsonOptions);
         }
         catch (Exception ex)
         {
-            _moduleStateReadError = ex;
             _logger.LogWarning(ex, "Failed to read SmartBP module state.");
             return null;
         }
@@ -339,23 +282,12 @@ public sealed partial class SmartBpModuleManager : IDisposable
     public string GetPreferredModuleRoot()
     {
         var pending = ReadMovePendingState();
-        var state = ReadState();
-        if (state is null)
+        if (!string.IsNullOrWhiteSpace(pending?.TargetRoot))
         {
-            if (_moduleStateReadError is not null)
-                LastFailureMessage = $"SmartBP module state is unreadable and was preserved: {FormatExceptionForUser(_moduleStateReadError)}";
-            return !string.IsNullOrWhiteSpace(pending?.TargetRoot) ? pending.TargetRoot : GetDefaultModuleRoot();
+            return pending.TargetRoot;
         }
 
-        if (state.SchemaVersion < 2)
-        {
-            return !string.IsNullOrWhiteSpace(pending?.TargetRoot) ? pending.TargetRoot :
-                !string.IsNullOrWhiteSpace(state.ModuleRoot) ? state.ModuleRoot : GetDefaultModuleRoot();
-        }
-
-        return !string.IsNullOrWhiteSpace(state.PreferredModuleRoot)
-            ? state.PreferredModuleRoot
-            : GetDefaultModuleRoot();
+        return ReadState()?.ModuleRoot ?? GetDefaultModuleRoot();
     }
 
     /// <summary>
@@ -370,62 +302,131 @@ public sealed partial class SmartBpModuleManager : IDisposable
             return true;
         }
 
-        var state = ReadState();
-        return !string.IsNullOrWhiteSpace(state?.ModuleRoot) ||
-               !string.IsNullOrWhiteSpace(state?.PendingModuleRoot);
+        return !string.IsNullOrWhiteSpace(ReadState()?.ModuleRoot);
     }
 
     /// <summary>
     /// 持久化首选 SmartBP 模块根目录，但不把模块标记为已成功加载。
     /// </summary>
     /// <param name="moduleRoot">首选模块根目录路径。</param>
-    public bool PersistModuleRootPreference(string moduleRoot)
-    {
-        if (Volatile.Read(ref _disposed) != 0 || !_moduleLifecycleGate.Wait(0))
-        {
-            SetBusyOperationStatus("persist path preference");
-            return false;
-        }
-        var operationId = BeginLifecycleOperation("persist path preference");
-        var result = false;
-        try
-        {
-            result = PersistModuleRootPreferenceCore(moduleRoot);
-            CompleteLifecycleOperation(operationId, result);
-            return result;
-        }
-        finally
-        {
-            if (string.Equals(_currentLifecycleOperationId, operationId, StringComparison.Ordinal))
-                _currentLifecycleOperationId = null;
-            _moduleLifecycleGate.Release();
-            ModuleStateChanged?.Invoke(this, EventArgs.Empty);
-        }
-    }
-
-    private bool PersistModuleRootPreferenceCore(string moduleRoot)
+    public void PersistModuleRootPreference(string moduleRoot)
     {
         if (string.IsNullOrWhiteSpace(moduleRoot))
-        {
-            LastFailureMessage = "Preferred module path is empty.";
-            return false;
-        }
+            return;
 
         try
         {
             var normalizedRoot = Path.GetFullPath(moduleRoot);
             var state = ReadState() ?? new SmartBpModuleState();
-            state.SchemaVersion = 2;
-            state.PreferredModuleRoot = normalizedRoot;
+            var isCurrentLoadedModule = IsModulePhysicallyLoaded &&
+                                        string.Equals(
+                                            Path.GetFullPath(ModuleRoot),
+                                            normalizedRoot,
+                                            StringComparison.OrdinalIgnoreCase);
+
+            state.ModuleRoot = normalizedRoot;
+            if (!isCurrentLoadedModule)
+            {
+                if (!IsModulePhysicallyLoaded)
+                {
+                    ModuleRoot = normalizedRoot;
+                }
+
+                state.ModuleVersion = null;
+                state.RuntimeAbiVersion = null;
+                state.Rid = null;
+                state.InstallKind = "PreferredDirectory";
+                state.LastLoadedSuccessfully = false;
+                state.LastLoadedAt = null;
+            }
+
             WriteState(state);
             _logger.LogInformation("Persisted SmartBP module root preference: {ModuleRoot}", normalizedRoot);
+            ModuleStateChanged?.Invoke(this, EventArgs.Empty);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to persist SmartBP module root preference: {ModuleRoot}", moduleRoot);
+        }
+    }
+
+    /// <summary>
+    /// 从 SmartBP 下载页直接保存新的模块目录，不复制当前模块文件，也不显示迁移方式询问。
+    /// 如果旧目录仍存在，则记录一次重启后清理操作；受管理的模型资产会在清理前复制到新目录。
+    /// </summary>
+    /// <param name="targetRoot">新的模块下载和加载目录。</param>
+    /// <returns>路径有效且偏好已保存时返回 <see langword="true"/>。</returns>
+    public bool SetDownloadTargetRootPreference(string targetRoot)
+    {
+        if (string.IsNullOrWhiteSpace(targetRoot))
+        {
+            LastFailureMessage = "Target module path is empty.";
+            return false;
+        }
+
+        try
+        {
+            var normalizedTarget = Path.GetFullPath(targetRoot);
+            if (IsUnsafeInstallPath(normalizedTarget))
+            {
+                LastFailureMessage = "Target module path is unsafe or not writable.";
+                return false;
+            }
+
+            var state = ReadState();
+            var existingPending = ReadMovePendingState();
+            var pendingPreparedRootIsAvailable = string.IsNullOrWhiteSpace(existingPending?.PreparedRoot) ||
+                                                 Directory.Exists(existingPending.PreparedRoot);
+            if (string.Equals(state?.ModuleRoot, normalizedTarget, StringComparison.OrdinalIgnoreCase) &&
+                (existingPending == null ||
+                 (string.Equals(existingPending.TargetRoot, normalizedTarget, StringComparison.OrdinalIgnoreCase) &&
+                  pendingPreparedRootIsAvailable)))
+            {
+                LastFailureMessage = string.Empty;
+                return true;
+            }
+
+            var sourceRoot = ResolveExistingModuleRootForPathChange(state, existingPending);
+            AbandonPendingModuleOperation(existingPending, "download target changed");
+
+            if (!string.IsNullOrWhiteSpace(sourceRoot) &&
+                !string.Equals(sourceRoot, normalizedTarget, StringComparison.OrdinalIgnoreCase))
+            {
+                WriteMovePendingState(new SmartBpModuleMovePendingState
+                {
+                    SourceRoot = sourceRoot,
+                    TargetRoot = normalizedTarget,
+                    InstallKind = "DownloadDirectoryChange",
+                    CreatedAt = DateTimeOffset.UtcNow
+                });
+            }
+
+            WriteState(new SmartBpModuleState
+            {
+                ModuleRoot = normalizedTarget,
+                InstallKind = "PreferredDirectory",
+                LastLoadedSuccessfully = false,
+                LegacyOcrModelMigration = state?.LegacyOcrModelMigration ?? new SmartBpLegacyOcrModelMigrationState()
+            });
+
+            if (!IsModulePhysicallyLoaded)
+            {
+                ModuleRoot = normalizedTarget;
+            }
+
+            IsRestartRequiredForPendingModuleImport = false;
             LastFailureMessage = string.Empty;
+            _logger.LogInformation(
+                "Saved SmartBP download target without copying module files. SourceRoot={SourceRoot}, TargetRoot={TargetRoot}",
+                sourceRoot,
+                normalizedTarget);
+            ModuleStateChanged?.Invoke(this, EventArgs.Empty);
             return true;
         }
         catch (Exception ex)
         {
             LastFailureMessage = FormatExceptionForUser(ex);
-            _logger.LogWarning(ex, "Failed to persist SmartBP module root preference: {ModuleRoot}", moduleRoot);
+            _logger.LogWarning(ex, "Failed to save SmartBP download target: {TargetRoot}", targetRoot);
             return false;
         }
     }
@@ -437,18 +438,13 @@ public sealed partial class SmartBpModuleManager : IDisposable
     /// <returns>目标目录准备完成且已持久化时返回 <see langword="true"/>。</returns>
     public async Task<bool> MigrateModuleRootPreferenceAsync(string targetRoot)
     {
-        return await RunLifecycleOperationAsync("path migration", _ => MigrateModuleRootPreferenceCoreAsync(targetRoot));
-    }
-
-    private async Task<bool> MigrateModuleRootPreferenceCoreAsync(string targetRoot)
-    {
         if (string.IsNullOrWhiteSpace(targetRoot))
         {
             LastFailureMessage = "Target module path is empty.";
             return false;
         }
 
-        var normalizedTarget = NormalizePath(targetRoot);
+        var normalizedTarget = Path.GetFullPath(targetRoot);
         if (IsUnsafeInstallPath(normalizedTarget))
         {
             LastFailureMessage = "Target module path is unsafe or not writable.";
@@ -465,16 +461,17 @@ public sealed partial class SmartBpModuleManager : IDisposable
                 "No existing SmartBP module directory found. Persisting target path without copy. TargetRoot={TargetRoot}",
                 normalizedTarget);
             AbandonPendingModuleOperation(existingPending, "migration source no longer exists");
-            return PersistModuleRootPreferenceCore(normalizedTarget);
+            PersistModuleRootPreference(normalizedTarget);
+            return true;
         }
 
         var normalizedSource = Path.GetFullPath(sourceRoot);
         if (string.Equals(normalizedSource, normalizedTarget, StringComparison.OrdinalIgnoreCase))
         {
             _logger.LogDebug("SmartBP module migration target is same as source: {ModuleRoot}", normalizedTarget);
-            if (existingPending != null && string.Equals(existingPending.TargetRoot, normalizedTarget, StringComparison.OrdinalIgnoreCase))
-                return true;
-            return PersistModuleRootPreferenceCore(normalizedTarget);
+            AbandonPendingModuleOperation(existingPending, "migration returned to source directory");
+            PersistModuleRootPreference(normalizedTarget);
+            return true;
         }
 
         if (IsSameOrChildPath(normalizedTarget, normalizedSource) ||
@@ -487,9 +484,6 @@ public sealed partial class SmartBpModuleManager : IDisposable
                 normalizedTarget);
             return false;
         }
-
-        if (!TryValidateModuleOperationTarget(normalizedTarget, "module path migration", out _))
-            return false;
 
         var (sourceValid, sourceManifest, sourceValidationError) = await Task.Run(() =>
         {
@@ -509,35 +503,31 @@ public sealed partial class SmartBpModuleManager : IDisposable
         try
         {
             await Task.Run(() => EnsureMigrationTargetIsModuleOrEmpty(normalizedTarget));
-            await CopyModuleRootForMigrationAsync(normalizedSource, normalizedTarget);
-            var transaction = ReadModuleTransactionState(out var transactionReadError);
-            if (transactionReadError is not null || transaction is null)
-                throw new InvalidOperationException("SmartBP migration could not persist its transaction record.", transactionReadError);
-
+            AbandonPendingModuleOperation(existingPending, "new path migration requested");
             WriteMovePendingState(new SmartBpModuleMovePendingState
             {
-                TransactionOperationId = transaction.OperationId,
                 SourceRoot = normalizedSource,
                 TargetRoot = normalizedTarget,
-                PreparedRoot = Directory.Exists(transaction.StagingRoot) ? transaction.StagingRoot : null,
                 InstallKind = "PathMigrationPending",
                 CreatedAt = DateTimeOffset.UtcNow
             });
-            if (existingPending is not null)
-                TryCleanSupersededLegacyPending(existingPending, transaction.OperationId);
 
-            var pendingState = state ?? new SmartBpModuleState();
-            pendingState.SchemaVersion = 2;
-            pendingState.ModuleRoot = normalizedSource;
-            pendingState.PreferredModuleRoot = normalizedTarget;
-            pendingState.PendingModuleRoot = normalizedTarget;
-            pendingState.ModuleVersion = sourceManifest?.ModuleVersion ?? state?.ModuleVersion;
-            pendingState.RuntimeAbiVersion = sourceManifest?.RuntimeAbiVersion ?? state?.RuntimeAbiVersion;
-            pendingState.Rid = sourceManifest?.Rid ?? state?.Rid;
-            pendingState.InstallKind = "PathMigrationPending";
-            pendingState.LegacyOcrModelMigration = state?.LegacyOcrModelMigration ?? new SmartBpLegacyOcrModelMigrationState();
-            WriteState(pendingState);
+            // 先发布操作意图；复制中断时下次启动仍知道完整来源，不能把半成品当作安装结果。
+            await CopyModuleRootForMigrationAsync(normalizedSource, normalizedTarget);
 
+            WriteState(new SmartBpModuleState
+            {
+                ModuleRoot = normalizedTarget,
+                ModuleVersion = sourceManifest?.ModuleVersion ?? state?.ModuleVersion,
+                RuntimeAbiVersion = sourceManifest?.RuntimeAbiVersion ?? state?.RuntimeAbiVersion,
+                Rid = sourceManifest?.Rid ?? state?.Rid,
+                InstallKind = "PathMigrationPending",
+                LastLoadedSuccessfully = false,
+                LastLoadedAt = null,
+                LegacyOcrModelMigration = state?.LegacyOcrModelMigration ?? new SmartBpLegacyOcrModelMigrationState()
+            });
+
+            ModuleRoot = normalizedTarget;
             LastFailureMessage = string.Empty;
             _logger.LogInformation(
                 "SmartBP module path migration prepared. SourceRoot={SourceRoot}, TargetRoot={TargetRoot}, Marker={Marker}",
@@ -557,127 +547,6 @@ public sealed partial class SmartBpModuleManager : IDisposable
                 normalizedTarget);
             return false;
         }
-    }
-
-    private async Task<bool> RunLifecycleOperationAsync(
-        string operationName,
-        Func<CancellationToken, Task<bool>> operation,
-        CancellationToken cancellationToken = default,
-        bool cancellableByUser = false)
-    {
-        if (Volatile.Read(ref _disposed) != 0)
-            return false;
-        try
-        {
-            if (!await _moduleLifecycleGate.WaitAsync(0, cancellationToken))
-            {
-                SetBusyOperationStatus(operationName);
-                return false;
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            SetRequestStatus(SmartBpModuleOperationStatus.Cancelled, operationName);
-            return false;
-        }
-
-        var operationId = BeginLifecycleOperation(operationName);
-        LastRequestStatus = SmartBpModuleOperationStatus.Idle;
-        LastRequestId = null;
-        using var operationCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        if (cancellableByUser)
-        {
-            _currentCancellableOperation = operationCancellation;
-            DownloadStateChanged?.Invoke(this, EventArgs.Empty);
-        }
-        try
-        {
-            var result = await operation(operationCancellation.Token);
-            CompleteLifecycleOperation(operationId, result);
-            return result;
-        }
-        catch (OperationCanceledException) when (operationCancellation.IsCancellationRequested)
-        {
-            LastFailureMessage = string.Empty;
-            SetOperationStatus(SmartBpModuleOperationStatus.Cancelled, operationName, operationId);
-            return false;
-        }
-        catch (Exception ex)
-        {
-            LastFailureMessage = FormatExceptionForUser(ex);
-            _logger.LogWarning(ex, "SmartBP lifecycle operation failed. OperationId={OperationId}, Operation={Operation}", operationId, operationName);
-            SetOperationStatus(IsModuleRepairRequired ? SmartBpModuleOperationStatus.RepairRequired : SmartBpModuleOperationStatus.Failed, operationName, operationId);
-            return false;
-        }
-        finally
-        {
-            if (ReferenceEquals(_currentCancellableOperation, operationCancellation))
-            {
-                _currentCancellableOperation = null;
-                DownloadStateChanged?.Invoke(this, EventArgs.Empty);
-            }
-            if (string.Equals(_currentLifecycleOperationId, operationId, StringComparison.Ordinal))
-                _currentLifecycleOperationId = null;
-            _moduleLifecycleGate.Release();
-            ModuleStateChanged?.Invoke(this, EventArgs.Empty);
-        }
-    }
-
-    private string BeginLifecycleOperation(string operationName)
-    {
-        var operationId = Guid.NewGuid().ToString("N");
-        LastOperationId = operationId;
-        _currentLifecycleOperationId = operationId;
-        LastOperationStatus = SmartBpModuleOperationStatus.Running;
-        _logger.LogInformation("SmartBP lifecycle operation started. OperationId={OperationId}, Operation={Operation}", operationId, operationName);
-        ModuleStateChanged?.Invoke(this, EventArgs.Empty);
-        return operationId;
-    }
-
-    private void CompleteLifecycleOperation(string operationId, bool succeeded)
-    {
-        if (!string.Equals(LastOperationId, operationId, StringComparison.Ordinal))
-            return;
-        var status = IsRestartRequiredForPendingModuleImport
-            ? SmartBpModuleOperationStatus.PendingRestart
-            : IsModuleLoaded
-                ? SmartBpModuleOperationStatus.Ready
-                : IsModuleRepairRequired
-                    ? SmartBpModuleOperationStatus.RepairRequired
-                    : succeeded
-                        ? SmartBpModuleOperationStatus.Succeeded
-                        : string.IsNullOrWhiteSpace(LastFailureMessage)
-                            ? SmartBpModuleOperationStatus.NotInstalled
-                            : SmartBpModuleOperationStatus.Failed;
-        SetOperationStatus(status, "completed", operationId);
-    }
-
-    private void SetBusyOperationStatus(string operationName)
-    {
-        var requestId = Guid.NewGuid().ToString("N");
-        LastRequestId = requestId;
-        LastRequestStatus = SmartBpModuleOperationStatus.Busy;
-        _logger.LogInformation("SmartBP lifecycle request was rejected because another operation is active. RequestId={RequestId}, Operation={Operation}, ActiveOperationId={OperationId}", requestId, operationName, LastOperationId);
-        ModuleStateChanged?.Invoke(this, EventArgs.Empty);
-    }
-
-    private void SetRequestStatus(SmartBpModuleOperationStatus status, string operationName)
-    {
-        var requestId = Guid.NewGuid().ToString("N");
-        LastRequestId = requestId;
-        LastRequestStatus = status;
-        _logger.LogInformation("SmartBP lifecycle request ended before it started. RequestId={RequestId}, Operation={Operation}, Status={Status}", requestId, operationName, status);
-        ModuleStateChanged?.Invoke(this, EventArgs.Empty);
-    }
-
-    private void SetOperationStatus(SmartBpModuleOperationStatus status, string operationName, string? operationId = null)
-    {
-        if (operationId is not null && !string.Equals(LastOperationId, operationId, StringComparison.Ordinal))
-            return;
-        LastOperationId = operationId ?? Guid.NewGuid().ToString("N");
-        LastOperationStatus = status;
-        _logger.LogInformation("SmartBP lifecycle operation completed. OperationId={OperationId}, Operation={Operation}, Status={Status}", LastOperationId, operationName, status);
-        ModuleStateChanged?.Invoke(this, EventArgs.Empty);
     }
 
 }

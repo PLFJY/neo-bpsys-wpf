@@ -8,8 +8,6 @@
     <Platforms Condition="'$(Platforms)' == ''">AnyCPU;x64</Platforms>
 
     <VersionPrefix Condition="'$(VersionPrefix)' == ''">3.2.7</VersionPrefix>
-    <!-- SmartBP host/module runtime ABI contract. Keep this as the only editable ABI value. -->
-    <SmartBpRuntimeAbiVersion Condition="'$(SmartBpRuntimeAbiVersion)' == ''">1</SmartBpRuntimeAbiVersion>
     <AssemblyVersion Condition="'$(AssemblyVersion)' == ''">3.0.0.0</AssemblyVersion>
     <FileVersion Condition="'$(FileVersion)' == ''">$(VersionPrefix).0</FileVersion>
     <SmartBpModuleVersion Condition="'$(SmartBpModuleVersion)' == ''">0.0.0</SmartBpModuleVersion>

@@ -42,7 +42,6 @@ public partial class App : AppBase
     private bool _createdNew;
     private Mutex? _diagnosticMutex;
     private bool _ownsDiagnosticMutex;
-    private SmartBpModuleLifecycleLock? _smartBpModuleLifecycleLock;
     private readonly ApplicationRunDiagnostics _runDiagnostics = new(AppConstants.LogPath);
 
     /// <summary>在 WPF 启动和 Host 构建之前安装同步异常诊断入口。</summary>
@@ -66,30 +65,6 @@ public partial class App : AppBase
                 "neo-bpsys-wpf requires an x64 process. The current process is not 64-bit.");
         }
 
-        if (e.Args.Length == 4 && string.Equals(e.Args[0], "--install-smartbp-offline", StringComparison.Ordinal))
-        {
-            if (!TryAcquireSmartBpModuleLifecycleLock(showError: false))
-            {
-                Current.Shutdown(24);
-                return;
-            }
-            var exitCode = await RunOfflineSmartBpInstallationAsync(e.Args[1], e.Args[2], e.Args[3]);
-            Current.Shutdown(exitCode);
-            return;
-        }
-
-        if (e.Args.Length == 2 && string.Equals(e.Args[0], "--verify-smartbp-runtime", StringComparison.Ordinal))
-        {
-            if (!TryAcquireSmartBpModuleLifecycleLock(showError: false))
-            {
-                Current.Shutdown(24);
-                return;
-            }
-            var exitCode = await VerifySmartBpRuntimeAsync(e.Args[1]);
-            Current.Shutdown(exitCode);
-            return;
-        }
-
         //Log编码修正
         Console.OutputEncoding = Encoding.UTF8;
 
@@ -98,6 +73,12 @@ public partial class App : AppBase
         _mutex = new Mutex(true, AppConstants.AppName, out _createdNew);
         if (!_createdNew)
         {
+            if (e.Args.Length == 3 && string.Equals(e.Args[0], "--install-smartbp-offline", StringComparison.Ordinal))
+            {
+                Current.Shutdown(24);
+                return;
+            }
+
             var startupPackagePath = FindStartupBpuiPackagePath(e.Args);
             if (!string.IsNullOrWhiteSpace(startupPackagePath)
                 && await TryForwardStartupBpuiPathAsync(startupPackagePath))
@@ -112,9 +93,10 @@ public partial class App : AppBase
             return;
         }
 
-        if (!TryAcquireSmartBpModuleLifecycleLock(showError: true))
+        if (e.Args.Length == 3 && string.Equals(e.Args[0], "--install-smartbp-offline", StringComparison.Ordinal))
         {
-            Current.Shutdown(24);
+            var exitCode = await InstallSmartBpArchiveAsync(e.Args[1], e.Args[2]);
+            Current.Shutdown(exitCode);
             return;
         }
 
@@ -238,86 +220,6 @@ public partial class App : AppBase
 #endif
     }
 
-    private static async Task<int> RunOfflineSmartBpInstallationAsync(
-        string archivePath,
-        string manifestPath,
-        string targetRoot)
-    {
-        IHost? host = null;
-        try
-        {
-            // Build the existing service graph without starting hosted UI or activating SmartBP/OCR.
-            host = Host.CreateDefaultBuilder(Array.Empty<string>())
-                .ConfigureServices(ConfigureServices)
-                .Build();
-            IAppHost.Host = host;
-            var manager = host.Services.GetRequiredService<SmartBpModuleManager>();
-            var installed = await manager.InstallOfflineArchiveAsync(
-                archivePath,
-                manifestPath,
-                targetRoot);
-            if (!installed)
-            {
-                Console.Error.WriteLine(string.IsNullOrWhiteSpace(manager.LastFailureMessage)
-                    ? "SmartBP transaction installation failed. The previous module remains available."
-                    : manager.LastFailureMessage);
-                return 20;
-            }
-            return 0;
-        }
-        catch (Exception ex)
-        {
-            Console.Error.WriteLine($"SmartBP transaction installation failed: {ex.Message}");
-            return 21;
-        }
-        finally
-        {
-            if (host is not null)
-            {
-                host.Dispose();
-                if (ReferenceEquals(IAppHost.Host, host)) IAppHost.Host = null;
-            }
-        }
-    }
-
-    private static async Task<int> VerifySmartBpRuntimeAsync(string moduleRoot)
-    {
-        IHost? host = null;
-        try
-        {
-            // Use the same host registrations and production SmartBpModuleManager/ALC as normal startup.
-            host = Host.CreateDefaultBuilder(Array.Empty<string>())
-                .ConfigureServices(ConfigureServices)
-                .Build();
-            IAppHost.Host = host;
-            var manager = host.Services.GetRequiredService<SmartBpModuleManager>();
-            if (!await manager.LoadModuleFromDirectoryAsync(moduleRoot, "ReleaseArtifactVerification") ||
-                manager.ModuleContent is null || string.IsNullOrWhiteSpace(manager.LoadedModuleVersion))
-            {
-                Console.Error.WriteLine(string.IsNullOrWhiteSpace(manager.LastFailureMessage)
-                    ? "Production SmartBP module loading or DI activation failed."
-                    : manager.LastFailureMessage);
-                return 22;
-            }
-
-            Console.Out.WriteLine($"Production SmartBP load and DI activation succeeded for ModuleVersion {manager.LoadedModuleVersion}.");
-            return 0;
-        }
-        catch (Exception ex)
-        {
-            Console.Error.WriteLine($"Production SmartBP runtime verification failed: {ex.Message}");
-            return 23;
-        }
-        finally
-        {
-            if (host is not null)
-            {
-                host.Dispose();
-                if (ReferenceEquals(IAppHost.Host, host)) IAppHost.Host = null;
-            }
-        }
-    }
-
     private static async Task RunRemoteAnnouncementStartupAsync(
         IRemoteAnnouncementService service, ILogger<App> logger)
     {
@@ -332,31 +234,38 @@ public partial class App : AppBase
         }
     }
 
-    private bool TryAcquireSmartBpModuleLifecycleLock(bool showError)
+    private static async Task<int> InstallSmartBpArchiveAsync(string archivePath, string targetRoot)
     {
+        IHost? host = null;
         try
         {
-            _smartBpModuleLifecycleLock = SmartBpModuleLifecycleLock.Acquire(TimeSpan.FromMinutes(2));
-            return true;
-        }
-        catch (Exception ex)
-        {
-            FileLoggerProvider.WriteDiagnostic("SmartBpModule", LogLevel.Warning,
-                "SmartBP lifecycle ownership could not be acquired; startup or module mutation was canceled.", ex);
-            if (showError)
-            {
-                _ = MessageBoxHelper.ShowErrorAsync(
-                    $"{I18nHelper.GetLocalizedString(AppI18nDictionaries.Common, "SmartBpLifecycleLockBusy")}\n{ex.Message}");
-            }
-            return false;
-        }
-    }
+            host = Host.CreateDefaultBuilder(Array.Empty<string>())
+                .ConfigureServices(ConfigureServices)
+                .Build();
+            IAppHost.Host = host;
+            var manager = host.Services.GetRequiredService<SmartBpModuleManager>();
+            if (await manager.ImportArchiveAsync(archivePath, targetRoot, "FullInstaller"))
+                return 0;
 
-    private void ReleaseSmartBpModuleLifecycleLock()
-    {
-        var lifecycleLock = _smartBpModuleLifecycleLock;
-        _smartBpModuleLifecycleLock = null;
-        lifecycleLock?.Dispose();
+            Console.Error.WriteLine(string.IsNullOrWhiteSpace(manager.LastFailureMessage)
+                ? "SmartBP module installation failed."
+                : manager.LastFailureMessage);
+            return 1;
+        }
+        catch (Exception exception)
+        {
+            Console.Error.WriteLine($"SmartBP module installation failed: {exception.Message}");
+            return 1;
+        }
+        finally
+        {
+            if (host is not null)
+            {
+                host.Dispose();
+                if (ReferenceEquals(IAppHost.Host, host))
+                    IAppHost.Host = null;
+            }
+        }
     }
 
 
@@ -365,15 +274,6 @@ public partial class App : AppBase
     {
         if (!_ownsDiagnosticMutex)
         {
-            try
-            {
-                ReleaseSmartBpModuleLifecycleLock();
-            }
-            catch (Exception ex)
-            {
-                FileLoggerProvider.WriteDiagnostic("SmartBpModule", LogLevel.Error,
-                    "Could not release SmartBP lifecycle ownership during helper shutdown.", ex);
-            }
             base.OnExit(e);
             _diagnosticMutex?.Dispose();
             return;
@@ -435,15 +335,6 @@ public partial class App : AppBase
                 _ownsDiagnosticMutex = false;
             }
             _diagnosticMutex?.Dispose();
-            try
-            {
-                ReleaseSmartBpModuleLifecycleLock();
-            }
-            catch (Exception ex)
-            {
-                FileLoggerProvider.WriteDiagnostic("SmartBpModule", LogLevel.Error,
-                    "Could not release SmartBP lifecycle ownership cleanly.", ex);
-            }
         }
     }
 

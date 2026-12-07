@@ -377,14 +377,6 @@ public partial class SmartBpPageViewModel : ViewModelBase
     [ObservableProperty]
     public partial string ProgressDisplayText { get; set; } = string.Empty;
 
-    /// <summary>获取或设置模块发布流程当前阶段、下载来源和速率。</summary>
-    [ObservableProperty]
-    public partial string ModuleDownloadStatusText { get; set; } = string.Empty;
-
-    /// <summary>获取或设置在线模块发布流程是否正在运行。</summary>
-    [ObservableProperty]
-    public partial bool IsModuleDownloadWorkflowActive { get; set; }
-
     /// <summary>
     /// 获取模块包下载控制是否可见。
     /// </summary>
@@ -505,12 +497,6 @@ public partial class SmartBpPageViewModel : ViewModelBase
                 IsProgressVisible = false;
                 return;
             }
-            if (_moduleManager.LastRequestStatus == SmartBpModuleOperationStatus.Busy)
-            {
-                IsProgressVisible = false;
-                OverlayMessage = L("SmartBpModuleOperationBusy");
-                return;
-            }
         }
 
         if (IsDebugMode)
@@ -584,40 +570,12 @@ public partial class SmartBpPageViewModel : ViewModelBase
 
     private void SyncModuleDownloadState()
     {
-        IsModuleDownloadWorkflowActive = _moduleManager.IsModuleDownloadWorkflowActive;
         IsModuleDownloadActive = _moduleManager.IsDownloading;
         IsModuleDownloadPaused = _moduleManager.IsDownloadPaused;
-        if (!IsModuleDownloadWorkflowActive)
+        if (!IsModuleDownloadActive)
             return;
 
         var progress = _moduleManager.ModuleDownloadProgress;
-        var phase = L(_moduleManager.CurrentModuleDownloadPhaseKey);
-        const string presetSourcePrefix = "preset GitHub proxy (";
-        var currentSource = _moduleManager.CurrentModuleDownloadSource;
-        var source = currentSource.StartsWith(presetSourcePrefix, StringComparison.Ordinal) && currentSource.EndsWith(')')
-            ? string.Format(L("SmartBpModuleDownloadSourcePresetProxyFormat"), currentSource[presetSourcePrefix.Length..^1])
-            : currentSource switch
-        {
-            "GitCode" => L("SmartBpModuleDownloadSourceGitCode"),
-            "GitHub" => L("SmartBpModuleDownloadSourceGitHub"),
-            "user GitHub proxy" => L("SmartBpModuleDownloadSourceUserProxy"),
-            "preset GitHub proxy" => L("SmartBpModuleDownloadSourcePresetProxy"),
-            "verified cache" => L("SmartBpModuleDownloadSourceVerifiedCache"),
-            "Workers" => L("SmartBpModuleDownloadSourceWorkers"),
-            _ => string.Empty
-        };
-        var speed = progress.BytesPerSecond > 0
-            ? FormatFileSize((long)progress.BytesPerSecond) + "/s"
-            : L("SmartBpModuleDownloadSpeedUnknown");
-        ModuleDownloadStatusText = string.Format(L("SmartBpModuleDownloadStatusFormat"), phase, source, speed);
-        if (!IsModuleDownloadActive)
-        {
-            IsProgressIndeterminate = true;
-            ProgressDisplayText = phase;
-            OverlayMessage = phase;
-            return;
-        }
-
         IsProgressIndeterminate = progress.TotalBytes is null;
         if (progress.TotalBytes is { } totalBytes)
         {
@@ -659,11 +617,6 @@ public partial class SmartBpPageViewModel : ViewModelBase
         SelectedModulePath = folder;
         if (!await _moduleManager.LoadModuleFromDirectoryAsync(folder))
         {
-            if (_moduleManager.LastRequestStatus == SmartBpModuleOperationStatus.Busy)
-            {
-                OverlayMessage = L("SmartBpModuleOperationBusy");
-                return;
-            }
             OverlayMessage = IsDebugMode
                 ? BuildLocalLoadFailureMessage(L("SmartBpModuleDebugFolderLoadFailed"))
                 : BuildLocalLoadFailureMessage(L("SmartBpModuleSelectedDirectoryInvalid"));
@@ -704,9 +657,7 @@ public partial class SmartBpPageViewModel : ViewModelBase
         }
         else
         {
-            OverlayMessage = _moduleManager.LastRequestStatus == SmartBpModuleOperationStatus.Busy
-                ? L("SmartBpModuleOperationBusy")
-                : string.IsNullOrWhiteSpace(_moduleManager.LastFailureMessage)
+            OverlayMessage = string.IsNullOrWhiteSpace(_moduleManager.LastFailureMessage)
                 ? L("SmartBpModuleArchiveImportFailed")
                 : $"{L("SmartBpModuleArchiveImportFailed")}{_moduleManager.LastFailureMessage}";
         }
@@ -717,6 +668,7 @@ public partial class SmartBpPageViewModel : ViewModelBase
 
     partial void OnSelectedModulePathChanged(string value)
     {
+        TryPersistSelectedModulePathPreference(value);
         _ = InspectSelectedPathAsync();
     }
 
@@ -924,4 +876,25 @@ public partial class SmartBpPageViewModel : ViewModelBase
         _globalRestartService.IsRestartRequired = true;
     }
 
+    /// <summary>
+    /// 持久化完整且安全的 SmartBP 模块路径，同时忽略未输入完成的用户文本。
+    /// </summary>
+    /// <param name="value">用户当前输入或选择的路径。</param>
+    private void TryPersistSelectedModulePathPreference(string value)
+    {
+        if (_moduleManager == null || string.IsNullOrWhiteSpace(value))
+            return;
+
+        try
+        {
+            if (!Path.IsPathFullyQualified(value) || SmartBpModuleManager.IsUnsafeInstallPath(value))
+                return;
+
+            _moduleManager.SetDownloadTargetRootPreference(value);
+        }
+        catch
+        {
+            // 用户输入过程中可能出现不完整或非法路径，这里直接忽略。
+        }
+    }
 }

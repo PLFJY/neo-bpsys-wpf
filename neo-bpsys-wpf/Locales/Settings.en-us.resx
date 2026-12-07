@@ -270,32 +270,8 @@
   <data name="SmartBpModuleDownloadingProgressFormat" xml:space="preserve">
     <value>Downloading: {0} / {1}</value>
   </data>
-  <data name="SmartBpModuleDownloadStatusFormat" xml:space="preserve"><value>{0} · {1} · {2}</value></data>
-  <data name="SmartBpModuleDownloadPhaseIdle" xml:space="preserve"><value>Preparing download</value></data>
-  <data name="SmartBpModuleDownloadPhaseManifest" xml:space="preserve"><value>Fetching release manifest</value></data>
-  <data name="SmartBpModuleDownloadPhaseManifestFallback" xml:space="preserve"><value>Trying fallback manifest service</value></data>
-  <data name="SmartBpModuleDownloadPhaseDownload" xml:space="preserve"><value>Downloading module package</value></data>
-  <data name="SmartBpModuleDownloadPhaseRetry" xml:space="preserve"><value>Retrying with an adjusted download method</value></data>
-  <data name="SmartBpModuleDownloadPhaseVerify" xml:space="preserve"><value>Verifying module package</value></data>
-  <data name="SmartBpModuleDownloadPhaseExtract" xml:space="preserve"><value>Extracting module package</value></data>
-  <data name="SmartBpModuleDownloadPhasePrepare" xml:space="preserve"><value>Preparing installation</value></data>
-  <data name="SmartBpModuleDownloadPhasePendingRestart" xml:space="preserve"><value>Install committed; activation is waiting for restart</value></data>
-  <data name="SmartBpModuleDownloadSourceGitCode" xml:space="preserve"><value>GitCode</value></data>
-  <data name="SmartBpModuleDownloadSourceGitHub" xml:space="preserve"><value>GitHub</value></data>
-  <data name="SmartBpModuleDownloadSourceUserProxy" xml:space="preserve"><value>User configured proxy</value></data>
-  <data name="SmartBpModuleDownloadSourcePresetProxy" xml:space="preserve"><value>Backup GitHub proxy</value></data>
-  <data name="SmartBpModuleDownloadSourcePresetProxyFormat" xml:space="preserve"><value>Backup GitHub proxy ({0})</value></data>
-  <data name="SmartBpModuleDownloadSourceVerifiedCache" xml:space="preserve"><value>Verified cache</value></data>
-  <data name="SmartBpModuleDownloadSourceWorkers" xml:space="preserve"><value>Fallback manifest service</value></data>
-  <data name="SmartBpModuleDownloadSpeedUnknown" xml:space="preserve"><value>Calculating speed</value></data>
   <data name="SmartBpModuleArchiveImportSucceeded" xml:space="preserve">
     <value>SmartBP module package imported and loaded.</value>
-  </data>
-  <data name="SmartBpModuleOperationBusy" xml:space="preserve">
-    <value>SmartBP is handling another operation. Try again shortly.</value>
-  </data>
-  <data name="SmartBpModulePathOperationBusy" xml:space="preserve">
-    <value>SmartBP is handling another operation. The path was not saved.</value>
   </data>
   <data name="SmartBpModuleArchiveImportRestartPrepared" xml:space="preserve">
     <value>SmartBP module package is ready. The update will finish after the application restarts.</value>
@@ -368,9 +344,6 @@
   </data>
   <data name="SmartBpModulePathUnsafe" xml:space="preserve">
     <value>The current path is not suitable for installing the SmartBP module. Choose a writable user directory.</value>
-  </data>
-  <data name="SmartBpModuleTargetDirectoryUnowned" xml:space="preserve">
-    <value>The selected directory contains files that cannot be confirmed as SmartBP files. To protect existing content, choose an empty directory or an installed SmartBP module directory.</value>
   </data>
   <data name="SmartBpModuleOutdatedFormat" xml:space="preserve">
     <value>The current SmartBP module is outdated and must be updated to {0}.</value>

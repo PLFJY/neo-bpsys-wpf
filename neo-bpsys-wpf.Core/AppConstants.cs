@@ -34,7 +34,8 @@ public static class AppConstants
     /// <summary>
     /// 应用程序数据路径
     /// </summary>
-    public static readonly string AppDataPath = Path.Combine(GetAppDataRoot(), AppName);
+    public static readonly string AppDataPath =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), AppName);
 
     /// <summary>
     /// 应用程序输出路径
@@ -144,12 +145,4 @@ public static class AppConstants
     public const int GlobalBanHunCount = 4;
 
     #endregion
-
-    private static string GetAppDataRoot()
-    {
-        var configuredRoot = Environment.GetEnvironmentVariable("NEO_BPSYS_APPDATA_ROOT");
-        return string.IsNullOrWhiteSpace(configuredRoot)
-            ? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)
-            : Path.GetFullPath(configuredRoot);
-    }
 }

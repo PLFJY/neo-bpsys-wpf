@@ -1,11 +1,8 @@
-using System.Collections.Generic;
-using System.Linq;
 using Microsoft.Extensions.Logging;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.SmartBp.Module.Abstractions;
 using neo_bpsys_wpf.SmartBp.Module.Models.Recognition;
 using OpenCvSharp;
-using System;
 
 namespace neo_bpsys_wpf.Services;
 
@@ -20,7 +17,6 @@ public sealed class OcrService : IOcrService
     private readonly IRapidOcrModelAssetManager _rapidAssets;
     private readonly SmartBpOcrProviderSelector _selector;
     private readonly ILogger<OcrService> _logger;
-    private SmartBpOcrProviderKind? _lastUsedProvider;
 
     /// <summary>初始化基于已选Provider的 OCR 外观服务。</summary>
     /// <param name="paddle">Paddle OCR Provider。</param>
@@ -47,9 +43,6 @@ public sealed class OcrService : IOcrService
 
     /// <inheritdoc />
     public SmartBpOcrProviderKind SelectedProvider => _selector.SelectedProvider;
-
-    /// <inheritdoc />
-    public SmartBpOcrProviderKind? LastUsedProvider => _lastUsedProvider;
 
     /// <inheritdoc />
     public string? CurrentOcrModelKey => _paddle.CurrentOcrModelKey;
@@ -85,37 +78,22 @@ public sealed class OcrService : IOcrService
     /// <inheritdoc />
     public SmartBpOcrProviderStatus GetProviderStatus(SmartBpOcrProviderKind kind)
     {
-        try
+        if (kind == SmartBpOcrProviderKind.Paddle)
+            return new(kind, _paddle.IsReady, null, _paddle.IsReady ? "installed" : "missing");
+        if (kind == SmartBpOcrProviderKind.Rapid)
         {
-            if (kind == SmartBpOcrProviderKind.Paddle)
-            {
-                var ready = _paddle.IsReady;
-                var runtime = _paddle.RuntimeState;
-                var details = ready ? "ready" : runtime.RuntimeLoadError ?? "Paddle model or runtime is not ready.";
-                return new(kind, ready, runtime.LoadedNativeModulePath, details);
-            }
-            if (kind == SmartBpOcrProviderKind.Rapid)
-            {
-                var status = _rapidAssets.GetStatusAsync().GetAwaiter().GetResult();
-                var runtimeReady = status.IsInstalled && _rapid.IsReady;
-                var details = $"profile={status.ProfileId}; directory={status.ModelDirectory}; missing=[{string.Join(", ", status.MissingFiles)}]; fallback={status.IsUsingFallback}; installedVersion={status.InstalledVersion ?? "unknown"}; latestVersion={status.LatestVersion ?? "unknown"}; update={status.HasUpdate}";
-                if (!runtimeReady && !string.IsNullOrWhiteSpace(_rapid.InitializationError)) details += $"; runtime={_rapid.InitializationError}";
-                return new(kind, runtimeReady, status.ModelDirectory, details);
-            }
-            var missing = _tesseract.GetMissingLanguages();
-            var tesseractReady = _tesseract.IsReady;
-            return new(
-                kind,
-                tesseractReady,
-                _tesseract.EffectiveDataPath,
-                !_tesseract.IsEnabled ? "disabled" : tesseractReady ? "ready" :
-                    _tesseract.InitializationError ?? (missing.Count == 0 ? "native initialization failed" : $"missing or invalid: {string.Join(", ", missing)}"));
+            var status = _rapidAssets.GetStatusAsync().GetAwaiter().GetResult();
+            var runtimeReady = status.IsInstalled && _rapid.IsReady;
+            var details = $"profile={status.ProfileId}; directory={status.ModelDirectory}; missing=[{string.Join(", ", status.MissingFiles)}]; fallback={status.IsUsingFallback}; installedVersion={status.InstalledVersion ?? "unknown"}; latestVersion={status.LatestVersion ?? "unknown"}; update={status.HasUpdate}";
+            if (!runtimeReady && !string.IsNullOrWhiteSpace(_rapid.InitializationError)) details += $"; runtime={_rapid.InitializationError}";
+            return new(kind, runtimeReady, status.ModelDirectory, details);
         }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to inspect OCR provider status. Provider={Provider}", kind);
-            return new(kind, false, null, ex.Message);
-        }
+        var missing = _tesseract.GetMissingLanguages();
+        return new(
+            kind,
+            _tesseract.IsReady,
+            _tesseract.EffectiveDataPath,
+            !_tesseract.IsEnabled ? "disabled" : missing.Count == 0 ? "installed" : $"missing: {string.Join(", ", missing)}");
     }
 
     /// <inheritdoc />
@@ -148,9 +126,7 @@ public sealed class OcrService : IOcrService
                 _logger.LogWarning("Selected OCR provider Paddle is not ready; recognition was not downgraded.");
                 return null;
             }
-            var text = _paddle.RecognizeText(img);
-            _lastUsedProvider = SmartBpOcrProviderKind.Paddle;
-            return text;
+            return _paddle.RecognizeText(img);
         }
         var result = RecognizeTextLines(img);
         return string.IsNullOrWhiteSpace(result.FullText) ? null : result.FullText;
@@ -165,13 +141,11 @@ public sealed class OcrService : IOcrService
             _logger.LogWarning("Selected OCR provider {Provider} is not ready; recognition was not downgraded.", provider.Kind);
             return new([], string.Empty, provider.Kind.ToString());
         }
-        var result = provider.RecognizeTextLines(img, new OcrRecognitionOptions
+        return provider.RecognizeTextLines(img, new OcrRecognitionOptions
         {
             Psm = _selector.Settings.TesseractDefaultPsm,
             UsePreprocessingVariants = true
         });
-        _lastUsedProvider = provider.Kind;
-        return result;
     }
 
     /// <inheritdoc />
@@ -189,11 +163,7 @@ public sealed class OcrService : IOcrService
         }
 
         if (provider.Kind == SmartBpOcrProviderKind.Paddle)
-        {
-            var single = _paddle.RecognizeSingleText(img);
-            _lastUsedProvider = provider.Kind;
-            return single;
-        }
+            return _paddle.RecognizeSingleText(img);
 
         options ??= new OcrRecognitionOptions
         {
@@ -203,7 +173,6 @@ public sealed class OcrService : IOcrService
             UsePreprocessingVariants = false
         };
         var result = provider.RecognizeTextLines(img, options);
-        _lastUsedProvider = provider.Kind;
         var best = result.Lines.OrderByDescending(line => line.Confidence).FirstOrDefault();
         return best == null
             ? null

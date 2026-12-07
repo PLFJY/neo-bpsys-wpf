@@ -53,7 +53,6 @@ public partial class App
         services.AddSingleton<ITaskBarService, TaskBarService>();
 
         services.AddHttpClient("FileDownloads", client => client.Timeout = Timeout.InfiniteTimeSpan);
-        services.AddHttpClient("SmartBpReleaseAssets", client => client.Timeout = Timeout.InfiniteTimeSpan);
         services.AddHttpClient("RemoteAnnouncements", client =>
         {
             client.Timeout = TimeSpan.FromSeconds(6);
@@ -69,7 +68,6 @@ public partial class App
             return new FileDownloadService(
                 () => httpClientFactory.CreateClient("FileDownloads"));
         });
-        services.AddSingleton<SmartBpReleaseAssetCoordinator>();
 
         //UpdaterService
         services.AddSingleton<IUpdaterService, UpdaterService>();

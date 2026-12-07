@@ -44,7 +44,6 @@ public sealed class PaddleRuntimeComponentService : IPaddleRuntimeComponentServi
     private readonly ILogger<PaddleRuntimeComponentService> _logger;
     private readonly IPaddleRuntimeManifestProvider _manifestProvider;
     private readonly ISmartBpModuleStorageProvider _moduleStorage;
-    private readonly IPaddleRuntimeState _runtimeState;
 
     private readonly Lock _downloadLock = new();
     private readonly IFileDownloadService _fileDownloadService;
@@ -70,20 +69,17 @@ public sealed class PaddleRuntimeComponentService : IPaddleRuntimeComponentServi
     /// <param name="logger">日志记录器。</param>
     /// <param name="manifestProvider">Paddle runtime manifest 提供者，用于构造 NuGet 下载 URL。</param>
     /// <param name="moduleStorage">模块存储提供者，提供模块根目录用于存放下载与安装的 runtime 组件。</param>
-    /// <param name="runtimeState">当前进程已加载的 Paddle 模块路径，用于保护正在使用的 Runtime。</param>
     /// <param name="fileDownloadService">统一文件下载服务。</param>
     /// <exception cref="ArgumentNullException">任一参数为 <see langword="null"/>。</exception>
     public PaddleRuntimeComponentService(
         ILogger<PaddleRuntimeComponentService> logger,
         IPaddleRuntimeManifestProvider manifestProvider,
         ISmartBpModuleStorageProvider moduleStorage,
-        IPaddleRuntimeState runtimeState,
         IFileDownloadService fileDownloadService)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _manifestProvider = manifestProvider ?? throw new ArgumentNullException(nameof(manifestProvider));
         _moduleStorage = moduleStorage ?? throw new ArgumentNullException(nameof(moduleStorage));
-        _runtimeState = runtimeState ?? throw new ArgumentNullException(nameof(runtimeState));
         _fileDownloadService = fileDownloadService ?? throw new ArgumentNullException(nameof(fileDownloadService));
     }
 
@@ -286,14 +282,6 @@ public sealed class PaddleRuntimeComponentService : IPaddleRuntimeComponentServi
         }
 
         var dir = found.Value.Directory;
-        if (IsRuntimeDirectoryInUse(dir))
-        {
-            _logger.LogWarning(
-                "Cannot delete the Paddle CUDA runtime currently loaded by this process. Directory={Directory}, LoadedNativeModule={LoadedNativeModule}",
-                dir,
-                _runtimeState.LoadedNativeModulePath);
-            return false;
-        }
         try
         {
             Directory.Delete(dir, recursive: true);
@@ -416,34 +404,16 @@ public sealed class PaddleRuntimeComponentService : IPaddleRuntimeComponentServi
 
                 WriteInstallManifest(tempInstallDir, installManifest);
 
-                if (IsRuntimeDirectoryInUse(finalDir))
-                    throw new IOException("The Paddle CUDA runtime is loaded by this process and cannot be replaced until restart.");
+                _logger.LogInformation(
+                    "Install manifest written. Replacing final directory. FinalDir={FinalDir}", finalDir);
 
-                var backupDir = $"{finalDir}.backup.{Guid.NewGuid():N}";
-                var existingMoved = false;
-                try
-                {
-                    if (Directory.Exists(finalDir))
-                    {
-                        Directory.Move(finalDir, backupDir);
-                        existingMoved = true;
-                    }
-
-                    Directory.Move(tempInstallDir, finalDir);
-                }
-                catch
-                {
-                    if (existingMoved && !Directory.Exists(finalDir) && Directory.Exists(backupDir))
-                        Directory.Move(backupDir, finalDir);
-                    throw;
-                }
+                if (Directory.Exists(finalDir))
+                    Directory.Delete(finalDir, recursive: true);
+                Directory.Move(tempInstallDir, finalDir);
 
                 _logger.LogInformation(
                     "Paddle CUDA runtime installed successfully. PackageId={PackageId}, FinalDir={FinalDir}",
                     package.PackageId, finalDir);
-
-                if (existingMoved && !IsRuntimeDirectoryInUse(backupDir))
-                    TryDeleteDirectory(backupDir);
 
                 return true;
             }
@@ -636,8 +606,6 @@ public sealed class PaddleRuntimeComponentService : IPaddleRuntimeComponentServi
         if (!Directory.Exists(cudaRoot))
             return null;
 
-        RecoverInterruptedDirectoryCommits(cudaRoot);
-
         FoundInstall? mismatched = null;
         foreach (var versionDir in Directory.EnumerateDirectories(cudaRoot))
         {
@@ -671,71 +639,6 @@ public sealed class PaddleRuntimeComponentService : IPaddleRuntimeComponentServi
         }
 
         return mismatched;
-    }
-
-    private void RecoverInterruptedDirectoryCommits(string cudaRoot)
-    {
-        foreach (var versionDirectory in Directory.EnumerateDirectories(cudaRoot))
-        {
-            foreach (var backupDir in Directory.EnumerateDirectories(versionDirectory, "*.backup.*", SearchOption.TopDirectoryOnly))
-            {
-                var marker = backupDir.LastIndexOf(".backup.", StringComparison.OrdinalIgnoreCase);
-                if (marker <= 0)
-                    continue;
-
-                var finalDir = backupDir[..marker];
-                if (IsRuntimeDirectoryInUse(backupDir))
-                    continue;
-
-                if (!Directory.Exists(finalDir) && IsValidMovedRuntimeBackup(backupDir, finalDir))
-                {
-                    try
-                    {
-                        Directory.Move(backupDir, finalDir);
-                        _logger.LogWarning("Recovered Paddle CUDA runtime after an interrupted directory swap. FinalDir={FinalDir}", finalDir);
-                        continue;
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, "Failed to restore Paddle CUDA runtime backup. BackupDir={BackupDir}, FinalDir={FinalDir}", backupDir, finalDir);
-                        continue;
-                    }
-                }
-
-                if (Directory.Exists(finalDir))
-                    TryDeleteDirectory(backupDir);
-            }
-        }
-    }
-
-    private bool IsValidMovedRuntimeBackup(string backupDir, string finalDir)
-    {
-        try
-        {
-            var manifest = TryReadInstallManifest(Path.Combine(backupDir, InstallManifestFileName));
-            return manifest is { Verified: true } &&
-                   string.Equals(
-                       Path.GetFullPath(manifest.NativeDirectory),
-                       Path.GetFullPath(Path.Combine(finalDir, "native")),
-                       StringComparison.OrdinalIgnoreCase) &&
-                   File.Exists(Path.Combine(backupDir, "native", "paddle_inference_c.dll"));
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Paddle CUDA runtime backup manifest could not be validated. BackupDir={BackupDir}", backupDir);
-            return false;
-        }
-    }
-
-    private bool IsRuntimeDirectoryInUse(string directory)
-    {
-        var loadedPath = _runtimeState.LoadedNativeModulePath;
-        if (string.IsNullOrWhiteSpace(loadedPath))
-            return false;
-
-        var fullDirectory = Path.GetFullPath(directory)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        return Path.GetFullPath(loadedPath).StartsWith(fullDirectory, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

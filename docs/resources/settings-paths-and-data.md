@@ -61,8 +61,7 @@ SettingsHostService.SaveConfigAsync 仍会将 AppData 实际路径替换为 %APP
 | v3 editor-local 资源 | `%APPDATA%\neo-bpsys-wpf\FrontedLayoutPackages\local\` |
 | v3 已安装布局包 | `%APPDATA%\neo-bpsys-wpf\FrontedLayoutPackages\{PackageId}\` |
 | v3 活动包状态 | `%APPDATA%\neo-bpsys-wpf\FrontedLayoutPackages\active-package.json` |
-| SmartBP 模块状态（活动目录、首选目录、待激活目录、最近成功安装） | `%APPDATA%\neo-bpsys-wpf\SmartBpModuleState.json` |
-| SmartBP 安装/迁移事务与恢复阶段 | `%APPDATA%\neo-bpsys-wpf\SmartBpModuleTransaction.json` |
+| SmartBP 模块状态 | `%APPDATA%\neo-bpsys-wpf\SmartBpModuleState.json` |
 | 教程与导览状态 | `%APPDATA%\neo-bpsys-wpf\TutorialState.json` |
 | SmartBP 模块目录迁移标记 | `%APPDATA%\neo-bpsys-wpf\SmartBpModuleMovePending.json` |
 | SmartBP 模块卸载路径记录 | `HKCU\Software\neo-bpsys-wpf\SmartBpModule\ModuleRoot` |
@@ -71,17 +70,15 @@ SettingsHostService.SaveConfigAsync 仍会将 AppData 实际路径替换为 %APP
 | 插件配置 | `%APPDATA%\neo-bpsys-wpf\PluginConfigs\{pluginId}` |
 | 插件市场临时下载 | `%TEMP%\neo-bpsys-wpf\PluginMarket\...` |
 
-SmartBP 模块加载/安装目录可在设置页修改。`SmartBpModuleState.json` 的 `ModuleRoot` 是当前活动目录，`PreferredModuleRoot` 仅记录用户首选位置，`PendingModuleRoot` 记录已准备但尚未激活的目标；最近成功安装身份用于恢复与兼容回滚。文本框和文件夹选择器只更新候选路径，不改变这些持久化字段、注册表卸载路径或 pending 操作。用户明确执行迁移、下载、导入或从该目录加载时才提交对应路径。事务阶段和目标卷暂存/备份路径保存在 `SmartBpModuleTransaction.json`，兼容旧版操作仍使用 `SmartBpModuleMovePending.json`。目标必须不存在、为空，或能通过模块所有权证据识别；归属不明的非空目录会被拒绝。迁移不会整体替换目标目录，并保留其中的未知文件和托管资产。来源目录只有在所有权清单证明全部文件均归模块管理且不存在 reparse point 时才会递归清理；旧版没有完整所有权清单时保留来源。
+SmartBP 模块加载/安装目录可在设置页修改。若当前已有可用模块目录，保存时会先复制旧目录到新目录的 staging，验证复制结果后移动到目标目录，再写入 `SmartBpModuleMovePending.json` 标记和 `SmartBpModuleState.json` 的目标 `ModuleRoot`，同时把目标路径写入 `HKCU\Software\neo-bpsys-wpf\SmartBpModule\ModuleRoot` 供卸载器清理。下一次从目标目录成功加载模块并写回状态后，会尝试删除旧目录；如果删除失败，迁移标记保留并记录 cleanup 错误，后续成功加载目标目录时继续清理。路径校验沿用模块安装安全规则，拒绝系统目录、驱动器根目录、不可写目录、源目录父子路径，以及包含非 SmartBP 内容的目标目录。
 
-SmartBP 下载页“高级选项”的路径输入同样只更新候选值。点击下载或导入时才提交所选路径；纯编辑不会写 `ModuleRoot` 或 `SmartBpModuleMovePending.json`。迁移保留目标中的未知文件与 `OCRModels/`、`AI/` 等用户资产。pending 暂存必须是应用管理根目录下的直接 GUID 子目录且路径链无 reparse point；放弃或完成操作时，只有所有权清单证明目录内容可安全删除才会递归清理，否则保留文件并记录原因。
-
-SmartBP 在线归档缓存与解压工作区位于所选模块目标的同卷兄弟目录，目录名包含目标路径摘要并用所有权标记关联目标。partial 再按来源和发布身份隔离；完整归档经大小与 SHA-256 验证后保存在 `verified` 子目录，失败或取消不会污染活动模块目录与所有权清单。
+SmartBP 下载页“高级选项”的路径输入不走设置页的迁移询问，也不会立即复制模块程序文件；它会直接保存新的 `ModuleRoot`，并用 `SmartBpModuleMovePending.json` 记录旧目录与新目录。应用重启后先把旧目录中的 `OCRModels/`、`AI/` 合并复制到新目录（新目录已有文件优先），确认新模块加载成功后再删除整个旧目录。损坏、缺失或已被新操作取代的 pending 暂存不会阻止后续下载/迁移：管理器会放弃失效标记，并在安全范围内尽力清理旧暂存目录。
 
 教程文件的 CompletedFlows/CompletedPackages、版本、会话跳过及永久跳过的准确语义见[ProductTour](../backend/product-tour-and-onboarding.md)。不要在设置路径文档复制另一份状态机。
 
-Debug 构建下编辑 SmartBP 模块目录不复制模块文件，也不写迁移标记；显式加载通过开发模块目录校验后，才以 `InstallKind = DevelopmentDirectory` 写入状态和注册表。
+Debug 构建下修改 SmartBP 模块目录不复制模块文件，也不写迁移标记；目标目录只要通过开发模块目录校验，就直接以 `InstallKind = DevelopmentDirectory` 写入状态和注册表，并清理旧的迁移标记。
 
-旧版本 OCR 模型目录 `Documents\neo-bpsys-wpf\OCRModels` 只作为迁移来源。SmartBP 模块首次安装或首次成功加载后会把已就绪模型复制到模块根下的 `OCRModels` 并校验；来源目录为安全起见保留，迁移状态会标记 `LegacyModelsRetainedForSafety`。
+旧版本 OCR 模型目录 `Documents\neo-bpsys-wpf\OCRModels` 只作为迁移来源。SmartBP 模块首次安装或首次成功加载后会把已就绪模型复制到模块根下的 `OCRModels`，验证成功后再删除对应旧模型目录。
 
 ## 布局方案与资源路径
 
@@ -89,4 +86,4 @@ Debug 构建下编辑 SmartBP 模块目录不复制模块文件，也不写迁�
 
 正常运行时没有“无包管理器时回退 loose store”的构造路径；旧 *Config-*.json、CustomUi 和缺版本 Config 只进入[启动迁移](../frontend/legacy-fronted-layout-migration.md)，源文件不能因普通切包而清空。已安装资源与字体隔离、URI、安全大小与解压限制以 BPUI 为准。
 
-卸载器以当前执行账户的 `%APPDATA%\neo-bpsys-wpf\SmartBpModuleState.json` 为模块路径来源；HKCU 注册表值仅在与该状态一致时作为诊断，不会回退到注册表或默认目录。安装器会记录执行账户和 AppData，管理员提升时该账户上下文可能与应用日常运行账户不同。卸载在取得跨进程 SmartBP 生命周期锁后，按所有权清单删除已确认的程序文件；用户选择保留数据时继续保留 OCR 模型、CUDA Runtime、配置、模块身份及所有未知文件。只有用户明确选择删除时，才清理托管资产清单所列资产及已知应用数据路径；reparse point、未知文件、旧版无清单模块和无法确认的目录会保留。静默卸载固定采用保留用户数据策略。若锁等待超时，模块目录和应用数据都会保留。卸载提示说明删除范围包括日志、自定义 UI、设置、插件、OCR 模型和 Runtime。
+卸载脚本总是尝试删除 SmartBP 模块目录，路径依次来自注册表 ModuleRoot、SmartBpModuleState.json、默认目录；再询问是否删除应用 AppData（含日志、设置）。拒绝删除磁盘根、系统目录、安装目录和整个 AppData 配置目录。

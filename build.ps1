@@ -4,13 +4,11 @@ param(
     [ValidateSet("Release", "Beta", "Preview")]
     [string] $Configuration = "Release",
     [Parameter()]
-    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?$')]
-    [string] $ModuleVersion = "0.0.0"
+    [string] $SmartBpModuleVersion = "0.0.0"
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$null = [Version]::Parse($ModuleVersion)
 
 function Get-ScriptDirectory {
     # Works in Windows PowerShell 5.1 and PowerShell 7+
@@ -77,8 +75,8 @@ function Write-SmartBpModuleIntegrity {
 
     $manifestPath = Join-Path $ModuleRoot 'component.json'
     $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-    # 清单不哈希自身；可变数据分类来自共享资产清单。
-    $mutableRoots = @($script:SmartBpManagedAssetRoots | ForEach-Object { "$_/" })
+    # 清单不哈希自身；用户模型、可选 CUDA 及下载缓存不属于不可变发布内容。
+    $mutableRoots = @('OCRModels/', 'tessdata/', 'AI/', 'Runtime/Paddle/cuda/', 'Runtime/Paddle/Dependencies/', 'Runtime/Paddle/Downloads/', 'PaddleRuntimeDownload/')
     $records = @(
         Get-ChildItem -LiteralPath $ModuleRoot -Recurse -File | Sort-Object FullName | ForEach-Object {
             $relative = (Get-RelativePathCompat -BasePath $ModuleRoot -TargetPath $_.FullName) -replace '\\', '/'
@@ -123,74 +121,6 @@ function Get-RelativePathCompat {
     return $relativePath -replace '/', [System.IO.Path]::DirectorySeparatorChar
 }
 
-function Get-ManagedAssemblyIdentity {
-    param([Parameter(Mandatory)] [string] $Path)
-    try { return [System.Reflection.AssemblyName]::GetAssemblyName($Path) }
-    catch [System.BadImageFormatException] { return $null }
-    catch [System.IO.FileLoadException] { return $null }
-}
-
-function Test-SharedAssemblyIdentityCompatible {
-    param(
-        [Parameter(Mandatory)] [System.Reflection.AssemblyName] $ModuleIdentity,
-        [Parameter(Mandatory)] [System.Reflection.AssemblyName] $HostIdentity
-    )
-
-    $moduleTokenBytes = $ModuleIdentity.GetPublicKeyToken()
-    $hostTokenBytes = $HostIdentity.GetPublicKeyToken()
-    if ($null -eq $moduleTokenBytes) { $moduleTokenBytes = [byte[]]@() }
-    if ($null -eq $hostTokenBytes) { $hostTokenBytes = [byte[]]@() }
-    $moduleToken = [System.BitConverter]::ToString($moduleTokenBytes) -replace '-', ''
-    $hostToken = [System.BitConverter]::ToString($hostTokenBytes) -replace '-', ''
-    $moduleCulture = if ($null -ne $ModuleIdentity.CultureName) { $ModuleIdentity.CultureName } else { '' }
-    $hostCulture = if ($null -ne $HostIdentity.CultureName) { $HostIdentity.CultureName } else { '' }
-    return [string]::Equals($ModuleIdentity.Name, $HostIdentity.Name, [StringComparison]::OrdinalIgnoreCase) -and
-        [string]::Equals($moduleCulture, $hostCulture, [StringComparison]::OrdinalIgnoreCase) -and
-        [string]::Equals($moduleToken, $hostToken, [StringComparison]::OrdinalIgnoreCase) -and
-        ($null -eq $ModuleIdentity.Version -or $null -eq $HostIdentity.Version -or $HostIdentity.Version -ge $ModuleIdentity.Version)
-}
-
-function Sync-SmartBpManagedAssetCatalog {
-    param([Parameter(Mandatory)] [string] $RepositoryRoot)
-
-    $catalogPath = Join-Path $RepositoryRoot 'neo-bpsys-wpf\Resources\SmartBpManagedAssets.json'
-    $catalog = Get-Content -LiteralPath $catalogPath -Raw | ConvertFrom-Json
-    if ($catalog.schemaVersion -ne 1 -or $null -eq $catalog.managedAssetRoots) {
-        throw "Unsupported or incomplete SmartBP managed asset catalog: $catalogPath"
-    }
-
-    $roots = @($catalog.managedAssetRoots | ForEach-Object { [string]$_.path })
-    if ($roots.Count -eq 0 -or $roots.Count -ne @($roots | Select-Object -Unique).Count) {
-        throw 'SmartBP managed asset catalog has no roots or contains duplicates.'
-    }
-    foreach ($root in $roots) {
-        if ([string]::IsNullOrWhiteSpace($root) -or $root.StartsWith('/') -or $root.Contains([char]92) -or
-            $root.Contains(':') -or @($root.Split('/') | Where-Object { $_ -in @('', '.', '..') }).Count -gt 0) {
-            throw "SmartBP managed asset catalog contains an unsafe relative path: $root"
-        }
-    }
-
-    $script:SmartBpManagedAssetRoots = $roots
-    $innoExcludes = ($roots | ForEach-Object { $_.Replace('/', [char]92) }) -join ','
-    $innoConditions = @($roots | ForEach-Object {
-        $pascalRoot = $_.Replace("'", "''")
-        "    (CompareText(RelativePath, '$pascalRoot') = 0) or (Pos('$pascalRoot/', RelativePath) = 1)"
-    }) -join " or`r`n"
-    $innoCode = @(
-        'function SmartBpIsManagedAssetPath(RelativePath: string): Boolean;'
-        'begin'
-        '  Result :='
-        $innoConditions + ';'
-        'end;'
-        ''
-    ) -join "`r`n"
-    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-    $definesPath = Join-Path $RepositoryRoot 'Installer\SmartBpManagedAssetDefines.generated.issinc'
-    $codePath = Join-Path $RepositoryRoot 'Installer\SmartBpManagedAssetCode.generated.issinc'
-    [System.IO.File]::WriteAllText($definesPath, "#define SmartBpManagedAssetExcludes `"$innoExcludes`"`r`n", $utf8NoBom)
-    [System.IO.File]::WriteAllText($codePath, $innoCode, $utf8NoBom)
-}
-
 # Switch to the script's directory
 $ScriptDir = Get-ScriptDirectory
 Set-Location -Path $ScriptDir
@@ -206,8 +136,6 @@ $TeamJsonMakerProjPath = Join-Path $RepoRoot "Built-inPlugins\neo-bpsys-wpf.Team
 $WebRendererProjPath = Join-Path $RepoRoot "Built-inPlugins\neo-bpsys-wpf.WebRenderer\neo-bpsys-wpf.WebRenderer.csproj"
 $RuntimeIdentifier = "win-x64"
 $SelfContained = "false"
-
-Sync-SmartBpManagedAssetCatalog -RepositoryRoot $RepoRoot
 
 # Clean build output before packaging.
 $repoFullPath = [System.IO.Path]::GetFullPath($RepoRoot)
@@ -254,6 +182,7 @@ Invoke-External -FilePath "dotnet" -Arguments @(
     "-r", $RuntimeIdentifier,
     "--self-contained", $SelfContained,
     "/p:BuildMeta=$GitHash",
+    "/p:SmartBpModuleVersion=$SmartBpModuleVersion",
     "/p:RequireWebRenderer=true",
     "/p:WebRendererSkipWebBuild=false"
 ) -ErrorMessage "dotnet publish failed"
@@ -281,12 +210,6 @@ $ReleaseTag = (Get-Item -LiteralPath $MainExe).VersionInfo.ProductVersion.Trim()
 if ([string]::IsNullOrWhiteSpace($ReleaseTag)) {
     throw "Failed to read release tag from ProductVersion: $MainExe"
 }
-$VersionPropsText = Get-Content -LiteralPath (Join-Path $RepoRoot 'Directory.Build.props') -Raw
-$versionPrefixMatch = [regex]::Match($VersionPropsText, '<VersionPrefix(?:\s+Condition="[^"]+")?>([^<]+)</VersionPrefix>')
-if (-not $versionPrefixMatch.Success -or $versionPrefixMatch.Groups[1].Value -notmatch '^\d+\.\d+\.\d+(?:\.\d+)?$') {
-    throw 'Could not resolve a numeric application VersionPrefix for the SmartBP compatibility contract.'
-}
-$RequiredAppVersion = '>=' + $versionPrefixMatch.Groups[1].Value
 
 # Pack installer
 $IsccPath      = Join-Path $RepoRoot "Installer\Inno Setup 6\ISCC.exe"
@@ -325,56 +248,20 @@ Invoke-External -FilePath "dotnet" -Arguments @(
     "-o", $ModuleBuildPath,
     "-r", $RuntimeIdentifier,
     "--self-contained", $SelfContained,
-    "/p:SmartBpModuleVersion=$ModuleVersion"
+    "/p:SmartBpModuleVersion=$SmartBpModuleVersion"
 ) -ErrorMessage "SmartBP module publish failed"
 
-$AssemblyOwnershipPath = Join-Path $RepoRoot 'SmartBpModuleAssemblyOwnership.json'
-$AssemblyOwnership = Get-Content -LiteralPath $AssemblyOwnershipPath -Raw | ConvertFrom-Json
-if ($AssemblyOwnership.schemaVersion -ne 1 -or $null -eq $AssemblyOwnership.sharedHostAssemblies) {
-    throw "Unsupported SmartBP assembly ownership manifest: $AssemblyOwnershipPath"
+$HostProvidedFiles = @{}
+Get-ChildItem -LiteralPath $BuildPath -Recurse -File | ForEach-Object {
+    $relativePath = Get-RelativePathCompat -BasePath $BuildPath -TargetPath $_.FullName
+    $HostProvidedFiles[$relativePath.ToLowerInvariant()] = $true
 }
-$SharedAssemblyNames = @{}
-foreach ($sharedName in $AssemblyOwnership.sharedHostAssemblies) {
-    $name = [string]$sharedName
-    if ([string]::IsNullOrWhiteSpace($name) -or $SharedAssemblyNames.ContainsKey($name)) {
-        throw "SmartBP assembly ownership manifest contains an empty or duplicate name: '$name'"
+
+Get-ChildItem -LiteralPath $ModuleBuildPath -Recurse -File | ForEach-Object {
+    $relativePath = Get-RelativePathCompat -BasePath $ModuleBuildPath -TargetPath $_.FullName
+    if ($HostProvidedFiles.ContainsKey($relativePath.ToLowerInvariant())) {
+        Remove-Item -LiteralPath $_.FullName -Force
     }
-    $SharedAssemblyNames[$name] = $true
-}
-
-$HostAssemblyIdentities = @{}
-$hostManagedFiles = [System.Collections.Generic.List[System.IO.FileInfo]]::new()
-Get-ChildItem -LiteralPath $BuildPath -File -Filter '*.dll' | ForEach-Object { $hostManagedFiles.Add($_) }
-# Host resource satellites live one level below the publish root; plugin-private DLLs deeper in Plugins must not prove a host shared dependency exists.
-Get-ChildItem -LiteralPath $BuildPath -Directory | ForEach-Object {
-    Get-ChildItem -LiteralPath $_.FullName -File -Filter '*.resources.dll' | ForEach-Object { $hostManagedFiles.Add($_) }
-}
-$hostManagedFiles | ForEach-Object {
-    $identity = Get-ManagedAssemblyIdentity -Path $_.FullName
-    if ($null -ne $identity) {
-        if (-not $HostAssemblyIdentities.ContainsKey($identity.Name)) { $HostAssemblyIdentities[$identity.Name] = [System.Collections.Generic.List[object]]::new() }
-        $HostAssemblyIdentities[$identity.Name].Add($identity)
-    }
-}
-
-Get-ChildItem -LiteralPath $ModuleBuildPath -Recurse -File -Filter '*.dll' | ForEach-Object {
-    $moduleIdentity = Get-ManagedAssemblyIdentity -Path $_.FullName
-    if ($null -eq $moduleIdentity) { return }
-    $sharedName = $moduleIdentity.Name
-    $isSatellite = $sharedName.EndsWith('.resources', [StringComparison]::OrdinalIgnoreCase)
-    if ($isSatellite) { $sharedName = $sharedName.Substring(0, $sharedName.Length - '.resources'.Length) }
-    if (-not $SharedAssemblyNames.ContainsKey($sharedName)) { return }
-
-    $hostCandidates = if ($HostAssemblyIdentities.ContainsKey($moduleIdentity.Name)) { $HostAssemblyIdentities[$moduleIdentity.Name] } else { @() }
-    $compatibleHost = @($hostCandidates | Where-Object { Test-SharedAssemblyIdentityCompatible -ModuleIdentity $moduleIdentity -HostIdentity $_ }) | Select-Object -First 1
-    if ($null -eq $compatibleHost) {
-        if ($isSatellite) { return }
-        $available = @($hostCandidates | ForEach-Object FullName) -join ', '
-        throw "Shared SmartBP assembly '$($moduleIdentity.FullName)' is not supplied compatibly by the host. Host candidates: $available"
-    }
-
-    Remove-Item -LiteralPath $_.FullName -Force
-    Write-Host "Removed explicitly shared managed assembly: $($moduleIdentity.FullName)"
 }
 
 $ComponentManifestPath = Join-Path $ModuleBuildPath "component.json"
@@ -382,44 +269,11 @@ if (-not (Test-Path -LiteralPath $ComponentManifestPath)) {
     throw "SmartBP module component manifest missing: $ComponentManifestPath"
 }
 $ComponentManifest = Get-Content -LiteralPath $ComponentManifestPath -Raw | ConvertFrom-Json
-if ([string]$ComponentManifest.ModuleVersion -cne $ModuleVersion) {
-    throw "Published SmartBP component version does not match requested ModuleVersion: $ModuleVersion"
-}
-$null = [Version]::Parse($ModuleVersion)
-$RuntimeAbiValue = $ComponentManifest.RuntimeAbiVersion
-if (($RuntimeAbiValue -isnot [int]) -and ($RuntimeAbiValue -isnot [long])) {
-    throw "SmartBP component manifest RuntimeAbiVersion must be a positive JSON integer: $ComponentManifestPath"
-}
-if ($RuntimeAbiValue -le 0 -or $RuntimeAbiValue -gt [int]::MaxValue) {
-    throw "SmartBP component manifest has an invalid RuntimeAbiVersion: $ComponentManifestPath"
-}
-$ModuleRuntimeAbiVersion = [int]$RuntimeAbiValue
-if ($ComponentManifest.ComponentId -ne 'SmartBpModule' -or
-    $ComponentManifest.Rid -ne 'win-x64' -or
-    $ComponentManifest.EntryAssembly -ne 'neo-bpsys-wpf.SmartBp.Module.dll' -or
-    $ComponentManifest.EntryType -ne 'neo_bpsys_wpf.SmartBp.Module.SmartBpModuleEntryPoint') {
-    throw "SmartBP component manifest metadata does not match the supported module contract: $ComponentManifestPath"
+$ModuleVersion = [string]$ComponentManifest.ModuleVersion
+if ([string]::IsNullOrWhiteSpace($ModuleVersion)) {
+    throw "SmartBP module component manifest has empty ModuleVersion: $ComponentManifestPath"
 }
 Write-Host "SmartBP module version: $ModuleVersion" -ForegroundColor Cyan
-
-$OwnershipManifestPath = Join-Path $ModuleBuildPath 'SmartBpModuleOwnership.txt'
-$OwnershipFilePaths = @(
-    Get-ChildItem -LiteralPath $ModuleBuildPath -Recurse -File |
-        Where-Object { $_.FullName -ne $OwnershipManifestPath } |
-        ForEach-Object {
-            (Get-RelativePathCompat -BasePath $ModuleBuildPath -TargetPath $_.FullName) -replace '\\', '/'
-        }
-)
-$ownershipLines = @(
-    'SmartBpModuleOwnership=1'
-    'ComponentId=SmartBpModule'
-    "ModuleVersion=$ModuleVersion"
-    "RuntimeAbiVersion=$ModuleRuntimeAbiVersion"
-    'EntryAssembly=neo-bpsys-wpf.SmartBp.Module.dll'
-    'EntryType=neo_bpsys_wpf.SmartBp.Module.SmartBpModuleEntryPoint'
-    'Files:'
-) + $OwnershipFilePaths
-[System.IO.File]::WriteAllLines($OwnershipManifestPath, $ownershipLines, (New-Object System.Text.UTF8Encoding($false)))
 $ModuleIntegrity = Write-SmartBpModuleIntegrity -ModuleRoot $ModuleBuildPath
 
 $ModuleArchive = Join-Path $RepoRoot "build\SmartBpModule.7z"
@@ -516,56 +370,23 @@ if ($listText -match '(?m)^Path\s*=\s*smartbp-module-filelist\.txt') {
 $ModuleArchiveHash = Get-Sha256Hash -LiteralPath $ModuleArchive
 $ModuleArchiveSize = (Get-Item -LiteralPath $ModuleArchive).Length
 $ModuleManifestPath = Join-Path $RepoRoot "build\SmartBpModuleManifest.json"
-$escapedReleaseTag = [Uri]::EscapeDataString($ReleaseTag)
-$moduleProjectXml = [System.Xml.XmlDocument]::new()
-$moduleProjectXml.Load($ModuleProjPath)
-$packageVersions = [ordered]@{}
-foreach ($packageId in @(
-    'OpenCvSharp4.Windows.Slim',
-    'OpenCvSharp4.WpfExtensions',
-    'Sdcb.PaddleInference.runtime.win64.mkl',
-    'Sdcb.PaddleOCR',
-    'Sdcb.PaddleOCR.Models.Online'
-)) {
-    $packageReferences = @($moduleProjectXml.SelectNodes('//PackageReference') | Where-Object { $_.GetAttribute('Include') -eq $packageId })
-    if ($packageReferences.Count -ne 1) {
-        throw "Expected exactly one SmartBP PackageReference for '$packageId'."
-    }
-
-    $packageVersion = $packageReferences[0].GetAttribute('Version')
-    if ([string]::IsNullOrWhiteSpace($packageVersion)) {
-        $packageVersionNode = $packageReferences[0].SelectSingleNode('Version')
-        if ($null -ne $packageVersionNode) { $packageVersion = $packageVersionNode.InnerText.Trim() }
-    }
-
-    $propertyMatch = [regex]::Match($packageVersion, '^\$\(([^)]+)\)$')
-    if ($propertyMatch.Success) {
-        $propertyName = $propertyMatch.Groups[1].Value
-        $propertyValues = @($moduleProjectXml.SelectNodes("/Project/PropertyGroup/$propertyName") | ForEach-Object { $_.InnerText.Trim() } | Select-Object -Unique)
-        if ($propertyValues.Count -ne 1) {
-            throw "Could not resolve one project value for SmartBP package property '$propertyName'."
-        }
-        $packageVersion = $propertyValues[0]
-    }
-
-    if ($packageVersion -notmatch '^\d+(?:\.\d+){1,3}(?:[-+][0-9A-Za-z.-]+)?$') {
-        throw "SmartBP package '$packageId' has an invalid or unresolved version '$packageVersion'."
-    }
-    $packageVersions[$packageId] = $packageVersion
-}
 $ModuleManifest = [ordered]@{
-    ComponentId = [string]$ComponentManifest.ComponentId
+    ComponentId = "SmartBpModule"
     ModuleVersion = $ModuleVersion
-    RuntimeAbiVersion = $ModuleRuntimeAbiVersion
-    Rid = [string]$ComponentManifest.Rid
-    EntryAssembly = [string]$ComponentManifest.EntryAssembly
-    EntryType = [string]$ComponentManifest.EntryType
-    RequiredAppVersion = $RequiredAppVersion
+    RuntimeAbiVersion = 1
+    Rid = "win-x64"
+    RequiredAppVersion = ">=3.0.0"
     Integrity = $ModuleIntegrity
-    PackageVersions = $packageVersions
+    PackageVersions = [ordered]@{
+        "OpenCvSharp4.Windows.Slim" = "4.13.0.20260602"
+        "OpenCvSharp4.WpfExtensions" = "4.13.0.20260602"
+        "Sdcb.PaddleInference.runtime.win64.mkl" = "3.3.1.70"
+        "Sdcb.PaddleOCR" = "3.3.1"
+        "Sdcb.PaddleOCR.Models.Online" = "3.3.1"
+    }
     Asset = [ordered]@{
         Name = "SmartBpModule.7z"
-        Url = "https://github.com/PLFJY/neo-bpsys-wpf/releases/download/$escapedReleaseTag/SmartBpModule.7z"
+        Url = "https://github.com/PLFJY/neo-bpsys-wpf/releases/download/$ReleaseTag/SmartBpModule.7z"
         Size = $ModuleArchiveSize
         Sha256 = $ModuleArchiveHash
     }
@@ -577,12 +398,7 @@ if ([System.Text.Encoding]::UTF8.GetByteCount($ModuleManifestJson) -gt 8MB) {
 [System.IO.File]::WriteAllText($ModuleManifestPath, $ModuleManifestJson, (New-Object System.Text.UTF8Encoding($false)))
 
 $FullInstallerIss = Join-Path $RepoRoot "Installer\build_Installer_full.iss"
-Invoke-External -FilePath $IsccPath -Arguments @(
-    $FullInstallerIss,
-    "/DSmartBpModuleVersion=$ModuleVersion",
-    "/DSmartBpRuntimeAbiVersion=$ModuleRuntimeAbiVersion",
-    "/DSmartBpModuleArchiveSize=$ModuleArchiveSize"
-) -ErrorMessage "Full Inno Setup packaging failed"
+Invoke-External -FilePath $IsccPath -Arguments @($FullInstallerIss) -ErrorMessage "Full Inno Setup packaging failed"
 $FullInstaller = Join-Path $RepoRoot "build\neo-bpsys-wpf_Installer_full.exe"
 $FullHash = Join-Path $RepoRoot "build\neo-bpsys-wpf_Installer_full.exe.sha256"
 if (-not (Test-Path -LiteralPath $FullInstaller)) {

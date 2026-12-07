@@ -25,16 +25,11 @@ namespace neo_bpsys_wpf.Tests.Services;
 
 public sealed class SmartBpModuleArchiveImportTest : IDisposable
 {
-    private readonly string _root = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-        $"neo-bpsys-wpf-tests-{Guid.NewGuid():N}");
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "neo-bpsys-wpf-tests", Guid.NewGuid().ToString("N"));
     private readonly string? _stateBackup;
     private readonly string? _movePendingBackup;
     private readonly bool _hadState;
     private readonly bool _hadMovePending;
-    private readonly string? _transactionBackup;
-    private readonly bool _hadTransaction;
-    private readonly List<string> _pendingTestRoots = [];
 
     public SmartBpModuleArchiveImportTest()
     {
@@ -49,22 +44,6 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
         if (_hadMovePending)
         {
             _movePendingBackup = File.ReadAllText(SmartBpModuleManager.MovePendingFilePath);
-        }
-
-        _hadTransaction = File.Exists(SmartBpModuleManager.TransactionFilePath);
-        if (_hadTransaction)
-            _transactionBackup = File.ReadAllText(SmartBpModuleManager.TransactionFilePath);
-
-        Directory.CreateDirectory(AppConstants.AppDataPath);
-        foreach (var statePath in new[]
-        {
-            SmartBpModuleManager.StateFilePath,
-            SmartBpModuleManager.MovePendingFilePath,
-            SmartBpModuleManager.TransactionFilePath
-        })
-        {
-            if (File.Exists(statePath))
-                File.Delete(statePath);
         }
     }
 
@@ -97,61 +76,6 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
 
             Assert.True(imported);
             Assert.True(File.Exists(Path.Combine(targetRoot, "component.json")));
-        }, TimeSpan.FromSeconds(30));
-    }
-
-    /// <summary>从唯一一层压缩包包装目录中确定性识别模块根。</summary>
-    [Fact]
-    public async Task ImportArchiveAsync_AcceptsSingleWrapperDirectory()
-    {
-        await WpfTestThread.RunAsync(async () =>
-        {
-            var wrapperRoot = Path.Combine(_root, "single-wrapper");
-            var moduleRoot = CreateTestModuleDirectory("1.0.0", false, Path.Combine(wrapperRoot, "SmartBpModule"));
-            var archivePath = Path.Combine(_root, "wrapped.zip");
-            System.IO.Compression.ZipFile.CreateFromDirectory(wrapperRoot, archivePath);
-            var targetRoot = Path.Combine(_root, "wrapped-install");
-
-            Assert.True(await CreateManager().ImportArchiveAsync(archivePath, targetRoot));
-            Assert.True(File.Exists(Path.Combine(targetRoot, "component.json")));
-            Assert.True(Directory.Exists(moduleRoot));
-        }, TimeSpan.FromSeconds(30));
-    }
-
-    /// <summary>模块包包含多个 component.json 时拒绝猜选根目录。</summary>
-    [Fact]
-    public async Task ImportArchiveAsync_RejectsAmbiguousModuleRoots()
-    {
-        await WpfTestThread.RunAsync(async () =>
-        {
-            var wrapperRoot = Path.Combine(_root, "ambiguous-wrapper");
-            CreateTestModuleDirectory("1.0.0", false, Path.Combine(wrapperRoot, "one"));
-            CreateTestModuleDirectory("2.0.0", false, Path.Combine(wrapperRoot, "two"));
-            var archivePath = Path.Combine(_root, "ambiguous.zip");
-            System.IO.Compression.ZipFile.CreateFromDirectory(wrapperRoot, archivePath);
-            var targetRoot = Path.Combine(_root, "ambiguous-install");
-            using var manager = CreateManager();
-
-            Assert.False(await manager.ImportArchiveAsync(archivePath, targetRoot));
-            Assert.False(Directory.Exists(targetRoot));
-            Assert.Contains("multiple component manifests", manager.LastFailureMessage, StringComparison.OrdinalIgnoreCase);
-        }, TimeSpan.FromSeconds(30));
-    }
-
-    /// <summary>同一模块根的并发加载请求共享一份正在执行的加载任务。</summary>
-    [Fact]
-    public async Task LoadModuleFromDirectoryAsync_ReusesConcurrentSameTargetRequest()
-    {
-        await WpfTestThread.RunAsync(async () =>
-        {
-            var moduleRoot = CreateTestModuleDirectory("1.0.0", false);
-            using var manager = CreateManager();
-            var first = manager.LoadModuleFromDirectoryAsync(moduleRoot);
-            var duplicate = manager.LoadModuleFromDirectoryAsync(moduleRoot);
-
-            Assert.Same(first, duplicate);
-            Assert.True(await first);
-            Assert.Equal(SmartBpModuleOperationStatus.Ready, manager.LastOperationStatus);
         }, TimeSpan.FromSeconds(30));
     }
 
@@ -194,6 +118,8 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
             CreateModuleArchive(updateArchivePath, ArchiveFormat.SevenZip, "2.0.0");
             var manager = CreateManager();
             Assert.True(await manager.ImportArchiveAsync(initialArchivePath, sourceRoot));
+            Assert.True(manager.SetDownloadTargetRootPreference(targetRoot));
+
             Assert.True(await manager.ImportArchiveAsync(updateArchivePath, targetRoot, "LiteDownload"));
 
             Assert.True(manager.IsRestartRequiredForPendingModuleImport);
@@ -224,14 +150,11 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
             var cudaDependency = Path.Combine(targetRoot, "Runtime", "Paddle", "Dependencies", "cuda11.8-cudnn8.9.6.50", "native", "cudart64_110.dll");
             var cudnnDependency = Path.Combine(targetRoot, "Runtime", "Paddle", "Dependencies", "cuda11.8-cudnn8.9.6.50", "native", "cudnn64_8.dll");
             var partialPackage = Path.Combine(targetRoot, "PaddleRuntimeDownload", "package.nupkg.download.part");
-            var recognitionLog = Path.Combine(targetRoot, "RecognitionLogs", "session.log");
             foreach (var path in new[] { cudaDll, cudaCache, cudaDependency, cudnnDependency, partialPackage })
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 await File.WriteAllTextAsync(path, "user-downloaded-content");
             }
-            Directory.CreateDirectory(Path.GetDirectoryName(recognitionLog)!);
-            await File.WriteAllTextAsync(recognitionLog, "user-diagnostic");
 
             Assert.True(await CreateManager().ImportArchiveAsync(updateArchivePath, targetRoot));
 
@@ -239,7 +162,6 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
             Assert.Equal("downloaded-paddle", await File.ReadAllTextAsync(paddleModel));
             foreach (var path in new[] { cudaDll, cudaCache, cudaDependency, cudnnDependency, partialPackage })
                 Assert.Equal("user-downloaded-content", await File.ReadAllTextAsync(path));
-            Assert.Equal("user-diagnostic", await File.ReadAllTextAsync(recognitionLog));
         }, TimeSpan.FromSeconds(30));
     }
 
@@ -249,12 +171,12 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
         await WpfTestThread.RunAsync(async () =>
         {
             var targetRoot = Path.Combine(_root, "pending-with-models");
-            var preparedRoot = CreatePendingTestModuleDirectory("2.0.0", includePackagedAssetDirectories: true);
+            var preparedRoot = Path.Combine(_root, "prepared-update");
             CopyTestDirectory(CreateTestModuleDirectory("1.0.0", includePackagedAssetDirectories: false), targetRoot);
+            CopyTestDirectory(CreateTestModuleDirectory("2.0.0", includePackagedAssetDirectories: true), preparedRoot);
             var tesseractData = Path.Combine(targetRoot, "OCRModels", "Tesseract", "tessdata", "chi_sim.traineddata");
             Directory.CreateDirectory(Path.GetDirectoryName(tesseractData)!);
-            var downloadedTesseractData = Enumerable.Repeat((byte)0xD4, 2048).ToArray();
-            await File.WriteAllBytesAsync(tesseractData, downloadedTesseractData);
+            await File.WriteAllTextAsync(tesseractData, "downloaded-tesseract");
             var cudaDependency = Path.Combine(targetRoot, "Runtime", "Paddle", "Dependencies", "cuda11.8-cudnn8.9.6.50", "native", "cudart64_110.dll");
             Directory.CreateDirectory(Path.GetDirectoryName(cudaDependency)!);
             await File.WriteAllTextAsync(cudaDependency, "downloaded-cuda");
@@ -280,9 +202,55 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
             Assert.True(await CreateManager().TryLoadPersistedModuleAsync());
 
             Assert.Contains("\"ModuleVersion\": \"2.0.0\"", await File.ReadAllTextAsync(Path.Combine(targetRoot, "component.json")));
-            Assert.Equal(downloadedTesseractData, await File.ReadAllBytesAsync(tesseractData));
+            Assert.Equal("downloaded-tesseract", await File.ReadAllTextAsync(tesseractData));
             Assert.Equal("downloaded-cuda", await File.ReadAllTextAsync(cudaDependency));
             Assert.False(File.Exists(SmartBpModuleManager.MovePendingFilePath));
+        }, TimeSpan.FromSeconds(30));
+    }
+
+    [Fact]
+    public async Task PendingArchiveImport_ReplacesPartialTarget_WhenUnrelatedOldFileCannotBeDeleted()
+    {
+        await WpfTestThread.RunAsync(async () =>
+        {
+            var targetRoot = Path.Combine(_root, "partial-target");
+            var preparedRoot = Path.Combine(_root, "prepared-complete-module");
+            CopyTestDirectory(CreateTestModuleDirectory("2.0.0", includePackagedAssetDirectories: false), preparedRoot);
+            Directory.CreateDirectory(targetRoot);
+            await File.WriteAllTextAsync(Path.Combine(targetRoot, "component.json"), "old partial install");
+            await File.WriteAllTextAsync(Path.Combine(targetRoot, "Clipper2Lib.dll"), "old partial install");
+            var protectedFile = Path.Combine(targetRoot, "AweSun.exe");
+            await File.WriteAllTextAsync(protectedFile, "unrelated file");
+            File.SetAttributes(protectedFile, FileAttributes.ReadOnly);
+
+            try
+            {
+                Directory.CreateDirectory(AppConstants.AppDataPath);
+                await File.WriteAllTextAsync(
+                    SmartBpModuleManager.MovePendingFilePath,
+                    JsonSerializer.Serialize(new SmartBpModuleMovePendingState
+                    {
+                        SourceRoot = targetRoot,
+                        TargetRoot = targetRoot,
+                        PreparedRoot = preparedRoot,
+                        InstallKind = "LiteDownload"
+                    }));
+
+                await CreateManager().TryLoadPersistedModuleAsync();
+                Assert.True(File.Exists(Path.Combine(targetRoot, SmartBpModuleConstants.EntryAssemblyName)));
+                Assert.Contains("\"ModuleVersion\": \"2.0.0\"", await File.ReadAllTextAsync(Path.Combine(targetRoot, "component.json")));
+                Assert.True(File.Exists(Path.Combine(targetRoot, "AweSun.exe")) ||
+                            Directory.EnumerateDirectories(_root, ".partial-target.backup-*", SearchOption.TopDirectoryOnly)
+                                .Any(path => File.Exists(Path.Combine(path, "AweSun.exe"))));
+                Assert.False(File.Exists(SmartBpModuleManager.MovePendingFilePath));
+            }
+            finally
+            {
+                foreach (var file in Directory.EnumerateFiles(_root, "AweSun.exe", SearchOption.AllDirectories))
+                {
+                    File.SetAttributes(file, FileAttributes.Normal);
+                }
+            }
         }, TimeSpan.FromSeconds(30));
     }
 
@@ -293,27 +261,9 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
         {
             var sourceRoot = CreateTestModuleDirectory("1.0.0", includePackagedAssetDirectories: false);
             var targetRoot = CreateTestModuleDirectory("2.0.0", includePackagedAssetDirectories: false);
-            var sourceProfile = Path.Combine(sourceRoot, "OCRModels", "RapidOCR", "Models", "profile");
-            Directory.CreateDirectory(sourceProfile);
-            await File.WriteAllTextAsync(Path.Combine(sourceProfile, "det.onnx"), "active-det");
-            await File.WriteAllTextAsync(Path.Combine(sourceProfile, "cls.onnx"), "active-cls");
-            await File.WriteAllTextAsync(Path.Combine(sourceProfile, "rec.onnx"), "downloaded-model");
-            await File.WriteAllTextAsync(Path.Combine(sourceProfile, "dict.txt"), "active-dictionary");
-            var incompleteProfile = Path.Combine(targetRoot, "OCRModels", "RapidOCR", "Models", "profile");
-            Directory.CreateDirectory(incompleteProfile);
-            await File.WriteAllTextAsync(Path.Combine(incompleteProfile, "det.onnx"), "stale-det-only");
-            await File.WriteAllTextAsync(Path.Combine(incompleteProfile, "target-only.txt"), "stale profile residue");
-
-            var activeEnglishData = Enumerable.Repeat((byte)0xA1, 2048).ToArray();
-            var targetChineseData = Enumerable.Repeat((byte)0xB2, 2048).ToArray();
-            var staleEnglishData = Enumerable.Repeat((byte)0xC3, 2048).ToArray();
-            var sourceTessdata = Path.Combine(sourceRoot, "OCRModels", "Tesseract", "tessdata");
-            var targetTessdata = Path.Combine(targetRoot, "OCRModels", "Tesseract", "tessdata");
-            Directory.CreateDirectory(sourceTessdata);
-            Directory.CreateDirectory(targetTessdata);
-            await File.WriteAllBytesAsync(Path.Combine(sourceTessdata, "eng.traineddata"), activeEnglishData);
-            await File.WriteAllBytesAsync(Path.Combine(targetTessdata, "chi_sim.traineddata"), targetChineseData);
-            await File.WriteAllBytesAsync(Path.Combine(targetTessdata, "eng.traineddata"), staleEnglishData);
+            var sourceModel = Path.Combine(sourceRoot, "OCRModels", "RapidOCR", "Models", "profile", "model.onnx");
+            Directory.CreateDirectory(Path.GetDirectoryName(sourceModel)!);
+            await File.WriteAllTextAsync(sourceModel, "downloaded-model");
             Directory.CreateDirectory(AppConstants.AppDataPath);
             await File.WriteAllTextAsync(
                 SmartBpModuleManager.StateFilePath,
@@ -329,10 +279,9 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
 
             Assert.True(await CreateManager().TryLoadPersistedModuleAsync());
 
-            Assert.Equal("downloaded-model", await File.ReadAllTextAsync(Path.Combine(targetRoot, "OCRModels", "RapidOCR", "Models", "profile", "rec.onnx")));
-            Assert.False(File.Exists(Path.Combine(targetRoot, "OCRModels", "RapidOCR", "Models", "profile", "target-only.txt")));
-            Assert.Equal(activeEnglishData, await File.ReadAllBytesAsync(Path.Combine(targetTessdata, "eng.traineddata")));
-            Assert.Equal(targetChineseData, await File.ReadAllBytesAsync(Path.Combine(targetTessdata, "chi_sim.traineddata")));
+            Assert.Equal(
+                "downloaded-model",
+                await File.ReadAllTextAsync(Path.Combine(targetRoot, "OCRModels", "RapidOCR", "Models", "profile", "model.onnx")));
             Assert.False(Directory.Exists(sourceRoot));
             Assert.False(File.Exists(SmartBpModuleManager.MovePendingFilePath));
         }, TimeSpan.FromSeconds(30));
@@ -379,125 +328,70 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
     }
 
     [Fact]
-    public async Task ImportArchiveAsync_RejectsUnknownNonEmptyTargetAndPreservesUserFile()
+    public void DownloadTargetChange_ReplacesStalePendingMigrationAndKeepsOriginalSource()
     {
-        var targetRoot = Path.Combine(_root, "unowned-target");
-        var userFile = Path.Combine(targetRoot, "keep-me.txt");
-        Directory.CreateDirectory(targetRoot);
-        await File.WriteAllTextAsync(userFile, "user data");
-        var archivePath = Path.Combine(_root, "SmartBpModule.zip");
-        CreateModuleArchive(archivePath, ArchiveFormat.Zip);
+        var sourceRoot = CreateTestModuleDirectory("1.0.0", includePackagedAssetDirectories: false);
+        var staleTarget = Path.Combine(_root, "stale-target");
+        var nextTarget = Path.Combine(_root, "next-target");
+        Directory.CreateDirectory(AppConstants.AppDataPath);
+        File.WriteAllText(
+            SmartBpModuleManager.StateFilePath,
+            JsonSerializer.Serialize(new SmartBpModuleState { ModuleRoot = staleTarget }));
+        File.WriteAllText(
+            SmartBpModuleManager.MovePendingFilePath,
+            JsonSerializer.Serialize(new SmartBpModuleMovePendingState
+            {
+                SourceRoot = sourceRoot,
+                TargetRoot = staleTarget,
+                LastCleanupError = "previous migration failed"
+            }));
 
-        var imported = await CreateManager().ImportArchiveAsync(archivePath, targetRoot);
+        Assert.True(CreateManager().SetDownloadTargetRootPreference(nextTarget));
 
-        Assert.False(imported);
-        Assert.Equal("user data", await File.ReadAllTextAsync(userFile));
-        Assert.False(File.Exists(Path.Combine(targetRoot, "component.json")));
+        var state = JsonSerializer.Deserialize<SmartBpModuleState>(
+            File.ReadAllText(SmartBpModuleManager.StateFilePath));
+        var pending = JsonSerializer.Deserialize<SmartBpModuleMovePendingState>(
+            File.ReadAllText(SmartBpModuleManager.MovePendingFilePath));
+        Assert.Equal(Path.GetFullPath(nextTarget), Path.GetFullPath(state!.ModuleRoot));
+        Assert.Equal(Path.GetFullPath(sourceRoot), Path.GetFullPath(pending!.SourceRoot));
+        Assert.Equal(Path.GetFullPath(nextTarget), Path.GetFullPath(pending.TargetRoot));
+        Assert.Null(pending.PreparedRoot);
+        Assert.Null(pending.LastCleanupError);
     }
 
-    /// <summary>拒绝把模块目标放在现有模块目录内，且不改变来源目录或状态。</summary>
-    /// <returns>嵌套目标检查任务。</returns>
-    [Fact]
-    public async Task MigrateModuleRootPreferenceAsync_RejectsNestedTargetWithoutMutation()
-    {
-        await WpfTestThread.RunAsync(async () =>
-        {
-            var sourceRoot = CreateTestModuleDirectory("1.0.0", includePackagedAssetDirectories: false);
-            var targetRoot = Path.Combine(sourceRoot, "nested-target");
-            Directory.CreateDirectory(AppConstants.AppDataPath);
-            await File.WriteAllTextAsync(SmartBpModuleManager.StateFilePath,
-                JsonSerializer.Serialize(new SmartBpModuleState { ModuleRoot = sourceRoot }));
-            if (File.Exists(SmartBpModuleManager.MovePendingFilePath))
-                File.Delete(SmartBpModuleManager.MovePendingFilePath);
-
-            var manager = CreateManager();
-            Assert.False(await manager.MigrateModuleRootPreferenceAsync(targetRoot));
-            Assert.True(Directory.Exists(sourceRoot));
-            Assert.False(Directory.Exists(targetRoot));
-            Assert.Equal(sourceRoot, manager.ReadState()!.ModuleRoot);
-            Assert.False(File.Exists(SmartBpModuleManager.MovePendingFilePath));
-        }, TimeSpan.FromSeconds(30));
-    }
-
-    /// <summary>路径检查拒绝系统 Temp 根目录及其子目录作为模块目录。</summary>
-    [Fact]
-    public void IsUnsafeInstallPath_RejectsTemporaryDirectoryAndChildren()
-    {
-        var tempRoot = Path.GetFullPath(Path.GetTempPath());
-
-        Assert.True(SmartBpModuleManager.IsUnsafeInstallPath(tempRoot));
-        Assert.True(SmartBpModuleManager.IsUnsafeInstallPath(Path.Combine(tempRoot, "SmartBpModule")));
-    }
-
-    /// <summary>路径检查拒绝指向其他目录的符号链接和通过别名进入的子目录。</summary>
-    [Fact]
-    public void IsUnsafeInstallPath_RejectsReparsePointAliases()
-    {
-        var target = Path.Combine(_root, "real-module-directory");
-        var alias = Path.Combine(_root, "module-alias");
-        Directory.CreateDirectory(target);
-        try
-        {
-            Directory.CreateSymbolicLink(alias, target);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
-        {
-            Assert.Skip($"This environment cannot create directory symlinks: {ex.Message}");
-            return;
-        }
-
-        try
-        {
-            Assert.True(SmartBpModuleManager.IsUnsafeInstallPath(alias));
-            Assert.True(SmartBpModuleManager.IsUnsafeInstallPath(Path.Combine(alias, "nested")));
-        }
-        finally
-        {
-            Directory.Delete(alias);
-        }
-    }
-
-    /// <summary>验证目标锁定时继续使用旧模块，下一次进程可恢复并提交暂存更新。</summary>
+    /// <summary>验证重启安装受阻时保留原模块和暂存包，释放占用后可重试成功。</summary>
     /// <returns>重启安装恢复验证任务。</returns>
     [Fact]
     public async Task PendingArchiveImport_WhenTargetIsLocked_PreservesPendingAndRetriesBeforeLoading()
     {
         await WpfTestThread.RunAsync(async () =>
         {
-            var sourceRoot = CreateTestModuleDirectory("1.0.0", includePackagedAssetDirectories: false);
             var targetRoot = CreateTestModuleDirectory("1.0.0", includePackagedAssetDirectories: false);
-            var preparedRoot = CreatePendingTestModuleDirectory("2.0.0", includePackagedAssetDirectories: false);
+            var preparedRoot = CreateTestModuleDirectory("2.0.0", includePackagedAssetDirectories: false);
             Directory.CreateDirectory(AppConstants.AppDataPath);
             await File.WriteAllTextAsync(SmartBpModuleManager.StateFilePath,
-                JsonSerializer.Serialize(new SmartBpModuleState { ModuleRoot = sourceRoot }));
+                JsonSerializer.Serialize(new SmartBpModuleState { ModuleRoot = targetRoot }));
             await File.WriteAllTextAsync(SmartBpModuleManager.MovePendingFilePath,
                 JsonSerializer.Serialize(new SmartBpModuleMovePendingState
                 {
-                    SourceRoot = sourceRoot, TargetRoot = targetRoot, PreparedRoot = preparedRoot, InstallKind = "LiteDownload"
+                    SourceRoot = targetRoot, TargetRoot = targetRoot, PreparedRoot = preparedRoot, InstallKind = "LiteDownload"
                 }));
             using var manager = CreateManager();
             using (File.Open(Path.Combine(targetRoot, "component.json"), FileMode.Open, FileAccess.Read, FileShare.Read))
             {
-                Assert.True(await manager.TryLoadPersistedModuleAsync());
-                Assert.True(manager.IsModuleLoaded);
-                Assert.True(manager.IsRestartRequiredForPendingModuleImport);
-                Assert.False(manager.IsModuleRepairRequired);
-                var pendingTransaction = JsonSerializer.Deserialize<SmartBpModuleTransactionState>(
-                    File.ReadAllText(SmartBpModuleManager.TransactionFilePath));
-                Assert.NotNull(pendingTransaction);
-                Assert.True(Directory.Exists(pendingTransaction!.StagingRoot));
-                Assert.False(Directory.Exists(preparedRoot));
+                Assert.False(await manager.TryLoadPersistedModuleAsync());
+                Assert.False(manager.IsModuleLoaded);
+                Assert.False(manager.IsRestartRequiredForPendingModuleImport);
+                Assert.True(manager.IsModuleRepairRequired);
+                Assert.NotEmpty(manager.LastFailureMessage);
+                Assert.True(Directory.Exists(preparedRoot));
                 Assert.True(File.Exists(SmartBpModuleManager.MovePendingFilePath));
-                Assert.Equal(Path.GetFullPath(sourceRoot), Path.GetFullPath(manager.ModuleRoot));
                 Assert.Equal("1.0.0", await File.ReadAllTextAsync(Path.Combine(targetRoot, "module-version.txt")));
             }
-            manager.Dispose();
-            using var restartedManager = CreateManager();
-            var recovered = await restartedManager.TryLoadPersistedModuleAsync();
-            Assert.True(recovered, $"{restartedManager.LastOperationStatus}: {restartedManager.LastFailureMessage}");
-            Assert.False(restartedManager.IsRestartRequiredForPendingModuleImport);
-            Assert.Equal(Path.GetFullPath(targetRoot), Path.GetFullPath(restartedManager.ModuleRoot));
+            Assert.True(await manager.TryLoadPersistedModuleAsync());
+            Assert.False(manager.IsRestartRequiredForPendingModuleImport);
             Assert.Equal("2.0.0", await File.ReadAllTextAsync(Path.Combine(targetRoot, "module-version.txt")));
+            Assert.False(File.Exists(SmartBpModuleManager.MovePendingFilePath));
         }, TimeSpan.FromSeconds(30));
     }
 
@@ -520,7 +414,6 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
             var ridDependency = Path.Combine(sourceRoot, "runtimes", "win-x64", "native", "dependency.dll");
             Directory.CreateDirectory(Path.GetDirectoryName(ridDependency)!);
             await File.WriteAllTextAsync(ridDependency, "rid-dependency");
-            WriteTestOwnershipInventory(sourceRoot);
             Directory.CreateDirectory(AppConstants.AppDataPath);
             await File.WriteAllTextAsync(SmartBpModuleManager.StateFilePath,
                 JsonSerializer.Serialize(new SmartBpModuleState { ModuleRoot = sourceRoot }));
@@ -539,70 +432,6 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
         }, TimeSpan.FromSeconds(30));
     }
 
-    /// <summary>活动目录迁移等待重启期间新增模型与 CUDA 记录会在提交前同步。</summary>
-    [Fact]
-    public async Task MigrateModuleRoot_SynchronizesLatestAssetsBeforeRestartActivation()
-    {
-        await WpfTestThread.RunAsync(async () =>
-        {
-            var sourceRoot = Path.Combine(_root, "late-sync-source");
-            var targetRoot = Path.Combine(_root, "late-sync-target");
-            var archivePath = Path.Combine(_root, "late-sync.zip");
-            CreateModuleArchive(archivePath, ArchiveFormat.Zip);
-            using var runningManager = CreateManager();
-            Assert.True(await runningManager.ImportArchiveAsync(archivePath, sourceRoot));
-
-            var model = Path.Combine(sourceRoot, "OCRModels", "custom", "model.bin");
-            Directory.CreateDirectory(Path.GetDirectoryName(model)!);
-            await File.WriteAllTextAsync(model, "before-migration");
-            var cudaRoot = Path.Combine(sourceRoot, "Runtime", "Paddle", "cuda", "1.0", "package");
-            var nativeDirectory = Path.Combine(cudaRoot, "native");
-            Directory.CreateDirectory(nativeDirectory);
-            var dependency = Path.Combine(nativeDirectory, "dependency.dll");
-            await File.WriteAllTextAsync(dependency, "old-dependency");
-            var installManifest = Path.Combine(cudaRoot, "install.json");
-            await File.WriteAllTextAsync(installManifest, JsonSerializer.Serialize(new { NativeDirectory = nativeDirectory, Generation = 1 }));
-
-            Assert.True(await runningManager.MigrateModuleRootPreferenceAsync(targetRoot));
-            await File.WriteAllTextAsync(model, "after-migration-preparation");
-            await File.WriteAllTextAsync(dependency, "new-dependency");
-            await File.WriteAllTextAsync(installManifest, JsonSerializer.Serialize(new { NativeDirectory = nativeDirectory, Generation = 2 }));
-            File.SetLastWriteTimeUtc(model, DateTime.UtcNow.AddMinutes(1));
-            File.SetLastWriteTimeUtc(dependency, DateTime.UtcNow.AddMinutes(1));
-            File.SetLastWriteTimeUtc(installManifest, DateTime.UtcNow.AddMinutes(1));
-
-            using var restartedManager = CreateManager();
-            Assert.True(await restartedManager.TryLoadPersistedModuleAsync());
-            Assert.Equal("after-migration-preparation", await File.ReadAllTextAsync(Path.Combine(targetRoot, "OCRModels", "custom", "model.bin")));
-            Assert.Equal("new-dependency", await File.ReadAllTextAsync(Path.Combine(targetRoot, "Runtime", "Paddle", "cuda", "1.0", "package", "native", "dependency.dll")));
-            using var relocatedManifest = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(targetRoot, "Runtime", "Paddle", "cuda", "1.0", "package", "install.json")));
-            Assert.Equal(Path.Combine(targetRoot, "Runtime", "Paddle", "cuda", "1.0", "package", "native"), relocatedManifest.RootElement.GetProperty("NativeDirectory").GetString());
-        }, TimeSpan.FromSeconds(30));
-    }
-
-    /// <summary>候选发布文件不得静默覆盖目录中同名的未知用户文件。</summary>
-    [Fact]
-    public async Task ImportArchiveAsync_RejectsUnknownTargetFileThatConflictsWithRelease()
-    {
-        await WpfTestThread.RunAsync(async () =>
-        {
-            var targetRoot = CreateTestModuleDirectory("1.0.0", false);
-            var conflictPath = Path.Combine(targetRoot, "new-release-file.txt");
-            await File.WriteAllTextAsync(conflictPath, "user-owned");
-            var candidateRoot = CreateTestModuleDirectory("2.0.0", false);
-            await File.WriteAllTextAsync(Path.Combine(candidateRoot, "new-release-file.txt"), "release-owned");
-            WriteTestIntegrity(candidateRoot);
-            WriteTestOwnershipInventory(candidateRoot);
-            var archivePath = Path.Combine(_root, "unknown-conflict.zip");
-            System.IO.Compression.ZipFile.CreateFromDirectory(candidateRoot, archivePath);
-            using var manager = CreateManager();
-
-            Assert.False(await manager.ImportArchiveAsync(archivePath, targetRoot));
-            Assert.Equal("user-owned", await File.ReadAllTextAsync(conflictPath));
-            Assert.Equal("1.0.0", await File.ReadAllTextAsync(Path.Combine(targetRoot, "module-version.txt")));
-        }, TimeSpan.FromSeconds(30));
-    }
-
     /// <summary>验证缺失、截断、等长损坏和坏清单均在加载前被拒绝，并可保留模型原地修复。</summary>
     /// <param name="damage">文件损坏方式。</param>
     /// <returns>修复验证任务。</returns>
@@ -617,28 +446,6 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
         await WpfTestThread.RunAsync(async () =>
         {
             var targetRoot = CreateTestModuleDirectory("1.0.0", false);
-            var manifest = JsonSerializer.Deserialize<SmartBpModuleManifest>(
-                await File.ReadAllTextAsync(Path.Combine(targetRoot, "component.json")))!;
-            await File.WriteAllTextAsync(SmartBpModuleManager.StateFilePath, JsonSerializer.Serialize(new SmartBpModuleState
-            {
-                SchemaVersion = 2,
-                ModuleRoot = targetRoot,
-                PreferredModuleRoot = targetRoot,
-                ModuleVersion = manifest.ModuleVersion,
-                RuntimeAbiVersion = manifest.RuntimeAbiVersion,
-                Rid = manifest.Rid,
-                LastLoadedSuccessfully = true,
-                LastKnownGoodInstallation = new SmartBpLastKnownGoodInstallation
-                {
-                    ModuleRoot = targetRoot,
-                    ModuleVersion = manifest.ModuleVersion,
-                    RuntimeAbiVersion = manifest.RuntimeAbiVersion,
-                    Rid = manifest.Rid,
-                    ContentFingerprint = "test-last-known-good-fingerprint",
-                    OwnedFiles = manifest.Integrity!.Files.Select(file => file.Path).Append("component.json").ToList(),
-                    ActivatedAt = DateTimeOffset.UtcNow
-                }
-            }));
             var versionFile = Path.Combine(targetRoot, "module-version.txt");
             switch (damage)
             {
@@ -752,7 +559,6 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
         manifest.Integrity = null;
         var json = JsonSerializer.Serialize(manifest);
         File.WriteAllText(manifestPath, json);
-        File.Delete(Path.Combine(moduleRoot, SmartBpModuleConstants.OwnershipManifestFileName));
         // 旧格式的入口和清单都在，但缺少原生 CPU 运行库和资源时不能误判为完整。
         Assert.False(CreateManager().ValidateModuleDirectory(moduleRoot, false, out _, out var error));
         Assert.NotEmpty(error);
@@ -782,15 +588,6 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
 
     public void Dispose()
     {
-        foreach (var pendingTestRoot in _pendingTestRoots)
-        {
-            if (!Directory.Exists(pendingTestRoot))
-                continue;
-            try { Directory.Delete(pendingTestRoot, recursive: true); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-        }
-
         if (Directory.Exists(_root))
         {
             try
@@ -815,6 +612,7 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
             File.Delete(SmartBpModuleManager.StateFilePath);
         }
 
+        DeleteCurrentPreparedRoot();
         if (_hadMovePending && _movePendingBackup != null)
         {
             File.WriteAllText(SmartBpModuleManager.MovePendingFilePath, _movePendingBackup);
@@ -823,13 +621,27 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
         {
             File.Delete(SmartBpModuleManager.MovePendingFilePath);
         }
-        if (_hadTransaction && _transactionBackup != null)
+    }
+
+    private static void DeleteCurrentPreparedRoot()
+    {
+        if (!File.Exists(SmartBpModuleManager.MovePendingFilePath))
         {
-            File.WriteAllText(SmartBpModuleManager.TransactionFilePath, _transactionBackup);
+            return;
         }
-        else if (File.Exists(SmartBpModuleManager.TransactionFilePath))
+
+        try
         {
-            File.Delete(SmartBpModuleManager.TransactionFilePath);
+            var pending = JsonSerializer.Deserialize<SmartBpModuleMovePendingState>(
+                File.ReadAllText(SmartBpModuleManager.MovePendingFilePath));
+            if (!string.IsNullOrWhiteSpace(pending?.PreparedRoot) &&
+                Directory.Exists(pending.PreparedRoot))
+            {
+                Directory.Delete(pending.PreparedRoot, recursive: true);
+            }
+        }
+        catch (Exception)
+        {
         }
     }
 
@@ -891,17 +703,16 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
             throw new InvalidOperationException($"7z.exe packing failed with exit code {process.ExitCode}");
     }
 
-    private string CreateTestModuleDirectory(string moduleVersion, bool includePackagedAssetDirectories, string? moduleRootOverride = null)
+    private string CreateTestModuleDirectory(string moduleVersion, bool includePackagedAssetDirectories)
     {
-        var moduleRoot = moduleRootOverride ?? Path.Combine(_root, "module-source", Guid.NewGuid().ToString("N"));
+        var moduleRoot = Path.Combine(_root, "module-source", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(moduleRoot);
-        var testAssemblyPath = typeof(neo_bpsys_wpf.SmartBp.Module.SmartBpModuleEntryPoint).Assembly.Location;
+        var testAssemblyPath = typeof(TestSmartBpModuleEntryPoint).Assembly.Location;
         File.Copy(
             testAssemblyPath,
             Path.Combine(moduleRoot, SmartBpModuleConstants.EntryAssemblyName),
             overwrite: true);
         File.WriteAllText(Path.Combine(moduleRoot, "module-version.txt"), moduleVersion);
-        File.WriteAllText(Path.Combine(moduleRoot, "Sdcb.PaddleOCR.dll"), "test module payload");
         if (includePackagedAssetDirectories)
         {
             var packagedOcrAsset = Path.Combine(moduleRoot, "OCRModels", "packaged", "model.txt");
@@ -930,48 +741,11 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
               "ComponentId": "SmartBpModule",
               "ModuleVersion": "{{moduleVersion}}",
               "RuntimeAbiVersion": 1,
-              "Rid": "win-x64",
-              "EntryAssembly": "neo-bpsys-wpf.SmartBp.Module.dll",
-              "EntryType": "neo_bpsys_wpf.SmartBp.Module.SmartBpModuleEntryPoint"
+              "Rid": "win-x64"
             }
             """);
         WriteTestIntegrity(moduleRoot);
-        WriteTestOwnershipInventory(moduleRoot);
         return moduleRoot;
-    }
-
-    private string CreatePendingTestModuleDirectory(string moduleVersion, bool includePackagedAssetDirectories)
-    {
-        var pendingParent = Path.Combine(AppConstants.AppDataPath, "SmartBpModulePending");
-        var moduleRoot = Path.Combine(pendingParent, Guid.NewGuid().ToString("N"));
-        _pendingTestRoots.Add(moduleRoot);
-        return CreateTestModuleDirectory(moduleVersion, includePackagedAssetDirectories, moduleRoot);
-    }
-
-    private static void WriteTestOwnershipInventory(string moduleRoot)
-    {
-        var moduleManifest = JsonSerializer.Deserialize<SmartBpModuleManifest>(File.ReadAllText(Path.Combine(moduleRoot, "component.json")))!;
-        var managedAssetRoots = new[]
-        {
-            "OCRModels/", "tessdata/", "AI/", "RecognitionLogs/", "Runtime/Paddle/cuda/", "Runtime/Paddle/Dependencies/",
-            "Runtime/Paddle/Downloads/", "PaddleRuntimeDownload/"
-        };
-        var filePaths = Directory.EnumerateFiles(moduleRoot, "*", SearchOption.AllDirectories)
-            .Where(file => !string.Equals(Path.GetFileName(file), SmartBpModuleConstants.OwnershipManifestFileName, StringComparison.OrdinalIgnoreCase))
-            .Select(file => Path.GetRelativePath(moduleRoot, file).Replace('\\', '/'))
-            .Where(relative => !managedAssetRoots.Any(root => relative.StartsWith(root, StringComparison.OrdinalIgnoreCase)))
-            .ToArray();
-        var lines = new[]
-        {
-            $"SmartBpModuleOwnership={SmartBpModuleConstants.OwnershipManifestVersion}",
-            $"ComponentId={SmartBpModuleConstants.ComponentId}",
-            $"ModuleVersion={moduleManifest.ModuleVersion}",
-            $"RuntimeAbiVersion={SmartBpModuleConstants.RuntimeAbiVersion}",
-            $"EntryAssembly={SmartBpModuleConstants.EntryAssemblyName}",
-            "EntryType=neo_bpsys_wpf.SmartBp.Module.SmartBpModuleEntryPoint",
-            "Files:"
-        }.Concat(filePaths);
-        File.WriteAllLines(Path.Combine(moduleRoot, SmartBpModuleConstants.OwnershipManifestFileName), lines, new System.Text.UTF8Encoding(false));
     }
 
     private static void WriteTestIntegrity(string moduleRoot)
@@ -982,7 +756,7 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
         {
             Version = 1,
             Files = Directory.EnumerateFiles(moduleRoot, "*", SearchOption.AllDirectories)
-                .Where(file => file != manifestPath && !new[] { "OCRModels/", "tessdata/", "AI/", "RecognitionLogs/", "Runtime/Paddle/cuda/", "Runtime/Paddle/Dependencies/", "Runtime/Paddle/Downloads/", "PaddleRuntimeDownload/" }
+                .Where(file => file != manifestPath && !new[] { "OCRModels/", "Runtime/Paddle/cuda/", "Runtime/Paddle/Dependencies/", "Runtime/Paddle/Downloads/", "PaddleRuntimeDownload/" }
                     .Any(root => Path.GetRelativePath(moduleRoot, file).Replace('\\', '/').StartsWith(root, StringComparison.OrdinalIgnoreCase)))
                 .Select(file => new SmartBpModuleFile
                 {
@@ -1008,4 +782,16 @@ public sealed class SmartBpModuleArchiveImportTest : IDisposable
             File.Copy(file, destination, overwrite: true);
         }
     }
+}
+
+public sealed class TestSmartBpModuleEntryPoint : ISmartBpModuleEntryPoint
+{
+    public object CreateSmartBpContent(IServiceProvider hostServices)
+    {
+        return new object();
+    }
+
+    public IReadOnlyList<SmartBpFeatureCommand> GetFeatureCommands() => [];
+
+    public ISmartBpPostGameRecognitionProgressSource? GetPostGameRecognitionProgressSource() => null;
 }

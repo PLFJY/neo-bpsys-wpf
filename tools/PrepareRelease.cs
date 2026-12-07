@@ -159,6 +159,7 @@ static async Task<List<ReleaseRecord>> GetHistoryAsync(HttpClient client, string
         var version = manifest.RootElement.GetProperty("ModuleVersion").GetString()!;
         _ = ParseVersion(version);
         history.Add(new(release.GetProperty("tag_name").GetString()!, version, release.Clone()));
+        break;
     }
     return history;
 }
@@ -190,20 +191,11 @@ static async Task<string> ActualCommitAsync(HttpClient client, JsonElement relea
 static List<string> ChangedInputs(string root, string baseline, string target)
 {
     var paths = new[] {
-        "neo-bpsys-wpf.SmartBp.Module/", "neo-bpsys-wpf.ProductTour/",
-        "neo-bpsys-wpf.Core/AppConstants.cs", "neo-bpsys-wpf.Core/IAppHost.cs",
-        "neo-bpsys-wpf.Core/Abstractions/ViewModelBase.cs", "neo-bpsys-wpf.Core/Abstractions/ObservableObjectBase.cs",
-        "neo-bpsys-wpf.Core/Abstractions/Services/ISmartBp*.cs", "neo-bpsys-wpf.Core/Abstractions/Services/IPaddle*.cs",
-        "neo-bpsys-wpf.Core/Abstractions/Services/IOcr*.cs", ":(glob)neo-bpsys-wpf.Core/Models/*.cs",
-        "neo-bpsys-wpf.Core/Models/SmartBpModule/", "neo-bpsys-wpf.Core/Models/ScoreSystem/",
-        "neo-bpsys-wpf.Core/Enums/BanListName.cs", "neo-bpsys-wpf.Core/Enums/Camp.cs",
-        "neo-bpsys-wpf.Core/Enums/CaptureMethod.cs", "neo-bpsys-wpf.Core/Enums/GameAction.cs",
-        "neo-bpsys-wpf.Core/Enums/GameProgress.cs", "neo-bpsys-wpf.Core/Enums/GameResult.cs",
-        "neo-bpsys-wpf.Core/Enums/Map.cs", "neo-bpsys-wpf.Core/Enums/TeamType.cs", "neo-bpsys-wpf.Core/Enums/TraitType.cs",
-        "neo-bpsys-wpf.Core/Events/GameGuidance*.cs", "neo-bpsys-wpf.Core/Events/Character*.cs",
-        "neo-bpsys-wpf.Core/Helpers/MessageBoxHelper.cs", "neo-bpsys-wpf.Core/neo-bpsys-wpf.Core.csproj",
-        "Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props", "SmartBpModuleAssemblyOwnership.json",
-        "neo-bpsys-wpf/Resources/SmartBpManagedAssets.json", "build.ps1", ":(exclude,glob)**/*.md"
+        "neo-bpsys-wpf.SmartBp.Module/", "neo-bpsys-wpf.Core/Models/SmartBpModule/",
+        "neo-bpsys-wpf.Core/Abstractions/Services/ISmartBp*.cs",
+        "neo-bpsys-wpf.Core/Abstractions/Services/IPaddle*.cs",
+        "neo-bpsys-wpf.Core/Abstractions/Services/IOcr*.cs",
+        "neo-bpsys-wpf.Core/neo-bpsys-wpf.Core.csproj"
     };
     return Git(root, ["diff", "--name-only", "--no-renames", baseline, target, "--", .. paths]).Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList();
 }

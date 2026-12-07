@@ -57,7 +57,7 @@ public sealed partial class SmartBpModuleManager
     }
 
     /// <summary>
-    /// 为 Windows DLL 解析注册 SmartBP 固定 native 目录。
+    /// 为 Windows DLL 解析注册 SmartBP native 目录。
     /// </summary>
     /// <param name="moduleRoot">SmartBP 模块根目录。</param>
     /// <param name="logger">可选的 native 探测诊断日志记录器。</param>
@@ -81,8 +81,8 @@ public sealed partial class SmartBpModuleManager
                 }
                 else
                 {
-                    // Native DLLs are process-lifetime resources. Retain each cookie for
-                    // the same lifetime so a future removal cannot invalidate resolution.
+                    // Native DLLs are process-lifetime resources. Retain each cookie so
+                    // registration remains active for the lifetime of native dependencies.
                     RegisteredNativeSearchDirectories[directory] = cookie;
                     logger?.LogDebug("Added SmartBP module native search directory: {Directory}", directory);
                 }
@@ -104,7 +104,7 @@ public sealed partial class SmartBpModuleManager
     /// 构建 SmartBP 模块加载所需 native 探测目录的有序集合。
     /// </summary>
     /// <param name="moduleRoot">SmartBP 模块根目录。</param>
-    /// <returns>模块通用 native 目录。具体 Paddle CPU/CUDA Runtime 由 Runtime bootstrapper 单独注册。</returns>
+    /// <returns>native 探测目录，包含 win-x64 RID、Tesseract x64 目录、模块自带 CPU Paddle runtime 和模块根目录。</returns>
     internal static IReadOnlyList<string> GetModuleNativeSearchDirectories(string moduleRoot)
     {
         if (string.IsNullOrWhiteSpace(moduleRoot)) return [];
@@ -115,6 +115,17 @@ public sealed partial class SmartBpModuleManager
             Path.Combine(moduleRoot, "runtimes", SmartBpModuleConstants.Rid, "native"),
             Path.Combine(moduleRoot, "x64")
         };
+
+        var paddleCpuRoot = Path.Combine(moduleRoot, "Runtime", "Paddle", "cpu");
+        if (Directory.Exists(paddleCpuRoot))
+        {
+            foreach (var versionDirectory in Directory.EnumerateDirectories(paddleCpuRoot))
+            {
+                var nativeDirectory = Path.Combine(versionDirectory, "native");
+                if (!directories.Contains(nativeDirectory, StringComparer.OrdinalIgnoreCase))
+                    directories.Add(nativeDirectory);
+            }
+        }
 
         directories.Add(moduleRoot);
 

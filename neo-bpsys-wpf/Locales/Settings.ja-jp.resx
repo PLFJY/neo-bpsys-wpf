@@ -270,32 +270,8 @@
   <data name="SmartBpModuleDownloadingProgressFormat" xml:space="preserve">
     <value>ダウンロード中：{0} / {1}</value>
   </data>
-  <data name="SmartBpModuleDownloadStatusFormat" xml:space="preserve"><value>{0} · {1} · {2}</value></data>
-  <data name="SmartBpModuleDownloadPhaseIdle" xml:space="preserve"><value>ダウンロードを準備中</value></data>
-  <data name="SmartBpModuleDownloadPhaseManifest" xml:space="preserve"><value>リリース情報を取得中</value></data>
-  <data name="SmartBpModuleDownloadPhaseManifestFallback" xml:space="preserve"><value>予備マニフェストサービスを試行中</value></data>
-  <data name="SmartBpModuleDownloadPhaseDownload" xml:space="preserve"><value>モジュールをダウンロード中</value></data>
-  <data name="SmartBpModuleDownloadPhaseRetry" xml:space="preserve"><value>方法を調整して再試行中</value></data>
-  <data name="SmartBpModuleDownloadPhaseVerify" xml:space="preserve"><value>モジュールパッケージを検証中</value></data>
-  <data name="SmartBpModuleDownloadPhaseExtract" xml:space="preserve"><value>モジュールパッケージを展開中</value></data>
-  <data name="SmartBpModuleDownloadPhasePrepare" xml:space="preserve"><value>インストールを準備中</value></data>
-  <data name="SmartBpModuleDownloadPhasePendingRestart" xml:space="preserve"><value>インストールを確定しました。再起動後に有効になります</value></data>
-  <data name="SmartBpModuleDownloadSourceGitCode" xml:space="preserve"><value>GitCode</value></data>
-  <data name="SmartBpModuleDownloadSourceGitHub" xml:space="preserve"><value>GitHub</value></data>
-  <data name="SmartBpModuleDownloadSourceUserProxy" xml:space="preserve"><value>ユーザー設定のミラー</value></data>
-  <data name="SmartBpModuleDownloadSourcePresetProxy" xml:space="preserve"><value>予備 GitHub ミラー</value></data>
-  <data name="SmartBpModuleDownloadSourcePresetProxyFormat" xml:space="preserve"><value>予備 GitHub ミラー（{0}）</value></data>
-  <data name="SmartBpModuleDownloadSourceVerifiedCache" xml:space="preserve"><value>検証済みキャッシュ</value></data>
-  <data name="SmartBpModuleDownloadSourceWorkers" xml:space="preserve"><value>予備マニフェストサービス</value></data>
-  <data name="SmartBpModuleDownloadSpeedUnknown" xml:space="preserve"><value>速度を計算中</value></data>
   <data name="SmartBpModuleArchiveImportSucceeded" xml:space="preserve">
     <value>スマートBP モジュールパッケージをインポートして読み込みました。</value>
-  </data>
-  <data name="SmartBpModuleOperationBusy" xml:space="preserve">
-    <value>SmartBP は別の操作を実行中です。しばらくしてから再試行してください。</value>
-  </data>
-  <data name="SmartBpModulePathOperationBusy" xml:space="preserve">
-    <value>SmartBP は別の操作を実行中です。パスは保存されませんでした。</value>
   </data>
   <data name="SmartBpModuleArchiveImportRestartPrepared" xml:space="preserve">
     <value>スマートBP モジュールパッケージの準備ができました。アプリの再起動後に更新が完了します。</value>
@@ -368,9 +344,6 @@
   </data>
   <data name="SmartBpModulePathUnsafe" xml:space="preserve">
     <value>現在のパスは スマートBP モジュールのインストールに適していません。書き込み可能なユーザーディレクトリを選択してください。</value>
-  </data>
-  <data name="SmartBpModuleTargetDirectoryUnowned" xml:space="preserve">
-    <value>選択したディレクトリには SmartBP のファイルと確認できない項目があります。既存の内容を保護するため、空のディレクトリまたはインストール済み SmartBP モジュールのディレクトリを選択してください。</value>
   </data>
   <data name="SmartBpModuleOutdatedFormat" xml:space="preserve">
     <value>現在の スマートBP モジュールは古いため、{0} へ更新する必要があります。</value>
