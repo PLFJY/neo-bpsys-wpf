@@ -170,7 +170,11 @@ $verificationEnvironment = @{ APPDATA = $appDataRoot; LOCALAPPDATA = $localAppDa
 if (Test-Path -LiteralPath $diagnosticsRoot) {
     throw "Release verification diagnostics directory already exists; refusing to overwrite it: $diagnosticsRoot"
 }
-New-Item -ItemType Directory -Path $verificationTemp, $appInstallRoot, $moduleIsolationRoot, $moduleInstallRoot, $extractedArchiveRoot, $appDataRoot, $localAppDataRoot, $diagnosticsRoot | Out-Null
+$directoriesToCreate = @(
+    $verificationTemp, $appInstallRoot, $moduleIsolationRoot, $moduleInstallRoot,
+    $extractedArchiveRoot, $appDataRoot, $localAppDataRoot, $diagnosticsRoot
+) | Select-Object -Unique
+New-Item -ItemType Directory -Path $directoriesToCreate | Out-Null
 $verificationSucceeded = $false
 try {
     if ($isGitHubActionsRunner) {
