@@ -112,7 +112,7 @@ package.bpui
 
 manifest 不包含 `App` 对象，不包含 `App.Name`、`App.ExportedVersion` 或 `App.MinVersion`。应用最低版本只使用根级 `MinVersion`。
 
-manifest 可选的 `CreatedVersion` 保存生成包时的完整应用版本（例如 `v3.0.7+git-hash`）。比较时只比较数字版本；当前应用低于该版本时导入仍成功，但提供非阻断警告。缺少该字段的旧包不产生警告，`MinVersion` 仍负责硬拒绝。
+manifest 可选的 `CreatedVersion` 保存生成包时的完整应用版本（例如 `v3.46.1.1000`，旧包中的三段版本和 Git Hash 后缀仍可解析）。比较时只比较数字版本，旧三段版本的第四段按 0 处理；当前应用低于该版本时导入仍成功，但提供非阻断警告。缺少该字段的旧包不产生警告，`MinVersion` 仍负责硬拒绝。导出最低宿主版本要求时保留完整第四段 Revision。
 
 `Content.Layouts` 保存内置和插件窗口，用户自定义窗口单独保存于 `Content.CustomWindows`。自定义条目的 `Window` 与 `Path` 必须同时匹配包 ID，例如：
 

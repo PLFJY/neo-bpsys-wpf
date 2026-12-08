@@ -1,21 +1,27 @@
 <Project>
   <!--
-    全仓库构建版本只需修改 VersionPrefix。
-    AssemblyVersion 保持 API/二进制兼容版本，BuildMeta 可由发布脚本通过 /p:BuildMeta 覆盖。
+    主程序版本只需维护 Major、Season、Essence、Feature 和 Patch。
+    AssemblyVersion 保持 API/二进制兼容版本。
   -->
   <PropertyGroup>
     <Configurations Condition="'$(Configurations)' == ''">Debug;Release;Beta;Preview</Configurations>
     <Platforms Condition="'$(Platforms)' == ''">AnyCPU;x64</Platforms>
 
-    <VersionPrefix Condition="'$(VersionPrefix)' == ''">3.2.7</VersionPrefix>
+    <Major Condition="'$(Major)' == ''">3</Major>
+    <Season Condition="'$(Season)' == ''">46</Season>
+    <Essence Condition="'$(Essence)' == ''">1</Essence>
+    <Feature Condition="'$(Feature)' == ''">1</Feature>
+    <Patch Condition="'$(Patch)' == ''">0</Patch>
+    <Revision>$([MSBuild]::Add($([MSBuild]::Multiply($(Feature), 1000)), $(Patch)))</Revision>
+    <VersionPrefix>$(Major).$(Season).$(Essence).$(Revision)</VersionPrefix>
     <AssemblyVersion Condition="'$(AssemblyVersion)' == ''">3.0.0.0</AssemblyVersion>
-    <FileVersion Condition="'$(FileVersion)' == ''">$(VersionPrefix).0</FileVersion>
+    <FileVersion>$(VersionPrefix)</FileVersion>
     <SmartBpModuleVersion Condition="'$(SmartBpModuleVersion)' == ''">0.0.0</SmartBpModuleVersion>
-    <BuildMeta Condition="'$(BuildMeta)' == ''">local</BuildMeta>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
 
     <VersionSuffix Condition="'$(VersionSuffix)' == '' and '$(Configuration)' == 'Beta'">-beta</VersionSuffix>
     <VersionSuffix Condition="'$(VersionSuffix)' == '' and '$(Configuration)' == 'Preview'">-preview</VersionSuffix>
     <Version Condition="'$(Version)' == ''">$(VersionPrefix)$(VersionSuffix)</Version>
-    <InformationalVersion Condition="'$(InformationalVersion)' == ''">v$(Version)+$(BuildMeta)</InformationalVersion>
+    <InformationalVersion>v$(Version)</InformationalVersion>
   </PropertyGroup>
 </Project>

@@ -42,7 +42,7 @@ public partial class SettingPageViewModel : ViewModelBase
     private void RefreshAvailableAppUpdate()
     {
         void Refresh() => HasAppUpdate = !string.IsNullOrEmpty(UpdaterService.NewVersionInfo?.TagName)
-            && UpdaterService.NewVersionInfo.TagName != AppConstants.AppVersion;
+            && !string.Equals(UpdaterService.NewVersionInfo.TagName, AppConstants.AppVersion, StringComparison.OrdinalIgnoreCase);
         if (Application.Current?.Dispatcher is { } dispatcher && !dispatcher.CheckAccess()) dispatcher.Invoke(Refresh);
         else Refresh();
     }

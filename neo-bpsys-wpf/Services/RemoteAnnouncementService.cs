@@ -158,13 +158,6 @@ public sealed partial class RemoteAnnouncementService(
         if (remoteManifest?.SchemaVersion != 1 || remoteManifest.Announcements is null)
             throw new JsonException("Unsupported remote announcement manifest.");
 
-        var currentVersion = ParseVersion(AppConstants.AppVersion, allowSuffix: true);
-        if (currentVersion is null)
-        {
-            logger.LogWarning("Cannot parse application version for remote announcements: {Version}.", AppConstants.AppVersion);
-            return false;
-        }
-
         var existing = _manifest?.Announcements.Where(e => e is not null && !string.IsNullOrWhiteSpace(e.Id))
             .GroupBy(e => e.Id, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal)
@@ -180,7 +173,7 @@ public sealed partial class RemoteAnnouncementService(
                 allSynced = false;
                 continue;
             }
-            if (!IsApplicable(entry, currentVersion, logger))
+            if (!IsApplicable(entry, logger))
                 continue;
 
             var relativePath = string.IsNullOrWhiteSpace(entry.Path)
@@ -266,13 +259,10 @@ public sealed partial class RemoteAnnouncementService(
 
     private async Task<IReadOnlyList<RemoteAnnouncement>> LoadAnnouncementsAsync(RemoteAnnouncementManifest manifest, CancellationToken cancellationToken)
     {
-        var currentVersion = ParseVersion(AppConstants.AppVersion, allowSuffix: true);
-        if (currentVersion is null)
-            return [];
         var result = new List<RemoteAnnouncement>();
         foreach (var entry in manifest.Announcements.Where(e => e is not null).DistinctBy(e => e.Id))
         {
-            if (!IsApplicable(entry, currentVersion, logger))
+            if (!IsApplicable(entry, logger))
                 continue;
             var path = GetCachePath(entry.Id);
             try
@@ -348,7 +338,7 @@ public sealed partial class RemoteAnnouncementService(
         return true;
     }
 
-    private static bool IsApplicable(RemoteAnnouncementManifestEntry entry, Version currentVersion, ILogger logger)
+    private static bool IsApplicable(RemoteAnnouncementManifestEntry entry, ILogger logger)
     {
         if (!entry.Enabled) return false;
         if (string.IsNullOrWhiteSpace(entry.Id) || !SafeId().IsMatch(entry.Id)
@@ -359,31 +349,7 @@ public sealed partial class RemoteAnnouncementService(
         }
         if (entry.Channels is null || !entry.Channels.Contains(CurrentChannel, StringComparer.OrdinalIgnoreCase))
             return false;
-        var min = entry.MinAppVersion is null ? null : ParseVersion(entry.MinAppVersion);
-        var max = entry.MaxAppVersion is null ? null : ParseVersion(entry.MaxAppVersion);
-        if ((entry.MinAppVersion is not null && min is null) || (entry.MaxAppVersion is not null && max is null))
-        {
-            logger.LogWarning("Invalid version bounds for announcement {Id}.", entry.Id);
-            return false;
-        }
-        return (min is null || currentVersion >= min) && (max is null || currentVersion <= max);
-    }
-
-    private static Version? ParseVersion(string value, bool allowSuffix = false)
-    {
-        var normalized = value.Trim();
-        if (normalized.StartsWith('v') || normalized.StartsWith('V')) normalized = normalized[1..];
-        var match = VersionPrefix().Match(normalized);
-        if (!match.Success || (!allowSuffix && match.Length != normalized.Length)
-            || (match.Length < normalized.Length && normalized[match.Length] == '.'))
-            return null;
-        var parts = match.Value.Split('.');
-        if (parts.Any(part => !int.TryParse(part, out _)))
-            return null;
-        var numbers = parts.Select(int.Parse).ToArray();
-        return new Version(numbers[0], numbers[1],
-            numbers.Length > 2 ? numbers[2] : 0,
-            numbers.Length > 3 ? numbers[3] : 0);
+        return true;
     }
 
     private static string CurrentChannel
@@ -406,6 +372,4 @@ public sealed partial class RemoteAnnouncementService(
     [GeneratedRegex("^[A-Za-z0-9._-]+$")]
     private static partial Regex SafeRawPathSegment();
 
-    [GeneratedRegex("^\\d+(?:\\.\\d+){1,3}")]
-    private static partial Regex VersionPrefix();
 }

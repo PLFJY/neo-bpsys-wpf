@@ -31,7 +31,15 @@ public static class FrontedPackageVersionComparer
             normalized = normalized[..suffixIndex];
         }
 
-        return Version.TryParse(normalized, out version!);
+        if (!Version.TryParse(normalized, out var parsed))
+        {
+            return false;
+        }
+
+        version = new Version(parsed.Major, parsed.Minor,
+            parsed.Build < 0 ? 0 : parsed.Build,
+            parsed.Revision < 0 ? 0 : parsed.Revision);
+        return true;
     }
 
     /// <summary>

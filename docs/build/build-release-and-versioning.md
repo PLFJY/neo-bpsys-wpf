@@ -47,20 +47,19 @@ WebRenderer 插件的前端由 Host sidecar 的 MSBuild target 调用 `pnpm` 构
 
 1. 切到仓库根目录。
 2. 创建 `build\neo-bpsys-wpf`。
-3. 用 `git rev-parse --short=7 HEAD` 获取 `BuildMeta`。
-4. 按 `win-x64`、`SelfContained=false` 执行主应用 `dotnet restore`。
-5. 按同一 RID 和 self-contained 配置执行内置插件 `TeamJsonMaker` 的 `dotnet restore`。
-6. 按同一 RID 和 self-contained 配置执行主应用 `dotnet publish`。
-7. 检查 `neo-bpsys-wpf.exe` 是否存在。
-8. 从 `neo-bpsys-wpf.exe` 的 `ProductVersion` 读取本次 tag。
-9. 调用 `Installer\Inno Setup 6\ISCC.exe` 构建 lite 安装包。
-10. 计算 `neo-bpsys-wpf_Installer.exe.sha256`。
-11. 按 `win-x64`、`SelfContained=false` 执行 SmartBP 模块项目 `dotnet restore`。
-12. 按同一 RID 和 self-contained 配置执行 SmartBP 模块项目 `dotnet publish` 到 `build\SmartBpModule`。
-13. 读取模块 staging 的 `component.json` 版本，在剔除宿主已提供的文件后生成 `Integrity.Version = 1` 文件清单并写回 staging 清单。
-14. 用仓库内官方 x64 7-Zip（`third_party/7zip/win-x64/7z.exe`）从同一 staging 目录生成 `SmartBpModule.7z` 和 `SmartBpModuleManifest.json`。
-15. 调用 `Installer/build_Installer_full.iss` 构建 full 安装包。
-16. 计算 `neo-bpsys-wpf_Installer_full.exe.sha256`。
+3. 按 `win-x64`、`SelfContained=false` 执行主应用 `dotnet restore`。
+4. 按同一 RID 和 self-contained 配置执行内置插件 `TeamJsonMaker` 的 `dotnet restore`。
+5. 按同一 RID 和 self-contained 配置执行主应用 `dotnet publish`。
+6. 检查 `neo-bpsys-wpf.exe` 是否存在。
+7. 从 `neo-bpsys-wpf.exe` 的 `ProductVersion` 读取本次 tag。
+8. 调用 `Installer\Inno Setup 6\ISCC.exe` 构建 lite 安装包。
+9. 计算 `neo-bpsys-wpf_Installer.exe.sha256`。
+10. 按 `win-x64`、`SelfContained=false` 执行 SmartBP 模块项目 `dotnet restore`。
+11. 按同一 RID 和 self-contained 配置执行 SmartBP 模块项目 `dotnet publish` 到 `build\SmartBpModule`。
+12. 读取模块 staging 的 `component.json` 版本，在剔除宿主已提供的文件后生成 `Integrity.Version = 1` 文件清单并写回 staging 清单。
+13. 用仓库内官方 x64 7-Zip（`third_party/7zip/win-x64/7z.exe`）从同一 staging 目录生成 `SmartBpModule.7z` 和 `SmartBpModuleManifest.json`。
+14. 调用 `Installer/build_Installer_full.iss` 构建 full 安装包。
+15. 计算 `neo-bpsys-wpf_Installer_full.exe.sha256`。
 
 所有配置预期产物：
 
@@ -119,7 +118,7 @@ Installer/build_Installer_full.iss
 build/neo-bpsys-wpf_Installer_full.exe
 ```
 
-安装包允许 x64 compatible 架构，lite 安装包复制 publish 目录全部内容和 LICENSE。full 安装包额外携带 `SmartBpModule.7z`，安装后通过 `--install-smartbp-offline` 调用现有归档导入方法，并提供模块安装路径页面。模块路径会阻止 Program Files、Program Files (x86)、Windows、System32、驱动器根目录等不适合写入或维护的位置。`InitializeSetup` 调用 `Dependency_AddDotNet100Desktop`，依赖脚本检查 `Microsoft.WindowsDesktop.App` 10.0.9 或更高修订。卸载时默认保留可独立复用的 SmartBP 模块，并分别询问是否删除模块和 `%APPDATA%\neo-bpsys-wpf` 用户数据。
+安装包允许 x64 compatible 架构，lite 安装包复制 publish 目录全部内容和 LICENSE。两个安装脚本对应用文件使用 Inno Setup `ignoreversion`，允许覆盖安装较低版本以支持更新回滚。full 安装包额外携带 `SmartBpModule.7z`，安装后通过 `--install-smartbp-offline` 调用现有归档导入方法，并提供模块安装路径页面。模块路径会阻止 Program Files、Program Files (x86)、Windows、System32、驱动器根目录等不适合写入或维护的位置。`InitializeSetup` 调用 `Dependency_AddDotNet100Desktop`，依赖脚本检查 `Microsoft.WindowsDesktop.App` 10.0.9 或更高修订。卸载时默认保留可独立复用的 SmartBP 模块，并分别询问是否删除模块和 `%APPDATA%\neo-bpsys-wpf` 用户数据。
 
 ## 构建配置
 
@@ -142,12 +141,21 @@ build/neo-bpsys-wpf_Installer_full.exe
 
 | 概念 | 位置 | 说明 |
 | --- | --- | --- |
-| 应用版本 | `neo-bpsys-wpf.csproj` 的 `VersionPrefix/VersionSuffix` | 应用发布版本 |
-| BuildMeta | 构建脚本传入 `/p:BuildMeta=$GitHash` | 写入 `InformationalVersion` |
+| 主程序版本 | 根目录 `Directory.Build.props` 的 `Major`、`Season`、`Essence`、`Feature`、`Patch` | 主程序版本号唯一手动维护入口，组合为四段数字版本 |
 | 插件 API 版本 | 插件 `manifest.yml` 的 `apiVersion` | 宿主加载兼容性判断 |
 | PluginSdk 源码引用版本 | 插件项目引用的 `neo-bpsys-wpf.PluginSdk` 仓库提交 | 编译和打包 SDK 来源 |
 | 插件自身版本 | 插件 `manifest.yml` 的 `version` | 市场更新比较 |
 
-应用版本迭代：首位用于大型重构/重大更改（例如赛事规则或 UI 重构）；第二位用于重大模块更新或第三位满十跟进；第三位随新 Feature 递增；BuildMeta 使用 git 短 hash，本地构建为 local。此规则与主项目注释一致。
+主程序版本格式为 `v{Major}.{Season}.{Essence}.{Revision}`，其中 `Revision = Feature × 1000 + Patch`。初始值为 Major=3、Season=46、Essence=1、Feature=1、Patch=0，生成 `v3.46.1.1000`。Patch 固定占用 Revision 的后三位（0–999）；Feature 从 1 开始且可超过 9，Revision 不超过 Windows FileVersion 单段上限 65535。Revision、VersionPrefix、Version、FileVersion 和 InformationalVersion 均自动派生，不手动维护；AssemblyVersion 保持 `3.0.0.0`。
+
+| 更新类型 | 版本变化 |
+| --- | --- |
+| Bug Fix、小型改进、常规维护 | Patch++ |
+| 功能更新 | Feature++，Patch=0 |
+| 新精华 | Essence 更新，Feature=1，Patch=0 |
+| 新赛季 | Season 和 Essence 更新，Feature=1，Patch=0 |
+| 架构代际升级或标志性重大更新 | 由维护者决定是否递增 Major |
+
+每次对外发布的新构建都必须更新版本号；Feature 与 Major 根据更新内容由维护者决定，不按提交数或 Commit 类型自动递增。Git Hash 不属于应用版本号。Release、Beta、Preview 分别使用无后缀、`-beta`、`-preview` 通道标记；发布 tag 取主程序 `ProductVersion`。主程序更新器按 tag 字符串是否相等判断更新，允许通过发布旧 tag 回滚。
 
 v3 起不再发布 PluginSdk NuGet 包，也不再通过 GitHub Actions 推送 PluginSdk nupkg。插件开发应 clone 本仓库并用 `ProjectReference` 引用 `neo-bpsys-wpf.PluginSdk`，必要时固定到具体 git 提交。

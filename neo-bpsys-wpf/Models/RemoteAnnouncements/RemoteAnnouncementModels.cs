@@ -36,12 +36,6 @@ public sealed class RemoteAnnouncementManifestEntry
     /// <summary>正文原始字节的 SHA-256。</summary>
     public string Sha256 { get; set; } = "";
 
-    /// <summary>最低应用版本，包含边界。</summary>
-    public string? MinAppVersion { get; set; }
-
-    /// <summary>最高应用版本，包含边界。</summary>
-    public string? MaxAppVersion { get; set; }
-
     /// <summary>适用发布通道。</summary>
     public List<string> Channels { get; set; } = [];
 }
@@ -81,12 +75,6 @@ public sealed class RemoteAnnouncement
 
     /// <summary>多语言 Markdown 正文。</summary>
     public Dictionary<string, string> Content { get; set; } = [];
-
-    /// <summary>最低应用版本。</summary>
-    public string? MinAppVersion { get; set; }
-
-    /// <summary>最高应用版本。</summary>
-    public string? MaxAppVersion { get; set; }
 
     /// <summary>适用发布通道。</summary>
     public List<string> Channels { get; set; } = [];

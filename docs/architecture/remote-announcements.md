@@ -10,7 +10,7 @@
 
 首选源正常响应时，启动只请求一次 Raw manifest；失败回退时备用源会重新请求 manifest。缓存 hash 全部匹配时不请求正文；每条新增或 hash 变化的适用公告各增加一次 Raw 正文请求。
 
-适用性由 `enabled`、编译通道（`BETA`、`PREVIEW`、其它为 `release`）和包含边界的应用版本范围决定。版本取 `AppConstants.AppVersion` 的开头数字版本部分；异常版本范围只跳过相应公告。`state.json` 只保存已读公告 ID。正文修订或 hash 改变不会再次提示同一个 ID。
+适用性由 `enabled` 和编译通道（`BETA`、`PREVIEW`、其它为 `release`）决定，不按主程序版本过滤。旧 Manifest 或缓存中的 `MinAppVersion`、`MaxAppVersion` 字段会作为未知 JSON 字段忽略，无需提升 Manifest 格式版本。`state.json` 只保存已读公告 ID。正文修订或 hash 改变不会再次提示同一个 ID。
 
 `MainWindow.xaml` 的根 Grid 承载 `AnnouncementOverlay` UserControl；启动同步结束且有未读公告时，等待启动遮罩 Storyboard 完成后自动打开。公告开启期间主应用内容使用轻量 BlurEffect，公告层本身不模糊。公告按发布时间倒序，打开时最新一条及全部未读条目展开，其他条目折叠；未读条目显示主题色提示点，主页公告入口显示未读数。点击「已读」写入当前可显示公告 ID、折叠全部条目并关闭；点击「稍后阅读」只关闭，保留未读数。背景和 ESC 不关闭。正文沿用 `WPF-UI.Markdown`。网络或缓存错误仅记录日志，不向用户弹出错误提示。
 

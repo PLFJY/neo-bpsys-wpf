@@ -170,8 +170,8 @@ public sealed partial class FrontedLayoutPackageLegacyConverter
             return appVersion;
         }
 
-        return Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3)
-               ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)
+        return Assembly.GetEntryAssembly()?.GetName().Version?.ToString(4)
+               ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString(4)
                ?? "3.0.0";
     }
 
@@ -196,7 +196,7 @@ public sealed partial class FrontedLayoutPackageLegacyConverter
         }
 
         return Version.TryParse(normalized, out var parsed)
-            ? parsed.ToString(parsed.Build >= 0 ? 3 : 2)
+            ? parsed.ToString(parsed.Revision >= 0 ? 4 : parsed.Build >= 0 ? 3 : 2)
             : null;
     }
 

@@ -149,13 +149,6 @@ if (Test-Path -LiteralPath $buildRootFullPath) {
 }
 New-Item -ItemType Directory -Path $BuildPath | Out-Null
 
-# Get git hash (fail fast if git not available / not a repo)
-$gitHashRaw = & git rev-parse --short=7 HEAD
-if ($LASTEXITCODE -ne 0 -or -not $gitHashRaw) {
-    throw "Failed to get git hash. Ensure git is installed and this is a git repository."
-}
-$GitHash = $gitHashRaw.Trim()
-
 # Build (dotnet publish)
 Invoke-External -FilePath "dotnet" -Arguments @(
     "restore", $ProjPath,
@@ -181,7 +174,6 @@ Invoke-External -FilePath "dotnet" -Arguments @(
     "-o", $BuildPath,
     "-r", $RuntimeIdentifier,
     "--self-contained", $SelfContained,
-    "/p:BuildMeta=$GitHash",
     "/p:SmartBpModuleVersion=$SmartBpModuleVersion",
     "/p:RequireWebRenderer=true",
     "/p:WebRendererSkipWebBuild=false"

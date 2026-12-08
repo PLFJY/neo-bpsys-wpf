@@ -445,7 +445,7 @@ public class UpdaterService : IUpdaterService
             return false;
         }
 
-        if (NewVersionInfo.TagName != AppConstants.AppVersion)
+        if (!string.Equals(NewVersionInfo.TagName, AppConstants.AppVersion, StringComparison.OrdinalIgnoreCase))
         {
             if (!isInitial)
             {

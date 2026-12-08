@@ -171,7 +171,7 @@ public partial class MainWindowViewModel :
         void RefreshAppUpdate()
         {
             void Refresh() => HasAppUpdate = !string.IsNullOrEmpty(updaterService.NewVersionInfo?.TagName)
-                && updaterService.NewVersionInfo.TagName != AppConstants.AppVersion;
+                && !string.Equals(updaterService.NewVersionInfo.TagName, AppConstants.AppVersion, StringComparison.OrdinalIgnoreCase);
             if (Application.Current?.Dispatcher is { } dispatcher && !dispatcher.CheckAccess()) dispatcher.Invoke(Refresh);
             else Refresh();
         }

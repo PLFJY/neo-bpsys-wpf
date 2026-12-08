@@ -4,6 +4,8 @@
 
 `UpdaterService` 实现应用更新检查、安装包下载、SHA-256 校验和静默安装启动。它不是插件市场下载器，也不是 OCR 模型下载器。
 
+更新是否可用按远端 Release Tag 与本地 `AppVersion` 的字符串不等判断，采用 `StringComparison.OrdinalIgnoreCase`。不按数字大小拒绝降级，也不重排 Release；发布旧 tag 可让用户回滚。Tag、下载 URL 和资产身份仍使用远端原始值。
+
 更新信息先从 GitHub Releases API 获取：
 
 ```text
