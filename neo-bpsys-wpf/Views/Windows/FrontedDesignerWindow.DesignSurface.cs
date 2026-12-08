@@ -32,12 +32,8 @@ public partial class FrontedDesignerWindow
     private const double DesignSurfaceOverflowPadding = 240D;
     private double _designSurfaceOffsetX;
     private double _designSurfaceOffsetY;
-    private double _designSurfaceCanvasWidth;
-    private double _designSurfaceCanvasHeight;
     private double _designSurfaceContentWidth;
     private double _designSurfaceContentHeight;
-    private double _designSurfaceFitWidth;
-    private double _designSurfaceFitHeight;
 
     private void ConfigureDesignSurface(double width, double height, bool updateFit = false)
     {
@@ -47,7 +43,6 @@ public partial class FrontedDesignerWindow
         PreviewCanvas.Height = height;
         InteractionLayer.Width = width;
         InteractionLayer.Height = height;
-        _viewModel?.UpdateDesignSurfaceContentSize(width, height);
         UpdateDesignSurfaceExtent();
         UpdatePreviewWorkspaceSize();
         // 只有首次加载/显式切换文档时才重新计算适应比例。
@@ -154,15 +149,12 @@ public partial class FrontedDesignerWindow
             _designSurfaceOffsetY = 0D;
             _designSurfaceContentWidth = width;
             _designSurfaceContentHeight = height;
-            _designSurfaceFitWidth = width;
-            _designSurfaceFitHeight = height;
             PreviewCanvasOffsetTransform.X = 0D;
             PreviewCanvasOffsetTransform.Y = 0D;
             InteractionLayerOffsetTransform.X = 0D;
             InteractionLayerOffsetTransform.Y = 0D;
             CanvasFrameOffsetTransform.X = 0D;
             CanvasFrameOffsetTransform.Y = 0D;
-            _viewModel?.UpdateDesignSurfaceContentSize(width, height);
             _viewModel?.UpdateDesignSurfaceFitSize(width, height);
             UpdatePreviewWorkspaceSize();
             return;
@@ -170,8 +162,6 @@ public partial class FrontedDesignerWindow
 
         var canvasWidth = Math.Max(1D, _viewModel.CurrentDocument.CanvasConfig.CanvasWidth);
         var canvasHeight = Math.Max(1D, _viewModel.CurrentDocument.CanvasConfig.CanvasHeight);
-        _designSurfaceCanvasWidth = canvasWidth;
-        _designSurfaceCanvasHeight = canvasHeight;
 
         var minX = 0D;
         var minY = 0D;
@@ -214,8 +204,6 @@ public partial class FrontedDesignerWindow
         _designSurfaceOffsetY = -contentTop;
         _designSurfaceContentWidth = contentWidth;
         _designSurfaceContentHeight = contentHeight;
-        _designSurfaceFitWidth = fitWidth;
-        _designSurfaceFitHeight = fitHeight;
         DesignSurfaceGrid.Width = contentWidth;
         DesignSurfaceGrid.Height = contentHeight;
         // 两层画布整体平移到正坐标区域。画布尺寸必须覆盖完整设计表面，不能减去平移量：
@@ -230,13 +218,12 @@ public partial class FrontedDesignerWindow
         InteractionLayerOffsetTransform.Y = _designSurfaceOffsetY;
         CanvasFrameOffsetTransform.X = _designSurfaceOffsetX;
         CanvasFrameOffsetTransform.Y = _designSurfaceOffsetY;
+        _viewModel?.UpdateDesignSurfaceFitSize(fitWidth, fitHeight);
 
         // 适应模式依赖设计表面内容范围，但这里只同步 metrics，不自动重算缩放。
         // 几何编辑（尤其是拖动手柄调宽）会连续改变内容范围；若每个变化都重算 Fit，
         // 缩放与滚动位置会在拖动过程中反复跳变，表现为控件宽度跟不上指针。
         // Fit 仅在点击“适应”按钮、切换文档或显式缩放操作时重新计算。
-        _viewModel?.UpdateDesignSurfaceContentSize(contentWidth, contentHeight);
-        _viewModel?.UpdateDesignSurfaceFitSize(fitWidth, fitHeight);
         UpdatePreviewWorkspaceSize();
     }
 
@@ -352,69 +339,6 @@ public partial class FrontedDesignerWindow
                 ReferenceEquals(item, _viewModel?.SelectedDesignItem)));
         hitbox.MouseLeftButtonDown += Hitbox_OnMouseLeftButtonDown;
         return hitbox;
-    }
-
-    /// <summary>
-    /// 在指定位置查找按 <see cref="FrontedControlConfigBase.ZIndex"/> 排序的最上层可选控件。
-    /// 点击选择时使用此方法优先选中视觉上更靠上的控件，不受选中态 hitbox ZIndex 提升影响。
-    /// </summary>
-    /// <param name="position">相对于 <see cref="InteractionLayer"/> 的逻辑画布坐标。</param>
-    /// <returns>命中位置上 ZIndex 最高的可选控件设计项；无命中时返回 <see langword="null"/>。</returns>
-    private FrontedControlDesignItem? FindTopmostSelectableItemAt(Point position)
-    {
-        if (_viewModel?.CurrentDocument is null)
-        {
-            return null;
-        }
-
-        FrontedControlDesignItem? best = null;
-        var bestZIndex = int.MinValue;
-        var bestLayoutOrder = -1;
-        var controls = _viewModel.CurrentDocument.Controls;
-
-        for (var index = 0; index < controls.Count; index++)
-        {
-            var item = controls[index];
-            if (!item.IsSelectableInEditor)
-            {
-                continue;
-            }
-
-            if (!_hitboxes.TryGetValue(item, out var hitbox))
-            {
-                continue;
-            }
-
-            var left = Canvas.GetLeft(hitbox);
-            var top = Canvas.GetTop(hitbox);
-            var width = hitbox.Width;
-            var height = hitbox.Height;
-
-            if (double.IsNaN(left) || double.IsNaN(top)
-                || double.IsNaN(width) || double.IsNaN(height)
-                || width <= 0 || height <= 0)
-            {
-                continue;
-            }
-
-            if (position.X < left || position.X > left + width
-                || position.Y < top || position.Y > top + height)
-            {
-                continue;
-            }
-
-            var zIndex = item.Config.ZIndex;
-            // 更高 ZIndex 优先；ZIndex 相同时文档顺序靠后的优先，与 WPF 同 ZIndex 默认渲染顺序一致。
-            if (zIndex > bestZIndex
-                || (zIndex == bestZIndex && index > bestLayoutOrder))
-            {
-                best = item;
-                bestZIndex = zIndex;
-                bestLayoutOrder = index;
-            }
-        }
-
-        return best;
     }
 
     private void AddSelectionAdorner(FrontedControlDesignItem item)

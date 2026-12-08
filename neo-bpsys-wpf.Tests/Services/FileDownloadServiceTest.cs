@@ -160,6 +160,46 @@ public sealed class FileDownloadServiceTest
     }
 
     [Fact]
+    public async Task Resume_WhenProbeReturnsWrongRange_RestartsWithoutUsingPartialFile()
+    {
+        var payload = Enumerable.Range(0, 1024 * 1024).Select(index => (byte)(index % 223)).ToArray();
+        var handler = new RangeDownloadHandler(payload, delayPerRead: TimeSpan.FromMilliseconds(10));
+        var service = new FileDownloadService(() => new HttpClient(handler, disposeHandler: false));
+        var destination = CreateTemporaryDestination();
+        var first = service.CreateDownload(new FileDownloadRequest(new Uri("https://downloads.example.test/file.bin"), destination));
+        var threshold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        first.StateChanged += (_, _) =>
+        {
+            if (first.Progress.BytesReceived >= 64 * 1024)
+                threshold.TrySetResult();
+        };
+
+        try
+        {
+            var firstTask = first.StartAsync();
+            await threshold.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            first.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => firstTask);
+            Assert.True(File.Exists(destination + ".download.part"));
+
+            handler.RequestedRanges.Clear();
+            handler.ReturnWrongRangeForProbe = true;
+            var second = service.CreateDownload(new FileDownloadRequest(new Uri("https://downloads.example.test/file.bin"), destination)
+            {
+                ParallelDownload = false
+            });
+            await second.StartAsync().WaitAsync(TimeSpan.FromSeconds(30));
+
+            Assert.False(second.Progress.IsResumed);
+            Assert.Equal(payload, await File.ReadAllBytesAsync(destination));
+        }
+        finally
+        {
+            DeleteDownloadArtifacts(destination);
+        }
+    }
+
+    [Fact]
     public async Task DownloadWithoutContentLength_ReportsReceivedBytesWhileTotalIsUnknown()
     {
         var payload = Enumerable.Range(0, 512 * 1024).Select(index => (byte)(index % 211)).ToArray();
@@ -232,6 +272,8 @@ public sealed class FileDownloadServiceTest
 
         public bool OmitContentLength { get; set; }
 
+        public bool ReturnWrongRangeForProbe { get; set; }
+
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken)
@@ -239,6 +281,17 @@ public sealed class FileDownloadServiceTest
             var requestedRange = request.Headers.Range?.Ranges.SingleOrDefault();
             var requestedStart = requestedRange?.From ?? 0;
             RequestedRanges.Enqueue(requestedStart);
+            if (ReturnWrongRangeForProbe && requestedRange?.From == 0 && requestedRange.To == 0)
+            {
+                var invalidContent = payload.AsMemory(1, 1);
+                var invalidResponse = new HttpResponseMessage(HttpStatusCode.PartialContent)
+                {
+                    Content = new ByteArrayContent(invalidContent.ToArray())
+                };
+                invalidResponse.Content.Headers.ContentLength = 1;
+                invalidResponse.Content.Headers.ContentRange = new ContentRangeHeaderValue(1, 1, payload.LongLength);
+                return Task.FromResult(invalidResponse);
+            }
             if (requestedStart >= payload.LongLength)
             {
                 var unsatisfied = new HttpResponseMessage(HttpStatusCode.RequestedRangeNotSatisfiable)

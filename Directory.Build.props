@@ -7,9 +7,10 @@
     <Configurations Condition="'$(Configurations)' == ''">Debug;Release;Beta;Preview</Configurations>
     <Platforms Condition="'$(Platforms)' == ''">AnyCPU;x64</Platforms>
 
-    <VersionPrefix Condition="'$(VersionPrefix)' == ''">3.2.6</VersionPrefix>
+    <VersionPrefix Condition="'$(VersionPrefix)' == ''">3.2.7</VersionPrefix>
     <AssemblyVersion Condition="'$(AssemblyVersion)' == ''">3.0.0.0</AssemblyVersion>
     <FileVersion Condition="'$(FileVersion)' == ''">$(VersionPrefix).0</FileVersion>
+    <SmartBpModuleVersion Condition="'$(SmartBpModuleVersion)' == ''">0.0.0</SmartBpModuleVersion>
     <BuildMeta Condition="'$(BuildMeta)' == ''">local</BuildMeta>
 
     <VersionSuffix Condition="'$(VersionSuffix)' == '' and '$(Configuration)' == 'Beta'">-beta</VersionSuffix>

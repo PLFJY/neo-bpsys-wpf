@@ -946,38 +946,6 @@ public class FrontedLayoutValidator
         }
     }
 
-    private static void ValidateEnumValue<TEnum>(
-        string controlName,
-        string propertyName,
-        TEnum value,
-        ICollection<FrontedLayoutValidationMessage> messages)
-        where TEnum : struct, Enum
-    {
-        if (!Enum.IsDefined(value))
-        {
-            messages.Add(Error(
-                "RequiredPropertyMissing",
-                $"Control '{controlName}' has invalid {propertyName}.",
-                controlName,
-                propertyName));
-        }
-    }
-
-    private static void ValidateNonNegativeIndex(
-        string controlName,
-        int index,
-        ICollection<FrontedLayoutValidationMessage> messages)
-    {
-        if (index < 0)
-        {
-            messages.Add(Error(
-                "RequiredPropertyMissing",
-                $"Control '{controlName}' Index must be >= 0.",
-                controlName,
-                "Index"));
-        }
-    }
-
     private static bool NeedsInteractionSize(FrontedControlConfigBase config)
     {
         return config is ImageFrontedControlConfig

@@ -297,6 +297,9 @@
   <data name="SmartBpModuleNotInstalledDescription" xml:space="preserve">
     <value>SmartBP is a standalone module that needs to be downloaded and installed separately.</value>
   </data>
+  <data name="SmartBpModuleLoading" xml:space="preserve">
+    <value>Loading SmartBP module…</value>
+  </data>
   <data name="SmartBpModuleAdvancedOptions" xml:space="preserve">
     <value>Advanced options</value>
   </data>

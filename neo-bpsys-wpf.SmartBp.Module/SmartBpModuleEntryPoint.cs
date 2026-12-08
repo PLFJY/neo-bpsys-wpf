@@ -114,6 +114,7 @@ public sealed class SmartBpModuleEntryPoint : ISmartBpModuleEntryPoint, ITutoria
         services.AddSingleton(hostServices.GetRequiredService<ISharedDataService>());
         services.AddSingleton(hostServices.GetRequiredService<IGameGuidanceService>());
         services.AddSingleton(hostServices.GetRequiredService<ICharacterSelectionService>());
+        services.AddSingleton(hostServices.GetRequiredService<ICharacterTransitionQueue>());
         services.AddSingleton(hostServices.GetRequiredService<IWindowCaptureService>());
         services.AddSingleton(hostServices.GetRequiredService<IFilePickerService>());
         services.AddSingleton(hostServices.GetRequiredService<IInfoBarService>());

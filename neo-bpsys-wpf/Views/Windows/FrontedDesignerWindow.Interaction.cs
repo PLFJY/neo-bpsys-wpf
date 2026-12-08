@@ -685,15 +685,6 @@ public partial class FrontedDesignerWindow
         element.CaptureMouse();
     }
 
-    private void BeginPendingEmptyClick(Point startMousePosition)
-    {
-        ResetPointerInteraction();
-        _isPendingEmptyClick = true;
-        _startMousePosition = startMousePosition;
-        _capturedElement = InteractionLayer;
-        InteractionLayer.CaptureMouse();
-    }
-
     private void BeginMarqueeSelection(Point startMousePosition)
     {
         ResetPointerInteraction();
@@ -1044,11 +1035,6 @@ public partial class FrontedDesignerWindow
         }
 
         return FrontedDesignerGeometryHelper.CoordinateStep;
-    }
-
-    private static bool IsSpacePressed()
-    {
-        return Keyboard.IsKeyDown(Key.Space);
     }
 
     private static bool ShouldIgnoreKeyboardInput()

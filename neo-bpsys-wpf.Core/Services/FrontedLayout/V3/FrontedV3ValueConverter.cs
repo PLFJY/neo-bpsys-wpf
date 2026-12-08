@@ -140,16 +140,6 @@ public static class FrontedV3ValueConverter
         return JsonSerializer.SerializeToElement(value);
     }
 
-    private static object? ConvertJsonElement(JsonElement element, Type effectiveType, bool isNullable)
-    {
-        if (TryConvertJsonElement(element, effectiveType, isNullable, out var result))
-        {
-            return result;
-        }
-
-        return GetDefaultValue(effectiveType);
-    }
-
     private static bool TryConvertJsonElement(
         JsonElement element,
         Type effectiveType,
@@ -262,16 +252,6 @@ public static class FrontedV3ValueConverter
         }
     }
 
-    private static object ConvertToEnum(object value, Type enumType)
-    {
-        if (TryConvertToEnum(value, enumType, out var result))
-        {
-            return result;
-        }
-
-        return Activator.CreateInstance(enumType)!;
-    }
-
     private static bool TryConvertToEnum(object value, Type enumType, out object? result)
     {
         if (value is string s)
@@ -310,16 +290,6 @@ public static class FrontedV3ValueConverter
         }
     }
 
-    private static object ConvertToColor(object value)
-    {
-        if (TryConvertToColor(value, out var result))
-        {
-            return result;
-        }
-
-        return Colors.White;
-    }
-
     private static bool TryConvertToColor(object value, out object? result)
     {
         if (value is Color c)
@@ -337,16 +307,6 @@ public static class FrontedV3ValueConverter
 
         result = Colors.White;
         return false;
-    }
-
-    private static object ConvertToBrush(object value)
-    {
-        if (TryConvertToBrush(value, out var result))
-        {
-            return result;
-        }
-
-        return ColorHelper.CreateBrushOrDefault(string.Empty, Colors.White);
     }
 
     private static bool TryConvertToBrush(object value, out object? result)

@@ -225,6 +225,15 @@
   <data name="PluginMarketDirectConnectionNoProxy" xml:space="preserve">
     <value>直接连接（不使用代理）</value>
   </data>
+  <data name="DownloadSourceGitCode" xml:space="preserve">
+    <value>GitCode</value>
+  </data>
+  <data name="CurrentDownloadSourceFormat" xml:space="preserve">
+    <value>当前线路：{0}</value>
+  </data>
+  <data name="DownloadSourceGitHubDirect" xml:space="preserve">
+    <value>GitHub（直连）</value>
+  </data>
   <data name="InputTruncated" xml:space="preserve">
     <value>输入已按长度上限截断</value>
   </data>

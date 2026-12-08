@@ -10,12 +10,12 @@ public sealed class FrontedBehaviorEventDebugService : IFrontedBehaviorEventDebu
 {
     private readonly IDisposable _subscription;
     private readonly object _gate = new();
-    private readonly List<FrontedBehaviorEventDebugRecord> _records = [];
+    private readonly Queue<FrontedBehaviorEventDebugRecord> _records = new();
     private long _sequence;
-    private bool _isEnabled = true;
-    private bool _isPaused;
+    private volatile bool _isEnabled = true;
+    private volatile bool _isPaused;
     private int _maxRecords = 300;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     /// <summary>
     /// 初始化 <see cref="FrontedBehaviorEventDebugService" /> 的新实例。
@@ -29,39 +29,15 @@ public sealed class FrontedBehaviorEventDebugService : IFrontedBehaviorEventDebu
     /// <inheritdoc />
     public bool IsEnabled
     {
-        get
-        {
-            lock (_gate)
-            {
-                return _isEnabled;
-            }
-        }
-        set
-        {
-            lock (_gate)
-            {
-                _isEnabled = value;
-            }
-        }
+        get => _isEnabled;
+        set => _isEnabled = value;
     }
 
     /// <inheritdoc />
     public bool IsPaused
     {
-        get
-        {
-            lock (_gate)
-            {
-                return _isPaused;
-            }
-        }
-        set
-        {
-            lock (_gate)
-            {
-                _isPaused = value;
-            }
-        }
+        get => _isPaused;
+        set => _isPaused = value;
     }
 
     /// <inheritdoc />
@@ -128,7 +104,13 @@ public sealed class FrontedBehaviorEventDebugService : IFrontedBehaviorEventDebu
 
     private Task OnEventAsync(FrontedBehaviorEvent behaviorEvent)
     {
-        FrontedBehaviorEventDebugRecord? record;
+        // 关闭或暂停时直接返回，不进入锁：发布线程（可能是 UI 线程）不承担记录开销。
+        if (!_isEnabled || _isPaused)
+        {
+            return Task.CompletedTask;
+        }
+
+        FrontedBehaviorEventDebugRecord record;
         lock (_gate)
         {
             if (_disposed || !_isEnabled || _isPaused)
@@ -137,7 +119,7 @@ public sealed class FrontedBehaviorEventDebugService : IFrontedBehaviorEventDebu
             }
 
             record = CreateRecord(behaviorEvent, ++_sequence);
-            _records.Add(record);
+            _records.Enqueue(record);
             TrimRecords();
         }
 
@@ -147,10 +129,9 @@ public sealed class FrontedBehaviorEventDebugService : IFrontedBehaviorEventDebu
 
     private void TrimRecords()
     {
-        var overflow = _records.Count - _maxRecords;
-        if (overflow > 0)
+        while (_records.Count > _maxRecords)
         {
-            _records.RemoveRange(0, overflow);
+            _records.Dequeue();
         }
     }
 
@@ -166,21 +147,34 @@ public sealed class FrontedBehaviorEventDebugService : IFrontedBehaviorEventDebu
             CanvasName = behaviorEvent.CanvasName,
             Source = behaviorEvent.Source,
             IsPreview = behaviorEvent.IsPreview,
-            Payload = behaviorEvent.Payload
-                .OrderBy(pair => pair.Key, StringComparer.Ordinal)
-                .Select(pair =>
-                {
-                    var formatted = FrontedBehaviorPayloadValueFormatter.Format(pair.Value);
-                    return new FrontedBehaviorPayloadDebugEntry
-                    {
-                        Key = pair.Key,
-                        TypeName = pair.Value?.GetType().Name ?? "null",
-                        RawValue = pair.Value,
-                        DisplayValue = formatted,
-                        FilterText = formatted
-                    };
-                })
-                .ToArray()
+            Payload = CreatePayloadEntries(behaviorEvent.Payload)
         };
+    }
+
+    private static FrontedBehaviorPayloadDebugEntry[] CreatePayloadEntries(IReadOnlyDictionary<string, object?> payload)
+    {
+        if (payload.Count == 0)
+        {
+            return [];
+        }
+
+        var entries = new FrontedBehaviorPayloadDebugEntry[payload.Count];
+        var index = 0;
+        foreach (var pair in payload)
+        {
+            var formatted = FrontedBehaviorPayloadValueFormatter.Format(pair.Value);
+            entries[index++] = new FrontedBehaviorPayloadDebugEntry
+            {
+                Key = pair.Key,
+                TypeName = pair.Value?.GetType().Name ?? "null",
+                RawValue = pair.Value,
+                DisplayValue = formatted,
+                FilterText = formatted
+            };
+        }
+
+        // 与旧实现的 OrderBy(Key, Ordinal) 保持一致的稳定展示顺序。
+        Array.Sort(entries, static (left, right) => string.CompareOrdinal(left.Key, right.Key));
+        return entries;
     }
 }

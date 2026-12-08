@@ -14,11 +14,6 @@ public static class LegacyConversionMessageFormatter
 {
     private const int MaxUserSummaryItems = 3;
 
-    /// <summary>
-    /// 报告给普通用户的警告类别数量上限。
-    /// </summary>
-    private const int MaxUserSummaryCategories = 3;
-
     // Message codes that are considered benign and should not be shown as user-facing issues.
     private static readonly HashSet<string> BenignMessageCodes = new(StringComparer.Ordinal)
     {

@@ -73,7 +73,7 @@ SmartBpModule.7z
 SmartBpModuleManifest.json
 ```
 
-`neo-bpsys-wpf_Installer.exe` 是 lite 默认安装包，也是旧 updater 固定目标。它不包含 SmartBP 的 OpenCvSharp、PaddleOCR、PaddleInference 和具体实现 DLL。`neo-bpsys-wpf_Installer_full.exe` 是首次安装便利包，包含 lite 应用和 SmartBP 模块 staging 文件，并在安装时写入 `%APPDATA%\neo-bpsys-wpf\SmartBpModuleState.json`。
+`neo-bpsys-wpf_Installer.exe` 是 lite 默认安装包，也是旧 updater 固定目标。它不包含 SmartBP 的 OpenCvSharp、PaddleOCR、PaddleInference 和具体实现 DLL。`neo-bpsys-wpf_Installer_full.exe` 是首次安装便利包，包含 lite 应用和 SmartBP 模块归档；安装时调用宿主现有归档导入方法完成身份及完整性校验、目录替换和状态写入。
 
 `SmartBpModule.7z` 和 full 安装包必须来自同一个 `build\SmartBpModule` staging 目录，避免 release 模块包与 full installer 内置模块不一致。官方 SmartBP 模块 release artifact 是 `SmartBpModule.7z`；运行时仍兼容旧 `SmartBpModule.zip` 包。
 
@@ -85,7 +85,7 @@ SmartBpModuleManifest.json
 
 SmartBP 模块通过在线下载、设置页导入或 SmartBP 页面手动导入 `.7z` / `.zip` 升级时，只替换模块程序文件；模块目录下的托管 OCR 资产根目录 `OCRModels/` 和 `tessdata/` 会原地保留。这里包含 PaddleOCR、RapidOCR 模型和 Tesseract traineddata。`Runtime/Paddle/cuda/`、`Runtime/Paddle/Dependencies/`、`Runtime/Paddle/Downloads/` 和 `PaddleRuntimeDownload/` 也作为已安装资产保留，覆盖 Paddle CUDA、CUDA/cuDNN 依赖和下载缓存；升级包带有同名文件时仍保留原有内容。lite/full 安装器使用相同的目录排除规则，full 更新默认复用已记录的模块位置。即使归档包误带同名资产目录，也不得覆盖用户已经下载好的 OCR 资产。
 
-SmartBP 模块版本独立维护在模块源码的 `component.json`，`build.ps1` 从发布后的该文件读取 `ModuleVersion` 并写入 `SmartBpModuleManifest.json`。更新检查使用已加载模块的 `component.json` 版本，通过 .NET `Version` 做数值比较，支持 `26.10.19` 和 `26.10.19.1` 这样的三段、四段版本号，后者会被识别为前者的更新版本。full 安装器写入的初始 `SmartBpModuleState.ModuleVersion` 仍使用主程序 `ProductVersion`；模块成功加载后以 `component.json` 中的实际模块版本更新该状态。
+SmartBP 模块版本由 GitHub Actions 在构建时注入，不跟随宿主程序版本自动递增。`tools/PrepareRelease.cs` 读取上一次有效 Release 的模块 manifest，并只比较 SmartBP 模块源码及 Core 模块契约相关路径；有变化时使用当天日期版本，同日重复发布递增修订号，无相关变化时沿用上次版本。`build.ps1 -SmartBpModuleVersion` 将该值传给模块构建，模块项目源码的 `component.json.template` 不保存发布状态。更新检查继续使用模块 `component.json` 的版本，以 .NET `Version` 做数值比较，支持 `26.10.19` 和 `26.10.19.1` 这样的三段、四段版本号。full 安装器通过宿主归档导入写入 `SmartBpModuleState`，使用模块清单中的实际模块版本。
 
 模块下载 URL 使用本次构建确定的 release tag，也就是主程序 `ProductVersion`。正式 GitHub Actions 发布时同样读取安装包 `ProductVersion` 并作为 `tag_name`，因此 manifest 内不再保留 `{tag}` 占位。模块版本递增不会改变主程序版本或 release tag；在线更新仍查询当前主程序 tag 对应的模块 manifest。
 
@@ -119,7 +119,7 @@ Installer/build_Installer_full.iss
 build/neo-bpsys-wpf_Installer_full.exe
 ```
 
-安装包允许 x64 compatible 架构，lite 安装包复制 publish 目录全部内容和 LICENSE。full 安装包额外复制 SmartBP 模块 staging 目录，并提供模块安装路径页面。模块路径会阻止 Program Files、Program Files (x86)、Windows、System32、驱动器根目录等不适合写入或维护的位置。`InitializeSetup` 调用 `Dependency_AddDotNet100Desktop`，依赖脚本检查 `Microsoft.WindowsDesktop.App` 10.0.9 或更高修订。卸载时询问是否删除 `%APPDATA%\neo-bpsys-wpf`。
+安装包允许 x64 compatible 架构，lite 安装包复制 publish 目录全部内容和 LICENSE。full 安装包额外携带 `SmartBpModule.7z`，安装后通过 `--install-smartbp-offline` 调用现有归档导入方法，并提供模块安装路径页面。模块路径会阻止 Program Files、Program Files (x86)、Windows、System32、驱动器根目录等不适合写入或维护的位置。`InitializeSetup` 调用 `Dependency_AddDotNet100Desktop`，依赖脚本检查 `Microsoft.WindowsDesktop.App` 10.0.9 或更高修订。卸载时默认保留可独立复用的 SmartBP 模块，并分别询问是否删除模块和 `%APPDATA%\neo-bpsys-wpf` 用户数据。
 
 ## 构建配置
 

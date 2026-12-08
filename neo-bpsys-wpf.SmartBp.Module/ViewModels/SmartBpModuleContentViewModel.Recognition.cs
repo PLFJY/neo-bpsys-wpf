@@ -455,7 +455,7 @@ public partial class SmartBpModuleContentViewModel
         {
             if (!_windowCaptureService.IsCapturing)
             {
-                _autoRecognitionCoordinator.ResetCaptureContext();
+                ResetRecognitionCaptureContext();
                 return;
             }
             if (!IsPreviewLoopRunning)
@@ -1252,32 +1252,29 @@ public partial class SmartBpModuleContentViewModel
         await RunFullStrategyRecognitionCoreAsync(frame);
     }
 
-    private async Task DetectStageCoreAsync(BitmapSource frame)
-        => await RunPhaseOnlyRecognitionCoreAsync(frame);
-
     private async Task RunAutomaticCurrentFrameCoreAsync()
     {
         if (Volatile.Read(ref _disposed) != 0) return;
-        if (!_windowCaptureService.IsCapturing)
-        {
-            await StopAutomaticRecognitionForCaptureIssueAsync("SmartBpRecognitionPausedCaptureStopped");
-            return;
-        }
-
-        var frame = _windowCaptureService.GetCurrentFrame();
-        if (frame == null)
-        {
-            _automaticRecognitionUnavailableFrameCount++;
-            if (_automaticRecognitionUnavailableFrameCount >= 1)
-                await StopAutomaticRecognitionForCaptureIssueAsync("SmartBpRecognitionPausedFrameUnavailable");
-            return;
-        }
-
-        _automaticRecognitionUnavailableFrameCount = 0;
         if (Interlocked.CompareExchange(ref _recognitionBusy, 1, 0) != 0) return;
-        IsRecognizing = true; LastError = "";
         try
         {
+            if (!_windowCaptureService.IsCapturing)
+            {
+                await StopAutomaticRecognitionForCaptureIssueAsync("SmartBpRecognitionPausedCaptureStopped");
+                return;
+            }
+
+            var frame = _windowCaptureService.GetCurrentFrame();
+            if (frame == null)
+            {
+                _automaticRecognitionUnavailableFrameCount++;
+                if (_automaticRecognitionUnavailableFrameCount >= 1)
+                    await StopAutomaticRecognitionForCaptureIssueAsync("SmartBpRecognitionPausedFrameUnavailable");
+                return;
+            }
+
+            _automaticRecognitionUnavailableFrameCount = 0;
+            IsRecognizing = true; LastError = "";
             var result = await _autoRecognitionCoordinator.RunOneTickAsync(frame);
             ApplyRegionGatedResult(result);
             if (result.SceneGate?.ShouldPauseAutomaticRecognition == true && IsPreviewLoopRunning)
@@ -1348,18 +1345,6 @@ public partial class SmartBpModuleContentViewModel
         _debugLog.Write("recognition", completedMessage);
         LastError = ResolveLocalizedOrRaw("SmartBpRecognitionPausedBpEnded");
         NotifyAutomaticRecognitionCommands();
-    }
-
-    private async Task RunRegionGatedFrameCoreAsync(BitmapSource frame)
-    {
-        if (Interlocked.CompareExchange(ref _recognitionBusy, 1, 0) != 0) return;
-        IsRecognizing = true; LastError = "";
-        try
-        {
-            var result = await _autoRecognitionCoordinator.RunOneTickAsync(frame);
-            ApplyRegionGatedResult(result);
-        }
-        finally { IsRecognizing = false; Interlocked.Exchange(ref _recognitionBusy, 0); }
     }
 
     private async Task RunFullStrategyRecognitionCoreAsync(BitmapSource frame)
@@ -1564,19 +1549,6 @@ public partial class SmartBpModuleContentViewModel
             ? ResolveLocalizedOrRaw("UnknownError")
             : detail);
 
-    private void ResetStrategyDebugSections()
-    {
-        DebugStrategySummary = "-";
-        DebugFinalBusinessState = "Recognition failed before final business state was produced.";
-        DebugPhaseScene = "-";
-        DebugOcrRawLines = "-";
-        DebugParsedState = "-";
-        DebugMergeLog = "-";
-        DebugCandidateOperations = "-";
-        DebugTiming = "-";
-        RefreshRecognitionDebugLogText();
-    }
-
     private void RefreshStrategyDebugSections(SmartBpAutoRecognitionTickResult result)
     {
         DebugStrategySummary = $"debug_mode={DebugModeSummary}{Environment.NewLine}ocr_provider={_recognitionSettingsService.Settings.SelectedOcrProviderMode}";
@@ -1676,23 +1648,6 @@ public partial class SmartBpModuleContentViewModel
     private string FormatRecognitionTiming()
         => $"OCR interval: {CurrentRecognitionIntervalMs}ms; minimum measured interval: {MinimumRecognitionIntervalMs}ms.";
 
-    private static string ExtractRawSection(string raw, string key)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) return "-";
-        var marker = $"{key} raw:";
-        var index = raw.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-        if (index < 0)
-        {
-            marker = $"{key} rejected raw:";
-            index = raw.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-        }
-        if (index < 0 && key == "phase_only" && raw.TrimStart().StartsWith('{')) return raw;
-        if (index < 0) return "-";
-        var start = index + marker.Length;
-        var next = raw.IndexOf("\n\n", start, StringComparison.Ordinal);
-        return (next < 0 ? raw[start..] : raw[start..next]).Trim();
-    }
-
     private static string ExtractOcrRaw(string raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return "-";
@@ -1708,11 +1663,6 @@ public partial class SmartBpModuleContentViewModel
         image.UriSource = new Uri(Path.Combine(_smartBpModuleStorage.ModuleRoot, "Resources", "SmartBp", "TestFrames", frame.FileName));
         image.EndInit(); image.Freeze(); return image;
     }
-
-    private static string FormatStage(SmartBpStageDetectionResult value) =>
-        $"action={value.RecognizedAction}; activeSide={value.ActiveSide}; region={value.OperationRegion}; owner={value.OperationOwner}; targetCamp={value.TargetCamp}; confidence={value.Confidence:0.00}{Environment.NewLine}" +
-        $"leftTopTitle={value.LeftTopTitle ?? "null"}; rightTopTitle={value.RightTopTitle ?? "null"}; status={value.MainStatus ?? "null"}{Environment.NewLine}" +
-        $"evidence={string.Join(" | ", value.Evidence)}{Environment.NewLine}warnings={string.Join(" | ", value.Warnings)}";
 
     private string FormatBusinessState(SmartBpBusinessStateRecognitionResult value) =>
         SmartBpBusinessStateFormatter.Format(value, _smartBpCharacterResolver, includeResolved: true);
@@ -1800,14 +1750,6 @@ public partial class SmartBpModuleContentViewModel
         }
         return builder.Length == 0 ? "-" : builder.ToString().TrimEnd();
     }
-
-    private static string FormatFocused(SmartBpFocusedExtractionResult value) =>
-        $"task={value.Task}; region={value.OperationRegion}; targetCamp={value.TargetCamp}{Environment.NewLine}" +
-        string.Join(Environment.NewLine, value.Slots.Select(x => $"slot[{x.SlotIndex}] state={x.SlotState} character={x.CharacterName ?? "null"} playerId={x.PlayerId ?? "null"} banned={x.IsBannedOrUnavailable} confidence={x.Confidence:0.00} raw={x.RawVisibleText ?? "null"}"));
-
-    private void RefreshGuidanceSnapshot() => GuidanceSnapshot = FormatGuidance(_gameGuidanceService.GetRuntimeSnapshot());
-    private async Task RecognizeCoreAsync(BitmapSource frame, SmartBpRecognitionTask task)
-        => await RunOcrSelectedTestFrameCoreAsync(frame, task);
 
     [ObservableProperty]
     public partial string ParsedVisualResult { get; set; } = "";

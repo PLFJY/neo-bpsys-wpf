@@ -165,8 +165,4 @@ public sealed partial class FrontedPropertyGridBuilder
                || propertyName.Contains("Filter", StringComparison.OrdinalIgnoreCase)
                || propertyName.Contains("Guid", StringComparison.OrdinalIgnoreCase);
     }
-
-    private string ResolveMetadataText(string? key, string fallback) =>
-        string.IsNullOrWhiteSpace(key) ? fallback : _localizationService.GetDesignerText(key, fallback);
-
 }

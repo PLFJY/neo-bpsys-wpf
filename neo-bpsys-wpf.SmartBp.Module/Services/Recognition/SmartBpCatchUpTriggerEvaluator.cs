@@ -302,9 +302,6 @@ internal static class SmartBpCatchUpTriggerEvaluator
     private static bool IsCommittedEmpty(IReadOnlyList<BpSlotCommitState> states, int index) =>
         index >= 0 && index < states.Count && states[index] == BpSlotCommitState.CommittedEmpty;
 
-    private static bool IsPending(IReadOnlyList<BpSlotCommitState> states, int index) =>
-        index >= 0 && index < states.Count && states[index] == BpSlotCommitState.Pending;
-
     private static bool IsCommitted(IReadOnlyList<BpSlotCommitState> states, int index) =>
         index >= 0 && index < states.Count && states[index] != BpSlotCommitState.Pending;
 }

@@ -61,6 +61,7 @@ public partial class SmartBpModuleContentViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanToggleCuda))]
     [NotifyPropertyChangedFor(nameof(CanDownloadCudaDependency))]
+    [NotifyCanExecuteChangedFor(nameof(DownloadCudaDependencyCommand))]
     public partial bool IsCudaSupported { get; set; }
 
     /// <summary>
@@ -93,6 +94,7 @@ public partial class SmartBpModuleContentViewModel
     [NotifyPropertyChangedFor(nameof(CanToggleCuda))]
     [NotifyPropertyChangedFor(nameof(CanDownloadCudaDependency))]
     [NotifyPropertyChangedFor(nameof(CanPauseCudaDownload))]
+    [NotifyCanExecuteChangedFor(nameof(DownloadCudaDependencyCommand))]
     public partial bool IsCudaDownloading { get; set; }
 
     /// <summary>
@@ -167,6 +169,7 @@ public partial class SmartBpModuleContentViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanToggleCuda))]
     [NotifyPropertyChangedFor(nameof(CanDownloadCudaDependency))]
+    [NotifyCanExecuteChangedFor(nameof(DownloadCudaDependencyCommand))]
     public partial bool IsCudaDependencyInstalled { get; set; }
 
     /// <summary>

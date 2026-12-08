@@ -28,7 +28,6 @@ public sealed class FocusKeeperService : IFocusKeeperService
     private IntPtr _dllHandle;
     private IntPtr _hookHandle;
     private uint _targetProcessId;
-    private uint _targetThreadId;
     private string? _targetProcessName;
     private bool _isEnabled;
     private bool _isInstalled;
@@ -39,7 +38,6 @@ public sealed class FocusKeeperService : IFocusKeeperService
     private UninstallHookDelegate? _uninstallHook;
     private CleanupSubclassesDelegate? _cleanupSubclasses;
     private SetEnabledDelegate? _setEnabled;
-    private IsEnabledDelegate? _isEnabledFn;
 
     // ----- P/Invoke: user32 -----
     [DllImport("user32.dll", SetLastError = true)]
@@ -247,7 +245,6 @@ public sealed class FocusKeeperService : IFocusKeeperService
 
             _hookHandle = hook;
             _targetProcessId = pid;
-            _targetThreadId = threadId;
             _targetProcessName = SafeGetProcessName(pid);
             _isInstalled = true;
 
@@ -290,7 +287,6 @@ public sealed class FocusKeeperService : IFocusKeeperService
             _isInstalled = false;
             _isEnabled = false;
             _targetProcessId = 0;
-            _targetThreadId = 0;
             _targetProcessName = null;
         }
 
@@ -315,7 +311,6 @@ public sealed class FocusKeeperService : IFocusKeeperService
                 _uninstallHook = null;
                 _cleanupSubclasses = null;
                 _setEnabled = null;
-                _isEnabledFn = null;
             }
         }
     }
@@ -339,7 +334,6 @@ public sealed class FocusKeeperService : IFocusKeeperService
         _uninstallHook = GetDelegate<UninstallHookDelegate>("FocusKeeper_UninstallHook");
         _cleanupSubclasses = GetDelegate<CleanupSubclassesDelegate>("FocusKeeper_CleanupSubclasses");
         _setEnabled = GetDelegate<SetEnabledDelegate>("FocusKeeper_SetEnabled");
-        _isEnabledFn = GetDelegate<IsEnabledDelegate>("FocusKeeper_IsEnabled");
     }
 
     private T GetDelegate<T>(string exportName) where T : Delegate

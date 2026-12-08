@@ -1012,12 +1012,6 @@ public partial class FrontedDesignerWindowViewModel
         RefreshLayerNodeSelection();
     }
 
-    private void RefreshFilteredDesignItemPosition(FrontedControlDesignItem item)
-    {
-        RemoveFilteredDesignItem(item);
-        AddFilteredDesignItemIfVisible(item);
-    }
-
     private void RebuildLayerGroups()
     {
         LayerGroups.Clear();
@@ -1242,8 +1236,6 @@ public partial class FrontedDesignerWindowViewModel
         };
     }
 
-    private static string GetLayerNodeExpansionKey(FrontedControlDesignItem item) => item.Name;
-
     private int GetFilteredInsertIndex(FrontedControlDesignItem item)
     {
         if (CurrentDocument is null)
@@ -1280,7 +1272,6 @@ public partial class FrontedDesignerWindowViewModel
 
     private void NormalizeSelectionState()
     {
-        _lastSelectedDesignItem = null;
         if (CurrentDocument is null)
         {
             SelectedDesignItems.Clear();
@@ -1313,10 +1304,6 @@ public partial class FrontedDesignerWindowViewModel
         foreach (var control in CurrentDocument.Controls)
         {
             control.IsSelected = retainedSet.Contains(control);
-            if (control.IsSelected)
-            {
-                _lastSelectedDesignItem = control;
-            }
         }
     }
 
@@ -1331,7 +1318,6 @@ public partial class FrontedDesignerWindowViewModel
             }
         }
 
-        _lastSelectedDesignItem = SelectedDesignItem;
     }
 
     private static string GetCommittedEditText(FrontedPropertyEditorItem item, object? value) =>

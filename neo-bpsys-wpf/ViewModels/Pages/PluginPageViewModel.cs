@@ -20,7 +20,6 @@ namespace neo_bpsys_wpf.ViewModels.Pages;
 /// </summary>
 public partial class PluginPageViewModel : ViewModelBase
 {
-    private readonly IPluginService _pluginService;
     private readonly IFilePickerService _filePickerService;
     private readonly ILogger<PluginPageViewModel> _logger;
     private readonly ISettingsHostService _settingsHostService;
@@ -60,7 +59,6 @@ public partial class PluginPageViewModel : ViewModelBase
         IGlobalRestartService globalRestartService,
         IPluginMarketCatalogCache marketCatalogCache)
     {
-        _pluginService = pluginService;
         _filePickerService = filePickerService;
         _logger = logger;
         _settingsHostService = settingsHostService;

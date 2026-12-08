@@ -14,6 +14,7 @@ using neo_bpsys_wpf.Core.Models;
 using neo_bpsys_wpf.Core.Models.Archives;
 using neo_bpsys_wpf.Core.Models.SmartBpModule;
 using neo_bpsys_wpf.ProductTour;
+using neo_bpsys_wpf.Services;
 
 namespace neo_bpsys_wpf.Services.SmartBpModule;
 
@@ -84,6 +85,8 @@ public sealed partial class SmartBpModuleManager
     {
         var normalizedCandidateRoot = Path.GetFullPath(candidateRoot);
         var normalizedTargetRoot = Path.GetFullPath(targetRoot);
+        EnsureInstallTargetIsSafe(normalizedTargetRoot);
+        EnsureNoReparsePoints(normalizedCandidateRoot, includeDescendants: true);
         var pendingParent = Path.Combine(AppConstants.AppDataPath, PendingArchiveImportDirectoryName);
         var preparedRoot = Path.Combine(pendingParent, Guid.NewGuid().ToString("N"));
         var state = ReadState();
@@ -97,6 +100,7 @@ public sealed partial class SmartBpModuleManager
         // 已加载模块可能持有 native DLL 句柄，因此压缩包导入先暂存，
         // 并在下一次进程启动、模块加载前完成替换。
         var existingPending = ReadMovePendingState();
+        EnsureNoReparsePoints(pendingParent);
         Directory.CreateDirectory(pendingParent);
         // TEMP 和 APPDATA 可能位于不同卷；完整复制成功后才发布 pending 标记。
         try
@@ -108,7 +112,11 @@ public sealed partial class SmartBpModuleManager
         }
         catch
         {
-            if (Directory.Exists(preparedRoot)) Directory.Delete(preparedRoot, recursive: true);
+            if (Directory.Exists(preparedRoot))
+            {
+                EnsureNoReparsePoints(preparedRoot, includeDescendants: true);
+                Directory.Delete(preparedRoot, recursive: true);
+            }
             throw;
         }
         AbandonPendingModuleOperation(existingPending, "new archive import staged");
@@ -166,6 +174,7 @@ public sealed partial class SmartBpModuleManager
                 IsManagedPendingArchivePath(pending.PreparedRoot) &&
                 Directory.Exists(pending.PreparedRoot))
             {
+                EnsureNoReparsePoints(pending.PreparedRoot, includeDescendants: true);
                 Directory.Delete(pending.PreparedRoot, recursive: true);
             }
         }
@@ -223,6 +232,8 @@ public sealed partial class SmartBpModuleManager
         {
             var preparedRoot = Path.GetFullPath(pending.PreparedRoot);
             var targetRoot = Path.GetFullPath(pending.TargetRoot);
+            EnsureInstallTargetIsSafe(targetRoot);
+            EnsureNoReparsePoints(preparedRoot, includeDescendants: true);
             if (!Directory.Exists(preparedRoot))
             {
                 _logger.LogWarning(
@@ -232,8 +243,7 @@ public sealed partial class SmartBpModuleManager
                 return true;
             }
 
-            if (IsUnsafeInstallPath(targetRoot) ||
-                IsSameOrChildPath(preparedRoot, targetRoot) ||
+            if (IsSameOrChildPath(preparedRoot, targetRoot) ||
                 IsSameOrChildPath(targetRoot, preparedRoot))
             {
                 _logger.LogWarning(
@@ -265,6 +275,7 @@ public sealed partial class SmartBpModuleManager
             {
                 try
                 {
+                    EnsureNoReparsePoints(preparedRoot, includeDescendants: true);
                     Directory.Delete(preparedRoot, recursive: true);
                 }
                 catch (Exception ex)
@@ -322,25 +333,22 @@ public sealed partial class SmartBpModuleManager
     /// <exception cref="InvalidOperationException">目标目录或暂存副本不是有效的 SmartBP 模块时抛出。</exception>
     private async Task CopyModuleRootForMigrationAsync(string sourceRoot, string targetRoot)
     {
+        EnsureNoReparsePoints(sourceRoot, includeDescendants: true);
+        EnsureInstallTargetIsSafe(targetRoot);
         await Task.Run(() => ReplaceModuleRootPreservingManagedAssets(sourceRoot, targetRoot, relocateRuntime: true));
     }
 
     private void EnsureMigrationTargetIsModuleOrEmpty(string targetRoot)
     {
+        if (File.Exists(targetRoot))
+            throw new InvalidOperationException("Target module path is a file, not a directory.");
         var targetExists = Directory.Exists(targetRoot);
         if (targetExists && Directory.EnumerateFileSystemEntries(targetRoot).Any())
         {
-            if (!ValidateModuleDirectory(
-                    targetRoot,
-                    allowDevelopmentDirectory: IsDebugBuild(),
-                    out var manifest,
-                    out var targetValidationError) && manifest?.ComponentId != SmartBpModuleConstants.ComponentId)
-            {
+            if (!HasSmartBpComponentIdentity(targetRoot))
                 throw new InvalidOperationException(
-                    $"Target directory already contains non-SmartBP files or an invalid module: {targetValidationError}");
-            }
+                    "Target directory is not empty and does not contain a SmartBP component manifest.");
         }
-
     }
 
     private void TryRecoverPendingModuleMigration(SmartBpModuleMovePendingState pending)
@@ -355,8 +363,9 @@ public sealed partial class SmartBpModuleManager
         {
             var sourceRoot = Path.GetFullPath(pending.SourceRoot);
             var targetRoot = Path.GetFullPath(pending.TargetRoot);
+            EnsureNoReparsePoints(sourceRoot, includeDescendants: true);
+            EnsureInstallTargetIsSafe(targetRoot);
             if (IsSameOrChildPath(sourceRoot, targetRoot) || IsSameOrChildPath(targetRoot, sourceRoot) ||
-                IsUnsafeInstallPath(targetRoot) ||
                 ValidateModuleDirectoryCore(targetRoot, false, out _, out _, verifyHashes: true))
                 return;
             if (!ValidateModuleDirectoryCore(sourceRoot, false, out _, out var error, verifyHashes: true))
@@ -496,27 +505,6 @@ public sealed partial class SmartBpModuleManager
     }
 
     /// <summary>
-    /// 切换到开发目录且不应继续此前移动时，删除待完成移动标记。
-    /// </summary>
-    private void DeleteMovePendingStateIfExists()
-    {
-        try
-        {
-            if (!File.Exists(MovePendingFilePath))
-            {
-                return;
-            }
-
-            File.Delete(MovePendingFilePath);
-            _logger.LogInformation("Deleted SmartBP module move marker while switching to development directory: {Marker}", MovePendingFilePath);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to delete SmartBP module move marker while switching to development directory: {Marker}", MovePendingFilePath);
-        }
-    }
-
-    /// <summary>
     /// 迁移后的目标根目录成功加载后清理旧模块根目录。
     /// </summary>
     /// <param name="loadedModuleRoot">刚刚完成加载的模块根目录。</param>
@@ -581,6 +569,8 @@ public sealed partial class SmartBpModuleManager
 
         try
         {
+            EnsureInstallTargetIsSafe(normalizedTargetRoot);
+            EnsureInstallTargetIsSafe(normalizedSourceRoot);
             if (Directory.Exists(normalizedSourceRoot))
             {
                 CopyManagedAssetsForPathMigration(normalizedSourceRoot, normalizedTargetRoot,
@@ -633,6 +623,9 @@ public sealed partial class SmartBpModuleManager
                 return;
             }
 
+            EnsureNoReparsePoints(sourceRoot, includeDescendants: true);
+            EnsureInstallTargetIsSafe(targetRoot);
+
             CopyManagedAssetsForPathMigration(sourceRoot, targetRoot,
                 overwriteExisting: pending.InstallKind is null or "PathMigrationPending");
             pending.LastCleanupError = null;
@@ -658,6 +651,8 @@ public sealed partial class SmartBpModuleManager
     /// <param name="overwriteExisting">显式路径迁移时以来源为准，修复旧版本留下的截断文件；下载目录变更保持目标已有资产。</param>
     private static void CopyManagedAssetsForPathMigration(string sourceRoot, string targetRoot, bool overwriteExisting)
     {
+        EnsureNoReparsePoints(sourceRoot, includeDescendants: true);
+        EnsureNoReparsePoints(targetRoot, includeDescendants: true);
         foreach (var assetRootName in ManagedAssetRootNames)
         {
             var sourceAssetRoot = Path.Combine(sourceRoot, assetRootName);
@@ -823,6 +818,7 @@ public sealed partial class SmartBpModuleManager
     /// <param name="overwrite">是否覆盖目标已有文件。</param>
     private static void CopyDirectory(string source, string target, bool overwrite = true)
     {
+        EnsureNoReparsePoints(source, includeDescendants: true);
         foreach (var directory in Directory.EnumerateDirectories(source, "*", SearchOption.AllDirectories))
             Directory.CreateDirectory(Path.Combine(target, Path.GetRelativePath(source, directory)));
         foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
@@ -843,6 +839,15 @@ public sealed partial class SmartBpModuleManager
     {
         var normalizedSourceRoot = Path.GetFullPath(sourceRoot);
         var normalizedTargetRoot = Path.GetFullPath(targetRoot);
+        if (IsSameOrChildPath(normalizedSourceRoot, normalizedTargetRoot) ||
+            IsSameOrChildPath(normalizedTargetRoot, normalizedSourceRoot))
+            throw new InvalidOperationException("SmartBP replacement source and target paths overlap.");
+
+        EnsureNoReparsePoints(normalizedSourceRoot, includeDescendants: true);
+        EnsureInstallTargetIsSafe(normalizedTargetRoot);
+        if (!ValidateModuleDirectoryCore(normalizedSourceRoot, allowDevelopmentDirectory: false, out _, out var sourceError, verifyHashes: true))
+            throw new InvalidOperationException($"SmartBP replacement source failed validation: {sourceError}");
+
         var targetParent = Path.GetDirectoryName(normalizedTargetRoot)!;
         var targetName = Path.GetFileName(normalizedTargetRoot);
         Directory.CreateDirectory(targetParent);
@@ -887,32 +892,12 @@ public sealed partial class SmartBpModuleManager
             var targetMoved = false;
             try
             {
+                EnsureInstallTargetIsSafe(normalizedTargetRoot);
+                EnsureNoReparsePoints(replacementRoot, includeDescendants: true);
                 if (Directory.Exists(normalizedTargetRoot))
                 {
-                    try
-                    {
-                        Directory.Move(normalizedTargetRoot, backupRoot);
-                        targetMoved = true;
-                    }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                    {
-                        // An incomplete installation is already unusable. A locked unrelated
-                        // file can prevent renaming its parent directory, so restore the
-                        // validated module files in place and leave that file untouched.
-                        if (ValidateModuleDirectory(normalizedTargetRoot, allowDevelopmentDirectory: false, out _, out _))
-                        {
-                            throw;
-                        }
-
-                        _logger.LogWarning(ex, "SmartBP module target is incomplete and cannot be renamed. Restoring module files in place. TargetRoot={TargetRoot}", normalizedTargetRoot);
-                        CopyDirectory(replacementRoot, normalizedTargetRoot);
-                        if (!ValidateModuleDirectoryCore(normalizedTargetRoot, allowDevelopmentDirectory: false, out _, out var restoredError, verifyHashes: true))
-                        {
-                            throw new InvalidOperationException($"Restored SmartBP module failed validation: {restoredError}");
-                        }
-
-                        return;
-                    }
+                    Directory.Move(normalizedTargetRoot, backupRoot);
+                    targetMoved = true;
                 }
 
                 Directory.Move(replacementRoot, normalizedTargetRoot);
@@ -931,6 +916,7 @@ public sealed partial class SmartBpModuleManager
             {
                 try
                 {
+                    EnsureNoReparsePoints(backupRoot, includeDescendants: true);
                     Directory.Delete(backupRoot, recursive: true);
                 }
                 catch (Exception ex)
@@ -945,6 +931,7 @@ public sealed partial class SmartBpModuleManager
             {
                 try
                 {
+                    EnsureNoReparsePoints(replacementRoot, includeDescendants: true);
                     Directory.Delete(replacementRoot, recursive: true);
                 }
                 catch (Exception ex)
@@ -961,6 +948,7 @@ public sealed partial class SmartBpModuleManager
     /// <param name="path">要删除的文件或目录路径。</param>
     private static void DeleteFileSystemEntry(string path)
     {
+        EnsureNoReparsePoints(path, includeDescendants: true);
         if (Directory.Exists(path))
         {
             Directory.Delete(path, recursive: true);
@@ -1066,31 +1054,78 @@ public sealed partial class SmartBpModuleManager
 
     /// <summary>
     /// 获取与当前应用版本匹配的发布标签中附带的 SmartBP 模块 manifest。
-    /// 优先直接访问 GitHub Releases 下载当前 tag 对应的 <c>SmartBpModuleManifest.json</c>，
-    /// 失败时回退到 <c>https://smartbp-module-manifest.plfjy.top/?tag={tag}</c> 获取。
+    /// 按当前语言从 GitCode、GitHub 与镜像读取；公开来源失败时回退到 Workers manifest。
     /// 只检查当前应用版本对应的 tag，不会获取最新 release。
     /// </summary>
     /// <returns>要求的模块 manifest；无法获取发布元数据时返回 <see langword="null"/>。</returns>
-    private async Task<SmartBpModuleManifest?> TryFetchCurrentTagManifestAsync()
+    private Task<SmartBpModuleManifest?> TryFetchCurrentTagManifestAsync()
     {
         var tag = AppConstants.AppVersion;
         if (string.IsNullOrWhiteSpace(tag))
         {
             _logger.LogWarning("Skipped SmartBP module manifest fetch because current app version is empty.");
-            return null;
+            return Task.FromResult<SmartBpModuleManifest?>(null);
         }
 
-        var encodedTag = Uri.EscapeDataString(tag);
+        lock (_manifestFetchSync)
+        {
+            if (string.Equals(_manifestFetchTag, tag, StringComparison.Ordinal)
+                && _cachedRequiredManifest is not null
+                && _cachedRequiredManifestUntil > DateTimeOffset.UtcNow)
+                return Task.FromResult<SmartBpModuleManifest?>(_cachedRequiredManifest);
+            if (string.Equals(_manifestFetchTag, tag, StringComparison.Ordinal) && _manifestFetchTask is not null)
+                return _manifestFetchTask;
+            _manifestFetchTag = tag;
+            _manifestFetchTask = FetchCurrentTagManifestCoreAsync(tag);
+            return _manifestFetchTask;
+        }
+    }
 
-        // 优先直接访问 GitHub Releases 获取当前 tag 的 SmartBpModuleManifest.json
-        var githubUrl = $"{GitHubReleaseDownloadBaseUrl}/{encodedTag}/{ModuleManifestAssetName}";
-        var manifest = await TryDownloadModuleManifestAsync(githubUrl, "GitHub Releases");
-        if (manifest != null)
-            return manifest;
+    private async Task<SmartBpModuleManifest?> FetchCurrentTagManifestCoreAsync(string tag)
+    {
+        try
+        {
 
-        // Fallback 到 smartbp-module-manifest.plfjy.top
-        var fallbackUrl = $"{ModuleManifestFallbackBaseUrl}?tag={encodedTag}";
-        return await TryDownloadModuleManifestAsync(fallbackUrl, "fallback manifest proxy");
+        var sources = ReleaseAssetUrlBuilder.BuildReleaseAssetCandidates(
+            tag,
+            ModuleManifestAssetName,
+            _settingsHostService.Settings.ReleaseAssetGhProxyMirror ?? _settingsHostService.Settings.GhProxyMirror,
+            _settingsHostService.Settings.CultureInfo.Name,
+            _settingsHostService.Settings.PreferredDownloadSource);
+        foreach (var source in sources)
+        {
+            var manifest = await TryDownloadModuleManifestAsync(source.Url, source.Label);
+            if (manifest is not null)
+            {
+                lock (_manifestFetchSync)
+                {
+                    _cachedRequiredManifest = manifest;
+                    _cachedRequiredManifestUntil = DateTimeOffset.UtcNow.AddMinutes(2);
+                    _manifestFetchTask = null;
+                }
+                return manifest;
+            }
+        }
+
+        var fallbackUrl = $"{ModuleManifestFallbackBaseUrl}?tag={Uri.EscapeDataString(tag)}";
+        var manifestFromWorker = await TryDownloadModuleManifestAsync(fallbackUrl, "Workers manifest");
+        lock (_manifestFetchSync)
+        {
+            if (manifestFromWorker is not null)
+            {
+                _cachedRequiredManifest = manifestFromWorker;
+                _cachedRequiredManifestUntil = DateTimeOffset.UtcNow.AddMinutes(2);
+            }
+            _manifestFetchTask = null;
+        }
+        return manifestFromWorker;
+        }
+        catch
+        {
+            lock (_manifestFetchSync)
+                _manifestFetchTask = null;
+            throw;
+        }
     }
 
     /// <summary>
@@ -1101,44 +1136,50 @@ public sealed partial class SmartBpModuleManager
     /// <returns>成功下载并反序列化时返回 manifest；失败时返回 <see langword="null"/>。</returns>
     private async Task<SmartBpModuleManifest?> TryDownloadModuleManifestAsync(string url, string sourceLabel)
     {
-        try
+        for (var attempt = 1; attempt <= 3; attempt++)
         {
-            using var httpClient = new HttpClient
+            try
             {
-                MaxResponseContentBufferSize = SmartBpModuleConstants.MaxManifestBytes
-            };
-            httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(AppConstants.AppName);
-            _logger.LogInformation("Downloading SmartBP module manifest from {Source}. Url={Url}", sourceLabel, url);
-            // ResponseContentRead 在无 Content-Length 或分块响应下也执行缓冲区上限；
-            // 不经整份 UTF-16 字符串，解析显式放到后台，避免缓冲命中时占用 UI 线程。
-            using var response = await httpClient.GetAsync(url, HttpCompletionOption.ResponseContentRead).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            await using var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
-            return await Task.Run(async () =>
-                await JsonSerializer.DeserializeAsync<SmartBpModuleManifest>(stream, JsonOptions).ConfigureAwait(false)).ConfigureAwait(false);
+                using var httpClient = new HttpClient
+                {
+                    Timeout = TimeSpan.FromSeconds(10),
+                    MaxResponseContentBufferSize = SmartBpModuleConstants.MaxManifestBytes
+                };
+                httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(AppConstants.AppName);
+                _logger.LogInformation("Downloading SmartBP module manifest from {Source}. Url={Url}, Attempt={Attempt}", sourceLabel, url, attempt);
+                using var response = await httpClient.GetAsync(url, HttpCompletionOption.ResponseContentRead).ConfigureAwait(false);
+                response.EnsureSuccessStatusCode();
+                var bytes = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                if (bytes.Length == 0 || bytes.Length > SmartBpModuleConstants.MaxManifestBytes)
+                    return null;
+                var manifest = JsonSerializer.Deserialize<SmartBpModuleManifest>(bytes, JsonOptions);
+                if (manifest is null || manifest.ComponentId != SmartBpModuleConstants.ComponentId
+                    || !Version.TryParse(manifest.ModuleVersion, out _)
+                    || manifest.Asset.Name != "SmartBpModule.7z"
+                    || manifest.Asset.Size <= 0
+                    || manifest.Asset.Sha256.Length != 64
+                    || !manifest.Asset.Sha256.All(Uri.IsHexDigit))
+                    return null;
+                return manifest;
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.NotFound)
+            {
+                _logger.LogWarning("SmartBP module manifest source is unavailable. Source={Source}, Url={Url}, Status={Status}", sourceLabel, url, (int?)ex.StatusCode);
+                return null;
+            }
+            catch (Exception ex) when (attempt < 3)
+            {
+                _logger.LogWarning(ex, "SmartBP module manifest request failed; retrying. Source={Source}, Url={Url}, Attempt={Attempt}", sourceLabel, url, attempt);
+                await Task.Delay(TimeSpan.FromMilliseconds(250 * attempt)).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to fetch SmartBP module manifest from {Source}. Url={Url}", sourceLabel, url);
+                return null;
+            }
         }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to fetch SmartBP module manifest from {Source}. Url={Url}", sourceLabel, url);
-            return null;
-        }
-    }
 
-    /// <summary>
-    /// 为中文用户应用已配置的 GitHub 代理镜像。
-    /// </summary>
-    /// <param name="url">原始下载 URL。</param>
-    /// <returns>已配置镜像时返回镜像 URL；否则返回原始 URL。</returns>
-    private string GetMirroredDownloadUrl(string url)
-    {
-        if (string.IsNullOrWhiteSpace(url))
-            return url;
-
-        if (!_settingsHostService.Settings.CultureInfo.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
-            return url;
-
-        var mirror = _settingsHostService.Settings.GhProxyMirror;
-        return string.IsNullOrWhiteSpace(mirror) ? url : mirror + url;
+        return null;
     }
 
     /// <summary>

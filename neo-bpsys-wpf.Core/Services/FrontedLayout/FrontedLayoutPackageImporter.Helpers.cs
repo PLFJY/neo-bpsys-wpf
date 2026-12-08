@@ -61,15 +61,6 @@ public sealed partial class FrontedLayoutPackageImporter
         return Path.Combine(_packageRoot, packageId);
     }
 
-    private static bool IsSafePathSegment(string value)
-    {
-        return !string.IsNullOrWhiteSpace(value)
-               && !value.Contains('/', StringComparison.Ordinal)
-               && !value.Contains('\\', StringComparison.Ordinal)
-               && !value.Contains(':', StringComparison.Ordinal)
-               && !value.Contains("..", StringComparison.Ordinal);
-    }
-
     private static bool IsSafeRelativePath(string relativePath)
     {
         return !string.IsNullOrWhiteSpace(relativePath)

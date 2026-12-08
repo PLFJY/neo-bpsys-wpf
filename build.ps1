@@ -2,7 +2,9 @@
 param(
     [Parameter()]
     [ValidateSet("Release", "Beta", "Preview")]
-    [string] $Configuration = "Release"
+    [string] $Configuration = "Release",
+    [Parameter()]
+    [string] $SmartBpModuleVersion = "0.0.0"
 )
 
 Set-StrictMode -Version Latest
@@ -180,6 +182,7 @@ Invoke-External -FilePath "dotnet" -Arguments @(
     "-r", $RuntimeIdentifier,
     "--self-contained", $SelfContained,
     "/p:BuildMeta=$GitHash",
+    "/p:SmartBpModuleVersion=$SmartBpModuleVersion",
     "/p:RequireWebRenderer=true",
     "/p:WebRendererSkipWebBuild=false"
 ) -ErrorMessage "dotnet publish failed"
@@ -244,7 +247,8 @@ Invoke-External -FilePath "dotnet" -Arguments @(
     "-c", $Configuration,
     "-o", $ModuleBuildPath,
     "-r", $RuntimeIdentifier,
-    "--self-contained", $SelfContained
+    "--self-contained", $SelfContained,
+    "/p:SmartBpModuleVersion=$SmartBpModuleVersion"
 ) -ErrorMessage "SmartBP module publish failed"
 
 $HostProvidedFiles = @{}

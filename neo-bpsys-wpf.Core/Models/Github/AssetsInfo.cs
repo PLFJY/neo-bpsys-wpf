@@ -17,4 +17,8 @@ public record AssetsInfo
     /// </summary>
     [JsonPropertyName("browser_download_url")]
     public string BrowserDownloadUrl { get; set; } = string.Empty;
+
+    /// <summary>Release asset size in bytes, used to identify a compatible resumable download.</summary>
+    [JsonPropertyName("size")]
+    public long Size { get; set; }
 }

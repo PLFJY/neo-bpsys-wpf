@@ -56,7 +56,6 @@ public sealed partial class SmartBpModuleManager : IDisposable
         }
     }
 
-    private const string GitHubReleaseDownloadBaseUrl = "https://github.com/PLFJY/neo-bpsys-wpf/releases/download";
     private const string ModuleManifestAssetName = "SmartBpModuleManifest.json";
     private const string ModuleManifestFallbackBaseUrl = "https://smartbp-module-manifest.plfjy.top/";
     private const string ModuleRegistrySubKey = @"Software\neo-bpsys-wpf\SmartBpModule";
@@ -95,13 +94,19 @@ public sealed partial class SmartBpModuleManager : IDisposable
     private readonly IArchiveService _archiveService;
     private readonly IFileDownloadService _fileDownloadService;
     private static readonly object NativeSearchPathSync = new();
-    private static readonly HashSet<string> RegisteredNativeSearchDirectories = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly Dictionary<string, IntPtr> PreloadedNativeLibraries = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, IntPtr> RegisteredNativeSearchDirectories = new(StringComparer.OrdinalIgnoreCase);
     private ISmartBpModuleEntryPoint? _entryPoint;
     private IReadOnlyList<SmartBpFeatureCommand> _featureCommands = [];
     private ISmartBpPostGameRecognitionProgressSource? _postGameRecognitionProgressSource;
     private bool _isModuleVersionOutdated;
     private IFileDownloadOperation? _currentModuleDownload;
+    private string _currentModuleDownloadSource = string.Empty;
+    private int _moduleDownloadCancelRequested;
+    private readonly object _manifestFetchSync = new();
+    private string? _manifestFetchTag;
+    private Task<SmartBpModuleManifest?>? _manifestFetchTask;
+    private SmartBpModuleManifest? _cachedRequiredManifest;
+    private DateTimeOffset _cachedRequiredManifestUntil;
 
     /// <summary>
     /// 初始化 <see cref="SmartBpModuleManager"/> 类的新实例。
@@ -153,6 +158,9 @@ public sealed partial class SmartBpModuleManager : IDisposable
     public FileDownloadProgress ModuleDownloadProgress =>
         _currentModuleDownload?.Progress ?? FileDownloadProgress.Empty;
 
+    /// <summary>Gets the label of the source currently serving the SmartBP module archive.</summary>
+    public string CurrentModuleDownloadSource => _currentModuleDownloadSource;
+
     /// <summary>
     /// 暂停当前模块包下载。
     /// </summary>
@@ -166,7 +174,11 @@ public sealed partial class SmartBpModuleManager : IDisposable
     /// <summary>
     /// 取消当前模块包下载并保留部分文件以供下次续传。
     /// </summary>
-    public void CancelDownload() => _currentModuleDownload?.Cancel();
+    public void CancelDownload()
+    {
+        Interlocked.Exchange(ref _moduleDownloadCancelRequested, 1);
+        _currentModuleDownload?.Cancel();
+    }
 
     /// <summary>
     /// 已加载模块的本地版本低于远程发布标签要求的版本时触发。
@@ -369,11 +381,7 @@ public sealed partial class SmartBpModuleManager : IDisposable
         try
         {
             var normalizedTarget = Path.GetFullPath(targetRoot);
-            if (IsUnsafeInstallPath(normalizedTarget))
-            {
-                LastFailureMessage = "Target module path is unsafe or not writable.";
-                return false;
-            }
+            EnsureInstallTargetIsSafe(normalizedTarget);
 
             var state = ReadState();
             var existingPending = ReadMovePendingState();
@@ -447,10 +455,14 @@ public sealed partial class SmartBpModuleManager : IDisposable
         }
 
         var normalizedTarget = Path.GetFullPath(targetRoot);
-        if (IsUnsafeInstallPath(normalizedTarget))
+        try
         {
-            LastFailureMessage = "Target module path is unsafe or not writable.";
-            _logger.LogWarning("Rejected unsafe SmartBP module migration target: {TargetRoot}", normalizedTarget);
+            EnsureInstallTargetIsSafe(normalizedTarget);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or JsonException)
+        {
+            LastFailureMessage = FormatExceptionForUser(ex);
+            _logger.LogWarning(ex, "Rejected unsafe SmartBP module migration target: {TargetRoot}", normalizedTarget);
             return false;
         }
 
@@ -468,6 +480,16 @@ public sealed partial class SmartBpModuleManager : IDisposable
         }
 
         var normalizedSource = Path.GetFullPath(sourceRoot);
+        try
+        {
+            EnsureNoReparsePoints(normalizedSource, includeDescendants: true);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            LastFailureMessage = FormatExceptionForUser(ex);
+            _logger.LogWarning(ex, "Rejected SmartBP module migration source containing a reparse point: {SourceRoot}", normalizedSource);
+            return false;
+        }
         if (string.Equals(normalizedSource, normalizedTarget, StringComparison.OrdinalIgnoreCase))
         {
             _logger.LogDebug("SmartBP module migration target is same as source: {ModuleRoot}", normalizedTarget);
@@ -487,10 +509,10 @@ public sealed partial class SmartBpModuleManager : IDisposable
             return false;
         }
 
-        var (sourceValid, sourceManifest, sourceValidationError) = await Task.Run(() =>
+        var (sourceValid, sourceValidationError) = await Task.Run(() =>
         {
-            var valid = ValidateModuleDirectoryCore(normalizedSource, false, out var manifest, out var error, verifyHashes: true);
-            return (valid, manifest, error);
+            var valid = ValidateModuleDirectoryCore(normalizedSource, false, out _, out var error, verifyHashes: true);
+            return (valid, error);
         });
         if (!sourceValid)
         {
@@ -516,20 +538,6 @@ public sealed partial class SmartBpModuleManager : IDisposable
 
             // 先发布操作意图；复制中断时下次启动仍知道完整来源，不能把半成品当作安装结果。
             await CopyModuleRootForMigrationAsync(normalizedSource, normalizedTarget);
-
-            WriteState(new SmartBpModuleState
-            {
-                ModuleRoot = normalizedTarget,
-                ModuleVersion = sourceManifest?.ModuleVersion ?? state?.ModuleVersion,
-                RuntimeAbiVersion = sourceManifest?.RuntimeAbiVersion ?? state?.RuntimeAbiVersion,
-                Rid = sourceManifest?.Rid ?? state?.Rid,
-                InstallKind = "PathMigrationPending",
-                LastLoadedSuccessfully = false,
-                LastLoadedAt = null,
-                LegacyOcrModelMigration = state?.LegacyOcrModelMigration ?? new SmartBpLegacyOcrModelMigrationState()
-            });
-
-            ModuleRoot = normalizedTarget;
             LastFailureMessage = string.Empty;
             _logger.LogInformation(
                 "SmartBP module path migration prepared. SourceRoot={SourceRoot}, TargetRoot={TargetRoot}, Marker={Marker}",

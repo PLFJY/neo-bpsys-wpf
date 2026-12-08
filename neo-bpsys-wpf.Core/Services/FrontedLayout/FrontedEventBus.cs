@@ -11,12 +11,18 @@ namespace neo_bpsys_wpf.Core.Services.FrontedLayout;
 /// 支持类型化和通配符（null）订阅。
 /// 处理程序异常会被捕获并记录；它们不会导致发布者崩溃。
 /// </summary>
+/// <remarks>
+/// 订阅集合使用写时复制（copy-on-write）快照：<see cref="Publish" /> 只在无锁状态下读取不可变数组，
+/// 订阅与退订在写锁内整体替换快照。这样高并发发布不会互相阻塞，也不会为每个事件分配临时集合。
+/// </remarks>
 public sealed class FrontedEventBus : IFrontedEventBus, IDisposable
 {
+    private static readonly Subscription[] EmptySubscriptions = [];
+
     private readonly ILogger<FrontedEventBus> _logger;
-    private readonly ConcurrentDictionary<string, List<Subscription>> _subscriptions = new(StringComparer.Ordinal);
-    private readonly object _gate = new();
-    private bool _disposed;
+    private readonly ConcurrentDictionary<string, Subscription[]> _subscriptions = new(StringComparer.Ordinal);
+    private readonly object _writeGate = new();
+    private volatile bool _disposed;
 
     /// <summary>
     /// 初始化 <see cref="FrontedEventBus" /> 的新实例。
@@ -32,7 +38,7 @@ public sealed class FrontedEventBus : IFrontedEventBus, IDisposable
     /// <inheritdoc />
     public void Publish(FrontedBehaviorEvent behaviorEvent)
     {
-        if (_disposed)
+        if (Volatile.Read(ref _disposed))
         {
             _logger.LogWarning("EventBus is disposed; ignoring publish of {EventType}.", behaviorEvent.EventType);
             return;
@@ -40,35 +46,84 @@ public sealed class FrontedEventBus : IFrontedEventBus, IDisposable
 
         OnEventPublished(behaviorEvent);
 
-        // Collect matching handlers under lock.
-        List<Subscription> handlers;
-        lock (_gate)
+        // 读路径不加锁：只读取订阅快照，无订阅时零分配。
+        var typedHandlers = _subscriptions.TryGetValue(behaviorEvent.EventType, out var typedSnapshot)
+            ? typedSnapshot
+            : EmptySubscriptions;
+        var wildcardHandlers = _subscriptions.TryGetValue(Subscription.WildcardKey, out var wildcardSnapshot)
+            ? wildcardSnapshot
+            : EmptySubscriptions;
+        if (typedHandlers.Length == 0 && wildcardHandlers.Length == 0)
         {
-            if (_subscriptions.TryGetValue(behaviorEvent.EventType, out var typed))
-            {
-                handlers = typed.Where(s => !s.IsDisposed).ToList();
-            }
-            else
-            {
-                handlers = [];
-            }
-
-            if (_subscriptions.TryGetValue(Subscription.WildcardKey, out var wildcard))
-            {
-                handlers.AddRange(wildcard.Where(s => !s.IsDisposed));
-            }
+            return;
         }
 
-        // Execute handlers outside lock; catch exceptions individually.
+        InvokeHandlers(typedHandlers, behaviorEvent);
+        InvokeHandlers(wildcardHandlers, behaviorEvent);
+    }
+
+    /// <inheritdoc />
+    public IDisposable Subscribe(string? eventType, Func<FrontedBehaviorEvent, Task> handler)
+    {
+        var key = eventType ?? Subscription.WildcardKey;
+        var subscription = new Subscription(this, key, handler);
+
+        lock (_writeGate)
+        {
+            if (_disposed)
+            {
+                throw new ObjectDisposedException(nameof(FrontedEventBus));
+            }
+
+            var current = _subscriptions.TryGetValue(key, out var existing) ? existing : EmptySubscriptions;
+            var next = new Subscription[current.Length + 1];
+            Array.Copy(current, next, current.Length);
+            next[^1] = subscription;
+            _subscriptions[key] = next;
+        }
+
+        return subscription;
+    }
+
+    private void Remove(Subscription subscription)
+    {
+        lock (_writeGate)
+        {
+            if (!_subscriptions.TryGetValue(subscription.EventType, out var current))
+            {
+                return;
+            }
+
+            var index = Array.IndexOf(current, subscription);
+            if (index < 0)
+            {
+                return;
+            }
+
+            if (current.Length == 1)
+            {
+                _subscriptions.TryRemove(subscription.EventType, out _);
+                return;
+            }
+
+            var next = new Subscription[current.Length - 1];
+            Array.Copy(current, 0, next, 0, index);
+            Array.Copy(current, index + 1, next, index, current.Length - index - 1);
+            _subscriptions[subscription.EventType] = next;
+        }
+    }
+
+    private void InvokeHandlers(Subscription[] handlers, FrontedBehaviorEvent behaviorEvent)
+    {
         foreach (var subscription in handlers)
         {
+            if (subscription.IsDisposed)
+            {
+                continue;
+            }
+
             try
             {
-                if (subscription.IsDisposed)
-                {
-                    continue;
-                }
-
                 var task = subscription.Handler(behaviorEvent);
                 ObserveHandlerTask(task, behaviorEvent.EventType);
             }
@@ -77,43 +132,6 @@ public sealed class FrontedEventBus : IFrontedEventBus, IDisposable
                 _logger.LogWarning(ex,
                     "EventBus handler threw an exception for event {EventType}. Continuing with remaining handlers.",
                     behaviorEvent.EventType);
-            }
-        }
-    }
-
-    /// <inheritdoc />
-    public IDisposable Subscribe(string? eventType, Func<FrontedBehaviorEvent, Task> handler)
-    {
-        if (_disposed)
-        {
-            throw new ObjectDisposedException(nameof(FrontedEventBus));
-        }
-
-        var key = eventType ?? Subscription.WildcardKey;
-        var subscription = new Subscription(this, key, handler);
-
-        lock (_gate)
-        {
-            var list = _subscriptions.GetOrAdd(key, _ => []);
-            list.Add(subscription);
-        }
-
-        return subscription;
-    }
-
-    private void Remove(Subscription subscription)
-    {
-        lock (_gate)
-        {
-            if (!_subscriptions.TryGetValue(subscription.EventType, out var list))
-            {
-                return;
-            }
-
-            list.Remove(subscription);
-            if (list.Count == 0)
-            {
-                _subscriptions.TryRemove(subscription.EventType, out _);
             }
         }
     }
@@ -166,10 +184,19 @@ public sealed class FrontedEventBus : IFrontedEventBus, IDisposable
     /// </summary>
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
-        lock (_gate)
+        if (Volatile.Read(ref _disposed))
         {
+            return;
+        }
+
+        lock (_writeGate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
             _subscriptions.Clear();
         }
     }
@@ -183,16 +210,20 @@ public sealed class FrontedEventBus : IFrontedEventBus, IDisposable
 
         public string EventType { get; } = eventType;
         public Func<FrontedBehaviorEvent, Task> Handler { get; } = handler;
-        public bool IsDisposed => _disposed;
+        public bool IsDisposed => Volatile.Read(ref _disposed);
 
-        private bool _disposed;
+        private volatile bool _disposed;
 
         /// <summary>
         /// 从事件总线中移除此订阅。
         /// </summary>
         public void Dispose()
         {
-            if (_disposed) return;
+            if (_disposed)
+            {
+                return;
+            }
+
             _disposed = true;
             owner.Remove(this);
         }

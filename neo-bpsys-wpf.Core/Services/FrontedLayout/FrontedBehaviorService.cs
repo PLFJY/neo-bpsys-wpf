@@ -17,7 +17,6 @@ public sealed class FrontedBehaviorService : IFrontedBehaviorService
 {
     private const int MaxAnimationPartsPerSet = 64;
     private const int MaxAnimationPartNameLength = 128;
-    private readonly IFrontedUserLayoutStore _userLayoutStore;
     private readonly IFrontedLayoutPackageManager _packageManager;
     private readonly ILogger<FrontedBehaviorService> _logger;
     private readonly JsonSerializerOptions _jsonSerializerOptions = new()
@@ -47,7 +46,6 @@ public sealed class FrontedBehaviorService : IFrontedBehaviorService
         IFrontedLayoutPackageManager? packageManager,
         ILogger<FrontedBehaviorService>? logger)
     {
-        _userLayoutStore = userLayoutStore;
         _packageManager = packageManager ?? new FrontedLayoutPackageManager();
         _logger = logger ?? NullLogger<FrontedBehaviorService>.Instance;
     }

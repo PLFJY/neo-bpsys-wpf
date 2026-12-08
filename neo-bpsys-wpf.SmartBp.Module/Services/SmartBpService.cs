@@ -25,7 +25,6 @@ public class SmartBpService : ISmartBpService, IGameDataRecognitionDebugState, I
     private readonly IWindowCaptureService _windowCaptureService;
     private readonly IOcrService _ocrService;
     private readonly ICharacterSelectionService _characterSelectionService;
-    private readonly ISmartBpRecognitionSettingsService _recognitionSettingsService;
     private readonly ISmartBpDebugLog _debugLog;
     private readonly ILogger<SmartBpService> _logger;
     private readonly DispatcherTimer _timer;
@@ -73,7 +72,6 @@ public class SmartBpService : ISmartBpService, IGameDataRecognitionDebugState, I
         _windowCaptureService = windowCaptureService;
         _ocrService = ocrService;
         _characterSelectionService = characterSelectionService;
-        _recognitionSettingsService = recognitionSettingsService;
         _debugLog = debugLog;
         _logger = logger;
         _dispatcher = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;

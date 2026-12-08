@@ -15,6 +15,12 @@ public sealed class SmartBpModuleManifest
     /// </summary>
     public string ModuleVersion { get; set; } = string.Empty;
 
+    /// <summary>模块入口程序集文件名。</summary>
+    public string? EntryAssembly { get; set; }
+
+    /// <summary>模块入口类型的完整名称。</summary>
+    public string? EntryType { get; set; }
+
     /// <summary>
     /// 运行时 ABI 版本。
     /// </summary>

@@ -23,7 +23,6 @@ public sealed partial class WebRendererManagementViewModel : ViewModelBase
     private readonly ISettingsHostService _settingsHostService;
     private readonly WebRendererLifecycleOperationCoordinator _lifecycleCoordinator;
     private readonly WebRendererRuntimeSetupService _runtimeSetupService;
-    private readonly IGlobalRestartService _globalRestartService;
     private readonly WebRendererRuntimeDetector _runtimeDetector;
     private string _host;
     private double _port;
@@ -41,7 +40,7 @@ public sealed partial class WebRendererManagementViewModel : ViewModelBase
     {
         _service = service; _settingsStore = settingsStore;
         _windowRegistry = windowRegistry; _settingsHostService = settingsHostService; _lifecycleCoordinator = lifecycleCoordinator;
-        _runtimeSetupService = runtimeSetupService; _globalRestartService = globalRestartService; _runtimeDetector = runtimeDetector;
+        _runtimeSetupService = runtimeSetupService; _runtimeDetector = runtimeDetector;
         _host = settingsStore.Settings.Host; _port = settingsStore.Settings.Port;
         _startWithApplication = settingsStore.Settings.StartWithApplication; _logProtocol = settingsStore.Settings.LogProtocol;
         _exitTimeoutMs = settingsStore.Settings.ExitTimeoutMs; _enterTimeoutMs = settingsStore.Settings.EnterTimeoutMs;

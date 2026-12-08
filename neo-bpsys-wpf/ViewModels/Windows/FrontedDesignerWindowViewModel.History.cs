@@ -1017,15 +1017,4 @@ public partial class FrontedDesignerWindowViewModel
         UndoCommand.NotifyCanExecuteChanged();
         RedoCommand.NotifyCanExecuteChanged();
     }
-
-    private bool HasIncomingReferences(string controlName)
-    {
-        if (CurrentDocument is null)
-        {
-            return false;
-        }
-
-        _referenceScanner.SetControls(CurrentDocument.Controls);
-        return _referenceScanner.GetIncomingReferences(controlName).Count > 0;
-    }
 }

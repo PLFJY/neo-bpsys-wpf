@@ -764,18 +764,6 @@ public sealed class FrontedLayoutPackageExporter : IFrontedLayoutPackageExporter
         return builder.ToString();
     }
 
-    private static void EnsureSafePathSegment(string value, string name)
-    {
-        if (string.IsNullOrWhiteSpace(value)
-            || value.Contains('/', StringComparison.Ordinal)
-            || value.Contains('\\', StringComparison.Ordinal)
-            || value.Contains(':', StringComparison.Ordinal)
-            || value.Contains("..", StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException($"{name} is not safe: {value}");
-        }
-    }
-
     private static void EnsureSafeCanonicalWindowId(string value, string name)
     {
         if (!FrontedV3LayoutWindowPathHelper.IsSafeCanonicalWindowId(value))

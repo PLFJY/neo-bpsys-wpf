@@ -34,7 +34,6 @@ namespace neo_bpsys_wpf.ViewModels.Pages;
 public partial class MapBpPageViewModel : ViewModelBase, IRecipient<HighlightMessage>
 {
     private readonly ISharedDataService _sharedDataService;
-    private readonly ISettingsHostService? _settingsHostService;
 
 
     /// <summary>
@@ -77,7 +76,6 @@ public partial class MapBpPageViewModel : ViewModelBase, IRecipient<HighlightMes
         IGameGuidanceService? gameGuidanceService)
     {
         _sharedDataService = sharedDataService;
-        _settingsHostService = settingsHostService;
         MapSelectTeamsList =
         [
             new MapSelectTeam(_sharedDataService.HomeTeam, TeamType.HomeTeam),

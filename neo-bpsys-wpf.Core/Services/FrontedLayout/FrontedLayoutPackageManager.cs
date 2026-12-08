@@ -38,7 +38,6 @@ public sealed partial class FrontedLayoutPackageManager : IFrontedLayoutPackageM
 
     private readonly string _packageRoot;
     private readonly string _builtInLayoutRoot;
-    private readonly string _userLayoutRoot;
     private readonly Func<string, string>? _localize;
     private readonly ILogger<FrontedLayoutPackageManager> _logger;
     private readonly JsonSerializerOptions _jsonSerializerOptions = new()
@@ -101,7 +100,6 @@ public sealed partial class FrontedLayoutPackageManager : IFrontedLayoutPackageM
     {
         _packageRoot = packageRoot;
         _builtInLayoutRoot = builtInLayoutRoot;
-        _userLayoutRoot = userLayoutRoot ?? AppConstants.FrontedLayoutsPath;
         _localize = localize;
         _logger = logger ?? NullLogger<FrontedLayoutPackageManager>.Instance;
     }

@@ -18,8 +18,6 @@ public sealed partial class FrontedNodeEditorViewModel : ObservableObject
 {
     public const double Width = 190;
     private const double ParallelWidth = 230;
-    private readonly Action _markDirty;
-    private readonly Action _validate;
 
     public FrontedNodeEditorViewModel(
         FrontedNode model,
@@ -35,8 +33,6 @@ public sealed partial class FrontedNodeEditorViewModel : ObservableObject
     {
         Model = model;
         Descriptor = descriptor;
-        _markDirty = markDirty;
-        _validate = validate;
         DisplayName = descriptor is null ? model.NodeType : localize(descriptor.DisplayNameKey, NodeFallback(model.NodeType));
         Description = descriptor is null ? model.NodeType : localize(descriptor.DescriptionKey, model.NodeType);
         CardWidth = model.NodeType == "flow.parallel" ? ParallelWidth : Width;

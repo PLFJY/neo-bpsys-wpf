@@ -40,6 +40,10 @@ WizardStyle=modern
 Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
+[CustomMessages]
+chinesesimplified.DeleteSmartBpModule=是否删除独立 SmartBP 模块？选择“否”会保留模块供其他安装实例继续使用。
+english.DeleteSmartBpModule=Delete the independent SmartBP module? Choose No to keep it available to other app instances.
+
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkablealone
 
@@ -47,7 +51,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "..\build\neo-bpsys-wpf\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 ; CUDA 依赖和下载缓存归模块管理，完整安装包更新也不能覆盖已下载的文件。
 Source: "..\build\neo-bpsys-wpf\*"; DestDir: "{app}"; Excludes: "Runtime\Paddle\cuda,Runtime\Paddle\Dependencies,Runtime\Paddle\Downloads,PaddleRuntimeDownload"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\build\SmartBpModule\*"; DestDir: "{code:GetSmartBpModuleDir}"; Excludes: "Runtime\Paddle\cuda,Runtime\Paddle\Dependencies,Runtime\Paddle\Downloads,PaddleRuntimeDownload"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\build\SmartBpModule.7z"; DestDir: "{tmp}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 ; Dependency installer is included; InitializeSetup skips it only under Wine.
@@ -86,7 +90,7 @@ var
   Full, ProbePath: string;
 begin
   Result := False;
-  Full := RemoveBackslash(ExpandConstant(Value));
+  Full := RemoveBackslash(ExpandFileName(ExpandConstant(Value)));
   if not ForceDirectories(Full) then
     exit;
 
@@ -100,15 +104,16 @@ end;
 
 function IsUnsafeSmartBpPath(Value: string): Boolean;
 var
-  Full, Root, ProgramFiles, ProgramFilesX86, WindowsDir, SystemDir, AppDir: string;
+  Full, Root, ProgramFiles, ProgramFilesX86, WindowsDir, SystemDir, AppDir, UserAppData: string;
 begin
-  Full := RemoveBackslash(ExpandConstant(Value));
+  Full := RemoveBackslash(ExpandFileName(ExpandConstant(Value)));
   Root := RemoveBackslash(ExtractFileDrive(Full) + '\');
   ProgramFiles := RemoveBackslash(ExpandConstant('{autopf}'));
   ProgramFilesX86 := RemoveBackslash(ExpandConstant('{commonpf32}'));
   WindowsDir := RemoveBackslash(ExpandConstant('{win}'));
   SystemDir := RemoveBackslash(ExpandConstant('{sys}'));
   AppDir := RemoveBackslash(WizardDirValue);
+  UserAppData := RemoveBackslash(ExpandConstant('{userappdata}\neo-bpsys-wpf'));
 
   Result :=
     (CompareText(Full, Root) = 0) or
@@ -116,6 +121,10 @@ begin
     IsSameOrChildPath(Full, ProgramFilesX86) or
     IsSameOrChildPath(Full, WindowsDir) or
     IsSameOrChildPath(Full, SystemDir) or
+    IsSameOrChildPath(Full, AppDir) or
+    IsSameOrChildPath(AppDir, Full) or
+    IsSameOrChildPath(Full, UserAppData) or
+    IsSameOrChildPath(UserAppData, Full) or
     ((IsSameOrChildPath(Full, AppDir)) and (IsSameOrChildPath(AppDir, ProgramFiles) or (not IsWritableDirectory(AppDir)))) or
     (not IsWritableDirectory(Full));
 end;
@@ -213,7 +222,7 @@ function IsUnsafeSmartBpModuleDeletePath(Value: string): Boolean;
 var
   Full, Root, Drive, ProgramFiles, ProgramFilesX86, WindowsDir, SystemDir, AppDir, UserAppData: string;
 begin
-  Full := RemoveBackslash(ExpandConstant(Value));
+  Full := RemoveBackslash(ExpandFileName(ExpandConstant(Value)));
   Drive := ExtractFileDrive(Full);
   if (Full = '') or (Drive = '') then
   begin
@@ -233,6 +242,10 @@ begin
     (CompareText(Full, Root) = 0) or
     (CompareText(Full, AppDir) = 0) or
     (CompareText(Full, UserAppData) = 0) or
+    IsSameOrChildPath(Full, AppDir) or
+    IsSameOrChildPath(AppDir, Full) or
+    IsSameOrChildPath(Full, UserAppData) or
+    IsSameOrChildPath(UserAppData, Full) or
     IsSameOrChildPath(Full, ProgramFiles) or
     IsSameOrChildPath(Full, ProgramFilesX86) or
     IsSameOrChildPath(Full, WindowsDir) or
@@ -347,9 +360,13 @@ begin
 end;
 
 procedure DeleteSmartBpModuleDirectory(ModuleRoot: string);
+var
+  ComponentJson: AnsiString;
 begin
   if ModuleRoot = '' then
     exit;
+
+  ModuleRoot := ExpandFileName(ModuleRoot);
 
   if IsUnsafeSmartBpModuleDeletePath(ModuleRoot) then
   begin
@@ -357,50 +374,67 @@ begin
     exit;
   end;
 
-  if DirExists(ModuleRoot) then
+  if not DirExists(ModuleRoot) or
+     not LoadStringFromFile(AddBackslash(ModuleRoot) + 'component.json', ComponentJson) or
+     (ExtractJsonStringValue(Utf8Decode(ComponentJson), 'ComponentId') <> 'SmartBpModule') then
   begin
-    Log('Deleting SmartBP module directory during uninstall: ' + ModuleRoot);
-    DelTree(ModuleRoot, True, True, True);
+    Log('Skipped SmartBP module deletion because component.json does not identify this directory as SmartBP: ' + ModuleRoot);
+    exit;
   end;
+
+  Log('Deleting SmartBP module directory during uninstall: ' + ModuleRoot);
+  DelTree(ModuleRoot, True, True, True);
 end;
 
 procedure DeleteSmartBpModuleOnUninstall();
 var
-  ModuleRoot: string;
+  RegistryRoot, StateRoot, DefaultRoot: string;
 begin
-  if RegQueryStringValue(HKCU, 'Software\neo-bpsys-wpf\SmartBpModule', 'ModuleRoot', ModuleRoot) then
-    DeleteSmartBpModuleDirectory(ModuleRoot);
+  RegistryRoot := '';
+  StateRoot := '';
+  DefaultRoot := ExpandConstant('{localappdata}\neo-bpsys-wpf\Components\SmartBpModule');
+  RegQueryStringValue(HKCU, 'Software\neo-bpsys-wpf\SmartBpModule', 'ModuleRoot', RegistryRoot);
+  TryReadSmartBpModuleRootFromState(StateRoot);
 
-  if TryReadSmartBpModuleRootFromState(ModuleRoot) then
-    DeleteSmartBpModuleDirectory(ModuleRoot);
+  if ((RegistryRoot <> '') and (StateRoot <> '') and (CompareText(RegistryRoot, StateRoot) <> 0) and
+      (IsSameOrChildPath(RegistryRoot, StateRoot) or IsSameOrChildPath(StateRoot, RegistryRoot))) or
+     ((RegistryRoot <> '') and (CompareText(RegistryRoot, DefaultRoot) <> 0) and
+      (IsSameOrChildPath(RegistryRoot, DefaultRoot) or IsSameOrChildPath(DefaultRoot, RegistryRoot))) or
+     ((StateRoot <> '') and (CompareText(StateRoot, DefaultRoot) <> 0) and
+      (IsSameOrChildPath(StateRoot, DefaultRoot) or IsSameOrChildPath(DefaultRoot, StateRoot))) then
+  begin
+    Log('Skipped SmartBP module deletion because saved module roots overlap.');
+    exit;
+  end;
 
-  DeleteSmartBpModuleDirectory(ExpandConstant('{localappdata}\neo-bpsys-wpf\Components\SmartBpModule'));
+  DeleteSmartBpModuleDirectory(RegistryRoot);
+  DeleteSmartBpModuleDirectory(StateRoot);
+  DeleteSmartBpModuleDirectory(DefaultRoot);
   RegDeleteValue(HKCU, 'Software\neo-bpsys-wpf\SmartBpModule', 'ModuleRoot');
 end;
 
-procedure CurStepChanged(CurStep: TSetupStep);
+procedure InstallSmartBpModuleFromArchive();
 var
-  StatePath, StateJson, ModuleRootEscaped: string;
+  ArchivePath, Parameters: string;
+  ResultCode: Integer;
+begin
+  ArchivePath := ExpandConstant('{tmp}\SmartBpModule.7z');
+  if not FileExists(ArchivePath) then
+    RaiseException('The bundled SmartBP module archive is missing.');
+
+  Parameters := '--install-smartbp-offline "' + ArchivePath + '" "' + GetSmartBpModuleDir('') + '"';
+  if not ExecAsOriginalUser(ExpandConstant('{app}\{#MyAppExeName}'), Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    RaiseException('Could not start the SmartBP module installer.');
+  if ResultCode <> 0 then
+    RaiseException('SmartBP module installation failed. Check that the selected module directory is writable, then rerun the installer.');
+
+  DeleteFile(ArchivePath);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
-  begin
-    StatePath := ExpandConstant('{userappdata}\neo-bpsys-wpf\SmartBpModuleState.json');
-    ForceDirectories(ExtractFileDir(StatePath));
-    ModuleRootEscaped := GetSmartBpModuleDir('');
-    StringChange(ModuleRootEscaped, '\', '\\');
-    StateJson :=
-      '{' + #13#10 +
-      '  "ModuleRoot": "' + ModuleRootEscaped + '",' + #13#10 +
-      '  "ModuleVersion": "{#AppProductTextVersion}",' + #13#10 +
-      '  "RuntimeAbiVersion": 1,' + #13#10 +
-      '  "Rid": "win-x64",' + #13#10 +
-      '  "InstallKind": "FullInstaller",' + #13#10 +
-      '  "LastLoadedSuccessfully": false,' + #13#10 +
-      '  "LegacyOcrModelMigration": { "Completed": false }' + #13#10 +
-      '}';
-    SaveStringToFile(StatePath, Utf8Encode(StateJson), False);
-    RegWriteStringValue(HKCU, 'Software\neo-bpsys-wpf\SmartBpModule', 'ModuleRoot', GetSmartBpModuleDir(''));
-  end;
+    InstallSmartBpModuleFromArchive();
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
@@ -410,7 +444,9 @@ begin
   case CurUninstallStep of
     usUninstall:
       begin
-        DeleteSmartBpModuleOnUninstall();
+        mres := MsgBox(CustomMessage('DeleteSmartBpModule'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2);
+        if mres = IDYES then
+          DeleteSmartBpModuleOnUninstall();
         mres := MsgBox('是否删除用户数据？(包括日志、自定义UI、自定义设置)', mbConfirmation, MB_YESNO or MB_DEFBUTTON2);
         if mres = IDYES then
           DelTree(ExpandConstant('{userappdata}\neo-bpsys-wpf'), True, True, True);

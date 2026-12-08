@@ -985,11 +985,6 @@ public partial class PluginPageViewModel
     private bool IsChineseCultureForPluginMarketMirror() =>
         _settingsHostService.Settings.CultureInfo.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
 
-    private static string FormatLocalized(string key, params object[] args)
-    {
-        return string.Format(I18nHelper.GetLocalizedString(AppI18nDictionaries.PluginMarket, key), args);
-    }
-
     /// <summary>
     /// 为下载失败的任务显示错误提示。
     /// 下载队列在后台执行，失败时不会自然冒泡到按钮点击流程；

@@ -469,33 +469,6 @@ public class GameProgressTextFrontedControl : FrontedV3ControlBase
         }
 
         // ============================================================
-        // RibbonGameOnly 模式
-        // ============================================================
-        private void BuildRibbonGameOnly(GameProgressDisplayParts parts)
-        {
-            if (parts.IsFree)
-            {
-                BuildInline(parts);
-                return;
-            }
-
-            var verticalMode = ResolveVerticalLanguageMode();
-            var text = parts.GameText;
-
-            if (verticalMode == GameProgressVerticalLanguageMode.Upright
-                || verticalMode == GameProgressVerticalLanguageMode.StackCharacters)
-            {
-                Child = verticalMode == GameProgressVerticalLanguageMode.StackCharacters
-                    ? BuildStackedCharacters(text)
-                    : BuildUprightVertical(text);
-            }
-            else
-            {
-                Child = BuildRotatedTextBlock(text);
-            }
-        }
-
-        // ============================================================
         // 竖向构建辅助方法
         // ============================================================
 

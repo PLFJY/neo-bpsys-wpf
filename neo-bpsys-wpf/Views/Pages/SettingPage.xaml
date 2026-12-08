@@ -153,7 +153,7 @@
                                 <ComboBox
                                     Margin="10,0,0,0"
                                     ItemsSource="{Binding MirrorList}"
-                                    SelectedValue="{Binding Mirror}"
+                                    SelectedValue="{Binding SelectedDownloadSourceOption, Mode=TwoWay}"
                                     SelectedValuePath="Value">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate>
@@ -244,6 +244,10 @@
                                     VerticalAlignment="Center"
                                     d:Text="10.00 Mb/s"
                                     Text="{Binding MbPerSecondSpeed}" />
+                                <TextBlock
+                                    Margin="10,0,0,0"
+                                    VerticalAlignment="Center"
+                                    Text="{Binding CurrentDownloadSourceText}" />
                                 <ui:Button
                                     Margin="10,0,0,0"
                                     lex:ResxLocalizationProvider.DefaultDictionary="neo_bpsys_wpf.Locales.Common"

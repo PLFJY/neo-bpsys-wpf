@@ -99,6 +99,14 @@ public partial class Settings : ObservableObjectBase
     /// </summary>
     public bool ForceCpuForNextLaunch { get; set; }
 
+    /// <summary>主程序更新和 SmartBP 模块下载的首选发布源。</summary>
+    [ObservableProperty]
+    public partial string PreferredDownloadSource { get; set; } = string.Empty;
+
+    /// <summary>主程序更新和 SmartBP 模块下载使用的 GitHub 代理镜像；空值表示尚未从旧设置迁移。</summary>
+    [ObservableProperty]
+    public partial string? ReleaseAssetGhProxyMirror { get; set; }
+
     [ObservableProperty]
     public partial string GhProxyMirror { get; set; } = "https://ghproxy.net/";
 

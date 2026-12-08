@@ -19,12 +19,7 @@ namespace neo_bpsys_wpf.Services;
 /// </summary>
 public class UpdaterService : IUpdaterService
 {
-    private enum UpdateDownloadStage
-    {
-        None,
-        Installer,
-        Sha256
-    }
+    private sealed record InstallerDigest(long Size, string Sha256);
 
     /// <summary>
     /// 新版本号。
@@ -59,6 +54,8 @@ public class UpdaterService : IUpdaterService
     /// 当前下载速度，单位为字节/秒。
     /// </summary>
     public double DownloadBytesPerSecond { get; private set; }
+    /// <summary>Current release asset source label shown in the update progress area.</summary>
+    public string CurrentDownloadSource { get; private set; } = string.Empty;
     /// <summary>
     /// 当前是否已下载完毕。
     /// </summary>
@@ -75,10 +72,8 @@ public class UpdaterService : IUpdaterService
     private readonly Lock _downloadLock = new();
     private IFileDownloadOperation? _currentDownload;
     private CancellationTokenSource? _downloadCts;
-    private string _pendingSha256DownloadUrl = string.Empty;
-
-    private static ILogger<UpdaterService>? StaticLogger => IAppHost.TryGetService<ILogger<UpdaterService>>();
-    private UpdateDownloadStage _downloadStage = UpdateDownloadStage.None;
+    private InstallerDigest? _verifiedInstallerDigest;
+    private string? _verifiedInstallerTag;
 
     /// <summary>
     /// 初始化更新服务。
@@ -115,12 +110,25 @@ public class UpdaterService : IUpdaterService
         var sha256Asset = NewVersionInfo.Assets.FirstOrDefault(a => a.Name == InstallerSha256FileName);
         if (asset == null
             || sha256Asset == null
+            || string.IsNullOrWhiteSpace(NewVersionInfo.TagName)
             || string.IsNullOrWhiteSpace(asset.BrowserDownloadUrl)
             || string.IsNullOrWhiteSpace(sha256Asset.BrowserDownloadUrl))
         {
+            lock (_downloadLock)
+            {
+                _verifiedInstallerDigest = null;
+                _verifiedInstallerTag = null;
+            }
             CleanupDownloadedUpdateFiles();
             return MessageBoxHelper.ShowErrorAsync(I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "AppUpdateHashFileMissing"));
         }
+
+        var releaseTag = NewVersionInfo.TagName;
+        var sources = ReleaseAssetUrlBuilder.BuildAppUpdateCandidates(
+            releaseTag,
+            mirror,
+            _settingsHostService.Settings.CultureInfo.Name,
+            _settingsHostService.Settings.PreferredDownloadSource);
 
         lock (_downloadLock)
         {
@@ -131,19 +139,18 @@ public class UpdaterService : IUpdaterService
 
             IsDownloading = true;
             IsDownloadFinished = false;
+            _verifiedInstallerDigest = null;
+            _verifiedInstallerTag = null;
             DownloadProgress = 0;
             DownloadBytesPerSecond = 0;
             _downloadCts = new CancellationTokenSource();
-            _pendingSha256DownloadUrl = mirror + sha256Asset.BrowserDownloadUrl;
-            _downloadStage = UpdateDownloadStage.Installer;
         }
 
         RaiseDownloadStateChanged();
 
-        var downloadUrl = asset.BrowserDownloadUrl;
         try
         {
-            _ = DownloadUpdateFilesAsync(mirror + downloadUrl, _downloadCts.Token);
+            _ = DownloadUpdateFilesAsync(sources, releaseTag, asset.Size, _downloadCts.Token);
         }
         catch (Exception ex)
         {
@@ -155,41 +162,111 @@ public class UpdaterService : IUpdaterService
         return Task.CompletedTask;
     }
 
-    private async Task DownloadUpdateFilesAsync(string installerUrl, CancellationToken cancellationToken)
+    private async Task DownloadUpdateFilesAsync(
+        IReadOnlyList<ReleaseAssetUrlBuilder.AppUpdateAssetSource> sources,
+        string releaseTag,
+        long expectedSize,
+        CancellationToken cancellationToken)
     {
         try
         {
-            await DownloadUpdateFileAsync(
-                installerUrl,
-                Path.Combine(Path.GetTempPath(), InstallerFileName),
-                UpdateDownloadStage.Installer,
-                cancellationToken);
-            lock (_downloadLock)
+            Exception? lastSourceError = null;
+            var verified = false;
+            string? verifiedInstallerPath = null;
+            string? verifiedSha256Path = null;
+            InstallerDigest? verifiedDigest = null;
+            foreach (var source in sources)
             {
-                _downloadStage = UpdateDownloadStage.Sha256;
-                DownloadProgress = 0;
-                DownloadBytesPerSecond = 0;
-            }
-            RaiseDownloadStateChanged();
-            await DownloadUpdateFileAsync(
-                _pendingSha256DownloadUrl,
-                Path.Combine(Path.GetTempPath(), InstallerSha256FileName),
-                UpdateDownloadStage.Sha256,
-                cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                CurrentDownloadSource = source.Label;
+                lock (_downloadLock)
+                {
+                    IsDownloadPaused = false;
+                    IsVerifyingHash = false;
+                    DownloadProgress = 0;
+                    DownloadBytesPerSecond = 0;
+                }
+                RaiseDownloadStateChanged();
 
+                var sourceDirectory = GetUpdateSourceDirectory(releaseTag);
+                Directory.CreateDirectory(sourceDirectory);
+                var shaSourceIdentity = Convert.ToHexString(SHA256.HashData(
+                    System.Text.Encoding.UTF8.GetBytes(source.Sha256Url))).ToLowerInvariant();
+                var sourceSha256Path = Path.Combine(sourceDirectory,
+                    $"{InstallerSha256FileName}.{shaSourceIdentity}");
+                string? sourceInstallerPath = null;
+                try
+                {
+                    if (!File.Exists(sourceSha256Path))
+                        await DownloadUpdateFileAsync(source.Sha256Url, sourceSha256Path, cancellationToken);
+                    var expectedHash = ReadExpectedSha256(sourceSha256Path);
+                    sourceInstallerPath = Path.Combine(sourceDirectory,
+                        $"{InstallerFileName}.{expectedSize}.{expectedHash}");
+                    if (!File.Exists(sourceInstallerPath))
+                        await DownloadUpdateFileAsync(
+                            source.InstallerUrl,
+                            sourceInstallerPath,
+                            cancellationToken);
+
+                    lock (_downloadLock)
+                    {
+                        DownloadProgress = 0;
+                        DownloadBytesPerSecond = 0;
+                    }
+                    RaiseDownloadStateChanged();
+
+                    lock (_downloadLock)
+                    {
+                        IsVerifyingHash = true;
+                        IsDownloadPaused = false;
+                        DownloadProgress = 0;
+                        DownloadBytesPerSecond = 0;
+                    }
+                    RaiseDownloadStateChanged();
+                    await Task.Run(
+                        () => ValidateDownloadedInstaller(sourceInstallerPath, expectedHash, expectedSize),
+                        cancellationToken);
+
+                    var installerSize = new FileInfo(sourceInstallerPath).Length;
+                    verifiedInstallerPath = sourceInstallerPath;
+                    verifiedSha256Path = sourceSha256Path;
+                    verifiedDigest = new InstallerDigest(installerSize, expectedHash);
+                    _logger.LogInformation("Application update assets verified. Tag={Tag}, Source={Source}", releaseTag, source.Label);
+                    verified = true;
+                    break;
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (InvalidDataException ex)
+                {
+                    lastSourceError = ex;
+                    DiscardUpdateAttemptFiles(sourceInstallerPath ?? sourceSha256Path, sourceSha256Path);
+                    _logger.LogWarning("Application update source failed verification. Tag={Tag}, Source={Source}, ErrorType={ErrorType}", releaseTag, source.Label, ex.GetType().Name);
+                }
+                catch (Exception ex)
+                {
+                    if (ex is UnauthorizedAccessException || IsDiskFull(ex))
+                        throw;
+                    lastSourceError = ex;
+                    var requestException = FindHttpRequestException(ex);
+                    var statusCode = requestException?.StatusCode is { } status ? (int?)status : null;
+                    _logger.LogWarning("Application update source failed. Tag={Tag}, Source={Source}, HttpStatus={HttpStatus}, ErrorType={ErrorType}", releaseTag, source.Label, statusCode, ex.GetType().Name);
+                }
+            }
+
+            if (!verified)
+                throw new IOException("All available application update sources failed.", lastSourceError);
+
+            File.Move(verifiedInstallerPath!, Path.Combine(Path.GetTempPath(), InstallerFileName), overwrite: true);
+            File.Move(verifiedSha256Path!, Path.Combine(Path.GetTempPath(), InstallerSha256FileName), overwrite: true);
             lock (_downloadLock)
             {
-                IsVerifyingHash = true;
-                IsDownloadPaused = false;
-                DownloadProgress = 0;
-                DownloadBytesPerSecond = 0;
+                _verifiedInstallerDigest = verifiedDigest;
+                _verifiedInstallerTag = releaseTag;
             }
-            RaiseDownloadStateChanged();
-            await Task.Run(
-                () => ValidateDownloadedInstaller(
-                    Path.Combine(Path.GetTempPath(), InstallerFileName),
-                    Path.Combine(Path.GetTempPath(), InstallerSha256FileName)),
-                cancellationToken);
+
             ResetDownloadState(isDownloadFinished: true);
             await Application.Current.Dispatcher.InvokeAsync(async () =>
             {
@@ -219,37 +296,94 @@ public class UpdaterService : IUpdaterService
         }
     }
 
+    private static string ReadExpectedSha256(string sha256FilePath)
+    {
+        var content = File.ReadAllText(sha256FilePath).Trim();
+        var hash = content.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        if (hash is not { Length: 64 } || !hash.All(Uri.IsHexDigit))
+            throw new InvalidDataException(I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "AppUpdateInvalidHashFile"));
+        return hash.ToLowerInvariant();
+    }
+
     private async Task DownloadUpdateFileAsync(
         string sourceUrl,
         string destinationPath,
-        UpdateDownloadStage stage,
         CancellationToken cancellationToken)
     {
-        var operation = _fileDownloadService.CreateDownload(new FileDownloadRequest(
-            new Uri(sourceUrl, UriKind.Absolute),
-            destinationPath)
+        Exception? lastError = null;
+        for (var attempt = 1; attempt <= 3; attempt++)
         {
-            UserAgent = AppConstants.AppName
-        });
-        operation.StateChanged += OnCurrentDownloadStateChanged;
-        lock (_downloadLock)
-        {
-            _downloadStage = stage;
-            _currentDownload = operation;
-        }
-        try
-        {
-            await operation.StartAsync(cancellationToken);
-        }
-        finally
-        {
-            operation.StateChanged -= OnCurrentDownloadStateChanged;
+            cancellationToken.ThrowIfCancellationRequested();
             lock (_downloadLock)
             {
-                if (ReferenceEquals(_currentDownload, operation))
-                    _currentDownload = null;
+                IsDownloadPaused = false;
+                DownloadProgress = 0;
+                DownloadBytesPerSecond = 0;
+            }
+            RaiseDownloadStateChanged();
+            var operation = _fileDownloadService.CreateDownload(new FileDownloadRequest(
+                new Uri(sourceUrl, UriKind.Absolute), destinationPath)
+            {
+                UserAgent = AppConstants.AppName,
+                RequestTimeout = TimeSpan.FromMinutes(15),
+                MaxRetries = 0,
+                ParallelDownload = attempt == 1
+            });
+            operation.StateChanged += OnCurrentDownloadStateChanged;
+            lock (_downloadLock)
+            {
+                _currentDownload = operation;
+            }
+
+            try
+            {
+                await operation.StartAsync(cancellationToken);
+                return;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (OperationCanceledException ex) when (attempt < 3)
+            {
+                lastError = new TimeoutException("The download attempt timed out.", ex);
+            }
+            catch (Exception ex)
+            {
+                lastError = ex;
+                var requestException = FindHttpRequestException(ex);
+                if (requestException?.StatusCode is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.NotFound)
+                    throw;
+                if (ex is UnauthorizedAccessException || IsDiskFull(ex))
+                    throw;
+                if (attempt == 3 || ex is not (HttpRequestException or TimeoutException or IOException))
+                    throw;
+            }
+            finally
+            {
+                operation.StateChanged -= OnCurrentDownloadStateChanged;
+                lock (_downloadLock)
+                {
+                    if (ReferenceEquals(_currentDownload, operation))
+                        _currentDownload = null;
+                }
             }
         }
+
+        throw lastError ?? new IOException("Download failed after three attempts.");
+    }
+
+    private static HttpRequestException? FindHttpRequestException(Exception exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+            if (current is HttpRequestException requestException)
+                return requestException;
+        return null;
+    }
+
+    private static bool IsDiskFull(Exception exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+            if (current is IOException ioException && (ioException.HResult & 0xFFFF) is 0x70 or 0x27)
+                return true;
+        return false;
     }
 
     private void OnCurrentDownloadStateChanged(object? sender, EventArgs e)
@@ -440,8 +574,6 @@ public class UpdaterService : IUpdaterService
             IsDownloadFinished = isDownloadFinished;
             DownloadProgress = 0;
             DownloadBytesPerSecond = 0;
-            _pendingSha256DownloadUrl = string.Empty;
-            _downloadStage = UpdateDownloadStage.None;
             _currentDownload = null;
             _downloadCts?.Dispose();
             _downloadCts = null;
@@ -452,12 +584,9 @@ public class UpdaterService : IUpdaterService
 
     private string NormalizeMirror(string mirror)
     {
-        if (!_settingsHostService.Settings.CultureInfo.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
-        {
-            return string.Empty;
-        }
-
-        return string.IsNullOrWhiteSpace(mirror) ? _settingsHostService.Settings.GhProxyMirror : mirror;
+        var configuredMirror = _settingsHostService.Settings.ReleaseAssetGhProxyMirror
+                               ?? _settingsHostService.Settings.GhProxyMirror;
+        return string.IsNullOrWhiteSpace(mirror) ? configuredMirror : mirror;
     }
 
     /// <summary>
@@ -466,48 +595,77 @@ public class UpdaterService : IUpdaterService
     /// <returns>异步任务。</returns>
     public async Task InstallUpdate()
     {
-        _settingsHostService.Settings.ShowAfterUpdateTip = true;
-        await _settingsHostService.SaveConfigAsync();
-        var fileName = Path.Combine(
-            Path.GetTempPath(),
-            NewVersionInfo.Assets.First(a => a.Name == InstallerFileName).Name
-        );
-        Process p = new();
-        p.StartInfo.FileName = fileName;
-        p.StartInfo.Arguments = "/silent";
-        p.Start();
-        Application.Current.Shutdown();
+        try
+        {
+            InstallerDigest? expected;
+            string? expectedTag;
+            lock (_downloadLock)
+            {
+                expected = _verifiedInstallerDigest;
+                expectedTag = _verifiedInstallerTag;
+            }
+            if (expected is null)
+                throw new InvalidOperationException("The update installer has no verified SHA-256 digest.");
+            if (!string.Equals(expectedTag, NewVersionInfo.TagName, StringComparison.Ordinal))
+                throw new InvalidOperationException("The verified installer belongs to a different release tag. Download the selected update again.");
+
+            var fileName = Path.Combine(Path.GetTempPath(), InstallerFileName);
+            await using var installer = new FileStream(
+                fileName, FileMode.Open, FileAccess.Read, FileShare.Read, 1024 * 1024,
+                FileOptions.Asynchronous | FileOptions.SequentialScan);
+            if (installer.Length != expected.Size)
+                throw new InvalidDataException("The installer changed after verification; download it again before installing.");
+
+            var actualHash = Convert.ToHexString(await SHA256.HashDataAsync(installer)).ToLowerInvariant();
+            if (!string.Equals(expected.Sha256, actualHash, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("The installer changed after verification; download it again before installing.");
+
+            _settingsHostService.Settings.ShowAfterUpdateTip = true;
+            await _settingsHostService.SaveConfigAsync();
+            using var process = Process.Start(new ProcessStartInfo
+            {
+                FileName = fileName,
+                Arguments = "/silent",
+                UseShellExecute = true,
+                Verb = "runas"
+            }) ?? throw new IOException("Windows did not start the verified update installer.");
+            Application.Current.Shutdown();
+            lock (_downloadLock)
+            {
+                _verifiedInstallerDigest = null;
+                _verifiedInstallerTag = null;
+            }
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            _logger.LogInformation("The user cancelled update installer elevation. Tag={Tag}", NewVersionInfo.TagName);
+        }
+        catch (Exception ex)
+        {
+            lock (_downloadLock)
+            {
+                _verifiedInstallerDigest = null;
+                _verifiedInstallerTag = null;
+            }
+            CleanupDownloadedUpdateFiles();
+            _logger.LogError(ex, "Verified application update could not be started. Tag={Tag}", NewVersionInfo.TagName);
+            await MessageBoxHelper.ShowErrorAsync(
+                $"{I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "DownloadFails")}: {ex.Message}");
+        }
     }
 
-    private static void ValidateDownloadedInstaller(string installerPath, string sha256FilePath)
+    private static void ValidateDownloadedInstaller(
+        string installerPath,
+        string expectedHash,
+        long expectedSize)
     {
-        var expectedHash = ReadExpectedSha256(sha256FilePath);
+        if (expectedSize > 0 && new FileInfo(installerPath).Length != expectedSize)
+            throw new InvalidDataException("The downloaded installer size does not match the release asset.");
         var actualHash = ComputeFileSha256(installerPath);
         if (!string.Equals(expectedHash, actualHash, StringComparison.OrdinalIgnoreCase))
         {
-            CleanupFileIfExists(installerPath);
-            CleanupFileIfExists(sha256FilePath);
-            throw new InvalidOperationException(I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "AppUpdateSha256Mismatch"));
+            throw new InvalidDataException(I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "AppUpdateSha256Mismatch"));
         }
-    }
-
-    private static string ReadExpectedSha256(string sha256FilePath)
-    {
-        var content = File.ReadAllText(sha256FilePath).Trim();
-        if (string.IsNullOrWhiteSpace(content))
-        {
-            throw new InvalidOperationException(I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "AppUpdateInvalidHashFile"));
-        }
-
-        var hash = content
-            .Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
-            .FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(hash))
-        {
-            throw new InvalidOperationException(I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "AppUpdateInvalidHashFile"));
-        }
-
-        return NormalizeSha256(hash);
     }
 
     private static string ComputeFileSha256(string filePath)
@@ -517,17 +675,6 @@ public class UpdaterService : IUpdaterService
         return Convert.ToHexString(hashBytes).ToLowerInvariant();
     }
 
-    private static string NormalizeSha256(string value)
-    {
-        var normalized = value.Trim().Replace("-", string.Empty, StringComparison.Ordinal).ToLowerInvariant();
-        if (normalized.Length != 64 || normalized.Any(c => !Uri.IsHexDigit(c)))
-        {
-            StaticLogger?.LogError("Invalid hash value: {Value}", value);
-            throw new InvalidOperationException(I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "AppUpdateInvalidHashFile"));
-        }
-
-        return normalized;
-    }
 
     private void CleanupResidualUpdateFile(string fileName)
     {
@@ -538,6 +685,31 @@ public class UpdaterService : IUpdaterService
     {
         CleanupResidualUpdateFile(InstallerFileName);
         CleanupResidualUpdateFile(InstallerSha256FileName);
+    }
+
+    private static string GetUpdateSourceDirectory(string releaseTag)
+    {
+        var identity = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(releaseTag))).ToLowerInvariant();
+        return Path.Combine(Path.GetTempPath(), "neo-bpsys-update", "partials", identity);
+    }
+
+    private void DiscardUpdateAttemptFiles(string installerPath, string sha256Path)
+    {
+        foreach (var path in new[]
+                 {
+                     installerPath, installerPath + ".download.part", installerPath + ".download.json",
+                     sha256Path, sha256Path + ".download.part", sha256Path + ".download.json"
+                 })
+        {
+            try
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to discard invalid application update asset cache. FileName={FileName}", Path.GetFileName(path));
+            }
+        }
     }
 
     private static void CleanupFileIfExists(string filePath)

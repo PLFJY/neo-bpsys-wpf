@@ -1,0 +1,23 @@
+<Project>
+  <Target Name="GenerateSmartBpComponentManifest"
+          BeforeTargets="AssignTargetPaths"
+          Condition="$([System.String]::Copy('$(MSBuildProjectName)').StartsWith('neo-bpsys-wpf.SmartBp.Module'))">
+    <ReadLinesFromFile File="$(MSBuildProjectDirectory)\component.json.template">
+      <Output TaskParameter="Lines" ItemName="_SmartBpComponentManifestLines" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <_SmartBpVersionedManifestLines Include="@(_SmartBpComponentManifestLines-&gt;Replace('@@SmartBpModuleVersion@@','$(SmartBpModuleVersion)'))" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)component.json"
+                      Lines="@(_SmartBpVersionedManifestLines-&gt;Replace('@@SmartBpRuntimeAbiVersion@@','1'))"
+                      Overwrite="true" />
+    <ItemGroup>
+      <Content Remove="$(IntermediateOutputPath)component.json" />
+      <Content Include="$(IntermediateOutputPath)component.json"
+               Link="component.json"
+               TargetPath="component.json"
+               CopyToOutputDirectory="Always"
+               CopyToPublishDirectory="Always" />
+    </ItemGroup>
+  </Target>
+</Project>

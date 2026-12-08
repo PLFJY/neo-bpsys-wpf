@@ -66,7 +66,6 @@ public partial class BanHunPageViewModel : ViewModelBase
     /// </summary>
     public class BanHunCurrentViewModel : CharaSelectViewModelBase
     {
-        private readonly ISharedDataService _sharedDataService;
         private readonly ICharacterSelectionService _characterSelectionService;
 
         /// <summary>
@@ -80,7 +79,6 @@ public partial class BanHunPageViewModel : ViewModelBase
             int index = 0)
             : base(sharedDataService, Camp.Hun, index)
         {
-            _sharedDataService = sharedDataService;
             _characterSelectionService = characterSelectionService;
             IsEnabled = sharedDataService.CanCurrentHunBannedList[index];
             SharedDataService.BanCountChanged += OnBanCountChanged;

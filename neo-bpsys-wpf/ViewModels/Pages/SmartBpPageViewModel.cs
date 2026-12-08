@@ -9,6 +9,7 @@ using neo_bpsys_wpf.Core.Models.Archives;
 using neo_bpsys_wpf.Core.Models.SmartBpModule;
 using neo_bpsys_wpf.Helpers;
 using neo_bpsys_wpf.Models.Plugins;
+using neo_bpsys_wpf.Services;
 using neo_bpsys_wpf.Services.Abstractions;
 using neo_bpsys_wpf.Services.SmartBpModule;
 using neo_bpsys_wpf.Tutorial;
@@ -27,12 +28,11 @@ public partial class SmartBpPageViewModel : ViewModelBase
 {
     private readonly SmartBpModuleManager _moduleManager = null!;
     private readonly IFilePickerService _filePickerService = null!;
-    private readonly IInfoBarService? _infoBarService;
-    private readonly ILogger<SmartBpPageViewModel>? _logger;
     private readonly IGlobalRestartService _globalRestartService = null!;
     private readonly ISettingsHostService _settingsHostService = null!;
-    private readonly IPluginMarketService _pluginMarketService = null!;
     private bool _isSyncingGhProxyMirror;
+    private bool _isInitializingModulePath;
+    private int _pathInspectionGeneration;
 
     /// <summary>
     /// 镜像连通性测试使用的浏览器 User-Agent，避免部分 ghproxy 镜像拦截无 User-Agent 的请求。
@@ -71,14 +71,19 @@ public partial class SmartBpPageViewModel : ViewModelBase
     {
         _moduleManager = moduleManager;
         _filePickerService = filePickerService;
-        _infoBarService = infoBarService;
-        _logger = logger;
         _globalRestartService = globalRestartService;
         _settingsHostService = settingsHostService;
-        _pluginMarketService = pluginMarketService;
+        _isInitializingModulePath = true;
         SelectedModulePath = _moduleManager.GetPreferredModuleRoot();
+        _isInitializingModulePath = false;
         ConfigureLocalOnlyOverlayForDebugOrPreview();
-        _moduleManager.ModuleStateChanged += (_, _) => SyncModuleState();
+        _moduleManager.ModuleStateChanged += (_, _) =>
+        {
+            if (Application.Current?.Dispatcher == null || Application.Current.Dispatcher.CheckAccess())
+                SyncModuleState();
+            else
+                Application.Current.Dispatcher.BeginInvoke(SyncModuleState);
+        };
         _moduleManager.DownloadStateChanged += (_, _) =>
         {
             if (Application.Current?.Dispatcher == null || Application.Current.Dispatcher.CheckAccess())
@@ -92,7 +97,6 @@ public partial class SmartBpPageViewModel : ViewModelBase
         _settingsHostService.SettingsChanged += Settings_Replaced;
         SyncGhProxyMirrorFromSettings();
         _ = InitializeAsync();
-        _ = InspectSelectedPathAsync();
     }
 
     /// <summary>
@@ -152,8 +156,8 @@ public partial class SmartBpPageViewModel : ViewModelBase
     public partial bool IsAdvancedOptionsExpanded { get; set; }
 
     /// <summary>
-    /// 获取或设置 SmartBP 模块下载使用的 GhProxy 镜像地址。
-    /// 该值与软件更新和插件市场共用 <c>Settings.GhProxyMirror</c>。
+    /// 获取或设置 SmartBP 模块下载使用的发布代理镜像地址。
+    /// 该值与软件更新共用，不影响插件市场镜像。
     /// </summary>
     [ObservableProperty]
     public partial string SelectedSmartBpModuleMirror { get; set; } = string.Empty;
@@ -175,14 +179,18 @@ public partial class SmartBpPageViewModel : ViewModelBase
     /// 获取 SmartBP 模块下载可选择的 GhProxy 镜像列表。
     /// </summary>
     public ObservableCollection<PluginMarketMirrorOption> SmartBpModuleMirrorOptions { get; } =
-        new(DownloadMirrorPresets.GhProxyMirrorList.Select(
+        new(new[]
+        {
+            new PluginMarketMirrorOption { DisplayNameKey = "DownloadSourceGitCode", Value = ReleaseAssetUrlBuilder.GitCodeSource },
+            new PluginMarketMirrorOption { DisplayNameKey = "DownloadSourceGitHubDirect", Value = ReleaseAssetUrlBuilder.GitHubSource }
+        }.Concat(DownloadMirrorPresets.GhProxyMirrorList.Select(
             mirror => new PluginMarketMirrorOption
             {
                 DisplayNameKey = string.IsNullOrWhiteSpace(mirror)
                     ? "PluginMarketDirectConnectionNoProxy"
                     : mirror,
                 Value = mirror
-            }));
+            })));
 
     partial void OnSelectedSmartBpModuleMirrorChanged(string value)
     {
@@ -210,21 +218,37 @@ public partial class SmartBpPageViewModel : ViewModelBase
     /// <returns>持久化完成后结束的任务。</returns>
     private async Task PersistSmartBpModuleMirrorAsync(string value)
     {
-        _settingsHostService.Settings.GhProxyMirror = value;
-        _pluginMarketService.ResetMirrorCache();
+        if (value is ReleaseAssetUrlBuilder.GitCodeSource or ReleaseAssetUrlBuilder.GitHubSource)
+        {
+            _settingsHostService.Settings.PreferredDownloadSource = value;
+        }
+        else
+        {
+            _settingsHostService.Settings.ReleaseAssetGhProxyMirror = value;
+            _settingsHostService.Settings.PreferredDownloadSource = ReleaseAssetUrlBuilder.MirrorSource;
+        }
         await _settingsHostService.SaveConfigAsync();
     }
 
     /// <summary>
-    /// 将共享的 GhProxy 镜像设置同步到 SmartBP 模块下载选项。
+    /// 将发布代理镜像设置同步到 SmartBP 模块下载选项。
     /// </summary>
     private void SyncGhProxyMirrorFromSettings()
     {
         _isSyncingGhProxyMirror = true;
         try
         {
-            SelectedSmartBpModuleMirror = _settingsHostService.Settings.GhProxyMirror;
-            IsSmartBpModuleMirrorSettingVisible = IsChineseCultureForGitHubMirror();
+            var settings = _settingsHostService.Settings;
+            SelectedSmartBpModuleMirror = settings.PreferredDownloadSource is ReleaseAssetUrlBuilder.GitCodeSource or ReleaseAssetUrlBuilder.GitHubSource
+                ? settings.PreferredDownloadSource
+                : settings.ReleaseAssetGhProxyMirror ?? settings.GhProxyMirror;
+            if (string.IsNullOrWhiteSpace(settings.PreferredDownloadSource))
+            {
+                SelectedSmartBpModuleMirror = ReleaseAssetUrlBuilder.IsSimplifiedChinese(settings.CultureInfo.Name)
+                    ? ReleaseAssetUrlBuilder.GitCodeSource
+                    : ReleaseAssetUrlBuilder.GitHubSource;
+            }
+            IsSmartBpModuleMirrorSettingVisible = true;
         }
         finally
         {
@@ -258,7 +282,8 @@ public partial class SmartBpPageViewModel : ViewModelBase
     /// <param name="e">设置属性变更事件参数。</param>
     private void Settings_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(_settingsHostService.Settings.GhProxyMirror)
+        if (e.PropertyName != nameof(_settingsHostService.Settings.ReleaseAssetGhProxyMirror)
+            && e.PropertyName != nameof(_settingsHostService.Settings.PreferredDownloadSource)
             && e.PropertyName != nameof(_settingsHostService.Settings.CultureInfo))
         {
             return;
@@ -273,13 +298,6 @@ public partial class SmartBpPageViewModel : ViewModelBase
             Application.Current.Dispatcher.Invoke(SyncGhProxyMirrorFromSettings);
         }
     }
-
-    /// <summary>
-    /// 判断当前文化是否需要显示 GitHub 镜像设置。
-    /// </summary>
-    /// <returns>中文文化时返回 <see langword="true"/>。</returns>
-    private bool IsChineseCultureForGitHubMirror() =>
-        _settingsHostService.Settings.CultureInfo.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// 测试 SmartBP 模块下载可用的所有 GhProxy 镜像延迟。
@@ -306,9 +324,12 @@ public partial class SmartBpPageViewModel : ViewModelBase
 
             var tasks = SmartBpModuleMirrorOptions.Select(async item =>
             {
-                var testUrl = string.IsNullOrWhiteSpace(item.Value)
-                    ? "https://github.com/"
-                    : item.Value;
+                var testUrl = item.Value switch
+                {
+                    ReleaseAssetUrlBuilder.GitCodeSource => ReleaseAssetUrlBuilder.GitCode(AppConstants.AppVersion, "SmartBpModuleManifest.json"),
+                    ReleaseAssetUrlBuilder.GitHubSource => ReleaseAssetUrlBuilder.GitHub(AppConstants.AppVersion, "SmartBpModuleManifest.json"),
+                    _ => string.IsNullOrWhiteSpace(item.Value) ? "https://github.com/" : item.Value.TrimEnd('/') + "/" + ReleaseAssetUrlBuilder.GitHub(AppConstants.AppVersion, "SmartBpModuleManifest.json")
+                };
 
                 try
                 {
@@ -350,6 +371,14 @@ public partial class SmartBpPageViewModel : ViewModelBase
     /// </summary>
     [ObservableProperty]
     public partial bool IsProgressVisible { get; set; }
+
+    /// <summary>Gets whether a SmartBP module load, download, or import is in progress.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(PrimaryActionCommand))]
+    [NotifyCanExecuteChangedFor(nameof(BrowseModulePathCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SelectInstalledModuleFolderCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ImportModuleZipCommand))]
+    public partial bool IsModuleOperationBusy { get; set; }
 
     /// <summary>
     /// 获取或设置进度条是否为不确定模式。不确定模式下显示滚动动画，不显示具体百分比；确定模式下绑定 <see cref="ProgressValue"/> 显示真实进度。
@@ -393,6 +422,10 @@ public partial class SmartBpPageViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool IsModuleDownloadPaused { get; set; }
 
+    /// <summary>Gets the source currently serving the module archive.</summary>
+    [ObservableProperty]
+    public partial string CurrentModuleDownloadSourceText { get; set; } = string.Empty;
+
     /// <summary>
     /// 获取当前是否处于预览本地模式。
     /// </summary>
@@ -429,8 +462,10 @@ public partial class SmartBpPageViewModel : ViewModelBase
     /// <returns>启动加载尝试完成后结束的任务。</returns>
     private async Task InitializeAsync()
     {
+        IsModuleOperationBusy = true;
         IsProgressVisible = true;
         IsProgressIndeterminate = true;
+        OverlayMessage = L("SmartBpModuleLoading");
         try
         {
             if (await _moduleManager.TryLoadPersistedModuleAsync())
@@ -456,13 +491,17 @@ public partial class SmartBpPageViewModel : ViewModelBase
         finally
         {
             IsProgressVisible = false;
+            IsModuleOperationBusy = false;
+            SyncModuleState();
+            if (!IsModuleLoaded)
+                await InspectSelectedPathAsync();
         }
     }
 
     /// <summary>
     /// 打开文件夹选择器，并把选中的 SmartBP 模块目录写入安装路径文本框。
     /// </summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanStartModuleOperation))]
     private void BrowseModulePath()
     {
         var folder = _filePickerService.PickFolder();
@@ -475,17 +514,24 @@ public partial class SmartBpPageViewModel : ViewModelBase
     /// 版本过旧时跳过本地加载，直接进入下载安装流程。
     /// </summary>
     /// <returns>加载或安装尝试完成后结束的任务。</returns>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanStartModuleOperation))]
     private async Task PrimaryActionAsync()
     {
+        if (IsModuleOperationBusy)
+            return;
+        IsModuleOperationBusy = true;
+        Interlocked.Increment(ref _pathInspectionGeneration);
+        try
+        {
         if (IsRestartAction)
         {
             App.Current.Restart();
             return;
         }
 
+        OverlayMessage = L("SmartBpModuleLoading");
         IsProgressVisible = true;
-        IsProgressIndeterminate = false;
+        IsProgressIndeterminate = true;
         ProgressValue = 0;
         ProgressDisplayText = "0%";
 
@@ -561,7 +607,18 @@ public partial class SmartBpPageViewModel : ViewModelBase
         OverlayMessage = IsPreviewMode
             ? L("SmartBpModulePreviewLoadOrImportArchive")
             : L("SmartBpModuleDownloadInstallFailed");
+        }
+        finally
+        {
+            IsProgressVisible = false;
+            IsModuleOperationBusy = false;
+            SyncModuleState();
+            if (!IsModuleLoaded && !_moduleManager.IsRestartRequiredForPendingModuleImport)
+                await InspectSelectedPathAsync();
+        }
     }
+
+    private bool CanStartModuleOperation() => !IsModuleOperationBusy;
 
     [RelayCommand]
     private void PauseModuleDownload() => _moduleManager.PauseDownload();
@@ -576,6 +633,9 @@ public partial class SmartBpPageViewModel : ViewModelBase
     {
         IsModuleDownloadActive = _moduleManager.IsDownloading;
         IsModuleDownloadPaused = _moduleManager.IsDownloadPaused;
+        CurrentModuleDownloadSourceText = string.IsNullOrEmpty(_moduleManager.CurrentModuleDownloadSource)
+            ? string.Empty
+            : string.Format(I18nHelper.GetLocalizedString(AppI18nDictionaries.Common, "CurrentDownloadSourceFormat"), _moduleManager.CurrentModuleDownloadSource);
         if (!IsModuleDownloadActive)
             return;
 
@@ -611,19 +671,37 @@ public partial class SmartBpPageViewModel : ViewModelBase
     /// 允许用户指定已安装的 SmartBP 模块文件夹，并立即尝试加载。
     /// </summary>
     /// <returns>选中文件夹完成校验和加载后结束的任务。</returns>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanStartModuleOperation))]
     private async Task SelectInstalledModuleFolderAsync()
     {
+        if (IsModuleOperationBusy)
+            return;
         var folder = _filePickerService.PickFolder();
         if (string.IsNullOrWhiteSpace(folder))
             return;
 
+        IsModuleOperationBusy = true;
+        Interlocked.Increment(ref _pathInspectionGeneration);
         SelectedModulePath = folder;
-        if (!await _moduleManager.LoadModuleFromDirectoryAsync(folder))
+        try
         {
-            OverlayMessage = IsDebugMode
-                ? BuildLocalLoadFailureMessage(L("SmartBpModuleDebugFolderLoadFailed"))
-                : BuildLocalLoadFailureMessage(L("SmartBpModuleSelectedDirectoryInvalid"));
+            IsProgressVisible = true;
+            IsProgressIndeterminate = true;
+            OverlayMessage = L("SmartBpModuleLoading");
+            if (!await _moduleManager.LoadModuleFromDirectoryAsync(folder))
+            {
+                OverlayMessage = IsDebugMode
+                    ? BuildLocalLoadFailureMessage(L("SmartBpModuleDebugFolderLoadFailed"))
+                    : BuildLocalLoadFailureMessage(L("SmartBpModuleSelectedDirectoryInvalid"));
+            }
+        }
+        finally
+        {
+            IsProgressVisible = false;
+            IsModuleOperationBusy = false;
+            SyncModuleState();
+            if (!IsModuleLoaded)
+                await InspectSelectedPathAsync();
         }
     }
 
@@ -631,13 +709,20 @@ public partial class SmartBpPageViewModel : ViewModelBase
     /// 导入打包的 SmartBP 模块压缩包；需要安全替换活动模块时提示重启。
     /// </summary>
     /// <returns>压缩包导入以及可能的重启提示处理完成后结束的任务。</returns>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanStartModuleOperation))]
     private async Task ImportModuleZipAsync()
     {
+        if (IsModuleOperationBusy)
+            return;
         var archivePath = _filePickerService.PickSmartBpModuleArchiveFile();
         if (string.IsNullOrWhiteSpace(archivePath))
             return;
 
+        IsModuleOperationBusy = true;
+        Interlocked.Increment(ref _pathInspectionGeneration);
+        try
+        {
+        OverlayMessage = L("SmartBpModuleArchiveImporting");
         IsProgressVisible = true;
         IsProgressIndeterminate = false;
         ProgressValue = 0;
@@ -668,12 +753,22 @@ public partial class SmartBpPageViewModel : ViewModelBase
 
         ProgressValue = 100;
         IsProgressVisible = false;
+        }
+        finally
+        {
+            IsProgressVisible = false;
+            IsModuleOperationBusy = false;
+            SyncModuleState();
+            if (!_moduleManager.IsRestartRequiredForPendingModuleImport && !IsModuleLoaded)
+                await InspectSelectedPathAsync();
+        }
     }
 
     partial void OnSelectedModulePathChanged(string value)
     {
         TryPersistSelectedModulePathPreference(value);
-        _ = InspectSelectedPathAsync();
+        if (!_isInitializingModulePath)
+            _ = InspectSelectedPathAsync();
     }
 
     /// <summary>
@@ -684,6 +779,10 @@ public partial class SmartBpPageViewModel : ViewModelBase
     {
         if (_moduleManager == null)
             return;
+
+        if (IsModuleOperationBusy)
+            return;
+        var generation = Interlocked.Increment(ref _pathInspectionGeneration);
 
         if (_moduleManager.IsRestartRequiredForPendingModuleImport)
         {
@@ -707,7 +806,7 @@ public partial class SmartBpPageViewModel : ViewModelBase
             var valid = _moduleManager.ValidateModuleDirectory(inspectedPath, IsDebugMode, out var manifest, out var error);
             return (valid, manifest, error);
         });
-        if (!string.Equals(inspectedPath, SelectedModulePath, StringComparison.OrdinalIgnoreCase) || IsModuleLoaded)
+        if (!string.Equals(inspectedPath, SelectedModulePath, StringComparison.OrdinalIgnoreCase) || IsModuleLoaded || IsModuleOperationBusy || generation != Volatile.Read(ref _pathInspectionGeneration))
             return;
         if (valid && _moduleManager.IsModuleRepairRequired &&
             string.Equals(inspectedPath, _moduleManager.GetPreferredModuleRoot(), StringComparison.OrdinalIgnoreCase))
@@ -720,7 +819,7 @@ public partial class SmartBpPageViewModel : ViewModelBase
         if (valid)
         {
             var requiredManifest = await _moduleManager.TryFetchRequiredModuleManifestAsync();
-            if (!string.Equals(inspectedPath, SelectedModulePath, StringComparison.OrdinalIgnoreCase) || IsModuleLoaded)
+            if (!string.Equals(inspectedPath, SelectedModulePath, StringComparison.OrdinalIgnoreCase) || IsModuleLoaded || IsModuleOperationBusy || generation != Volatile.Read(ref _pathInspectionGeneration))
                 return;
             // 启动恢复或安装可能在远程检查期间完成暂存；旧检查结果不得覆盖重启提示。
             if (_moduleManager.IsRestartRequiredForPendingModuleImport)
@@ -777,6 +876,9 @@ public partial class SmartBpPageViewModel : ViewModelBase
     /// </summary>
     private void SyncModuleState()
     {
+        if (IsModuleOperationBusy)
+            return;
+
         IsModuleLoaded = _moduleManager.IsModuleLoaded;
         ModuleContent = _moduleManager.IsModuleVersionOutdated ? null : _moduleManager.ModuleContent;
         SyncModuleVersionText();

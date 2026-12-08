@@ -568,18 +568,6 @@ public partial class FrontedDesignerWindow
         LayerDragGhostMetaText.Text = string.Empty;
     }
 
-    private static string GetControlTypeDisplay(string? controlType)
-    {
-        if (string.IsNullOrWhiteSpace(controlType))
-        {
-            return string.Empty;
-        }
-
-        var key = $"Designer.ControlType.{controlType}";
-        var localized = I18nHelper.GetLocalizedString(AppI18nDictionaries.Designer, key);
-        return string.Equals(localized, key, StringComparison.Ordinal) ? controlType : localized;
-    }
-
     private void StopLayerAutoScroll()
     {
         _layerAutoScrollVelocity = 0D;

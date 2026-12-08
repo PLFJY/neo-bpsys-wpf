@@ -251,11 +251,6 @@ public sealed class RapidOcrNetProvider : IOcrProvider, IDisposable
         };
     }
 
-    private void EnsureInitialized()
-    {
-        lock (_sync) EnsureInitializedUnsafe();
-    }
-
     private void EnsureInitializedUnsafe()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
