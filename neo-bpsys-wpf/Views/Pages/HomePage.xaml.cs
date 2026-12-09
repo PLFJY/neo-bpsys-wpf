@@ -18,10 +18,38 @@ namespace neo_bpsys_wpf.Views.Pages;
     BackendPageCategory.Internal)]
 public partial class HomePage : Page
 {
+    private ScrollViewer? _contentScrollViewer;
+
     public HomePage()
     {
         InitializeComponent();
-        Loaded += (_, _) => TutorialSignalPublisher.Publish(TutorialSignalIds.NavigationHomeOpened);
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        TutorialSignalPublisher.Publish(TutorialSignalIds.NavigationHomeOpened);
+        _contentScrollViewer = FindAncestor<ScrollViewer>(HomeContentRoot);
+        if (_contentScrollViewer is null) return;
+
+        _contentScrollViewer.ScrollChanged += OnContentScrollChanged;
+        UpdateContentMaxHeight();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (_contentScrollViewer is not null)
+            _contentScrollViewer.ScrollChanged -= OnContentScrollChanged;
+        _contentScrollViewer = null;
+    }
+
+    private void OnContentScrollChanged(object sender, ScrollChangedEventArgs e) => UpdateContentMaxHeight();
+
+    private void UpdateContentMaxHeight()
+    {
+        if (_contentScrollViewer is { ViewportHeight: > 0 } scrollViewer)
+            HomeContentRoot.MaxHeight = scrollViewer.ViewportHeight;
     }
 
     private void ReleaseNotesMarkdownViewer_OnPreviewMouseWheel(object sender, MouseWheelEventArgs e)

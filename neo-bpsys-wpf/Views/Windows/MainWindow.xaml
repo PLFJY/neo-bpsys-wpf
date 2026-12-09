@@ -15,8 +15,8 @@
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     xmlns:vm="clr-namespace:neo_bpsys_wpf.ViewModels.Windows"
     Title="{lex:Loc Backend}"
-    Width="1010"
-    Height="800"
+    Width="1080"
+    Height="810"
     d:DataContext="{d:DesignInstance Type=vm:MainWindowViewModel,
                                      IsDesignTimeCreatable=True}"
     lex:LocalizeDictionary.DesignCulture="zh"
@@ -353,7 +353,7 @@
                     FooterMenuItemsSource="{Binding FooterMenuItems}"
                     IsBackButtonVisible="Collapsed"
                     IsPaneOpen="True"
-                    IsPaneToggleVisible="True"
+                    IsPaneToggleVisible="False"
                     MenuItemsSource="{Binding MenuItems}"
                     OpenPaneLength="200"
                     PageContentScrollHostMode="Auto" />

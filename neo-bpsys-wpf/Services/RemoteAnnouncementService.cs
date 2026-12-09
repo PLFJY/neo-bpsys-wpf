@@ -93,20 +93,22 @@ public sealed partial class RemoteAnnouncementService(
         if (Interlocked.Exchange(ref _refreshStarted, 1) != 0)
             return Task.CompletedTask;
 
-        return RefreshCoreAsync(cancellationToken);
+        return RefreshCoreAsync(IsSimplifiedChinese(LocalizeDictionary.CurrentCulture), cancellationToken);
     }
 
     /// <inheritdoc />
-    public Task RefreshOnDemandAsync(CancellationToken cancellationToken = default) =>
-        RefreshCoreAsync(cancellationToken);
+    public Task RefreshOnDemandAsync(CancellationToken cancellationToken = default)
+    {
+        var preferGitee = IsSimplifiedChinese(LocalizeDictionary.CurrentCulture);
+        return Task.Run(() => RefreshCoreAsync(preferGitee, cancellationToken), cancellationToken);
+    }
 
-    private async Task RefreshCoreAsync(CancellationToken cancellationToken)
+    private async Task RefreshCoreAsync(bool preferGitee, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken);
         try
         {
             using var client = httpClientFactory.CreateClient("RemoteAnnouncements");
-            var preferGitee = IsSimplifiedChinese(LocalizeDictionary.CurrentCulture);
             var sources = preferGitee
                 ? new[] { AppConstants.GiteeAnnouncementRawBaseUrl, AppConstants.GitHubAnnouncementRawBaseUrl }
                 : new[] { AppConstants.GitHubAnnouncementRawBaseUrl, AppConstants.GiteeAnnouncementRawBaseUrl };

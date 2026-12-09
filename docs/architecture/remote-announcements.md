@@ -12,6 +12,8 @@
 
 适用性由 `enabled` 和编译通道（`BETA`、`PREVIEW`、其它为 `release`）决定，不按主程序版本过滤。旧 Manifest 或缓存中的 `MinAppVersion`、`MaxAppVersion` 字段会作为未知 JSON 字段忽略，无需提升 Manifest 格式版本。`state.json` 只保存已读公告 ID。正文修订或 hash 改变不会再次提示同一个 ID。
 
-`MainWindow.xaml` 的根 Grid 承载 `AnnouncementOverlay` UserControl；启动同步结束且有未读公告时，等待启动遮罩 Storyboard 完成后自动打开。公告开启期间主应用内容使用轻量 BlurEffect，公告层本身不模糊。公告按发布时间倒序，打开时最新一条及全部未读条目展开，其他条目折叠；未读条目显示主题色提示点，主页公告入口显示未读数。点击「已读」写入当前可显示公告 ID、折叠全部条目并关闭；点击「稍后阅读」只关闭，保留未读数。背景和 ESC 不关闭。正文沿用 `WPF-UI.Markdown`。网络或缓存错误仅记录日志，不向用户弹出错误提示。
+`MainWindow.xaml` 的根 Grid 承载 `AnnouncementOverlay` UserControl；启动同步结束且有未读公告时，等待启动遮罩 Storyboard 完成后自动打开。主页公告入口或公告层内的刷新按钮发起同步时显示 ProgressRing；本机没有可显示缓存且正在同步时，公告列表区域显示居中进度环，已有缓存则继续显示原列表。公告开启期间主应用内容使用轻量 BlurEffect，公告层本身不模糊。公告按发布时间倒序，打开时最新一条及全部未读条目展开，其他条目折叠；未读条目显示主题色提示点，主页公告入口显示未读数。点击「已读」写入当前可显示公告 ID、折叠全部条目并关闭；点击「稍后阅读」只关闭，保留未读数。背景和 ESC 不关闭。正文沿用 `WPF-UI.Markdown`。网络或缓存错误仅记录日志，不向用户弹出错误提示。
 
 源码入口：[RemoteAnnouncementService](../../neo-bpsys-wpf/Services/RemoteAnnouncementService.cs)、[公告模型](../../neo-bpsys-wpf/Models/RemoteAnnouncements/RemoteAnnouncementModels.cs)、[源与缓存路径常量](../../neo-bpsys-wpf.Core/AppConstants.cs)。网络源与缓存校验以该服务为准，不与 updater 流程合并。
+
+公告正文在条目展开时创建；HTTP/HTTPS 图片使用共享在线图片加载器在后台下载并解码，完成后回到 UI 线程显示，条目卸载时取消未完成的加载。在线图片沿用地址安全检查、重定向和大小限制。

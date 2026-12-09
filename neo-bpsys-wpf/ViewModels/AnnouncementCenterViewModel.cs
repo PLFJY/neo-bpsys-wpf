@@ -50,12 +50,15 @@ public partial class AnnouncementCenterViewModel : ObservableObject
         if (!isOpen) return;
 
         ExpandLatestAndUnseen();
-        _ = RefreshAnnouncementsAsync();
     }
 
     /// <summary>未读公告数量。</summary>
     [ObservableProperty]
     public partial int UnseenCount { get; set; }
+
+    /// <summary>公告正在从远程源同步。</summary>
+    [ObservableProperty]
+    public partial bool IsRefreshing { get; set; }
 
     /// <summary>是否有可显示公告。</summary>
     public bool HasAnnouncements => Announcements.Count > 0;
@@ -70,19 +73,32 @@ public partial class AnnouncementCenterViewModel : ObservableObject
         if (_pendingAutoOpen && UnseenCount > 0)
         {
             _pendingAutoOpen = false;
-            IsOpen = true;
+            OpenAutomatically();
         }
     }
 
     /// <summary>打开公告中心，并在打开时发起一次远程刷新。</summary>
     [RelayCommand]
-    public void Open() => IsOpen = true;
+    public async Task OpenAsync()
+    {
+        IsOpen = true;
+        await RefreshAnnouncementsAsync();
+    }
+
+    private void OpenAutomatically()
+    {
+        IsOpen = true;
+        _ = RefreshAnnouncementsAsync();
+    }
 
     /// <summary>按用户操作重新同步远程公告；失败时保持当前本地列表。</summary>
     /// <returns>刷新任务。</returns>
     [RelayCommand]
     public async Task RefreshAnnouncementsAsync()
     {
+        if (IsRefreshing) return;
+
+        IsRefreshing = true;
         try
         {
             await _service.RefreshOnDemandAsync();
@@ -90,6 +106,10 @@ public partial class AnnouncementCenterViewModel : ObservableObject
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Manual remote announcement refresh failed.");
+        }
+        finally
+        {
+            IsRefreshing = false;
         }
     }
 
@@ -126,7 +146,7 @@ public partial class AnnouncementCenterViewModel : ObservableObject
         if (_startupAutoOpenEvaluated || !_service.IsStartupCheckCompleted) return;
         _startupAutoOpenEvaluated = true;
         if (UnseenCount <= 0) return;
-        if (_shellReady) IsOpen = true;
+        if (_shellReady) OpenAutomatically();
         else _pendingAutoOpen = true;
     });
 
