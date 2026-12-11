@@ -1,0 +1,40 @@
+{
+  "Name": "MRC",
+  "ColorHex": "#3f4581",
+  "SurMemberList": [
+    {
+      "Name": "MRC_XiaoD",
+      "Camp": "Sur",
+      "ImageUri": "https://patchwiki.biligame.com/images/dwrg/0/03/rvei3bko4c5ktgxiajdd22n282wrkzg.png"
+    },
+    {
+      "Name": "MRC_HuaC",
+      "Camp": "Sur",
+      "ImageUri": "https://patchwiki.biligame.com/images/dwrg/0/05/ksfh4xyx1pxwhyovjzf4w709aokl8ls.png"
+    },
+    {
+      "Name": "MRC_Nanako",
+      "Camp": "Sur",
+      "ImageUri": "https://patchwiki.biligame.com/images/dwrg/6/62/g40t6h77bxuqsexl73mc3qbwzlijjh3.png"
+    },
+    {
+      "Name": "MRC_XiaoX",
+      "Camp": "Sur",
+      "ImageUri": "https://patchwiki.biligame.com/images/dwrg/4/4b/fmuy4mvi3juokhd2orfe5aa3rbrzybg.png"
+    },
+    {
+      "Name": "MRC_Red",
+      "Camp": "Sur",
+      "ImageUri": "https://patchwiki.biligame.com/images/dwrg/3/31/a3e6fds35o0hy9jqiwub8eu9dkqttay.png"
+    }
+  ],
+  "HunMemberList": [
+    {
+      "Name": "MRC_BaiLu",
+      "Camp": "Hun",
+      "ImageUri": "https://patchwiki.biligame.com/images/dwrg/3/33/2oud005tf73ycg9v9q3k69iegi0p84l.png"
+    }
+  ],
+  "ImageUri": "https://patchwiki.biligame.com/images/dwrg/0/08/6zq1r1jwqbcnvsjhroptrb5yfc2lkti.png",
+  "IsActive": false
+}
