@@ -291,9 +291,9 @@
 
             <Grid Grid.Row="2" Margin="10,0,10,10">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="360" MinWidth="320" />
-                    <ColumnDefinition Width="*" MinWidth="520" />
-                    <ColumnDefinition Width="380" MinWidth="360" />
+                    <ColumnDefinition Width="360*" MinWidth="320" />
+                    <ColumnDefinition Width="520*" MinWidth="500" />
+                    <ColumnDefinition Width="380*" MinWidth="340" />
                 </Grid.ColumnDefinitions>
 
                 <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
@@ -744,11 +744,14 @@
                     </StackPanel>
                 </ScrollViewer>
 
-                <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                <ScrollViewer
+                    Grid.Column="2"
+                    HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollBarVisibility="Auto">
                     <StackPanel>
                         <Border x:Name="ScoreRoot" Style="{StaticResource Card}">
                             <StackPanel>
-                                <StackPanel Orientation="Horizontal">
+                                <WrapPanel>
                                     <TextBlock
                                         lex:ResxLocalizationProvider.DefaultDictionary="neo_bpsys_wpf.Locales.Score"
                                         Style="{StaticResource Title}"
@@ -762,15 +765,15 @@
                                         Text="{lex:Loc FreeModeNotice}"
                                         TextWrapping="Wrap"
                                         Visibility="{Binding IsFreeMode, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                </StackPanel>
+                                </WrapPanel>
                                 <Grid
                                     Margin="0,10,0,0"
                                     lex:ResxLocalizationProvider.DefaultDictionary="neo_bpsys_wpf.Locales.Score"
                                     Visibility="{Binding IsFreeMode, Converter={StaticResource BooleanToReverseVisibilityConverter}}">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
@@ -821,36 +824,33 @@
                                             IsChecked="{Binding SelectedCurrentHalfResult, Converter={StaticResource BooleanToEnumConverter}, ConverterParameter={x:Static enums:GameResult.Out3}, Mode=TwoWay}"
                                             TagName="{lex:Loc ThreeEliminate}" />
                                     </StackPanel>
-                                    <StackPanel
+                                    <WrapPanel
                                         Grid.Row="1"
                                         Grid.ColumnSpan="3"
-                                        Margin="0,10,0,0"
-                                        HorizontalAlignment="Center"
-                                        Orientation="Horizontal">
+                                        Margin="0,10,0,0">
                                         <Button
-                                            Margin="0,0,0,0"
-                                            Command="{Binding ResetCommand}"
-                                            Content="{lex:Loc ResetAllScores}" />
-                                        <Button
-                                            Margin="8,0,0,0"
+                                            Margin="0,0,8,8"
                                             Command="{Binding ClearCurrentHalfScoreCommand}"
                                             Content="{lex:Loc ClearCurrentHalfScore}" />
                                         <ui:Button
-                                            Margin="8,0,0,0"
-                                            lex:ResxLocalizationProvider.DefaultDictionary="neo_bpsys_wpf.Locales.Score"
+                                            Margin="0,0,8,8"
                                             Click="ToggleScorePreviewDrawer_Click"
                                             Content="{lex:Loc ScorePreviewTable}"
                                             Icon="{ui:SymbolIcon Symbol=NumberRow24}" />
-                                    </StackPanel>
+                                        <Button
+                                            Margin="0,0,8,8"
+                                            Command="{Binding ResetCommand}"
+                                            Content="{lex:Loc ResetAllScores}" />
+                                    </WrapPanel>
                                 </Grid>
                                 <Grid
                                     Margin="0,10,0,0"
                                     lex:ResxLocalizationProvider.DefaultDictionary="neo_bpsys_wpf.Locales.Score"
                                     Visibility="{Binding IsFreeMode, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
@@ -879,12 +879,12 @@
                                         Grid.Row="1"
                                         Grid.ColumnSpan="3"
                                         Margin="0,10,0,0"
-                                        HorizontalAlignment="Center">
+                                        HorizontalAlignment="Stretch">
                                         <Button Command="{Binding SettleFreeMajorScoreCommand}" Content="{lex:Loc ScoreSettlement}" />
                                         <Button Command="{Binding ClearCurrentHalfScoreCommand}" Content="{lex:Loc ClearFreeCurrentMinorScore}" />
-                                        <Button Command="{Binding ResetCommand}" Content="{lex:Loc ResetAllScores}" />
                                         <Button Command="{Binding OpenFreeInGameScoreEditorCommand}" Content="{lex:Loc EditInGameScores}" />
                                         <Button Command="{Binding OpenFreeGlobalScoreEditorCommand}" Content="{lex:Loc EditGlobalScores}" />
+                                        <Button Command="{Binding ResetCommand}" Content="{lex:Loc ResetAllScores}" />
                                     </WrapPanel>
                                 </Grid>
                                 <TextBlock
