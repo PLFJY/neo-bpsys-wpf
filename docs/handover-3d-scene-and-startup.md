@@ -1,4 +1,4 @@
-# 接手文档：3D 场景融合与启动加载页
+# 接手文档：3D 场景融合
 
 > 适用项目：`neo-bpsys-wpf-dev`（`neo-bpsys-wpf` 主程序 + Core + SmartBp + 内置插件）
 > 整理方式：按源码搜索与已完成变更记录汇总，未逐文件做 diff。
@@ -17,9 +17,6 @@
 | 运镜自动切换     | `Scene3DGuideCameraService`、`_userTakenOver`、`_autoSwitchingPaused`          |
 | 3D 服务注册    | `App.Services.xaml.cs` 中 `AddBackendPage<Scene3DPage`、`AddSingleton<Scene3D` |
 | 本地化文案      | `Locales/Common*.resx` 中 `Scene3D`                                           |
-| 启动页        | `StartupSplashWindow`、`CloseAsync`、`CloseImmediately`                        |
-| 首帧衔接       | `WaitForFirstRenderAsync`、`CompleteStartupAsync`、`OnContentRendered`         |
-| 旧加载层残留检查   | `StartupLoading`、`loadingProgress`（应无结果）                                     |
 
 ***
 
@@ -133,92 +130,31 @@
 
 ***
 
-## 3. 启动加载页
-
-### 3.1 新增文件
-
-| 文件                                                        | 类型     | 改动内容                                                                                                 |
-| --------------------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------- |
-| `neo-bpsys-wpf/Views/Windows/StartupSplashWindow.xaml`    | **新增** | 520×300 无边框、透明背景、屏幕居中、不显示任务栏；深色科技风卡片；Logo、应用名、品牌标语、不确定进度条、状态文本、作者信息                                  |
-| `neo-bpsys-wpf/Views/Windows/StartupSplashWindow.xaml.cs` | **新增** | 淡入 150ms、循环加载动画、淡出 250ms；`UpdateStatus`、`UpdateLocalizedText`、幂等 `CloseAsync`、异常用 `CloseImmediately` |
-
-设计要点：
-
-- 不进入 DI，由 `App` 直接持有，避免影响 Host 生命周期。
-- 标语/作者信息不通过 XAML `lex:Loc`，因为启动页显示时本地化扩展尚未初始化；改为 `I18nHelper.GetLocalizedString` 读取，并在配置语言加载后调用 `UpdateLocalizedText()` 刷新，避免出现 `Key: ...`。
-- 不复制希沃白板商标或素材，只借鉴“早期可见 + 阶段状态 + 平滑退出”的交互形式。
-
-### 3.2 `neo-bpsys-wpf/App.xaml.cs`
-
-| 改动点    | 内容                                                                                                       |
-| ------ | -------------------------------------------------------------------------------------------------------- |
-| 显示时机   | 64 位检查、单实例检查通过后立即创建并 `Show()` 启动页；第二实例不显示                                                                |
-| 首帧保障   | `Show()` 后 `await Dispatcher.Yield(DispatcherPriority.Render)`，确保窗口先渲染再执行同步初始化                           |
-| 阶段状态   | 依次更新：检查运行环境 → 初始化核心服务 → 读取配置 → 准备界面资源 → 加载主界面                                                            |
-| 启动流程拆分 | 新增 `StartupCoreAsync(StartupEventArgs)`，保留原有诊断锁、Host 构建、配置读取、主题/语言初始化顺序                                  |
-| 主窗口衔接  | `Host.StartAsync()` 后解析 `MainWindow`；普通模式 `WaitForFirstRenderAsync()` → 淡出启动页 → `CompleteStartupAsync()` |
-| 经典模式   | 非主窗口分支直接关闭启动页，不触发主窗口欢迎流程                                                                                 |
-| 异常清理   | `try/catch` 中 `CloseStartupSplashImmediately()` 后重新抛出，不吞异常                                               |
-| 退出兜底   | `OnExit` 先关闭启动页，再处理诊断锁                                                                                   |
-| 语言刷新   | 配置语言应用后调用 `_startupSplashWindow?.UpdateLocalizedText()`                                                  |
-
-### 3.3 `neo-bpsys-wpf/Views/Windows/MainWindow.xaml` / `.xaml.cs`
-
-| 文件                   | 改动内容                                                                                                                                                                                                                                          |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MainWindow.xaml`    | 删除 `StartupLoading` Storyboard、Loaded 播放触发器、`loading` 遮罩 Grid 和 `loadingProgress` 进度条；主题遮罩、公告、Snackbar、ContentDialog 等保持不变                                                                                                                    |
-| `MainWindow.xaml.cs` | 删除旧 `StartupLoading.Completed` 回调；新增 `OnContentRendered` + `WaitForFirstRenderAsync()` 供启动页等待真实首帧；新增 `CompleteStartupAsync()` 承接原两步逻辑：先 `TryShowFirstRunWelcomeAsync()`，再 `AnnouncementCenter.NotifyShellReady()`；`_startupCompleted` 保证只执行一次 |
-
-> 迁移目的：避免“启动页 + 主窗口遮罩”双层加载；同时保证首次运行欢迎与公告就绪通知不丢失、不重复。
-
-### 3.4 `.gitignore`
-
-新增规则：
-
-- `*.pvg3d`：模型安装包不进入源码仓库，改走 GitHub Releases。
-- `.DS_Store`、`Thumbs.db`、`Desktop.ini`：系统元数据。
-
-原有 `bin/`、`obj/`、`.vs/`、`.idea/`、`node_modules/`、`.trae/`、`diff.txt`、7-Zip 缓存等规则保持不变。
-
-***
-
-## 4. 关键设计决策
+## 3. 关键设计决策
 
 1. **3D 输出窗口直接继承 `Window`**：dev 新版 `FrontedWindowBase` 与 pvg 输出窗口假设不兼容，直接继承更稳妥，避免引入宿主窗口生命周期耦合。
 2. **模型包与主程序分离**：主程序不再携带约 330 MiB 模型；通过功能开关 + 导入流程按需安装，便于发布与更新。
 3. **3D 宿主服务单例注册**：状态（相机、角色、灯光、模型包）需要跨页面/输出窗口共享；`CameraPlaybackService` 由 `Scene3DCameraService` 内部持有。
-4. **启动页不进 DI**：启动页生命周期早于/独立于 Host，由 `App` 直接管理最可靠。
-5. **Host 构建仍在 STA/UI 线程**：未为启动页把初始化挪到后台线程；用 `Dispatcher.Yield` 先渲染启动页，不改动原有 WPF 初始化模型。
-6. **旧遮罩彻底移除**：不保留第二套加载界面，避免重复动画和时序冲突。
-7. **启动页文案延迟本地化**：解决资源管理器未初始化时显示资源键的问题。
 
 ***
 
-## 5. 验证状态
+## 4. 验证状态
 
 已验证：
 
 - Debug、Release 构建均为 **0 编译错误**。
-- 冷启动可见深色启动页，Logo、字体、加载动画、状态文本正常。
-- 普通模式：启动页淡出后主窗口正常显示，首页与公告区域加载正常。
-- 第二实例：不显示第二个启动页，原实例保持运行，第二实例退出。
 - 3D 模型包：此前已实测导入、默认场景、角色模型、输出窗口、自动运镜及重启加载。
 
 尚未完成/需回归：
 
-- **经典模式启动**：本次测试进程在 Host 构建阶段停滞，未进入经典模式分支，测试配置已恢复为 `IsClassicMode=false`。接手后建议单独回归。
-- 启动异常路径、诊断锁失败路径未做实际注入测试，仅有代码级清理保障。
-- 首次运行欢迎页（新用户）未在本次启动页改造后重新走查。
 
 ***
 
-## 6. 接手后的优先事项
+## 5. 接手后的优先事项
 
 1. **恢复模型包**：`build/` 已清理，需重新生成 `Scene3DModels-*.pvg3d`，或从 Releases 获取；不要提交进仓库。
-2. **验证经典模式**：修改 `%APPDATA%\neo-bpsys-wpf\Config.json` 的 `IsClassicMode=true` 后冷启动，确认启动页关闭且不弹出主窗口欢迎流程，完成后改回。
-3. **验证首次运行流程**：清理/备份本地配置后，确认启动页关闭后首次欢迎页只出现一次，公告 `NotifyShellReady()` 只触发一次。
-4. **WebRenderer 依赖**：`node_modules` 已清理，若需构建 Web 渲染器，先在 `Built-inPlugins/neo-bpsys-wpf.WebRenderer/Web` 执行 `pnpm install`。
-5. **构建命令**（在 `neo-bpsys-wpf-dev` 根目录）：
+2. **WebRenderer 依赖**：`node_modules` 已清理，若需构建 Web 渲染器，先在 `Built-inPlugins/neo-bpsys-wpf.WebRenderer/Web` 执行 `pnpm install`。
+3. **构建命令**（在 `neo-bpsys-wpf-dev` 根目录）：
 
 ```powershell
 dotnet build ".\neo-bpsys-wpf\neo-bpsys-wpf.csproj" -c Debug --nologo -v:minimal
@@ -232,11 +168,11 @@ dotnet publish ".\neo-bpsys-wpf\neo-bpsys-wpf.csproj" -c Release -o ".\build\pub
   -p:WebRendererSkipWebBuild=true -p:RequireWebRenderer=false --nologo -v:minimal
 ```
 
-6. **提交前检查**：确认 `git status` 中没有 `.pvg3d`、`bin/`、`obj/`、`node_modules/`、`.trae/`、用户配置文件。
+4. **提交前检查**：确认 `git status` 中没有 `.pvg3d`、`bin/`、`obj/`、`node_modules/`、`.trae/`、用户配置文件。
 
 ***
 
-## 7. 相关但未改动的文件（避免误判）
+## 6. 相关但未改动的文件（避免误判）
 
 - `neo-bpsys-wpf/Services/ApplicationHostService.cs`：本阶段未改；仍负责普通模式显示主窗口 / 经典模式显示后台窗口。
 - `neo-bpsys-wpf/App.xaml`：未改；`ShutdownMode` 仍为 `OnExplicitShutdown`。
@@ -244,4 +180,4 @@ dotnet publish ".\neo-bpsys-wpf\neo-bpsys-wpf.csproj" -c Release -o ".\build\pub
 
 ***
 
-*本文档由变更记录与源码搜索结果整理，若后续继续开发，建议同步更新第 1 节关键词和第 5 节验证状态。*
+*本文档由变更记录与源码搜索结果整理，若后续继续开发，建议同步更新第 1 节关键词和第 4 节验证状态。*
