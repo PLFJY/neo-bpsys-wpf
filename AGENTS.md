@@ -19,6 +19,7 @@
 6. `IsActive` 仅用于框架/运行时激活语义；业务字段用 IsVisible、IsEnabled、IsSelected、IsActivePackage 等明确名称，Visibility 不得绑定泛名 IsActive。详见[命名规范](docs/naming-rules.md)。
 7. 所有公共属性、公共方法须有 XML 注释，按适用情况说明参数、返回值及异常。
 8. UI 更新遵守 Dispatcher 规则；插件在 Host build 前注入 DI，安装/更新通常需重启。插件是全信任代码，审核、微步云扫描和人工审查构成风险控制，不是沙箱。
+9. 新增或修改 WPF 绑定时，只读展示属性显式使用 `Mode=OneWay`；仅在确需回写且源属性有有效 setter 时使用 `TwoWay` / `OneWayToSource`，不得添加无意义 setter 绕过绑定异常。涉及绑定、Style 或模板的改动须按[绑定与模板运行时验证](docs/build/testing-guidelines.md#绑定与模板运行时验证)验证。
 
 ## 工作区与 Git 安全
 

@@ -67,6 +67,19 @@ Plan 阶段只调查并制定计划，不删除测试，不为证明删除建议
 
 文档-only 至少执行 git diff --check、git diff --stat 与内部链接检查；代码按风险运行相关测试或构建，发布前执行完整验证。当前 runner 命令与 .NET 10 入口差异统一见[验证与调试](testing-and-debugging.md)。
 
+### 绑定与模板运行时验证
+
+WPF 绑定方向遵守仓库根目录 [AGENTS.md](../../AGENTS.md) 的开发约束。检查目标依赖属性的默认绑定元数据，以及实际启用的 Style / ControlTemplate / DataTemplate 内部绑定；不能根据控件看起来只是展示用途，就假定它不会回写源属性。
+
+涉及这些绑定或模板的改动，构建通过只能证明编译与 BAML 生成成功，不能替代以下运行时验证：
+
+1. 在 STA / Dispatcher 环境中绑定实际 ViewModel 或能保持相同属性读写契约的验证对象，使用产品实际启用的主题和控件样式。
+2. 让受影响控件进入实际可见状态，触发模板应用、布局和 Dispatcher 数据绑定更新。默认 `Collapsed` 的进度条、尚未选中的选项卡、折叠区及按条件创建的模板，应通过对应业务状态使其显示；仅调用构造函数、`InitializeComponent()`、`LoadContent()`，或测量仍隐藏的控件，不能证明显示路径可用。
+3. 验证源值更新能显示到控件；有回写语义的绑定还要验证用户输入正确更新源。检查相关绑定表达式、绑定诊断与 Dispatcher 未处理异常，不能只断言窗口对象创建成功。
+4. 修复绑定异常时，优先用同一验证场景复现原错误，再验证修复后的行为。说明实际覆盖的主题、状态和数据更新路径；未实际显示或未执行的场景不得报告为通过。
+
+优先实际操作、现有 WPF 测试或运行后清理的临时验证，不因此新增源码字符串检查、永久视觉测试或额外门禁；STA helper、超时与资源释放继续遵守下文的 WPF UI 测试稳定性要求。
+
 ## SmartBP / OpenCvSharp 本机依赖
 
 部分 SmartBP / OCR 测试会间接初始化 OpenCvSharp。如果开发机缺少 `OpenCvSharpExtern` 或出现 `DllNotFoundException: Unable to load DLL 'OpenCvSharpExtern'`，通常不需要为普通功能改动处理。当前可用的 OpenCvSharp native DLL 主要面向 x86/x64，部分开发机是 ARM64，完整 `dotnet test` 可能因此在 SmartBP/OCR 相关用例中失败。遇到这类失败时，应优先确认本次改动范围；非 SmartBP/OCR 改动可以记录为本机 native runtime 缺失，并运行相关的非 OCR 定向测试完成验证。
