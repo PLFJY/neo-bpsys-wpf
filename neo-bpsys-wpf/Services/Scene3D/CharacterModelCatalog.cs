@@ -1,150 +1,110 @@
-using System;
-using System.Collections.Generic;
+using CommunityToolkit.Mvvm.ComponentModel;
 using System.IO;
-using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using neo_bpsys_wpf.Core;
+using neo_bpsys_wpf.Core.Abstractions.Services;
+using neo_bpsys_wpf.Core.Enums;
+using neo_bpsys_wpf.Core.Models;
 
 namespace neo_bpsys_wpf.Services.Scene3D;
 
-/// <summary>
-/// 角色模型目录服务。
-/// 扫描 manifest.json + 模型文件夹，提供按职业名查找 GLTF 路径的能力。
-/// </summary>
-public class CharacterModelCatalog
+/// <summary>随版本分发的官方模型清单；以立绘资源标识和阵营准确关联角色。</summary>
+public sealed class CharacterModelCatalog
 {
-    public record CharacterEntry(
-        string CnName,      // 中文名: "里奥·贝克"
-        string Zhy,         // 职业名: "厂长" (BP 用的值)
-        string RoleDir,     // 目录名: "changzhang"
-        string GltfFile)    // GLTF 文件名: "changzhang.gltf"
+    private readonly ISharedDataService _shared;
+    private readonly IReadOnlyList<CharacterEntry> _all;
+    internal static readonly JsonSerializerOptions JsonOptions = new()
     {
-        /// <summary>3D 场景角色选择菜单中的显示名称。</summary>
-        public string DisplayName => string.IsNullOrWhiteSpace(CnName) ? Zhy : $"{Zhy}（{CnName}）";
+        PropertyNameCaseInsensitive = true,
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    /// <summary>读取随程序发布的角色清单。</summary>
+    /// <param name="shared">当前语言的角色字典。</param>
+    public CharacterModelCatalog(ISharedDataService shared)
+    {
+        _shared = shared;
+        var document = JsonSerializer.Deserialize<CatalogDocument>(File.ReadAllText(
+            Path.Combine(AppContext.BaseDirectory, "Resources", "Scene3D", "characters_catalog.json")), JsonOptions)
+            ?? throw new InvalidDataException("Empty character catalog.");
+        if (document.FormatVersion != 1) throw new InvalidDataException("Unsupported character catalog.");
+        foreach (var entry in document.Characters)
+        {
+            if (string.IsNullOrWhiteSpace(entry.CharacterId) || string.IsNullOrWhiteSpace(entry.Revision) ||
+                entry.Camp is not (Camp.Sur or Camp.Hun) ||
+                !Uri.TryCreate(entry.ModelUrl, UriKind.Absolute, out var source) ||
+                source.Scheme != "https" || source.Host != "id5.res.netease.com" ||
+                !source.IsDefaultPort || source.UserInfo.Length > 0)
+                throw new InvalidDataException("Invalid official character catalog entry.");
+        }
+        if (document.Characters.Select(e => (e.CharacterId, e.Camp)).Distinct().Count() != document.Characters.Count)
+            throw new InvalidDataException("Duplicate character identity.");
+        _all = document.Characters.AsReadOnly();
     }
 
-    private static CharacterModelCatalog? _instance;
-    public static CharacterModelCatalog Instance => _instance ??= new CharacterModelCatalog();
+    /// <summary>软件管理的角色模型目录，不读取旧资源包。</summary>
+    public static string ModelsDir => Path.Combine(AppConstants.AppDataPath, "Scene3D", "Characters");
 
-    private readonly Dictionary<string, CharacterEntry> _byZhy = new();
-    private readonly List<CharacterEntry> _all = new();
-    private string _modelsDir = "";
-    private bool _loaded;
-
-    /// <summary>所有角色 (按目录名字母排序)；首次读取时加载清单。</summary>
+    /// <summary>全部受支持角色；显示名称来自当前语言的角色字典。</summary>
     public IReadOnlyList<CharacterEntry> All
     {
         get
         {
-            EnsureLoaded();
+            foreach (var entry in _all)
+            {
+                var dictionary = entry.Camp == Camp.Sur ? _shared.SurCharaDict : _shared.HunCharaDict;
+                entry.DisplayName = dictionary.Values.FirstOrDefault(c => c.ImageFileName == entry.CharacterId)?.Name
+                    ?? Path.GetFileNameWithoutExtension(entry.CharacterId);
+            }
             return _all;
         }
     }
 
-    /// <summary>模型根目录 (运行时解析)。</summary>
-    public string ModelsDir => _modelsDir;
+    /// <summary>按稳定标识和阵营查找角色；不按本地化名称猜测。</summary>
+    /// <param name="character">BP 选择的角色。</param>
+    /// <returns>清单条目，或空值。</returns>
+    public CharacterEntry? Find(Character? character) => character == null ? null :
+        All.FirstOrDefault(e => e.CharacterId == character.ImageFileName && e.Camp == character.Camp);
 
-    /// <summary>按职业名 (厂长/医生/佣兵...) 查找 GLTF 完整路径。</summary>
-    public string? TryGetGltfPathByZhy(string zhy)
+    /// <summary>角色资源的下载来源与本地版本身份。</summary>
+    public sealed class CharacterEntry : ObservableObject
     {
-        EnsureLoaded();
-        if (_byZhy.TryGetValue(zhy, out var entry))
-            return Path.Combine(_modelsDir, entry.RoleDir, entry.GltfFile);
-        return null;
-    }
-
-    /// <summary>按角色中文名查找。</summary>
-    public string? TryGetGltfPathByName(string cnName)
-    {
-        EnsureLoaded();
-        var entry = _all.FirstOrDefault(e => e.CnName.Contains(cnName) || cnName.Contains(e.CnName));
-        if (entry == null) return null;
-        return Path.Combine(_modelsDir, entry.RoleDir, entry.GltfFile);
-    }
-
-    /// <summary>
-    /// 按 BP 角色名（职业名，如“先知”）或中文名查找角色条目。
-    /// </summary>
-    /// <param name="name">BP 返回的角色名。</param>
-    /// <returns>匹配到的角色条目；名称为空或无法匹配时返回 <see langword="null"/>。</returns>
-    public CharacterEntry? TryGetEntry(string? name)
-    {
-        if (string.IsNullOrWhiteSpace(name)) return null;
-        EnsureLoaded();
-
-        var trimmed = name.Trim();
-        var exact = _all.FirstOrDefault(e =>
-            string.Equals(e.Zhy, trimmed, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(e.CnName, trimmed, StringComparison.OrdinalIgnoreCase));
-        if (exact != null) return exact;
-
-        return _all.FirstOrDefault(e =>
-            e.Zhy.Contains(trimmed, StringComparison.OrdinalIgnoreCase) ||
-            trimmed.Contains(e.Zhy, StringComparison.OrdinalIgnoreCase) ||
-            e.CnName.Contains(trimmed, StringComparison.OrdinalIgnoreCase) ||
-            trimmed.Contains(e.CnName, StringComparison.OrdinalIgnoreCase));
-    }
-
-    /// <summary>模型安装或更新后清空缓存，下次访问重新扫描。</summary>
-    public void Reload()
-    {
-        _byZhy.Clear();
-        _all.Clear();
-        _modelsDir = "";
-        _loaded = false;
-    }
-
-    private void EnsureLoaded()
-    {
-        if (_loaded) return;
-
-        var candidates = new[]
+        /// <summary>跨语言稳定的立绘资源文件标识。</summary>
+        public string CharacterId { get; set; } = "";
+        /// <summary>角色阵营，同名双阵营角色分别维护。</summary>
+        public Camp Camp { get; set; }
+        /// <summary>官方模型 URL，包含版本查询参数。</summary>
+        public string ModelUrl { get; set; } = "";
+        /// <summary>资源修订号；同 URL 内容更新时递增。</summary>
+        public string Revision { get; set; } = "";
+        /// <summary>当前语言的职业名称。</summary>
+        [JsonIgnore] public string DisplayName
         {
-            Scene3DModelPackageService.CharacterManifestPath,
-            Path.Combine(AppContext.BaseDirectory, "Resources", "Models", "manifest.json")
-        };
-
-        string? manifestPath = null;
-        foreach (var c in candidates)
-        {
-            if (File.Exists(c)) { manifestPath = Path.GetFullPath(c); break; }
+            get => _displayName;
+            internal set => SetProperty(ref _displayName, value);
         }
+        private string _displayName = "";
+        /// <summary>原始模型目录标识，供既有动画与朝向修正规则使用。</summary>
+        [JsonIgnore] public string RoleDir => new Uri(ModelUrl).Segments[^2].TrimEnd('/');
+        /// <summary>按角色、来源及修订号隔离的缓存键。</summary>
+        [JsonIgnore] public string CacheKey => Convert.ToHexString(SHA256.HashData(
+            Encoding.UTF8.GetBytes($"{Camp}\n{CharacterId}\n{ModelUrl}\n{Revision}")));
+        /// <summary>完整本地资源目录；更新不会覆盖正在使用的旧版本。</summary>
+        [JsonIgnore] public string DirectoryPath => Path.Combine(ModelsDir, CacheKey);
+        /// <summary>模型文件路径；实际格式通过文件头识别。</summary>
+        [JsonIgnore] public string ModelPath => Path.Combine(DirectoryPath, "model.gltf");
+        /// <summary>是否已有完整发布且对应本修订的离线模型。</summary>
+        [JsonIgnore] public bool IsDownloaded => File.Exists(Path.Combine(DirectoryPath, "complete.json")) && File.Exists(ModelPath);
+    }
 
-        if (manifestPath == null) { _loaded = true; return; }
-
-        _modelsDir = Path.GetDirectoryName(manifestPath)!;
-
-        try
-        {
-            var json = File.ReadAllText(manifestPath);
-            using var doc = JsonDocument.Parse(json);
-            var arr = doc.RootElement;
-            if (arr.ValueKind != JsonValueKind.Array) { _loaded = true; return; }
-
-            foreach (var el in arr.EnumerateArray())
-            {
-                var cnName = el.GetProperty("cn_name").GetString() ?? "";
-                var zhy = el.GetProperty("zy").GetString() ?? "";
-                var roleDir = el.GetProperty("role_dir").GetString() ?? "";
-                var gltfFile = el.GetProperty("gltf_file").GetString() ?? "";
-
-                if (string.IsNullOrEmpty(zhy) || string.IsNullOrEmpty(roleDir)) continue;
-
-                var entry = new CharacterEntry(cnName, zhy, roleDir, gltfFile);
-                _all.Add(entry);
-                _byZhy.TryAdd(zhy, entry);
-
-                // 有些角色 zhy 重复 (比如同一个角色有监管者和求生者版本)
-                // 后面的不覆盖前面的 — 因为 BP 消息里的 Camp 会区分
-            }
-
-            // 按 roleDir 排序
-            _all.Sort((a, b) => string.Compare(a.RoleDir, b.RoleDir, StringComparison.OrdinalIgnoreCase));
-        }
-        catch (Exception)
-        {
-            // 解析失败就空目录
-        }
-
-        _loaded = true;
+    private sealed class CatalogDocument
+    {
+        /// <summary>清单格式版本。</summary>
+        public int FormatVersion { get; set; }
+        /// <summary>角色集合。</summary>
+        public List<CharacterEntry> Characters { get; set; } = [];
     }
 }

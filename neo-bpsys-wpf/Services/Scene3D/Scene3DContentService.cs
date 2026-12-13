@@ -1,167 +1,65 @@
-using System.Diagnostics;
-using System.IO;
-using System.Windows;
-using System.Windows.Media;
-using System.Windows.Media.Media3D;
-using System.Windows.Threading;
+﻿using System.IO;
+using neo_bpsys_wpf.Core;
+using neo_bpsys_wpf.Core.Abstractions.Services;
 
 namespace neo_bpsys_wpf.Services.Scene3D;
 
-/// <summary>一个场景网格实例及其原材质和世界变换。</summary>
-public sealed record Scene3DPart(MeshGeometry3D Geometry, Material? Material, Transform3D Transform);
-
-/// <summary>完整场景内容的只读快照；空部件表示使用兜底地面。</summary>
-public sealed record Scene3DSnapshot(
-    IReadOnlyList<Scene3DPart> Parts,
-    IReadOnlyList<Light> ModelLights)
-{
-    /// <summary>空场景快照。</summary>
-    public static Scene3DSnapshot Empty { get; } = new([], []);
-}
-
-/// <summary>
-/// 3D 场景内容共享服务。
-/// 工作台与前台输出窗口共享同一份原子场景快照，各自创建可视对象。
-/// </summary>
+/// <summary>管理原始 GLB 场景文件的导入、持久化和默认场景恢复。</summary>
 public sealed class Scene3DContentService
 {
-    private readonly Scene3DModelPackageService _modelPackages;
-
-    /// <summary>当前场景快照，包含网格、原材质、节点变换和模型灯光。</summary>
-    public Scene3DSnapshot CurrentScene { get; private set; } = Scene3DSnapshot.Empty;
-
-    /// <summary>当前场景快照替换后触发。</summary>
+    private readonly ISettingsHostService _settings;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    /// <summary>当前场景显示名称；空值表示默认场景。</summary>
+    public string? SceneName { get; private set; }
+    /// <summary>启动恢复失败原因；保留原选择供用户重试。</summary>
+    public string? RestoreError { get; private set; }
+    /// <summary>场景选择改变后触发。</summary>
     public event EventHandler? SceneChanged;
-
-    /// <summary>创建服务；功能已启用且模型包已安装时加载默认场景。</summary>
-    public Scene3DContentService(Scene3DModelPackageService modelPackages)
+    /// <summary>检查此前保存的托管场景，不解析网格。</summary>
+    /// <param name="settings">配置服务。</param>
+    public Scene3DContentService(ISettingsHostService settings)
     {
-        _modelPackages = modelPackages;
-        if (!_modelPackages.IsReady) return;
+        _settings = settings;
+        SceneName = settings.Settings.Scene3DSceneName;
+        if (settings.Settings.Scene3DSceneFile is not { Length: > 0 } file) return;
         try
         {
-            Apply(LoadDefaultParts(), [], allowEmpty: true);
+            var path = GltfResourceManifest.GetResourcePath(Path.Combine(AppConstants.AppDataPath, "Scene3D", "Scenes"), file);
+            using var document = GltfResourceManifest.ReadDocument(path);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        { RestoreError = ex.Message; }
+    }
+    /// <summary>导入 GLB 与相对依赖；保存成功后发布新选择。</summary>
+    /// <param name="path">用户 GLB 文件。</param>
+    /// <returns>导入任务。</returns>
+    public async Task ImportAsync(string path)
+    {
+        await _gate.WaitAsync();
+        try
         {
-            Debug.WriteLine($"默认场景加载失败: {ex.Message}");
+            var managed = await Scene3DModelFiles.ImportAsync(path, "Scenes", true);
+            var root = Path.Combine(AppConstants.AppDataPath, "Scene3D", "Scenes");
+            await SaveAsync(Path.GetRelativePath(root, managed).Replace('\\', '/'), Path.GetFileNameWithoutExtension(path));
         }
+        finally { _gate.Release(); }
     }
-
-    /// <summary>
-    /// 加载场景部件与灯光，但不发布到当前场景。
-    /// 用于导入前统计三角面数、向用户确认是否简化，再调用 <see cref="Apply"/> 发布。
-    /// </summary>
-    /// <param name="path">模型文件路径（.wpfmesh / .obj / .gltf）。</param>
-    /// <returns>加载得到的部件与模型灯光。</returns>
-    /// <exception cref="ArgumentException">路径为空。</exception>
-    /// <exception cref="NotSupportedException">文件格式不受支持。</exception>
-    /// <exception cref="InvalidDataException">文件中没有可渲染的网格。</exception>
-    public (IReadOnlyList<Scene3DPart> Parts, IReadOnlyList<Light> Lights) Load(string path)
+    /// <summary>恢复程序化默认场景，不删除用户导入文件。</summary>
+    /// <returns>保存任务。</returns>
+    public async Task RestoreDefaultAsync()
     {
-        if (string.IsNullOrWhiteSpace(path))
-            throw new ArgumentException("模型文件路径不能为空。", nameof(path));
-
-        return LoadFromPath(path);
+        await _gate.WaitAsync();
+        try { await SaveAsync(null, null); }
+        finally { _gate.Release(); }
     }
-
-    /// <summary>
-    /// 用给定的部件与灯光替换当前场景并发布变更。会冻结所有几何、材质与变换。
-    /// </summary>
-    /// <param name="parts">场景部件。</param>
-    /// <param name="lights">模型自带灯光；为 null 时视为无灯光。</param>
-    /// <param name="allowEmpty">是否允许空场景（默认场景加载时为 true）。</param>
-    /// <exception cref="InvalidDataException"><paramref name="allowEmpty"/> 为 false 且没有可渲染网格。</exception>
-    public void Apply(IReadOnlyList<Scene3DPart> parts, IReadOnlyList<Light>? lights = null, bool allowEmpty = false)
+    private async Task SaveAsync(string? file, string? name)
     {
-        var snapshot = CreateSnapshot(parts, lights ?? [], allowEmpty);
-        Publish(snapshot);
-    }
-
-    /// <summary>
-    /// 从 .wpfmesh、.obj 或 .gltf 文件替换当前场景。
-    /// </summary>
-    /// <param name="path">模型文件路径。</param>
-    /// <param name="simplify">是否在导入后按默认预算简化网格以优化性能。</param>
-    /// <exception cref="ArgumentException">路径为空。</exception>
-    /// <exception cref="NotSupportedException">文件格式不受支持。</exception>
-    /// <exception cref="InvalidDataException">文件中没有可渲染的网格。</exception>
-    public void Import(string path, bool simplify = false)
-    {
-        var (parts, lights) = Load(path);
-        if (simplify)
-            parts = MeshDecimator.SimplifyScene(parts, MeshDecimator.DefaultTargetTriangleBudget);
-        Apply(parts, lights, allowEmpty: false);
-    }
-
-    /// <summary>恢复默认场景；功能未启用或模型包缺失时使用空场景。</summary>
-    public void RestoreDefault()
-    {
-        if (!_modelPackages.IsReady)
-        {
-            Apply([], [], allowEmpty: true);
-            return;
-        }
-        Apply(LoadDefaultParts(), [], allowEmpty: true);
-    }
-
-    private static IReadOnlyList<Scene3DPart> LoadDefaultParts()
-    {
-        var path = SceneMeshLoader.DefaultScenePath;
-        return path == null ? [] : LoadFromPath(path).Parts;
-    }
-
-    private static (IReadOnlyList<Scene3DPart> Parts, IReadOnlyList<Light> Lights) LoadFromPath(string path)
-    {
-        if (Path.GetExtension(path).Equals(".gltf", StringComparison.OrdinalIgnoreCase))
-        {
-            var loaded = GltfParser.LoadScene(path);
-            return (loaded.Parts, loaded.Lights);
-        }
-
-        var parts = Path.GetExtension(path).ToLowerInvariant() switch
-        {
-            ".wpfmesh" => SceneMeshLoader.LoadScene(path),
-            ".obj" => ObjSceneLoader.Load(path),
-            var extension => throw new NotSupportedException($"不支持的场景模型格式: {extension}")
-        };
-        return (parts, []);
-    }
-
-    private static Scene3DSnapshot CreateSnapshot(
-        IEnumerable<Scene3DPart> parts,
-        IEnumerable<Light> lights,
-        bool allowEmpty)
-    {
-        var partSnapshot = parts
-            .Where(part => part.Geometry.Positions.Count > 0 && part.Geometry.TriangleIndices.Count > 0)
-            .ToList();
-        if (!allowEmpty && partSnapshot.Count == 0)
-            throw new InvalidDataException("模型文件中没有可渲染的三角网格。");
-
-        foreach (var part in partSnapshot)
-        {
-            if (!part.Geometry.IsFrozen) part.Geometry.Freeze();
-            if (part.Material is { IsFrozen: false } material) material.Freeze();
-            if (!part.Transform.IsFrozen) part.Transform.Freeze();
-        }
-
-        var lightSnapshot = lights.ToList();
-        foreach (var light in lightSnapshot)
-            if (!light.IsFrozen) light.Freeze();
-
-        return new Scene3DSnapshot(partSnapshot.AsReadOnly(), lightSnapshot.AsReadOnly());
-    }
-
-    private void Publish(Scene3DSnapshot scene)
-    {
-        CurrentScene = scene;
-
-        var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher == null || dispatcher.CheckAccess())
-            SceneChanged?.Invoke(this, EventArgs.Empty);
-        else
-            dispatcher.BeginInvoke(DispatcherPriority.Normal,
-                new Action(() => SceneChanged?.Invoke(this, EventArgs.Empty)));
+        var settings = _settings.Settings;
+        var previous = (settings.Scene3DSceneFile, settings.Scene3DSceneName);
+        settings.Scene3DSceneFile = file; settings.Scene3DSceneName = name;
+        try { await _settings.SaveConfigCheckedAsync(); }
+        catch { (settings.Scene3DSceneFile, settings.Scene3DSceneName) = previous; throw; }
+        SceneName = name; RestoreError = null;
+        SceneChanged?.Invoke(this, EventArgs.Empty);
     }
 }

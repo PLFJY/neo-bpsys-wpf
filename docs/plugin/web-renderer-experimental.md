@@ -6,11 +6,13 @@ Web Renderer 是独立内置插件 `top.plfjy.bpsys.WebRenderer`。它会把当�
 
 当 runtime 缺失时，管理页顶部会显示引导区域，支持一键下载并安装官方 ASP.NET Core Runtime 10 x64 installer：
 
-- **版本发现**：`WebRendererRuntimeReleaseFeed` 在线查询 Microsoft 官方 release metadata（`https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json`），解析最新 10.0.x 版本号、win-x64 installer 直链与 SHA-512。网络失败时回退到插件内置常量 `WebRendererRuntimeReleaseFeed.KnownFallbackVersion`（当前 `10.0.10`）与稳定 CDN URL pattern `https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/{version}/aspnetcore-runtime-{version}-win-x64.exe`，并同时使用内置的官方 SHA-512（`KnownFallbackSha512`）。发布新版本后应同步更新上述常量。版本号只接受 ASCII 字母、数字、`.`、`-`、`+`，下载地址只接受官方 HTTPS 主机；任一校验失败都会取消安装。
-- **下载**：`WebRendererRuntimeSetupService` 通过宿主 `IFileDownloadService` 下载 installer 到 `%TEMP%\neo-bpsys-wpf_WebRenderer\`，支持暂停、继续和取消后续传，并实时回传进度。
+- **版本发现**：`AspNetCoreRuntimeReleaseFeed` 在线查询 Microsoft 官方 release metadata（`https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json`），解析最新 10.0.x 版本号、win-x64 installer 直链与 SHA-512。网络失败时回退到Core 公共服务内置常量 `AspNetCoreRuntimeReleaseFeed.KnownFallbackVersion`（当前 `10.0.10`）与稳定 CDN URL pattern `https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/{version}/aspnetcore-runtime-{version}-win-x64.exe`，并同时使用内置的官方 SHA-512（`KnownFallbackSha512`）。发布新版本后应同步更新上述常量。版本号只接受 ASCII 字母、数字、`.`、`-`、`+`，下载地址只接受官方 HTTPS 主机；任一校验失败都会取消安装。
+- **下载**：`AspNetCoreRuntimeSetupService` 通过宿主 `IFileDownloadService` 下载 installer 到 `%TEMP%\neo-bpsys-wpf_WebRenderer\`，支持暂停、继续和取消后续传，并实时回传进度。
 - **校验**：installer 必须通过 release metadata（或 fallback 常量）提供的 SHA-512 校验；官方元数据缺少校验值时拒绝自动安装并提示手动安装，不执行未校验文件。
 - **安装**：以 `/quiet /norestart` 参数、`Verb=runas`（UAC 提升）唤起 installer 静默安装；用户拒绝 UAC 或 installer 退出码非 0 时回退为"打开官方下载页"手动安装引导。
 - **重启**：安装完成并重新检测通过后，设置 `IGlobalRestartService.IsRestartRequired = true`，应用标题栏出现"需要重启"按钮，用户点击后 `App.Current.Restart()` 重启主程序；重启后 sidecar 重新检测 runtime 并正常启动。安装完成与重启之间不自动关闭应用，避免丢失用户未保存的后台状态。
+
+检测、版本查询和安装服务位于 `neo-bpsys-wpf.Core/Services/Runtime`，由宿主与插件通过幂等 DI 扩展共享单例及安装状态，不要求 WebRenderer 插件启用。
 
 安装流程状态机：`Idle` → `FetchingRelease` → `Downloading`（可进入 `Paused` 并恢复）→ `Verifying` → `Installing` → `AwaitingRestart`（或 `Failed`）。任何阶段的错误都会回写到管理页引导区域，不会中止主 WPF 应用。
 

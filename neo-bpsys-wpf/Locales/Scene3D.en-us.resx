@@ -1,0 +1,235 @@
+﻿<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms</value>
+  </resheader>
+  <data name="Scene3DSetupTitle" xml:space="preserve">
+    <value>3D resources</value>
+  </data>
+  <data name="Scene3DEnableFeature" xml:space="preserve">
+    <value>Enable 3D scenes</value>
+  </data>
+  <data name="Scene3DCharacters" xml:space="preserve">
+    <value>Character models</value>
+  </data>
+  <data name="Scene3DDownloadModels" xml:space="preserve">
+    <value>Download models</value>
+  </data>
+  <data name="Scene3DUpdateModels" xml:space="preserve">
+    <value>Update models</value>
+  </data>
+  <data name="Scene3DRetryModels" xml:space="preserve">
+    <value>Retry failed models</value>
+  </data>
+  <data name="Scene3DCancelDownload" xml:space="preserve">
+    <value>Cancel download</value>
+  </data>
+  <data name="Scene3DModelCount" xml:space="preserve">
+    <value>Downloaded {0} / {1} characters</value>
+  </data>
+  <data name="Scene3DPreparingDownload" xml:space="preserve">
+    <value>Checking character resources…</value>
+  </data>
+  <data name="Scene3DDownloadFileProgress" xml:space="preserve">
+    <value>{0}/{1} · {2} · Current file {3:F1} MiB ({4:F1} MiB/s)</value>
+  </data>
+  <data name="Scene3DDownloadCountProgress" xml:space="preserve">
+    <value>{0}/{1} · {2}</value>
+  </data>
+  <data name="Scene3DDownloadCompleted" xml:space="preserve">
+    <value>Character models are up to date and available offline.</value>
+  </data>
+  <data name="Scene3DDownloadCancelled" xml:space="preserve">
+    <value>Download cancelled. Completed characters remain available.</value>
+  </data>
+  <data name="Scene3DDownloadFailed" xml:space="preserve">
+    <value>Download failed. Retry to continue. Completed characters remain available.</value>
+  </data>
+  <data name="Scene3DDownloadPartialFailure" xml:space="preserve">
+    <value>{0} character downloads failed. Retry to continue; other characters were saved.</value>
+  </data>
+  <data name="Scene3DDownloadError" xml:space="preserve">
+    <value>Character model download failed: {0}</value>
+  </data>
+  <data name="Scene3DModelMissing" xml:space="preserve">
+    <value>This character model has not been downloaded.</value>
+  </data>
+  <data name="Scene3DModelLoadFailed" xml:space="preserve">
+    <value>Character model failed to load. Update models and retry.</value>
+  </data>
+  <data name="Scene3DScene" xml:space="preserve">
+    <value>Scene</value>
+  </data>
+  <data name="Scene3DDefaultScene" xml:space="preserve">
+    <value>Default scene</value>
+  </data>
+  <data name="Scene3DImportScene" xml:space="preserve">
+    <value>Import scene (GLB)</value>
+  </data>
+  <data name="Scene3DRestoreScene" xml:space="preserve">
+    <value>Restore default scene</value>
+  </data>
+  <data name="Scene3DMoreScenes" xml:space="preserve">
+    <value>Get more scenes</value>
+  </data>
+  <data name="Scene3DSceneTutorial" xml:space="preserve">
+    <value>Scene import tutorial</value>
+  </data>
+  <data name="Scene3DSceneFilter" xml:space="preserve">
+    <value>GLB scenes (*.glb)|*.glb</value>
+  </data>
+  <data name="Scene3DSimplifyPrompt" xml:space="preserve">
+    <value>This scene contains {0:N0} triangles, {1:N0} vertices and {2} material parts.
+
+Simplify meshes for better performance? The target is approximately 200,000 triangles.</value>
+  </data>
+  <data name="Scene3DSceneImportError" xml:space="preserve">
+    <value>Scene could not be loaded. The previous scene is unchanged: {0}</value>
+  </data>
+  <data name="Scene3DSceneRestoreError" xml:space="preserve">
+    <value>The saved scene could not be restored; showing the default floor: {0}</value>
+  </data>
+  <data name="Scene3DSettingsError" xml:space="preserve">
+    <value>Could not save settings: {0}</value>
+  </data>
+  <data name="Scene3DLinkError" xml:space="preserve">
+    <value>Could not open link: {0}</value>
+  </data>
+  <data name="Scene3DCalibrationHint" xml:space="preserve">
+    <value>Adjust the position, rotation and scale of the five slots. Sample characters appear when downloaded; otherwise edit slot coordinates first. Reconfigure camera moves afterwards.</value>
+  </data>
+  <data name="Scene3DFinishCalibration" xml:space="preserve">
+    <value>Finish calibration</value>
+  </data>
+  <data name="Scene3DRecalibrate" xml:space="preserve">
+    <value>Recalibrate character positions</value>
+  </data>
+  <data name="Scene3DHunterSlot" xml:space="preserve">
+    <value>Hunter</value>
+  </data>
+  <data name="Scene3DSurvivorSlot" xml:space="preserve">
+    <value>Survivor {0}</value>
+  </data>
+  <data name="Scene3DCameraViews" xml:space="preserve">
+    <value>Camera views</value>
+  </data>
+  <data name="Scene3DViewFront" xml:space="preserve">
+    <value>Front view</value>
+  </data>
+  <data name="Scene3DViewLeft" xml:space="preserve">
+    <value>Left view</value>
+  </data>
+  <data name="Scene3DViewRight" xml:space="preserve">
+    <value>Right view</value>
+  </data>
+  <data name="Scene3DViewAbove" xml:space="preserve">
+    <value>Overhead view</value>
+  </data>
+  <data name="Scene3DViewWide" xml:space="preserve">
+    <value>Wide view</value>
+  </data>
+  <data name="Scene3DWebRetry" xml:space="preserve"><value>Recheck / retry</value></data>
+  <data name="Scene3DWebInstallRuntime" xml:space="preserve"><value>Install ASP.NET Core Runtime</value></data>
+  <data name="Scene3DWebRuntimePage" xml:space="preserve"><value>Runtime download page</value></data>
+  <data name="Scene3DWebPause" xml:space="preserve"><value>Pause</value></data>
+  <data name="Scene3DWebResume" xml:space="preserve"><value>Resume</value></data>
+  <data name="Scene3DWebOpen" xml:space="preserve"><value>Open output in browser</value></data>
+  <data name="Scene3DWebCopy" xml:space="preserve"><value>Copy OBS browser source URL</value></data>
+  <data name="Scene3DWebDisabled" xml:space="preserve"><value>Enable 3D to display the workbench.</value></data>
+  <data name="Scene3DWebRuntimeMissing" xml:space="preserve"><value>3D output requires ASP.NET Core Runtime 10 (x64). Install it, then recheck.</value></data>
+  <data name="Scene3DWebViewMissing" xml:space="preserve"><value>WebView2 Runtime is missing. Install it from the official Microsoft WebView2 download page.</value></data>
+  <data name="Scene3DWebStarting" xml:space="preserve"><value>Starting 3D web output…</value></data>
+  <data name="Scene3DWebRestart" xml:space="preserve"><value>Runtime installed. Restart the app using the title bar.</value></data>
+  <data name="Scene3DWebInstalling" xml:space="preserve"><value>Setting up runtime…</value></data>
+  <data name="Scene3DWebSettings" xml:space="preserve"><value>Web output settings</value></data>
+  <data name="Scene3DWebTransparent" xml:space="preserve"><value>Transparent background</value></data>
+  <data name="Scene3DWebPort" xml:space="preserve"><value>Port (1024–65535; restart output to apply)</value></data>
+  <data name="Scene3DWebPreviewFps" xml:space="preserve"><value>Preview FPS (1–120)</value></data>
+  <data name="Scene3DWebOutputFps" xml:space="preserve"><value>Output FPS (1–120)</value></data>
+  <data name="Scene3DWebRestartHost" xml:space="preserve"><value>Restart web output</value></data>
+  <data name="Scene3DWorkbenchPosition" xml:space="preserve"><value>Selected slot position</value></data>
+  <data name="Scene3DWorkbenchRotation" xml:space="preserve"><value>Rotation</value></data>
+  <data name="Scene3DWorkbenchScale" xml:space="preserve"><value>Scale</value></data>
+  <data name="Scene3DWorkbenchResetSlot" xml:space="preserve"><value>Reset selected slot</value></data>
+  <data name="Scene3DWorkbenchSmartBp" xml:space="preserve"><value>SmartBP integration</value></data>
+  <data name="Scene3DWorkbenchCameraOutput" xml:space="preserve"><value>Camera and web output</value></data>
+  <data name="Scene3DWorkbenchCameraOutputHelp" xml:space="preserve"><value>Mouse, WASD and timeline camera changes synchronize with the OBS browser source.</value></data>
+  <data name="Scene3DWorkbenchShots" xml:space="preserve"><value>Camera shots</value></data>
+  <data name="Scene3DWorkbenchShotsHelp" xml:space="preserve"><value>Save the current camera as a shot. Activating a shot plays its movement, rotation and zoom.</value></data>
+  <data name="Scene3DWorkbenchCaptureShot" xml:space="preserve"><value>Capture current camera</value></data>
+  <data name="Scene3DWorkbenchActivateShot" xml:space="preserve"><value>Activate shot</value></data>
+  <data name="Scene3DWorkbenchStop" xml:space="preserve"><value>Stop</value></data>
+  <data name="Scene3DWorkbenchDelete" xml:space="preserve"><value>Delete</value></data>
+  <data name="Scene3DWorkbenchName" xml:space="preserve"><value>Name</value></data>
+  <data name="Scene3DWorkbenchTrigger" xml:space="preserve"><value>Trigger action</value></data>
+  <data name="Scene3DWorkbenchTriggerHelp" xml:space="preserve"><value>Select an action to play this shot when the game guide reaches it. None disables automatic triggering.</value></data>
+  <data name="Scene3DWorkbenchStartCamera" xml:space="preserve"><value>Starting camera</value></data>
+  <data name="Scene3DWorkbenchFov" xml:space="preserve"><value>Field of view</value></data>
+  <data name="Scene3DWorkbenchUseCurrentCamera" xml:space="preserve"><value>Use current camera</value></data>
+  <data name="Scene3DWorkbenchEnableKeyframes" xml:space="preserve"><value>Enable keyframes (move or turn the camera before adding)</value></data>
+  <data name="Scene3DWorkbenchKeyframePrefix" xml:space="preserve"><value>Keyframe </value></data>
+  <data name="Scene3DWorkbenchAdd" xml:space="preserve"><value>Add</value></data>
+  <data name="Scene3DWorkbenchPositionPrefix" xml:space="preserve"><value>Position </value></data>
+  <data name="Scene3DWorkbenchFacingPrefix" xml:space="preserve"><value>Facing </value></data>
+  <data name="Scene3DWorkbenchFovPrefix" xml:space="preserve"><value>FOV </value></data>
+  <data name="Scene3DWorkbenchEasing" xml:space="preserve"><value>Easing</value></data>
+  <data name="Scene3DWorkbenchTransition" xml:space="preserve"><value>Transition (ms)</value></data>
+  <data name="Scene3DWorkbenchEffects" xml:space="preserve"><value>Camera effects (combined)</value></data>
+  <data name="Scene3DWorkbenchAnimation" xml:space="preserve"><value>Animation</value></data>
+  <data name="Scene3DWorkbenchDuration" xml:space="preserve"><value>Duration</value></data>
+  <data name="Scene3DWorkbenchAmplitude" xml:space="preserve"><value>Amplitude</value></data>
+  <data name="Scene3DWorkbenchLoop" xml:space="preserve"><value>Loop</value></data>
+  <data name="Scene3DWorkbenchSaveShot" xml:space="preserve"><value>Save shot settings</value></data>
+  <data name="Scene3DWorkbenchLighting" xml:space="preserve"><value>Lighting</value></data>
+  <data name="Scene3DWorkbenchLightingHelp" xml:space="preserve"><value>Adjust light intensity and warmth. Changes are saved and synchronized with web output.</value></data>
+  <data name="Scene3DWorkbenchAmbient" xml:space="preserve"><value>Ambient</value></data>
+  <data name="Scene3DWorkbenchKeyLight" xml:space="preserve"><value>Key</value></data>
+  <data name="Scene3DWorkbenchFillLight" xml:space="preserve"><value>Fill</value></data>
+  <data name="Scene3DWorkbenchRimLight" xml:space="preserve"><value>Rim</value></data>
+  <data name="Scene3DWorkbenchPointLight" xml:space="preserve"><value>Point</value></data>
+  <data name="Scene3DWorkbenchWarmth" xml:space="preserve"><value>Warmth</value></data>
+  <data name="Scene3DWorkbenchResetLighting" xml:space="preserve"><value>Reset lighting</value></data>
+  <data name="Scene3DWorkbenchBackground" xml:space="preserve"><value>Background image</value></data>
+  <data name="Scene3DWorkbenchBackgroundHelp" xml:space="preserve"><value>Choose a background image. Changes are saved and synchronized with web output.</value></data>
+  <data name="Scene3DWorkbenchChooseBackground" xml:space="preserve"><value>Choose background image</value></data>
+  <data name="Scene3DWorkbenchClear" xml:space="preserve"><value>Clear</value></data>
+  <data name="Scene3DWorkbenchGuide" xml:space="preserve"><value>Automatic game camera</value></data>
+  <data name="Scene3DWorkbenchGuideHelp" xml:space="preserve"><value>Character picks trigger the matching camera move (SineInOut, 10000 ms by default). Idle scenes cycle randomly. Manual control suspends automatic moves; after 5 seconds idle, a preset restarts. Automatic switching stops from area selection onward. After changing scenes, adjust and apply a preset to resume.</value></data>
+  <data name="Scene3DWorkbenchSceneChanged" xml:space="preserve"><value>Scene changed. Adjust a preset below and click Apply to enable automatic camera moves again.</value></data>
+  <data name="Scene3DWorkbenchSwitchingPaused" xml:space="preserve"><value>Automatic switching paused (area selection or later)</value></data>
+  <data name="Scene3DWorkbenchManualControl" xml:space="preserve"><value>Manual control; presets resume from the start after inactivity</value></data>
+  <data name="Scene3DWorkbenchEnableGuide" xml:space="preserve"><value>Enable game camera guide</value></data>
+  <data name="Scene3DWorkbenchIdleCycle" xml:space="preserve"><value>Cycle random moves while idle</value></data>
+  <data name="Scene3DWorkbenchIdleInterval" xml:space="preserve"><value>Idle interval (ms)</value></data>
+  <data name="Scene3DWorkbenchPickDuration" xml:space="preserve"><value>Pick camera duration (ms)</value></data>
+  <data name="Scene3DWorkbenchIdleDuration" xml:space="preserve"><value>Random camera duration (ms)</value></data>
+  <data name="Scene3DWorkbenchRecoveryDelay" xml:space="preserve"><value>Manual recovery delay (ms)</value></data>
+  <data name="Scene3DWorkbenchPresetHelp" xml:space="preserve"><value>Edit each preset's start and end keyframes (X/Y/Z, yaw, pitch, FOV), then click Apply.</value></data>
+  <data name="Scene3DWorkbenchPresetEditHelp" xml:space="preserve"><value>Move with WASD/QE, drag left to turn and right to pan. Parameters update live. Automatic camera moves pause during editing. Click the same edit button to stop, or Apply to save and finish.</value></data>
+  <data name="Scene3DWorkbenchPickPresets" xml:space="preserve"><value>Pick presets (survivors 1–4 / hunter)</value></data>
+  <data name="Scene3DWorkbenchApply" xml:space="preserve"><value>Apply</value></data>
+  <data name="Scene3DWorkbenchEditStart" xml:space="preserve"><value>Edit start (WASD/QE/mouse)</value></data>
+  <data name="Scene3DWorkbenchEditEnd" xml:space="preserve"><value>Edit end</value></data>
+  <data name="Scene3DWorkbenchStartFields" xml:space="preserve"><value>Start: X / Y / Z / yaw / pitch / FOV</value></data>
+  <data name="Scene3DWorkbenchEndFields" xml:space="preserve"><value>End: X / Y / Z / yaw / pitch / FOV</value></data>
+  <data name="Scene3DWorkbenchIdleMoves" xml:space="preserve"><value>Idle random moves</value></data>
+  <data name="Scene3DImageFilter" xml:space="preserve"><value>Images (*.png;*.jpg;*.jpeg;*.bmp;*.webp)|*.png;*.jpg;*.jpeg;*.bmp;*.webp|All files (*.*)|*.*</value></data>
+  <data name="Scene3DChooseSky" xml:space="preserve"><value>Choose background image</value></data>
+  <data name="Scene3DSkyError" xml:space="preserve"><value>Could not set background image: {0}</value></data>
+  <data name="Scene3DErrorTitle" xml:space="preserve"><value>Error</value></data>
+  <data name="Scene3DSelectSlotFirst" xml:space="preserve"><value>Select a character slot first.</value></data>
+  <data name="Scene3DCharacterImportTitle" xml:space="preserve"><value>Import character model</value></data>
+  <data name="Scene3DCharacterFilter" xml:space="preserve"><value>3D models (*.gltf;*.glb)|*.gltf;*.glb|glTF 2.0 (*.gltf)|*.gltf|GLB (*.glb)|*.glb|All files (*.*)|*.*</value></data>
+  <data name="Scene3DCharacterLoadError" xml:space="preserve"><value>Model load failed: {0}</value></data>
+  <data name="Scene3DWebPreviewRatio" xml:space="preserve"><value>Preview pixel ratio limit (0.25–2)</value></data>
+  <data name="Scene3DWebOutputRatio" xml:space="preserve"><value>Output pixel ratio limit (0.25–2)</value></data>
+</root>

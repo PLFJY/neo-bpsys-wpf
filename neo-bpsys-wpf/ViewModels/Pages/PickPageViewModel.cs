@@ -197,7 +197,7 @@ public partial class PickPageViewModel : ViewModelBase
             PreviewImage = ThisPlayer.Character?.HeaderImage;
             PublishPickSurvivorSelected(Index);
 
-            // 保留 pvg 的 3D 场景选角消息联动。
+            // 保留 3D 场景选角消息联动。
             if (ThisPlayer.Character != null)
             {
                 WeakReferenceMessenger.Default.Send(new BpCharacterSelectedMessage(
@@ -295,7 +295,7 @@ public partial class PickPageViewModel : ViewModelBase
             await _characterSelectionService1.SelectHunterAsync(SelectedChara, true, _settingsHostService.Settings.IsRecordGlobalBan);
             PreviewImage = SharedDataService.CurrentGame.HunPlayer.Character?.HeaderImage;
 
-            // 保留 pvg 的 3D 场景监管者选角消息联动。
+            // 保留 3D 场景监管者选角消息联动。
             var hunChara = SharedDataService.CurrentGame.HunPlayer.Character;
             if (hunChara != null)
             {

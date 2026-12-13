@@ -40,6 +40,36 @@ public partial class Settings : ObservableObjectBase
     /// </summary>
     public bool IsClassicMode { get; set; } = false;
 
+    /// <summary>是否启用 3D 工作台及对局联动；无需预先安装角色资源。</summary>
+    public bool IsScene3DEnabled { get; set; }
+
+    /// <summary>独立 3D Web Host 的回环监听端口。</summary>
+    public int Scene3DPort { get; set; } = 19528;
+
+    /// <summary>Web 输出是否使用透明背景。</summary>
+    public bool Scene3DTransparentBackground { get; set; }
+
+    /// <summary>工作台预览目标帧率。</summary>
+    public int Scene3DPreviewFps { get; set; } = 30;
+
+    /// <summary>OBS 输出目标帧率。</summary>
+    public int Scene3DOutputFps { get; set; } = 60;
+
+    /// <summary>预览渲染像素倍率上限（0.25 至 2）。</summary>
+    public double Scene3DPreviewPixelRatio { get; set; } = 1;
+
+    /// <summary>输出渲染像素倍率上限（0.25 至 2）。</summary>
+    public double Scene3DOutputPixelRatio { get; set; } = 2;
+
+    /// <summary>当前托管 GLB 场景文件名；空值表示程序化默认场景。</summary>
+    public string? Scene3DSceneFile { get; set; }
+
+    /// <summary>当前导入场景的原始名称。</summary>
+    public string? Scene3DSceneName { get; set; }
+
+    /// <summary>保留旧配置中的简化选项；Three.js 后端直接加载原始 GLB，不应用 CPU 简化。</summary>
+    public bool Scene3DSimplifyScene { get; set; }
+
     /// <summary>
     /// 是否将 <c>.bpui</c> 布局包文件关联到本应用。
     /// </summary>

@@ -1,4 +1,6 @@
-extern alias host;
+﻿extern alias host;
+
+using neo_bpsys_wpf.Core.Services.Runtime;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -245,7 +247,7 @@ public sealed class WebRendererInfrastructureTest
     {
         using var service = new WebRendererSidecarService(
             new WebRendererLaunchOptions("127.0.0.1", 19527, true, null),
-            new WebRendererRuntimeDetector(),
+            new AspNetCoreRuntimeDetector(),
             new WebRendererPlugin(),
             Mock.Of<ISnackbarService>(),
             Mock.Of<ILogger<WebRendererSidecarService>>());

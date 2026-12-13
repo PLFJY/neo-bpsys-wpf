@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -252,8 +252,6 @@
   <data name="ResumeDownload" xml:space="preserve">
     <value>ダウンロードを再開</value>
   </data>
-  <data name="Scene3DReplaceModel" xml:space="preserve"><value>シーンモデルを置換</value></data>
-  <data name="Scene3DRestoreDefaultModel" xml:space="preserve"><value>デフォルトシーンに戻す</value></data>
   <data name="Scene3DShowModel" xml:space="preserve"><value>シーンモデルを表示</value></data>
   <data name="Scene3DCameraInputHelp" xml:space="preserve"><value>左ドラッグ：視点回転 · 右/中ドラッグ：平行移動 · ホイール：前後移動 · ビューポート上で WASD 移動 / Q/E 昇降 / Shift 加速</value></data>
   <data name="Scene3DMovementSpeed" xml:space="preserve"><value>移動速度</value></data>
@@ -271,6 +269,6 @@
   <data name="Scene3DCharacterLineup" xml:space="preserve"><value>キャラ編成（生存者4＋ハンター1）</value></data>
   <data name="Scene3DCharacterFollowHint" xml:space="preserve"><value>BP で選択されたキャラを対応スロットへ自動で読み込みます。手動選択は一時的で、次回の BP 選択で上書きされます。</value></data>
   <data name="Scene3DAutoFollowBp" xml:space="preserve"><value>BP に自動追従</value></data>
-  <data name="Scene3DImportCharacter" xml:space="preserve"><value>選択スロットへ GLTF/OBJ をインポート</value></data>
+  <data name="Scene3DImportCharacter" xml:space="preserve"><value>選択スロットへ glTF/GLB をインポート</value></data>
   <data name="Scene3DClearSlot" xml:space="preserve"><value>クリア</value></data>
 </root>

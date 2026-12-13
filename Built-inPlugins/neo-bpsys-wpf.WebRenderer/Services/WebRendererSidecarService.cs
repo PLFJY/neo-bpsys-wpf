@@ -1,3 +1,4 @@
+﻿using neo_bpsys_wpf.Core.Services.Runtime;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -24,7 +25,7 @@ public sealed class WebRendererSidecarService : IHostedService, IDisposable, IRe
 {
     private static readonly TimeSpan BootstrapAckTimeout = TimeSpan.FromSeconds(30);
     private WebRendererLaunchOptions _options;
-    private readonly WebRendererRuntimeDetector _runtimeDetector;
+    private readonly AspNetCoreRuntimeDetector _runtimeDetector;
     private readonly WebRendererPlugin _plugin;
     private readonly ILogger<WebRendererSidecarService> _logger;
     private readonly WebRendererBootstrapBuilder? _bootstrapBuilder;
@@ -39,7 +40,7 @@ public sealed class WebRendererSidecarService : IHostedService, IDisposable, IRe
     private Process? _process;
     private Task? _acceptLoop;
     private CancellationTokenSource? _acceptCancellation;
-    private WebRendererSidecarJob? _sidecarJob;
+    private WebHostProcessJob? _sidecarJob;
     private Channel<WebRendererOutbound>? _outbound;
     private CancellationTokenSource? _sessionCancellation;
     private TaskCompletionSource<WebRendererBootstrapApplied>? _bootstrapAck;
@@ -86,7 +87,7 @@ public sealed class WebRendererSidecarService : IHostedService, IDisposable, IRe
     public bool HasBootstrapSnapshot { get { lock (_gate) return _confirmedSnapshot is not null; } }
 
     /// <summary>初始化 sidecar 服务。</summary>
-    public WebRendererSidecarService(WebRendererLaunchOptions options, WebRendererRuntimeDetector runtimeDetector,
+    public WebRendererSidecarService(WebRendererLaunchOptions options, AspNetCoreRuntimeDetector runtimeDetector,
         WebRendererPlugin plugin, ISnackbarService snackbarService, ILogger<WebRendererSidecarService> logger,
         WebRendererBootstrapBuilder? bootstrapBuilder = null, WebRendererRuntimeStatePublisher? runtimePublisher = null,
         IWebTransitionGateway? transitionGateway = null, WebRendererLifecycleOperationCoordinator? lifecycleCoordinator = null,
@@ -146,7 +147,7 @@ public sealed class WebRendererSidecarService : IHostedService, IDisposable, IRe
         CancellationTokenSource? session;
         CancellationTokenSource? accept;
         Process? process;
-        WebRendererSidecarJob? job;
+        WebHostProcessJob? job;
         Task? acceptLoop;
         lock (_gate)
         {
@@ -515,7 +516,7 @@ public sealed class WebRendererSidecarService : IHostedService, IDisposable, IRe
     {
         if (_manualStopped || _stopping.IsCancellationRequested) return;
         CancellationTokenSource? accept = null;
-        WebRendererSidecarJob? job = null;
+        WebHostProcessJob? job = null;
         Process? process = null;
         lock (_gate)
         {
@@ -547,9 +548,9 @@ public sealed class WebRendererSidecarService : IHostedService, IDisposable, IRe
     }
     private static bool IsPortAvailable(string address, int port) { if (!IPAddress.TryParse(address, out var ip)) return false; try { using var listener = new TcpListener(ip, port); listener.Start(); return true; } catch (SocketException) { return false; } }
     /// <inheritdoc />
-    private WebRendererSidecarJob? CreateSidecarJob()
+    private WebHostProcessJob? CreateSidecarJob()
     {
-        try { return new WebRendererSidecarJob(); }
+        try { return new WebHostProcessJob(); }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or System.ComponentModel.Win32Exception)
         {
             _logger.LogWarning(ex, "Web Renderer Job Object is unavailable; parent-PID monitor is active as fallback.");

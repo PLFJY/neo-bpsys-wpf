@@ -25,6 +25,7 @@
       <Platform Solution="*|x64" Project="x64" />
     </Project>
   </Folder>
+  <Project Path="neo-bpsys-wpf.Scene3D.Host/neo-bpsys-wpf.Scene3D.Host.csproj" />
   <Project Path="neo-bpsys-wpf.Core/neo-bpsys-wpf.Core.csproj">
     <Platform Solution="*|x64" Project="x64" />
   </Project>

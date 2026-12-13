@@ -1,4 +1,6 @@
-extern alias host;
+﻿extern alias host;
+
+using neo_bpsys_wpf.Core.Services.Runtime;
 
 using System;
 using System.Linq;
@@ -51,7 +53,7 @@ public sealed class WebRendererSecurityPolicyTest
     [InlineData(".10.0.10", false)]
     public void RuntimeVersionMustBeSafeFileNameComponent(string version, bool expected)
     {
-        Assert.Equal(expected, WebRendererRuntimeSetupService.IsSafeVersionComponent(version));
+        Assert.Equal(expected, AspNetCoreRuntimeSetupService.IsSafeVersionComponent(version));
     }
 
     /// <summary>installer 只允许官方 HTTPS 主机，拒绝伪装域名与 http 地址。</summary>
@@ -64,7 +66,7 @@ public sealed class WebRendererSecurityPolicyTest
     [InlineData("file:///C:/x.exe", false)]
     public void InstallerUriMustUseTrustedOfficialHost(string url, bool expected)
     {
-        Assert.Equal(expected, WebRendererRuntimeSetupService.TryGetTrustedInstallerUri(url, out _));
+        Assert.Equal(expected, AspNetCoreRuntimeSetupService.TryGetTrustedInstallerUri(url, out _));
     }
 
     /// <summary>installer 路径必须仍位于临时下载目录内。</summary>
@@ -73,11 +75,11 @@ public sealed class WebRendererSecurityPolicyTest
     {
         var downloadDirectory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "neo-bpsys-wpf_WebRenderer");
 
-        Assert.True(WebRendererRuntimeSetupService.IsUnderDirectory(
+        Assert.True(AspNetCoreRuntimeSetupService.IsUnderDirectory(
             System.IO.Path.Combine(downloadDirectory, "aspnetcore-runtime-10.0.10-win-x64.exe"), downloadDirectory));
-        Assert.False(WebRendererRuntimeSetupService.IsUnderDirectory(
+        Assert.False(AspNetCoreRuntimeSetupService.IsUnderDirectory(
             System.IO.Path.Combine(downloadDirectory, "..", "evil.exe"), downloadDirectory));
-        Assert.False(WebRendererRuntimeSetupService.IsUnderDirectory(
+        Assert.False(AspNetCoreRuntimeSetupService.IsUnderDirectory(
             System.IO.Path.Combine(downloadDirectory, "sub", "..", "..", "evil.exe"), downloadDirectory));
     }
 
@@ -85,9 +87,9 @@ public sealed class WebRendererSecurityPolicyTest
     [Fact]
     public void RuntimeFallbackProvidesOfficialSha512()
     {
-        var release = new WebRendererRuntimeReleaseFeed(Microsoft.Extensions.Logging.Abstractions.NullLogger<WebRendererRuntimeReleaseFeed>.Instance).GetFallback();
+        var release = new AspNetCoreRuntimeReleaseFeed(Microsoft.Extensions.Logging.Abstractions.NullLogger<AspNetCoreRuntimeReleaseFeed>.Instance).GetFallback();
 
-        Assert.Equal(WebRendererRuntimeReleaseFeed.KnownFallbackVersion, release.Version);
+        Assert.Equal(AspNetCoreRuntimeReleaseFeed.KnownFallbackVersion, release.Version);
         Assert.NotNull(release.Sha512);
         Assert.Equal(128, release.Sha512!.Length);
         Assert.True(release.Sha512.All(Uri.IsHexDigit));

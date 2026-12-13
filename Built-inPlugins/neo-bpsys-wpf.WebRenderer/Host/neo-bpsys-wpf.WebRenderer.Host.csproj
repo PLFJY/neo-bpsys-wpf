@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>neo_bpsys_wpf.WebRenderer.Host</RootNamespace>
@@ -8,6 +8,7 @@
     <SelfContained>false</SelfContained>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\..\..\Shared\WebHosting\StaticClientVerifier.cs" Link="StaticClientVerifier.Shared.cs" />
     <Compile Include="..\Protocol\WebRendererIpcMessage.cs" Link="Protocol\WebRendererIpcMessage.cs" />
     <WebRendererClientSource Include="..\Web\src\**\*;..\Web\scripts\**\*;..\Web\vite.config.ts;..\Web\tsconfig.json;..\Web\index.html" />
   </ItemGroup>

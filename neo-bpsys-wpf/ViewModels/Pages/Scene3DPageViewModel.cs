@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Media.Media3D;
 using neo_bpsys_wpf.Core.Enums;
+using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Models.Scene3D;
 using neo_bpsys_wpf.Services.Scene3D;
 
@@ -19,19 +20,18 @@ namespace neo_bpsys_wpf.ViewModels.Pages;
 /// <para>保留原有公共接口（场景预设、角色选择 / 变换、运镜时间轴、出场动画），
 /// 确保 <c>Scene3DPage.xaml</c> 与 <c>Scene3DPage.xaml.cs</c> 的绑定与事件订阅不被破坏。</para>
 /// </summary>
-public class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
+public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
 {
     private readonly Scene3DCameraService? _camera;
     private readonly Scene3DContentService? _sceneContent;
-    private readonly Scene3DModelPackageService? _modelPackages;
+    private readonly ISettingsHostService? _settings;
+    private readonly CharacterModelCatalog? _catalog;
     private readonly Scene3DCharacterService? _characters;
     private readonly Scene3DLightingService? _lighting;
     private readonly Scene3DSkyService? _sky;
     private readonly Scene3DGuideCameraService? _guide;
-    private readonly Scene3DOutputWindowService? _outputWindow;
     private bool _disposed;
     private bool _isDragging;
-    private bool _isImportingModelPackage;
 
     // 角色模型状态
     private string _objFilePath = "";
@@ -70,7 +70,6 @@ public class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
     private string? _selectedSavedPath;
 
     // 输出窗口
-    private bool _isOutputWindowOpen;
 
     // 灯光设置
     private double _lightAmbient = 1;
@@ -101,22 +100,26 @@ public class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
     public Scene3DPageViewModel(
         Scene3DCameraService camera,
         Scene3DContentService sceneContent,
-        Scene3DModelPackageService modelPackages,
+        ISettingsHostService settings,
+        CharacterModelCatalog catalog,
         Scene3DCharacterService characters,
         Scene3DLightingService lighting,
         Scene3DSkyService sky,
         Scene3DGuideCameraService guide,
-        Scene3DOutputWindowService outputWindow)
+        Scene3DCharacterDownloadService modelDownloader)
         : this()
     {
         _camera = camera;
         _sceneContent = sceneContent;
-        _modelPackages = modelPackages;
+        _settings = settings;
+        _catalog = catalog;
+        settings.LanguageSettingChanged += OnSceneLanguageChanged;
+        sceneContent.SceneChanged += OnSceneSelectionChanged;
+        _modelDownloader = modelDownloader;
         _characters = characters;
         _lighting = lighting;
         _sky = sky;
         _guide = guide;
-        _outputWindow = outputWindow;
         _playbackSpeed = camera.CurrentSpeed;
         _isLooping = camera.Timeline.Loop;
 
@@ -130,7 +133,7 @@ public class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
 
         if (_sky != null) _sky.Changed += OnSkyChanged;
 
-        foreach (var c in CharacterModelCatalog.Instance.All) AvailableCharacters.Add(c);
+        foreach (var c in catalog.All) AvailableCharacters.Add(c);
         foreach (var state in characters.Slots) CharacterSlots.Add(new CharacterSlotViewModel(characters, state));
 
         SelectedSlot = CharacterSlots.FirstOrDefault();
@@ -163,82 +166,68 @@ public class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>对局引导运镜服务（选角 / 等待时自动运镜的开关与播放时机设置）。</summary>
     public Scene3DGuideCameraService? GuideCamera => _guide;
 
-    /// <summary>是否启用 3D 场景功能；启用和模型安装均完成后才加载场景。</summary>
+    /// <summary>是否启用 3D；默认地面和相机不依赖任何角色资源。</summary>
     public bool IsScene3DEnabled
     {
-        get => _modelPackages?.IsEnabled ?? true;
+        get => _settings?.Settings.IsScene3DEnabled ?? true;
         set
         {
-            if (_modelPackages == null || _modelPackages.IsEnabled == value) return;
-            _modelPackages.SetEnabled(value);
-            ReloadInstalledModels();
+            if (_settings == null || IsScene3DEnabled == value) return;
+            _settings.Settings.IsScene3DEnabled = value;
+            if (!value) { _characters?.ClearAll(); }
+            else _characters?.RefreshFromBp();
             _guide?.RefreshFeatureState();
+            _ = SaveFeatureSettingAsync();
             RefreshScene3DSetupState();
         }
     }
 
-    public bool IsModelPackageInstalled => _modelPackages?.IsInstalled ?? false;
-    public bool IsScene3DReady => _modelPackages?.IsReady ?? true;
-    public bool ShowScene3DSetup => _modelPackages != null && !_modelPackages.IsReady;
-    public bool IsImportingModelPackage => _isImportingModelPackage;
-    public string ModelPackageInstallPath => Scene3DModelPackageService.InstallRoot;
-
-    public string Scene3DSetupMessage
+    private async Task SaveFeatureSettingAsync()
     {
-        get
+        try { await _settings!.SaveConfigAsync(); }
+        catch (Exception ex)
         {
-            if (_isImportingModelPackage) return "正在校验并安装模型包，请稍候……";
-            if (!IsScene3DEnabled && !IsModelPackageInstalled)
-                return "首次使用需要启用 3D 场景功能，并导入独立的模型安装包（.pvg3d）。";
-            if (!IsScene3DEnabled) return "模型包已安装，请启用 3D 场景功能。";
-            return "3D 场景功能已启用，请导入模型安装包后开始使用。";
+            _modelDownloadStatus = string.Format(ModelText("Scene3DSettingsError"), ex.Message);
+            OnPropertyChanged(nameof(ModelDownloadStatus));
         }
     }
 
-    /// <summary>导入模型包并刷新默认场景、角色目录和当前 BP 阵容。</summary>
-    public async Task ImportModelPackageAsync(string packagePath)
+    /// <summary>整个模块只由功能开关门控。</summary>
+    public bool IsScene3DReady => IsScene3DEnabled;
+    /// <summary>当前场景名称。</summary>
+    public string CurrentSceneName => _sceneContent?.SceneName ?? ModelText("Scene3DDefaultScene");
+    /// <summary>持久化场景恢复失败时显示的错误。</summary>
+    public string SceneRestoreError => _sceneContent?.RestoreError is { } error
+        ? string.Format(ModelText("Scene3DSceneRestoreError"), error) : "";
+
+    private void OnSceneLanguageChanged(object? sender, neo_bpsys_wpf.Core.Events.LanguageChangedEventArgs e)
     {
-        if (_modelPackages == null || _isImportingModelPackage) return;
-        _isImportingModelPackage = true;
-        RefreshScene3DSetupState();
-        try
-        {
-            await _modelPackages.ImportAsync(packagePath);
-            ReloadInstalledModels();
-            _guide?.RefreshFeatureState();
-        }
-        finally
-        {
-            _isImportingModelPackage = false;
-            RefreshScene3DSetupState();
-        }
+        _ = _catalog?.All;
+        OnPropertyChanged(nameof(CurrentSceneName));
+        OnPropertyChanged(nameof(SceneRestoreError));
+        RefreshModelDownloadState();
     }
 
-    private void ReloadInstalledModels()
+    private void OnSceneSelectionChanged(object? sender, EventArgs e)
     {
-        CharacterModelCatalog.Instance.Reload();
+        OnPropertyChanged(nameof(CurrentSceneName));
+        OnPropertyChanged(nameof(SceneRestoreError));
+    }
+
+    private void ReloadCharacterModels()
+    {
         AvailableCharacters.Clear();
-        foreach (var character in CharacterModelCatalog.Instance.All)
-            AvailableCharacters.Add(character);
-
-        if (_modelPackages?.IsReady != true)
-        {
-            _sceneContent?.RestoreDefault();
-            _outputWindow?.Hide();
-            return;
-        }
-        _sceneContent?.RestoreDefault();
-        _characters?.RefreshFromBp();
+        if (_catalog != null)
+            foreach (var character in _catalog.All) AvailableCharacters.Add(character);
+        _characters?.ReloadCatalogModels();
+        OnPropertyChanged(nameof(ModelCountText));
     }
 
     private void RefreshScene3DSetupState()
     {
         OnPropertyChanged(nameof(IsScene3DEnabled));
-        OnPropertyChanged(nameof(IsModelPackageInstalled));
         OnPropertyChanged(nameof(IsScene3DReady));
-        OnPropertyChanged(nameof(ShowScene3DSetup));
-        OnPropertyChanged(nameof(IsImportingModelPackage));
-        OnPropertyChanged(nameof(Scene3DSetupMessage));
+        OnPropertyChanged(nameof(CanDownloadModels));
     }
 
     // ======== 事件（code-behind 订阅，保持原接口） ========
@@ -272,11 +261,11 @@ public class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
 
     private void BuildScenePresets()
     {
-        ScenePresets.Add(new ScenePreset("正面全景", 0, 5, -16, 0, 0, 1));
-        ScenePresets.Add(new ScenePreset("左侧 45°", -12, 5, -12, 1, 0, 1));
-        ScenePresets.Add(new ScenePreset("右侧 45°", 12, 5, -12, -1, 0, 1));
-        ScenePresets.Add(new ScenePreset("舞台俯视角", 0, 14, -2, 0, -1, 0));
-        ScenePresets.Add(new ScenePreset("观众视角", 0, 4, -20, 0, 0, 1));
+        ScenePresets.Add(new ScenePreset(ModelText("Scene3DViewFront"), 1.5, 3, -13, 0, -0.15, 1));
+        ScenePresets.Add(new ScenePreset(ModelText("Scene3DViewLeft"), -9, 4, -10, 1, -0.25, 1));
+        ScenePresets.Add(new ScenePreset(ModelText("Scene3DViewRight"), 11, 4, -10, -1, -0.25, 1));
+        ScenePresets.Add(new ScenePreset(ModelText("Scene3DViewAbove"), 1.5, 14, -4, 0, -1, 0.3));
+        ScenePresets.Add(new ScenePreset(ModelText("Scene3DViewWide"), 1.5, 4, -18, 0, -0.15, 1));
         if (ScenePresets.Count > 0) SelectedScene = ScenePresets[0];
     }
 
@@ -436,17 +425,13 @@ public class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
         RefreshSlotProperties();
     }
 
-    /// <summary>用外部导入的网格及原始材质填充选中槽位。</summary>
-    /// <param name="parts">已解析的网格及材质。</param>
-    /// <param name="displayName">显示名（通常是文件名）。</param>
+    /// <summary>导入用户选择的 glTF / GLB 角色模型。</summary>
     /// <param name="path">模型文件路径。</param>
-    public void ImportIntoSelectedSlot(
-        IReadOnlyList<Scene3DCharacterPart> parts,
-        string displayName,
-        string path)
+    /// <returns>导入任务。</returns>
+    public async Task ImportIntoSelectedSlotAsync(string path)
     {
         if (_characters == null || _selectedSlot == null) return;
-        _characters.SetCustomMeshes(_selectedSlot.Slot, parts, displayName);
+        await _characters.ImportModelAsync(_selectedSlot.Slot, path);
         ObjFilePath = path;
         RefreshSlotProperties();
     }
@@ -880,62 +865,6 @@ public class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
         foreach (var p in _camera.ListSavedPaths()) SavedPaths.Add(p);
     }
 
-    // ======== 前台输出窗口（新） ========
-
-    /// <summary>3D 前台输出窗口是否已打开。</summary>
-    public bool IsOutputWindowOpen
-    {
-        get => _isOutputWindowOpen;
-        set { _isOutputWindowOpen = value; OnPropertyChanged(); OnPropertyChanged(nameof(OutputWindowButtonLabel)); }
-    }
-
-    /// <summary>输出窗口开关按钮文本。</summary>
-    public string OutputWindowButtonLabel => IsOutputWindowOpen ? "关闭 3D 输出窗口" : "打开 3D 输出窗口";
-
-    /// <summary>切换 3D 输出窗口显示（独立无边框窗口，不随页面切换销毁）。</summary>
-    public void ToggleOutputWindow()
-    {
-        if (_outputWindow == null) return;
-        _outputWindow.Toggle();
-        IsOutputWindowOpen = _outputWindow.IsOpen;
-    }
-
-    private double _outputWindowWidth = 960;
-    private double _outputWindowHeight = 540;
-
-    /// <summary>3D 输出窗口宽度，可无极调节，实时生效。</summary>
-    public double OutputWindowWidth
-    {
-        get => _outputWindowWidth;
-        set
-        {
-            if (Math.Abs(_outputWindowWidth - value) < 0.5) return;
-            _outputWindowWidth = value;
-            OnPropertyChanged();
-            _outputWindow?.SetSize(_outputWindowWidth, _outputWindowHeight);
-        }
-    }
-
-    /// <summary>3D 输出窗口高度，可无极调节，实时生效。</summary>
-    public double OutputWindowHeight
-    {
-        get => _outputWindowHeight;
-        set
-        {
-            if (Math.Abs(_outputWindowHeight - value) < 0.5) return;
-            _outputWindowHeight = value;
-            OnPropertyChanged();
-            _outputWindow?.SetSize(_outputWindowWidth, _outputWindowHeight);
-        }
-    }
-
-    /// <summary>从输出窗口宿主同步真实的显示状态（页面加载时调用）。</summary>
-    public void RefreshOutputWindowState()
-    {
-        if (_outputWindow == null) return;
-        IsOutputWindowOpen = _outputWindow.IsOpen;
-    }
-
     // ======== 服务事件处理 ========
 
     private void OnCameraStateChanged(object? sender, CameraState state)
@@ -1004,6 +933,9 @@ public class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        if (_settings != null) _settings.LanguageSettingChanged -= OnSceneLanguageChanged;
+        if (_sceneContent != null) _sceneContent.SceneChanged -= OnSceneSelectionChanged;
+        _modelDownloadCancellation?.Cancel();
         if (_camera != null)
         {
             _camera.CameraStateChanged -= OnCameraStateChanged;

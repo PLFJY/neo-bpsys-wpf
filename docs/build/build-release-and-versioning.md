@@ -24,6 +24,8 @@ dotnet publish ".\neo-bpsys-wpf\neo-bpsys-wpf.csproj" -c Release -o ".\build\neo
 
 ## WebRenderer 前端构建
 
+3D 工作台的独立 Host 位于 `neo-bpsys-wpf.Scene3D.Host`。主项目 Build/Publish 会构建它并复制到 `Scene3DHost`，包括 `wwwroot` 及本地解码器。Web 客户端使用 pnpm frozen lockfile 构建；`Scene3DSkipWebBuild=true` 仅允许 Debug 复用已有产物，正式发布禁止跳过。运行时不捆绑 ASP.NET Core Runtime 或 Chromium，用户通过页面按需安装系统运行时。`build.ps1` 在打包前检查 Host、入口 HTML、JS 和解码器是否齐全。
+
 WebRenderer 插件的前端由 Host sidecar 的 MSBuild target 调用 `pnpm` 构建（`pnpm install --frozen-lockfile` + `pnpm run build`），构建机需要 pnpm + Node.js。
 
 普通 Debug Build 在 pnpm 不可用或前端失败时警告并省略整个 WebRenderer 插件。Release、Beta、Preview Build 以及默认 Publish 必须具备完整前端与 sidecar 产物，否则失败。

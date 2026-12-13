@@ -176,7 +176,8 @@ Invoke-External -FilePath "dotnet" -Arguments @(
     "--self-contained", $SelfContained,
     "/p:SmartBpModuleVersion=$SmartBpModuleVersion",
     "/p:RequireWebRenderer=true",
-    "/p:WebRendererSkipWebBuild=false"
+    "/p:WebRendererSkipWebBuild=false",
+    "/p:Scene3DSkipWebBuild=false"
 ) -ErrorMessage "dotnet publish failed"
 
 # Validate build artifact exists (required by Inno Setup script)
@@ -197,6 +198,15 @@ foreach ($requiredFile in @("neo-bpsys-wpf.WebRenderer.dll", "manifest.yml", "Ho
 }
 if (-not (Get-ChildItem -LiteralPath (Join-Path $WebRendererOutput "Host\wwwroot\assets") -Filter *.js -Recurse -File -ErrorAction SilentlyContinue)) {
     throw "Required Web Renderer JavaScript assets are missing."
+}
+$Scene3DOutput = Join-Path $BuildPath "Scene3DHost"
+foreach ($requiredFile in @("neo-bpsys-wpf.Scene3D.Host.dll", "neo-bpsys-wpf.Scene3D.Host.runtimeconfig.json", "wwwroot\index.html", "wwwroot\decoders\draco\draco_decoder.wasm", "wwwroot\decoders\basis\basis_transcoder.wasm")) {
+    if (-not (Test-Path -LiteralPath (Join-Path $Scene3DOutput $requiredFile) -PathType Leaf)) {
+        throw "Required Scene3D artifact missing: $requiredFile"
+    }
+}
+if (-not (Get-ChildItem -LiteralPath (Join-Path $Scene3DOutput "wwwroot\assets") -Filter *.js -Recurse -File -ErrorAction SilentlyContinue)) {
+    throw "Required Scene3D JavaScript assets are missing."
 }
 $ReleaseTag = (Get-Item -LiteralPath $MainExe).VersionInfo.ProductVersion.Trim()
 if ([string]::IsNullOrWhiteSpace($ReleaseTag)) {

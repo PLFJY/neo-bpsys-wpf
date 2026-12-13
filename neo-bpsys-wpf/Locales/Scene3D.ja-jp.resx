@@ -1,0 +1,235 @@
+﻿<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms</value>
+  </resheader>
+  <data name="Scene3DSetupTitle" xml:space="preserve">
+    <value>3D リソース</value>
+  </data>
+  <data name="Scene3DEnableFeature" xml:space="preserve">
+    <value>3D 機能を有効にする</value>
+  </data>
+  <data name="Scene3DCharacters" xml:space="preserve">
+    <value>キャラクターモデル</value>
+  </data>
+  <data name="Scene3DDownloadModels" xml:space="preserve">
+    <value>モデルをダウンロード</value>
+  </data>
+  <data name="Scene3DUpdateModels" xml:space="preserve">
+    <value>モデルを更新</value>
+  </data>
+  <data name="Scene3DRetryModels" xml:space="preserve">
+    <value>失敗したモデルを再試行</value>
+  </data>
+  <data name="Scene3DCancelDownload" xml:space="preserve">
+    <value>ダウンロードをキャンセル</value>
+  </data>
+  <data name="Scene3DModelCount" xml:space="preserve">
+    <value>ダウンロード済み {0} / {1} キャラクター</value>
+  </data>
+  <data name="Scene3DPreparingDownload" xml:space="preserve">
+    <value>キャラクターリソースを確認中…</value>
+  </data>
+  <data name="Scene3DDownloadFileProgress" xml:space="preserve">
+    <value>{0}/{1} · {2} · 現在のファイル {3:F1} MiB ({4:F1} MiB/s)</value>
+  </data>
+  <data name="Scene3DDownloadCountProgress" xml:space="preserve">
+    <value>{0}/{1} · {2}</value>
+  </data>
+  <data name="Scene3DDownloadCompleted" xml:space="preserve">
+    <value>モデルを更新しました。オフラインで使用できます。</value>
+  </data>
+  <data name="Scene3DDownloadCancelled" xml:space="preserve">
+    <value>キャンセルしました。完了済みのキャラクターは使用できます。</value>
+  </data>
+  <data name="Scene3DDownloadFailed" xml:space="preserve">
+    <value>ダウンロードに失敗しました。再試行できます。完了済みのキャラクターは使用できます。</value>
+  </data>
+  <data name="Scene3DDownloadPartialFailure" xml:space="preserve">
+    <value>{0} キャラクターのダウンロードに失敗しました。他のモデルは保存済みです。再試行してください。</value>
+  </data>
+  <data name="Scene3DDownloadError" xml:space="preserve">
+    <value>モデルのダウンロードに失敗しました：{0}</value>
+  </data>
+  <data name="Scene3DModelMissing" xml:space="preserve">
+    <value>このキャラクターモデルは未ダウンロードです。</value>
+  </data>
+  <data name="Scene3DModelLoadFailed" xml:space="preserve">
+    <value>モデルを読み込めませんでした。モデルを更新して再試行してください。</value>
+  </data>
+  <data name="Scene3DScene" xml:space="preserve">
+    <value>シーン</value>
+  </data>
+  <data name="Scene3DDefaultScene" xml:space="preserve">
+    <value>デフォルトシーン</value>
+  </data>
+  <data name="Scene3DImportScene" xml:space="preserve">
+    <value>シーンをインポート（GLB）</value>
+  </data>
+  <data name="Scene3DRestoreScene" xml:space="preserve">
+    <value>デフォルトシーンに戻す</value>
+  </data>
+  <data name="Scene3DMoreScenes" xml:space="preserve">
+    <value>シーンを入手</value>
+  </data>
+  <data name="Scene3DSceneTutorial" xml:space="preserve">
+    <value>シーンのインポートガイド</value>
+  </data>
+  <data name="Scene3DSceneFilter" xml:space="preserve">
+    <value>GLB シーン (*.glb)|*.glb</value>
+  </data>
+  <data name="Scene3DSimplifyPrompt" xml:space="preserve">
+    <value>三角形 {0:N0}、頂点 {1:N0}、マテリアル部品 {2} 個が含まれています。
+
+パフォーマンス向上のため約20万ポリゴンを目標に簡略化しますか？</value>
+  </data>
+  <data name="Scene3DSceneImportError" xml:space="preserve">
+    <value>シーンを読み込めませんでした。以前のシーンは保持されます：{0}</value>
+  </data>
+  <data name="Scene3DSceneRestoreError" xml:space="preserve">
+    <value>保存済みのシーンを復元できないため、デフォルトの地面を表示しています：{0}</value>
+  </data>
+  <data name="Scene3DSettingsError" xml:space="preserve">
+    <value>設定を保存できませんでした：{0}</value>
+  </data>
+  <data name="Scene3DLinkError" xml:space="preserve">
+    <value>リンクを開けませんでした：{0}</value>
+  </data>
+  <data name="Scene3DCalibrationHint" xml:space="preserve">
+    <value>5つのスロットの位置・回転・スケールを調整してください。ダウンロード済みの場合はサンプルキャラクターが表示されます。未ダウンロードの場合は座標を設定できます。その後カメラワークを再設定してください。</value>
+  </data>
+  <data name="Scene3DFinishCalibration" xml:space="preserve">
+    <value>調整を完了</value>
+  </data>
+  <data name="Scene3DRecalibrate" xml:space="preserve">
+    <value>キャラクターの位置を再調整</value>
+  </data>
+  <data name="Scene3DHunterSlot" xml:space="preserve">
+    <value>ハンター</value>
+  </data>
+  <data name="Scene3DSurvivorSlot" xml:space="preserve">
+    <value>サバイバー {0}</value>
+  </data>
+  <data name="Scene3DCameraViews" xml:space="preserve">
+    <value>カメラプリセット</value>
+  </data>
+  <data name="Scene3DViewFront" xml:space="preserve">
+    <value>正面</value>
+  </data>
+  <data name="Scene3DViewLeft" xml:space="preserve">
+    <value>左側</value>
+  </data>
+  <data name="Scene3DViewRight" xml:space="preserve">
+    <value>右側</value>
+  </data>
+  <data name="Scene3DViewAbove" xml:space="preserve">
+    <value>俯瞰</value>
+  </data>
+  <data name="Scene3DViewWide" xml:space="preserve">
+    <value>全景</value>
+  </data>
+  <data name="Scene3DWebRetry" xml:space="preserve"><value>再検出 / 再試行</value></data>
+  <data name="Scene3DWebInstallRuntime" xml:space="preserve"><value>ASP.NET Core Runtime をインストール</value></data>
+  <data name="Scene3DWebRuntimePage" xml:space="preserve"><value>ランタイムのダウンロード</value></data>
+  <data name="Scene3DWebPause" xml:space="preserve"><value>一時停止</value></data>
+  <data name="Scene3DWebResume" xml:space="preserve"><value>再開</value></data>
+  <data name="Scene3DWebOpen" xml:space="preserve"><value>出力をブラウザーで開く</value></data>
+  <data name="Scene3DWebCopy" xml:space="preserve"><value>OBS ブラウザソースの URL をコピー</value></data>
+  <data name="Scene3DWebDisabled" xml:space="preserve"><value>3D を有効にするとワークベンチが表示されます。</value></data>
+  <data name="Scene3DWebRuntimeMissing" xml:space="preserve"><value>3D 出力には ASP.NET Core Runtime 10 (x64) が必要です。インストール後に再検出してください。</value></data>
+  <data name="Scene3DWebViewMissing" xml:space="preserve"><value>WebView2 Runtime がありません。Microsoft 公式ページからインストールしてください。</value></data>
+  <data name="Scene3DWebStarting" xml:space="preserve"><value>3D Web 出力を起動中…</value></data>
+  <data name="Scene3DWebRestart" xml:space="preserve"><value>ランタイムのインストールが完了しました。タイトルバーから再起動してください。</value></data>
+  <data name="Scene3DWebInstalling" xml:space="preserve"><value>ランタイムをセットアップ中…</value></data>
+  <data name="Scene3DWebSettings" xml:space="preserve"><value>Web 出力設定</value></data>
+  <data name="Scene3DWebTransparent" xml:space="preserve"><value>透明な背景</value></data>
+  <data name="Scene3DWebPort" xml:space="preserve"><value>ポート（1024–65535、出力の再起動後に適用）</value></data>
+  <data name="Scene3DWebPreviewFps" xml:space="preserve"><value>プレビュー FPS（1–120）</value></data>
+  <data name="Scene3DWebOutputFps" xml:space="preserve"><value>出力 FPS（1–120）</value></data>
+  <data name="Scene3DWebRestartHost" xml:space="preserve"><value>Web 出力を再起動</value></data>
+  <data name="Scene3DWorkbenchPosition" xml:space="preserve"><value>選択スロットの位置</value></data>
+  <data name="Scene3DWorkbenchRotation" xml:space="preserve"><value>回転</value></data>
+  <data name="Scene3DWorkbenchScale" xml:space="preserve"><value>拡大率</value></data>
+  <data name="Scene3DWorkbenchResetSlot" xml:space="preserve"><value>選択スロットをリセット</value></data>
+  <data name="Scene3DWorkbenchSmartBp" xml:space="preserve"><value>SmartBP 連動</value></data>
+  <data name="Scene3DWorkbenchCameraOutput" xml:space="preserve"><value>カメラと Web 出力</value></data>
+  <data name="Scene3DWorkbenchCameraOutputHelp" xml:space="preserve"><value>マウス、WASD、タイムラインのカメラ変更を OBS ブラウザソースに同期します。</value></data>
+  <data name="Scene3DWorkbenchShots" xml:space="preserve"><value>カメラショット</value></data>
+  <data name="Scene3DWorkbenchShotsHelp" xml:space="preserve"><value>現在のカメラをショットとして保存します。切り替えると移動、回転、ズームを再生します。</value></data>
+  <data name="Scene3DWorkbenchCaptureShot" xml:space="preserve"><value>現在のカメラを記録</value></data>
+  <data name="Scene3DWorkbenchActivateShot" xml:space="preserve"><value>ショットを再生</value></data>
+  <data name="Scene3DWorkbenchStop" xml:space="preserve"><value>停止</value></data>
+  <data name="Scene3DWorkbenchDelete" xml:space="preserve"><value>削除</value></data>
+  <data name="Scene3DWorkbenchName" xml:space="preserve"><value>名前</value></data>
+  <data name="Scene3DWorkbenchTrigger" xml:space="preserve"><value>トリガーアクション</value></data>
+  <data name="Scene3DWorkbenchTriggerHelp" xml:space="preserve"><value>対戦ガイドが指定のアクションに達すると再生します。None は自動トリガーを無効にします。</value></data>
+  <data name="Scene3DWorkbenchStartCamera" xml:space="preserve"><value>開始カメラ</value></data>
+  <data name="Scene3DWorkbenchFov" xml:space="preserve"><value>視野角</value></data>
+  <data name="Scene3DWorkbenchUseCurrentCamera" xml:space="preserve"><value>現在のカメラを使用</value></data>
+  <data name="Scene3DWorkbenchEnableKeyframes" xml:space="preserve"><value>キーフレームを有効化（カメラ移動・回転後に追加）</value></data>
+  <data name="Scene3DWorkbenchKeyframePrefix" xml:space="preserve"><value>キーフレーム </value></data>
+  <data name="Scene3DWorkbenchAdd" xml:space="preserve"><value>追加</value></data>
+  <data name="Scene3DWorkbenchPositionPrefix" xml:space="preserve"><value>位置 </value></data>
+  <data name="Scene3DWorkbenchFacingPrefix" xml:space="preserve"><value>向き </value></data>
+  <data name="Scene3DWorkbenchFovPrefix" xml:space="preserve"><value>視野角 </value></data>
+  <data name="Scene3DWorkbenchEasing" xml:space="preserve"><value>イージング</value></data>
+  <data name="Scene3DWorkbenchTransition" xml:space="preserve"><value>遷移 (ms)</value></data>
+  <data name="Scene3DWorkbenchEffects" xml:space="preserve"><value>カメラ効果（併用可能）</value></data>
+  <data name="Scene3DWorkbenchAnimation" xml:space="preserve"><value>アニメーション</value></data>
+  <data name="Scene3DWorkbenchDuration" xml:space="preserve"><value>時間</value></data>
+  <data name="Scene3DWorkbenchAmplitude" xml:space="preserve"><value>振幅</value></data>
+  <data name="Scene3DWorkbenchLoop" xml:space="preserve"><value>ループ</value></data>
+  <data name="Scene3DWorkbenchSaveShot" xml:space="preserve"><value>ショット設定を保存</value></data>
+  <data name="Scene3DWorkbenchLighting" xml:space="preserve"><value>照明</value></data>
+  <data name="Scene3DWorkbenchLightingHelp" xml:space="preserve"><value>照明の強度と色温度を調整します。変更は保存され、Web 出力に同期されます。</value></data>
+  <data name="Scene3DWorkbenchAmbient" xml:space="preserve"><value>環境光</value></data>
+  <data name="Scene3DWorkbenchKeyLight" xml:space="preserve"><value>主光源</value></data>
+  <data name="Scene3DWorkbenchFillLight" xml:space="preserve"><value>補助光</value></data>
+  <data name="Scene3DWorkbenchRimLight" xml:space="preserve"><value>輪郭光</value></data>
+  <data name="Scene3DWorkbenchPointLight" xml:space="preserve"><value>点光源</value></data>
+  <data name="Scene3DWorkbenchWarmth" xml:space="preserve"><value>色温度</value></data>
+  <data name="Scene3DWorkbenchResetLighting" xml:space="preserve"><value>照明をリセット</value></data>
+  <data name="Scene3DWorkbenchBackground" xml:space="preserve"><value>背景画像</value></data>
+  <data name="Scene3DWorkbenchBackgroundHelp" xml:space="preserve"><value>背景画像を選択します。変更は保存され、Web 出力に同期されます。</value></data>
+  <data name="Scene3DWorkbenchChooseBackground" xml:space="preserve"><value>背景画像を選択</value></data>
+  <data name="Scene3DWorkbenchClear" xml:space="preserve"><value>クリア</value></data>
+  <data name="Scene3DWorkbenchGuide" xml:space="preserve"><value>対戦ガイドカメラ</value></data>
+  <data name="Scene3DWorkbenchGuideHelp" xml:space="preserve"><value>キャラクター選択に応じてカメラを移動します（SineInOut、既定 10000 ms）。待機中はランダム再生します。手動操作後 5 秒間操作がなければプリセットを最初から再開します。エリア選択以降は自動切り替えを停止します。シーン変更後はプリセットを調整・適用して再開してください。</value></data>
+  <data name="Scene3DWorkbenchSceneChanged" xml:space="preserve"><value>シーンが変更されました。下のプリセットを調整して「適用」を押すと、自動カメラ移動を再開します。</value></data>
+  <data name="Scene3DWorkbenchSwitchingPaused" xml:space="preserve"><value>自動切り替えを停止中（エリア選択以降）</value></data>
+  <data name="Scene3DWorkbenchManualControl" xml:space="preserve"><value>手動操作中。操作がなければプリセットを最初から再開します。</value></data>
+  <data name="Scene3DWorkbenchEnableGuide" xml:space="preserve"><value>対戦ガイドカメラを有効化</value></data>
+  <data name="Scene3DWorkbenchIdleCycle" xml:space="preserve"><value>待機中にランダム再生</value></data>
+  <data name="Scene3DWorkbenchIdleInterval" xml:space="preserve"><value>待機間隔 (ms)</value></data>
+  <data name="Scene3DWorkbenchPickDuration" xml:space="preserve"><value>選択時の移動時間 (ms)</value></data>
+  <data name="Scene3DWorkbenchIdleDuration" xml:space="preserve"><value>ランダム移動時間 (ms)</value></data>
+  <data name="Scene3DWorkbenchRecoveryDelay" xml:space="preserve"><value>手動操作後の復帰時間 (ms)</value></data>
+  <data name="Scene3DWorkbenchPresetHelp" xml:space="preserve"><value>各プリセットの開始・終了キーフレーム（X/Y/Z、ヨー、ピッチ、視野角）を編集して適用してください。</value></data>
+  <data name="Scene3DWorkbenchPresetEditHelp" xml:space="preserve"><value>WASD/QE で移動、左ドラッグで回転、右ドラッグで平行移動します。編集中は自動移動を停止します。同じ編集ボタンで終了するか、「適用」で保存して終了します。</value></data>
+  <data name="Scene3DWorkbenchPickPresets" xml:space="preserve"><value>選択時プリセット（サバイバー 1–4 / ハンター）</value></data>
+  <data name="Scene3DWorkbenchApply" xml:space="preserve"><value>適用</value></data>
+  <data name="Scene3DWorkbenchEditStart" xml:space="preserve"><value>開始点を編集（WASD/QE/マウス）</value></data>
+  <data name="Scene3DWorkbenchEditEnd" xml:space="preserve"><value>終了点を編集</value></data>
+  <data name="Scene3DWorkbenchStartFields" xml:space="preserve"><value>開始：X / Y / Z / ヨー / ピッチ / 視野角</value></data>
+  <data name="Scene3DWorkbenchEndFields" xml:space="preserve"><value>終了：X / Y / Z / ヨー / ピッチ / 視野角</value></data>
+  <data name="Scene3DWorkbenchIdleMoves" xml:space="preserve"><value>待機中のランダム移動</value></data>
+  <data name="Scene3DImageFilter" xml:space="preserve"><value>画像 (*.png;*.jpg;*.jpeg;*.bmp;*.webp)|*.png;*.jpg;*.jpeg;*.bmp;*.webp|すべてのファイル (*.*)|*.*</value></data>
+  <data name="Scene3DChooseSky" xml:space="preserve"><value>背景画像を選択</value></data>
+  <data name="Scene3DSkyError" xml:space="preserve"><value>背景画像を設定できません：{0}</value></data>
+  <data name="Scene3DErrorTitle" xml:space="preserve"><value>エラー</value></data>
+  <data name="Scene3DSelectSlotFirst" xml:space="preserve"><value>先にキャラクタースロットを選択してください。</value></data>
+  <data name="Scene3DCharacterImportTitle" xml:space="preserve"><value>キャラクターモデルをインポート</value></data>
+  <data name="Scene3DCharacterFilter" xml:space="preserve"><value>3D モデル (*.gltf;*.glb)|*.gltf;*.glb|glTF 2.0 (*.gltf)|*.gltf|GLB (*.glb)|*.glb|すべてのファイル (*.*)|*.*</value></data>
+  <data name="Scene3DCharacterLoadError" xml:space="preserve"><value>モデルの読み込みに失敗しました：{0}</value></data>
+  <data name="Scene3DWebPreviewRatio" xml:space="preserve"><value>プレビューのピクセル倍率上限（0.25–2）</value></data>
+  <data name="Scene3DWebOutputRatio" xml:space="preserve"><value>出力のピクセル倍率上限（0.25–2）</value></data>
+</root>

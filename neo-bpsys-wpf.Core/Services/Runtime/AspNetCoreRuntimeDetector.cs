@@ -1,18 +1,18 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 
-namespace neo_bpsys_wpf.WebRenderer.Services;
+namespace neo_bpsys_wpf.Core.Services.Runtime;
 
 /// <summary>
 /// 检测可供 framework-dependent sidecar 使用的 x64 ASP.NET Core Runtime。
 /// </summary>
-public sealed class WebRendererRuntimeDetector
+public sealed class AspNetCoreRuntimeDetector
 {
     /// <summary>
     /// 查找包含 ASP.NET Core 10 shared framework 的 x64 dotnet 主机。
     /// </summary>
     /// <returns>检测结果。</returns>
-    public async Task<WebRendererRuntimeDetectionResult> DetectAsync()
+    public async Task<AspNetCoreRuntimeDetectionResult> DetectAsync()
     {
         var candidates = new[]
         {
@@ -56,4 +56,4 @@ public sealed class WebRendererRuntimeDetector
 /// <param name="DotnetPath">可用的 x64 dotnet.exe 路径。</param>
 /// <param name="IsAvailable">是否已找到需要的 runtime。</param>
 /// <param name="ErrorMessage">检测失败说明。</param>
-public sealed record WebRendererRuntimeDetectionResult(string? DotnetPath, bool IsAvailable, string? ErrorMessage);
+public sealed record AspNetCoreRuntimeDetectionResult(string? DotnetPath, bool IsAvailable, string? ErrorMessage);

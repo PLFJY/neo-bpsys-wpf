@@ -36,7 +36,7 @@ public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
     private readonly Scene3DCharacterService _characters;
     private readonly Scene3DContentService _sceneContent;
     private readonly IGameGuidanceService _guidance;
-    private readonly Scene3DModelPackageService _modelPackages;
+    private readonly ISettingsHostService _settings;
     private readonly ISmartBpLivePhaseProvider? _phaseProvider;
     private readonly Dispatcher _dispatcher;
 
@@ -85,14 +85,14 @@ public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
         Scene3DCharacterService characters,
         Scene3DContentService sceneContent,
         IGameGuidanceService guidance,
-        Scene3DModelPackageService modelPackages,
+        ISettingsHostService settings,
         ISmartBpLivePhaseProvider? phaseProvider = null)
     {
         _camera = camera;
         _characters = characters;
         _sceneContent = sceneContent;
         _guidance = guidance;
-        _modelPackages = modelPackages;
+        _settings = settings;
         _phaseProvider = phaseProvider;
         _dispatcher = Dispatcher.CurrentDispatcher;
 
@@ -278,7 +278,7 @@ public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
         ? string.Empty
         : $"正在编辑：{_directEditClip.Label} · {(_directEditStart ? "起点" : "终点")}";
 
-    private bool CanAutoPlay => _modelPackages.IsReady && _enabled && !_disabledByScene && !_autoSwitchingPaused && !_userTakenOver && _directEditClip == null;
+    private bool CanAutoPlay => _settings.Settings.IsScene3DEnabled && _enabled && !_disabledByScene && !_autoSwitchingPaused && !_userTakenOver && _directEditClip == null;
 
     /// <summary>功能开关或模型包状态变化后，重新计算自动运镜状态。</summary>
     public void RefreshFeatureState()
@@ -306,7 +306,7 @@ public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
             // 启动宽限期：忽略进入页面时的批量加载。
             if (DateTime.UtcNow < _startupGraceUntil) return;
             if (string.IsNullOrEmpty(name) || name == prev) return;
-            if (!_modelPackages.IsReady || !_enabled || _disabledByScene || _autoSwitchingPaused || _directEditClip != null) return;
+            if (!_settings.Settings.IsScene3DEnabled || !_enabled || _disabledByScene || _autoSwitchingPaused || _directEditClip != null) return;
             if (!TryGetPickClip(slot, out var clip)) return;
 
             // 选角事件是引导动作：清除接管状态并从预设起点播放。
@@ -739,27 +739,16 @@ public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
                               double ex, double ey, double ez, double eyaw, double ep, double ef)
             => new(sx, sy, sz, syaw, sp, sf, ex, ey, ez, eyaw, ep, ef);
 
-        var pick = new List<GuideClipDto>
-        {
-            D(-4.28, 3.15, -11.14, -73.2, 2.9, 45.0,  -1.04, 3.15, -10.95, -88.3, 6.9, 45.0),
-            D(-3.36, 3.15, -9.7,   -91.0, -0.9, 45.0, -1.05, 3.15, -9.78,  -95.0, 6.7, 45.0),
-            D(-4.88, 3.19, -7.95,  -89.5, 21.4, 45.0, -1.33, 2.42, -8.02,  -95.4, -3.8, 45.0),
-            D(-3.55, 4.4,  -9.49,  -139.6, -0.7, 45.0, -1.94, 3.07, -6.49, -95.2, 3.7, 45.0),
-            D(-0.31, 4.69, -8.88,  -89.1, -18.9, 45.0, 1.68, 4.06, -8.38,  -87.5, -5.6, 45.0),
-        };
+        // 四名求生者 x=-3,-1,1,3；监管者 x=6，均站在 y=0、z=0。
+        var pick = new List<GuideClipDto>();
+        foreach (var x in new[] { -3d, -1d, 1d, 3d, 6d })
+            pick.Add(D(x - 0.6, 1.4, -4.2, -172, 6, 45,
+                       x + 0.3, 1.2, -3.4, 175, 4, 45));
         var idle = new List<GuideClipDto>
         {
-            D(-4.28, 3.15, -11.14, -73.2, 2.9, 45.0,  -1.04, 3.15, -10.95, -88.3, 6.9, 45.0),
-            D(-3.36, 3.15, -9.7,   -91.0, -0.9, 45.0, -1.05, 3.15, -9.78,  -95.0, 6.7, 45.0),
-            D(-4.88, 3.19, -7.95,  -89.5, 21.4, 45.0, -1.33, 2.42, -8.02,  -95.4, -3.8, 45.0),
-            D(-3.55, 4.4,  -9.49,  -139.6, -0.7, 45.0, -1.94, 3.07, -6.49, -95.2, 3.7, 45.0),
-            D(-0.31, 4.69, -8.88,  -89.1, -18.9, 45.0, 1.68, 4.06, -8.38,  -87.5, -5.6, 45.0),
-            D(-7.61, 2.26, -8.3,   -89.3, -9.2, 45.0, -5.49, 4.11, -8.51,  -90.2, 2.7, 45.0),
-            D(-3.52, 3.33, -8.49,  -88.9, -9.7, 45.0,  1.69, 4.61, -8.56,  -88.9, -0.7, 45.0),
-            D(-1.39, 2.69, -11.08, -88.9, -0.7, 45.0, -1.94, 2.69, -7.69,  -106.3, 0.9, 45.0),
-            D( 1.17, 6.48, -3.46,   15.0, 25.2, 45.0, -3.5,  5.59, -5.06,  -64.7, 21.1, 45.0),
-            D(-5.87, 5.59, -8.3,   -47.3,  4.6, 45.0, -4.29, 4.84, -8.32,  -88.7, 13.3, 45.0),
-            D(-4.29, 4.84, -8.32,  -87.2, -1.9, 45.0,  3.49, 4.84, -8.35,  -87.2, -1.9, 45.0),
+            D(1.5, 3, -13, 180, 9, 55, 1.5, 2.6, -11, 180, 8, 55),
+            D(-5, 3, -9, -145, 10, 55, -3, 2.5, -8, -150, 8, 55),
+            D(8, 3, -10, 150, 10, 55, 7, 2.5, -9, 150, 8, 55)
         };
         return new GuideCameraConfig
         {

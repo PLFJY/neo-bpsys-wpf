@@ -1,8 +1,8 @@
-using System.Net.Http;
+﻿using System.Net.Http;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 
-namespace neo_bpsys_wpf.WebRenderer.Services;
+namespace neo_bpsys_wpf.Core.Services.Runtime;
 
 /// <summary>
 /// 表示从官方 release metadata 解析出的 ASP.NET Core Runtime 下载信息。
@@ -10,12 +10,12 @@ namespace neo_bpsys_wpf.WebRenderer.Services;
 /// <param name="Version">语义化版本号，例如 "10.0.10"。</param>
 /// <param name="DownloadUrl">win-x64 installer 的直链 URL。</param>
 /// <param name="Sha512">官方提供的 SHA-512 校验值；若 release metadata 未提供则为 <c>null</c>。</param>
-public sealed record WebRendererRuntimeReleaseInfo(string Version, string DownloadUrl, string? Sha512);
+public sealed record AspNetCoreRuntimeReleaseInfo(string Version, string DownloadUrl, string? Sha512);
 
 /// <summary>
 /// 查询 Microsoft 官方 release metadata，解析最新 ASP.NET Core 10.0 x64 Runtime 的下载信息。
 /// </summary>
-public sealed class WebRendererRuntimeReleaseFeed
+public sealed class AspNetCoreRuntimeReleaseFeed
 {
     private const string ReleaseMetadataUrl = "https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json";
 
@@ -42,13 +42,13 @@ public sealed class WebRendererRuntimeReleaseFeed
         Timeout = TimeSpan.FromSeconds(30)
     };
 
-    private readonly ILogger<WebRendererRuntimeReleaseFeed> _logger;
+    private readonly ILogger<AspNetCoreRuntimeReleaseFeed> _logger;
 
     /// <summary>
-    /// 初始化 <see cref="WebRendererRuntimeReleaseFeed"/>。
+    /// 初始化 <see cref="AspNetCoreRuntimeReleaseFeed"/>。
     /// </summary>
     /// <param name="logger">日志记录器。</param>
-    public WebRendererRuntimeReleaseFeed(ILogger<WebRendererRuntimeReleaseFeed> logger)
+    public AspNetCoreRuntimeReleaseFeed(ILogger<AspNetCoreRuntimeReleaseFeed> logger)
     {
         _logger = logger;
     }
@@ -57,10 +57,10 @@ public sealed class WebRendererRuntimeReleaseFeed
     /// 获取 fallback 下载信息（不发起网络请求）。
     /// </summary>
     /// <returns>基于 <see cref="KnownFallbackVersion"/>、<see cref="KnownFallbackUrl"/> 与 <see cref="KnownFallbackSha512"/> 的下载信息。</returns>
-    public WebRendererRuntimeReleaseInfo GetFallback()
+    public AspNetCoreRuntimeReleaseInfo GetFallback()
     {
         _logger.LogWarning("Using fallback ASP.NET Core runtime release info: {Version}", KnownFallbackVersion);
-        return new WebRendererRuntimeReleaseInfo(KnownFallbackVersion, KnownFallbackUrl, KnownFallbackSha512);
+        return new AspNetCoreRuntimeReleaseInfo(KnownFallbackVersion, KnownFallbackUrl, KnownFallbackSha512);
     }
 
     /// <summary>
@@ -68,7 +68,7 @@ public sealed class WebRendererRuntimeReleaseFeed
     /// </summary>
     /// <param name="cancellationToken">取消令牌。</param>
     /// <returns>解析成功则返回下载信息；网络或解析失败则返回 <c>null</c>，由调用方 fallback。</returns>
-    public async Task<WebRendererRuntimeReleaseInfo?> FetchLatestAsync(CancellationToken cancellationToken)
+    public async Task<AspNetCoreRuntimeReleaseInfo?> FetchLatestAsync(CancellationToken cancellationToken)
     {
         try
         {
@@ -85,7 +85,7 @@ public sealed class WebRendererRuntimeReleaseFeed
         }
     }
 
-    private static WebRendererRuntimeReleaseInfo? TryParseLatest(JsonElement root)
+    private static AspNetCoreRuntimeReleaseInfo? TryParseLatest(JsonElement root)
     {
         if (!root.TryGetProperty("releases", out var releases) || releases.ValueKind != JsonValueKind.Array)
             return null;
@@ -129,7 +129,7 @@ public sealed class WebRendererRuntimeReleaseFeed
                         sha512 = hashStr;
                 }
 
-                return new WebRendererRuntimeReleaseInfo(version, downloadUrl, sha512);
+                return new AspNetCoreRuntimeReleaseInfo(version, downloadUrl, sha512);
             }
         }
 

@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -260,8 +260,6 @@
   <data name="ResumeDownload" xml:space="preserve">
     <value>继续下载</value>
   </data>
-  <data name="Scene3DReplaceModel" xml:space="preserve"><value>替换场景模型</value></data>
-  <data name="Scene3DRestoreDefaultModel" xml:space="preserve"><value>恢复默认场景</value></data>
   <data name="Scene3DShowModel" xml:space="preserve"><value>显示场景模型</value></data>
   <data name="Scene3DCameraInputHelp" xml:space="preserve"><value>左键拖动：视角转动 · 右键/中键拖动：平移取景 · 滚轮推拉 · 视口聚焦或悬停时 WASD 移动 / QE 升降 / Shift 加速</value></data>
   <data name="Scene3DMovementSpeed" xml:space="preserve"><value>移动速度</value></data>
@@ -279,6 +277,6 @@
   <data name="Scene3DCharacterLineup" xml:space="preserve"><value>角色阵容（4 求生 + 1 监管）</value></data>
   <data name="Scene3DCharacterFollowHint" xml:space="preserve"><value>BP 选出角色后自动加载到对应槽位；手动选择可临时调整，下一次 BP 选择会覆盖。</value></data>
   <data name="Scene3DAutoFollowBp" xml:space="preserve"><value>跟随 BP 自动显示角色</value></data>
-  <data name="Scene3DImportCharacter" xml:space="preserve"><value>导入 GLTF/OBJ 到选中槽位</value></data>
+  <data name="Scene3DImportCharacter" xml:space="preserve"><value>导入 glTF/GLB 到选中槽位</value></data>
   <data name="Scene3DClearSlot" xml:space="preserve"><value>清空</value></data>
 </root>

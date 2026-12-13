@@ -231,7 +231,7 @@ public class Scene3DCameraService : IDisposable
     {
         try
         {
-            var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "pvg_camera_debug.log");
+            var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "scene3d_camera_debug.log");
             System.IO.File.AppendAllText(path, $"{DateTime.Now:HH:mm:ss.fff} {message}{Environment.NewLine}");
         }
         catch

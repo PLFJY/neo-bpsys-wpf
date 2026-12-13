@@ -103,6 +103,28 @@ public class SettingsHostService : ISettingsHostService
         }
     }
 
+    /// <summary>先完整写入同目录临时文件，再原子替换主配置；失败由调用方处理。</summary>
+    /// <returns>配置提交完成的任务。</returns>
+    /// <exception cref="IOException">写入或替换失败，原有配置保留。</exception>
+    /// <exception cref="UnauthorizedAccessException">配置文件不可写或被独占锁定。</exception>
+    public async Task SaveConfigCheckedAsync()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_configFilePath)!);
+        var json = JsonSerializer.Serialize(Settings, _jsonSerializerOptions);
+        var appDataPath = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData).Replace(@"\", @"\\");
+        json = json.Replace(appDataPath, "%APPDATA%");
+        var temporary = _configFilePath + ".saving-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            await File.WriteAllTextAsync(temporary, json);
+            File.Move(temporary, _configFilePath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporary)) File.Delete(temporary);
+        }
+    }
+
     /// <summary>
     /// 加载设置
     /// </summary>

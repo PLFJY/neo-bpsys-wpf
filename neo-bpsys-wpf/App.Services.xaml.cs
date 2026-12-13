@@ -1,3 +1,4 @@
+﻿using neo_bpsys_wpf.Core.Services.Runtime;
 using System.Net.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -300,15 +301,19 @@ public partial class App
         services.AddFrontedV3LayoutWindow("BpOverviewWindow", isBuiltIn: true);
         services.AddFrontedV3LayoutWindow("MapV2Window", isBuiltIn: true);
 
-        // 3D 场景：功能/模型包管理 + 工作台与输出窗口共享状态
-        services.AddSingleton<Scene3DModelPackageService>();
+        // 3D 场景：角色下载、场景资源管理及工作台与输出窗口共享状态
+        services.AddAspNetCoreRuntime();
+        services.AddSingleton<Scene3DHostService>();
+        services.AddHostedService(sp => sp.GetRequiredService<Scene3DHostService>());
+        services.AddSingleton<Scene3DWebStateService>();
+        services.AddSingleton<CharacterModelCatalog>();
+        services.AddSingleton<Scene3DCharacterDownloadService>();
         services.AddSingleton<Scene3DContentService>();
         services.AddSingleton<Scene3DCameraService>();
         services.AddSingleton<Scene3DCharacterService>();
         services.AddSingleton<Scene3DLightingService>();
         services.AddSingleton<Scene3DSkyService>();
         services.AddSingleton<Scene3DGuideCameraService>();
-        services.AddSingleton<Scene3DOutputWindowService>();
 
         PluginService.InitializePlugins(context, services);
     }

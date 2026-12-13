@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "neo-bpsys-wpf.Scene3D.Host": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "applicationUrl": "https://localhost:64590;http://localhost:64591"
+    }
+  }
+}

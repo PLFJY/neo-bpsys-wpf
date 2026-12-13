@@ -1,9 +1,9 @@
-using Microsoft.Win32.SafeHandles;
+﻿using Microsoft.Win32.SafeHandles;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-namespace neo_bpsys_wpf.WebRenderer.Services;
+namespace neo_bpsys_wpf.Core.Services.Runtime;
 
 /// <summary>
 /// 将 sidecar 绑定到宿主进程生命周期的 Windows Job Object。
@@ -12,7 +12,7 @@ namespace neo_bpsys_wpf.WebRenderer.Services;
 /// Job 句柄由宿主持有。宿主正常退出、崩溃或被终止时，Windows 会关闭
 /// 该句柄并终止其中的全部 sidecar 进程，不依赖 WPF 的异步退出回调。
 /// </remarks>
-internal sealed class WebRendererSidecarJob : IDisposable
+public sealed class WebHostProcessJob : IDisposable
 {
     private const uint JobObjectLimitKillOnJobClose = 0x00002000;
     private const int JobObjectExtendedLimitInformationClass = 9;
@@ -20,11 +20,11 @@ internal sealed class WebRendererSidecarJob : IDisposable
 
     /// <summary>创建用于 sidecar 的 Job Object。</summary>
     /// <exception cref="Win32Exception">无法创建或配置 Job Object 时引发。</exception>
-    public WebRendererSidecarJob()
+    public WebHostProcessJob()
     {
         _handle = NativeMethods.CreateJobObject(IntPtr.Zero, null);
         if (_handle.IsInvalid)
-            throw new Win32Exception(Marshal.GetLastWin32Error(), "Unable to create Web Renderer sidecar job.");
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "Unable to create Web Host sidecar job.");
 
         var limits = new JobObjectExtendedLimitInformation
         {
@@ -41,7 +41,7 @@ internal sealed class WebRendererSidecarJob : IDisposable
         {
             var error = Marshal.GetLastWin32Error();
             _handle.Dispose();
-            throw new Win32Exception(error, "Unable to configure Web Renderer sidecar job.");
+            throw new Win32Exception(error, "Unable to configure Web Host sidecar job.");
         }
     }
 
@@ -52,7 +52,7 @@ internal sealed class WebRendererSidecarJob : IDisposable
     {
         ArgumentNullException.ThrowIfNull(process);
         if (!NativeMethods.AssignProcessToJobObject(_handle, process.Handle))
-            throw new Win32Exception(Marshal.GetLastWin32Error(), "Unable to assign Web Renderer sidecar to its job.");
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "Unable to assign Web Host sidecar to its job.");
     }
 
     /// <inheritdoc />

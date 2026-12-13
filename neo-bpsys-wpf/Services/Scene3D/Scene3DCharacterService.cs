@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -10,6 +10,7 @@ using System.Windows;
 using System.Windows.Media.Media3D;
 using System.Windows.Threading;
 using neo_bpsys_wpf.Core;
+using neo_bpsys_wpf.Helpers;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Enums;
 using neo_bpsys_wpf.Core.Models;
@@ -32,11 +33,6 @@ public enum Scene3DCharacterSlot
     /// <summary>监管者位。</summary>
     Hunter = 4
 }
-
-/// <summary>角色模型中的一个可渲染部件。</summary>
-/// <param name="Geometry">部件网格。</param>
-/// <param name="Material">模型原始材质；未定义时使用阵营占位材质。</param>
-public sealed record Scene3DCharacterPart(MeshGeometry3D Geometry, Material? Material);
 
 /// <summary>
 /// 单个角色槽位的当前状态（模型快照与场景变换）。
@@ -73,17 +69,26 @@ public sealed class Scene3DCharacterSlotState
     /// <summary>当前展示的角色名（职业名优先，其次中文名或文件名）。</summary>
     public string ModelName { get; internal set; } = "";
 
-    /// <summary>已加载并归一化的冻结网格及其原始材质；空集合表示该槽位未放置角色。</summary>
-    public IReadOnlyList<Scene3DCharacterPart> Parts { get; internal set; } = [];
+    /// <summary>由 Three.js 直接加载的托管模型文件；空值表示没有模型。</summary>
+    public string? ModelPath { get; internal set; }
 
-    /// <summary>待机动画运行时；模型没有蒙皮动画时为 <see langword="null"/>。</summary>
-    internal SkinnedCharacterRuntime? Skinned { get; set; }
+    /// <summary>角色模型切换世代，用于丢弃过期的异步导入。</summary>
+    internal long ModelGeneration { get; set; }
+
+    /// <summary>模型动画片段索引；默认播放模型的第一个片段。</summary>
+    public int AnimationClipIndex { get; internal set; }
+
+    /// <summary>动画播放起点，采用 UTC Unix 毫秒。</summary>
+    public long AnimationStartedAt { get; internal set; }
+
+    /// <summary>入场动效起点，采用 UTC Unix 毫秒，独立于待机动画。</summary>
+    public long EntranceStartedAt { get; internal set; }
 
     /// <summary>最近一次加载失败的原因；加载成功或清空后为空。</summary>
     public string Error { get; internal set; } = "";
 
     /// <summary>该槽位是否已放置角色。</summary>
-    public bool IsLoaded => Parts.Count > 0;
+    public bool IsLoaded => ModelPath != null;
 
     /// <summary>场景内水平偏移。</summary>
     public double OffsetX { get; internal set; }
@@ -114,14 +119,9 @@ public sealed class Scene3DCharacterService : IDisposable
     private const int SurvivorSlotCount = 4;
 
     private readonly ISharedDataService _sharedData;
+    private readonly CharacterModelCatalog _catalog;
+    private readonly ISettingsHostService _settings;
     private readonly Dictionary<Scene3DCharacterSlot, Scene3DCharacterSlotState> _slots = new();
-    private readonly Dictionary<string, LoadedCharacterModel> _modelCache =
-        new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<Scene3DCharacterSlot, int> _loadVersions = new();
-    private readonly Dictionary<Scene3DCharacterSlot, SkinnedCharacterRuntime> _runtimes = new();
-    private readonly object _cacheGate = new();
-    private readonly Stopwatch _poseClock = new();
-    private DispatcherTimer? _poseTimer;
     private DispatcherTimer? _calibrationSaveTimer;
     private Game? _subscribedGame;
     private bool _autoFollowBp = true;
@@ -131,9 +131,13 @@ public sealed class Scene3DCharacterService : IDisposable
 
     /// <summary>创建角色阵容服务并立即同步当前 BP 已选角色。</summary>
     /// <param name="sharedData">共享对局数据（全局 BP 选择来源）。</param>
-    public Scene3DCharacterService(ISharedDataService sharedData)
+    /// <param name="catalog">角色资源清单。</param>
+    /// <param name="settings">功能开关配置。</param>
+    public Scene3DCharacterService(ISharedDataService sharedData, CharacterModelCatalog catalog, ISettingsHostService settings)
     {
         _sharedData = sharedData;
+        _catalog = catalog;
+        _settings = settings;
 
         foreach (var slot in Enum.GetValues<Scene3DCharacterSlot>())
             _slots[slot] = CreateDefault(slot);
@@ -174,12 +178,6 @@ public sealed class Scene3DCharacterService : IDisposable
     /// <returns>槽位状态。</returns>
     public Scene3DCharacterSlotState GetSlot(Scene3DCharacterSlot slot) => _slots[slot];
 
-    /// <summary>按 BP 角色名查找可用角色条目。</summary>
-    /// <param name="name">BP 返回的角色名。</param>
-    /// <returns>匹配到的角色条目；不存在时返回 <see langword="null"/>。</returns>
-    public CharacterModelCatalog.CharacterEntry? FindEntry(string? name) =>
-        CharacterModelCatalog.Instance.TryGetEntry(name);
-
     /// <summary>
     /// 为指定槽位设置角色；传入 <see langword="null"/> 表示清空该槽位。
     /// </summary>
@@ -195,73 +193,48 @@ public sealed class Scene3DCharacterService : IDisposable
         }
 
         if (state.Entry != null &&
-            string.Equals(state.Entry.RoleDir, entry.RoleDir, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(state.Entry.CacheKey, entry.CacheKey, StringComparison.OrdinalIgnoreCase) &&
             state.IsLoaded)
         {
             return;
         }
 
-        var path = Path.Combine(CharacterModelCatalog.Instance.ModelsDir, entry.RoleDir, entry.GltfFile);
-        if (!File.Exists(path))
+        var path = entry.ModelPath;
+        if (!entry.IsDownloaded || !File.Exists(path))
         {
             ClearSlot(slot);
-            state.Error = $"找不到模型文件：{entry.GltfFile}";
+            state.Entry = entry;
+            state.Error = I18nHelper.GetLocalizedString(AppI18nDictionaries.Scene3D, "Scene3DModelMissing");
             RaiseModelChanged(slot);
             return;
         }
 
-        var version = NextVersion(slot);
-        DetachAnimation(slot);
-        _ = Task.Run(() => LoadModel(path))
-            .ContinueWith(task => RunOnUi(() =>
-            {
-                if (_disposed || GetVersion(slot) != version) return;
-
-                if (task.IsFaulted || task.Result.StaticParts.Count == 0)
-                {
-                    state.Entry = null;
-                    state.ModelName = "";
-                    state.Parts = [];
-                    state.Skinned = null;
-                    state.Error = $"模型解析失败：{Path.GetFileName(path)}";
-                }
-                else
-                {
-                    state.Entry = entry;
-                    state.ModelName = string.IsNullOrWhiteSpace(entry.Zhy) ? entry.CnName : entry.Zhy;
-                    state.Parts = task.Result.StaticParts;
-                    state.Skinned = SkinnedCharacterRuntime.TryCreate(task.Result.Skinned, entry.RoleDir);
-                    if (state.Skinned != null) AttachAnimation(slot, state.Skinned);
-                    state.ModelYawOffset = DetectFacingOffset(entry.RoleDir);
-                    state.Error = "";
-                }
-
-                RaiseModelChanged(slot);
-            }), TaskScheduler.Default);
+        state.ModelGeneration++;
+        state.AnimationStartedAt = state.EntranceStartedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        state.Entry = entry;
+        state.ModelPath = path;
+        state.ModelName = entry.DisplayName;
+        state.ModelYawOffset = DetectFacingOffset(entry.RoleDir);
+        state.Error = "";
+        RaiseModelChanged(slot);
     }
 
-    /// <summary>
-    /// 用外部导入的网格及材质填充指定槽位（手动导入 GLTF / OBJ）。
-    /// </summary>
+    /// <summary>托管用户选择的 glTF / GLB 及依赖并填充指定槽位。</summary>
     /// <param name="slot">目标槽位。</param>
-    /// <param name="parts">已解析的网格及材质。</param>
-    /// <param name="displayName">显示名（通常是文件名）。</param>
-    public void SetCustomMeshes(
-        Scene3DCharacterSlot slot,
-        IReadOnlyList<Scene3DCharacterPart> parts,
-        string displayName)
+    /// <param name="path">源文件路径。</param>
+    /// <returns>导入任务。</returns>
+    public async Task ImportModelAsync(Scene3DCharacterSlot slot, string path)
     {
+        var generation = ++_slots[slot].ModelGeneration;
+        var managed = await Scene3DModelFiles.ImportAsync(path, "ImportedCharacters", false);
         var state = _slots[slot];
-        NextVersion(slot);
-        DetachAnimation(slot);
-
-        var snapshot = NormalizeAndFreeze(parts);
+        if (_disposed || generation != state.ModelGeneration) return;
+        state.AnimationStartedAt = state.EntranceStartedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         state.Entry = null;
-        state.ModelName = displayName;
-        state.Parts = snapshot;
-        state.Skinned = null;
+        state.ModelPath = managed;
+        state.ModelName = Path.GetFileNameWithoutExtension(path);
         state.ModelYawOffset = 0;
-        state.Error = snapshot.Count == 0 ? "导入的模型中没有可渲染网格。" : "";
+        state.Error = "";
         RaiseModelChanged(slot);
     }
 
@@ -270,14 +243,20 @@ public sealed class Scene3DCharacterService : IDisposable
     public void ClearSlot(Scene3DCharacterSlot slot)
     {
         var state = _slots[slot];
-        NextVersion(slot);
-        DetachAnimation(slot);
+        state.ModelGeneration++;
         state.Entry = null;
         state.ModelName = "";
-        state.Parts = [];
-        state.Skinned = null;
+        state.ModelPath = null;
         state.Error = "";
         RaiseModelChanged(slot);
+    }
+
+    /// <summary>重播角色入场动效，保持待机动画的时间连续。</summary>
+    public void ReplayEntrance()
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        foreach (var state in _slots.Values) state.EntranceStartedAt = now;
+        RunOnUi(() => SlotTransformsChanged?.Invoke(this, EventArgs.Empty));
     }
 
     /// <summary>清空全部槽位。</summary>
@@ -377,8 +356,8 @@ public sealed class Scene3DCharacterService : IDisposable
         RunOnUi(() => CalibrationStateChanged?.Invoke(this, EventArgs.Empty));
     }
 
-    private static CharacterModelCatalog.CharacterEntry? FindEntryByRoleDir(string roleDir) =>
-        CharacterModelCatalog.Instance.All.FirstOrDefault(entry =>
+    private CharacterModelCatalog.CharacterEntry? FindEntryByRoleDir(string roleDir) =>
+        _catalog.All.FirstOrDefault(entry =>
             string.Equals(entry.RoleDir, roleDir, StringComparison.OrdinalIgnoreCase));
 
     private string CalibrationPath =>
@@ -469,21 +448,23 @@ public sealed class Scene3DCharacterService : IDisposable
         ApplyFromShared(Scene3DCharacterSlot.Hunter);
     }
 
+    /// <summary>资源更新后重新加载目录内角色；保留站位，手动模式保留选角，自动模式重新跟随 BP。</summary>
+    public void ReloadCatalogModels()
+    {
+        var selections = _slots.Values.Where(state => state.Entry != null)
+            .Select(state => (state.Slot, Entry: state.Entry!)).ToArray();
+        foreach (var selection in selections) ClearSlot(selection.Slot);
+        if (_autoFollowBp) { RefreshFromBp(); return; }
+        foreach (var selection in selections) SetCharacter(selection.Slot, selection.Entry);
+    }
+
     private void ApplyFromShared(Scene3DCharacterSlot slot)
     {
+        if (!_settings.Settings.IsScene3DEnabled) return;
         var game = _sharedData.CurrentGame;
-        string? name;
-        if (slot == Scene3DCharacterSlot.Hunter)
-        {
-            name = game.HunPlayer?.Character?.Name;
-        }
-        else
-        {
-            var index = (int)slot;
-            name = index < game.SurPlayerList.Count ? game.SurPlayerList[index].Character?.Name : null;
-        }
-
-        SetCharacter(slot, FindEntry(name));
+        var character = slot == Scene3DCharacterSlot.Hunter ? game.HunPlayer?.Character :
+            (int)slot < game.SurPlayerList.Count ? game.SurPlayerList[(int)slot].Character : null;
+        SetCharacter(slot, _catalog.Find(character));
     }
 
     private void OnCurrentGameChanged(object? sender, EventArgs e)
@@ -528,153 +509,6 @@ public sealed class Scene3DCharacterService : IDisposable
         }
     }
 
-    private LoadedCharacterModel LoadModel(string path)
-    {
-        lock (_cacheGate)
-        {
-            if (_modelCache.TryGetValue(path, out var cached)) return cached;
-        }
-
-        var parts = GltfParser.Load(path)
-            .Where(result => result.Geometry.Positions.Count > 0 && result.Geometry.TriangleIndices.Count > 0)
-            .Select(result => new Scene3DCharacterPart(result.Geometry, result.Material))
-            .ToList();
-
-        GltfSkinnedModelData? skinned = null;
-        try
-        {
-            skinned = GltfParser.LoadSkinnedModel(path);
-        }
-        catch (Exception)
-        {
-            skinned = null;
-        }
-
-        var loaded = new LoadedCharacterModel
-        {
-            StaticParts = NormalizeAndFreeze(parts),
-            Skinned = skinned
-        };
-        lock (_cacheGate) _modelCache[path] = loaded;
-        return loaded;
-    }
-
-    private void AttachAnimation(Scene3DCharacterSlot slot, SkinnedCharacterRuntime runtime)
-    {
-        _runtimes[slot] = runtime;
-        if (_poseTimer == null)
-        {
-            _poseTimer = new DispatcherTimer(DispatcherPriority.Render)
-            {
-                // 33ms ≈ 30fps：待机动画对帧率不敏感，降频可显著减轻 UI 线程负担，
-                // 避免拖慢同优先级的镜头关键帧/运镜定时器。
-                Interval = TimeSpan.FromMilliseconds(33)
-            };
-            _poseTimer.Tick += OnAnimationTick;
-        }
-
-        if (!_poseClock.IsRunning) _poseClock.Restart();
-        if (!_poseTimer.IsEnabled) _poseTimer.Start();
-    }
-
-    private void DetachAnimation(Scene3DCharacterSlot slot)
-    {
-        _runtimes.Remove(slot);
-        if (_runtimes.Count > 0) return;
-        _poseTimer?.Stop();
-        _poseClock.Stop();
-    }
-
-    private void OnAnimationTick(object? sender, EventArgs e)
-    {
-        if (_disposed) return;
-        var seconds = _poseClock.Elapsed.TotalSeconds;
-        foreach (var runtime in _runtimes.Values)
-            runtime.Update(seconds);
-    }
-
-    /// <summary>把网格统一缩放为 1.7 单位高、脚底落在 y=0，冻结后可在多个视口间共享。</summary>
-    private static IReadOnlyList<Scene3DCharacterPart> NormalizeAndFreeze(IReadOnlyList<Scene3DCharacterPart> parts)
-    {
-        if (parts.Count == 0) return [];
-
-        double minX = double.MaxValue, minY = double.MaxValue, minZ = double.MaxValue;
-        double maxX = double.MinValue, maxY = double.MinValue, maxZ = double.MinValue;
-        var vertexCount = 0;
-
-        foreach (var part in parts)
-        {
-            foreach (var point in part.Geometry.Positions)
-            {
-                minX = Math.Min(minX, point.X);
-                maxX = Math.Max(maxX, point.X);
-                minY = Math.Min(minY, point.Y);
-                maxY = Math.Max(maxY, point.Y);
-                minZ = Math.Min(minZ, point.Z);
-                maxZ = Math.Max(maxZ, point.Z);
-                vertexCount++;
-            }
-        }
-
-        if (vertexCount == 0) return [];
-
-        // 部分模型以 Z 轴为上方向（Blender 等导出），WPF 3D 为 Y 轴向上；
-        // 竖直方向落在 Z 轴时绕 X 轴旋转 -90°，让角色站直而不是躺倒。
-        var rotateUpAxis = (maxZ - minZ) > (maxY - minY) * 1.05;
-        if (rotateUpAxis)
-        {
-            var rotatedMinY = minZ;
-            var rotatedMaxY = maxZ;
-            var rotatedMinZ = -maxY;
-            var rotatedMaxZ = -minY;
-            minY = rotatedMinY;
-            maxY = rotatedMaxY;
-            minZ = rotatedMinZ;
-            maxZ = rotatedMaxZ;
-        }
-
-        var centerX = (minX + maxX) / 2;
-        var centerZ = (minZ + maxZ) / 2;
-        var height = maxY - minY;
-        var scale = height > 0 ? 1.7 / height : 1.0;
-
-        foreach (var part in parts)
-        {
-            var mesh = part.Geometry;
-            if (!mesh.IsFrozen)
-            {
-                var positions = mesh.Positions;
-                for (var i = 0; i < positions.Count; i++)
-                {
-                    var point = positions[i];
-                    var x = point.X;
-                    var y = rotateUpAxis ? point.Z : point.Y;
-                    var z = rotateUpAxis ? -point.Y : point.Z;
-                    positions[i] = new Point3D(
-                        (x - centerX) * scale,
-                        (y - minY) * scale,
-                        (z - centerZ) * scale);
-                }
-
-                if (rotateUpAxis && mesh.Normals.Count == positions.Count)
-                {
-                    var normals = mesh.Normals;
-                    for (var i = 0; i < normals.Count; i++)
-                    {
-                        var normal = normals[i];
-                        normals[i] = new Vector3D(normal.X, normal.Z, -normal.Y);
-                    }
-                }
-
-                mesh.Freeze();
-            }
-
-            if (part.Material is { IsFrozen: false } material) material.Freeze();
-        }
-
-        return parts.ToList().AsReadOnly();
-    }
-
     /// <summary>
     /// 需要额外翻转 180° 的角色目录：这些模型导出时原生面朝 +Z，
     /// 与默认「模型面朝 -Z + 槽位 Yaw 180°」的约定相反，直接摆放会背对机位。
@@ -692,35 +526,12 @@ public sealed class Scene3DCharacterService : IDisposable
 
     private static Scene3DCharacterSlotState CreateDefault(Scene3DCharacterSlot slot)
     {
-        // 默认站位：求生者沿 Z 轴等距排开（z 从 -11 到 -6，间距 5/3）；监管者固定在右侧。
-        return slot switch
-        {
-            Scene3DCharacterSlot.Survivor1 => new(slot, "求生者 1", 2.7, 1.9, -11, 90, 0.85),
-            Scene3DCharacterSlot.Survivor2 => new(slot, "求生者 2", 2.7, 1.9, -9.3333, 90, 0.85),
-            Scene3DCharacterSlot.Survivor3 => new(slot, "求生者 3", 2.7, 1.9, -7.6667, 90, 0.85),
-            Scene3DCharacterSlot.Survivor4 => new(slot, "求生者 4", 2.7, 1.9, -6, 90, 0.85),
-            _ => new(slot, "监管者", 8.4, 3.2, -8.5, 90, 1.62)
-        };
+        var label = slot == Scene3DCharacterSlot.Hunter
+            ? I18nHelper.GetLocalizedString(AppI18nDictionaries.Scene3D, "Scene3DHunterSlot")
+            : string.Format(I18nHelper.GetLocalizedString(AppI18nDictionaries.Scene3D, "Scene3DSurvivorSlot"), (int)slot + 1);
+        return new(slot, label, slot == Scene3DCharacterSlot.Hunter ? 6 : -3 + (int)slot * 2,
+            0, 0, 0, slot == Scene3DCharacterSlot.Hunter ? 1.35 : 1);
     }
-
-    /// <summary>一个模型的缓存内容：静态兜底网格与可选的蒙皮动画数据。</summary>
-    private sealed class LoadedCharacterModel
-    {
-        public IReadOnlyList<Scene3DCharacterPart> StaticParts { get; init; } = [];
-
-        public GltfSkinnedModelData? Skinned { get; init; }
-    }
-
-    private int NextVersion(Scene3DCharacterSlot slot)
-    {
-        _loadVersions.TryGetValue(slot, out var version);
-        version++;
-        _loadVersions[slot] = version;
-        return version;
-    }
-
-    private int GetVersion(Scene3DCharacterSlot slot) =>
-        _loadVersions.TryGetValue(slot, out var version) ? version : 0;
 
     private void RaiseModelChanged(Scene3DCharacterSlot slot) =>
         RunOnUi(() => SlotModelChanged?.Invoke(this, slot));
@@ -748,19 +559,10 @@ public sealed class Scene3DCharacterService : IDisposable
             _subscribedGame = null;
         }
         _sharedData.CurrentGameChanged -= OnCurrentGameChanged;
-        _runtimes.Clear();
-        if (_poseTimer != null)
-        {
-            _poseTimer.Stop();
-            _poseTimer.Tick -= OnAnimationTick;
-            _poseTimer = null;
-        }
-        _poseClock.Stop();
         if (_calibrationSaveTimer != null)
         {
             _calibrationSaveTimer.Stop();
             _calibrationSaveTimer = null;
         }
-        lock (_cacheGate) _modelCache.Clear();
     }
 }

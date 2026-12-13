@@ -1,0 +1,235 @@
+﻿<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms</value>
+  </resheader>
+  <data name="Scene3DSetupTitle" xml:space="preserve">
+    <value>3D 资源</value>
+  </data>
+  <data name="Scene3DEnableFeature" xml:space="preserve">
+    <value>启用 3D 功能</value>
+  </data>
+  <data name="Scene3DCharacters" xml:space="preserve">
+    <value>角色模型</value>
+  </data>
+  <data name="Scene3DDownloadModels" xml:space="preserve">
+    <value>下载模型</value>
+  </data>
+  <data name="Scene3DUpdateModels" xml:space="preserve">
+    <value>更新模型</value>
+  </data>
+  <data name="Scene3DRetryModels" xml:space="preserve">
+    <value>重试失败的模型</value>
+  </data>
+  <data name="Scene3DCancelDownload" xml:space="preserve">
+    <value>取消下载</value>
+  </data>
+  <data name="Scene3DModelCount" xml:space="preserve">
+    <value>已下载 {0} / {1} 个角色</value>
+  </data>
+  <data name="Scene3DPreparingDownload" xml:space="preserve">
+    <value>正在检查角色资源…</value>
+  </data>
+  <data name="Scene3DDownloadFileProgress" xml:space="preserve">
+    <value>{0}/{1} · {2} · 当前文件 {3:F1} MiB（{4:F1} MiB/s）</value>
+  </data>
+  <data name="Scene3DDownloadCountProgress" xml:space="preserve">
+    <value>{0}/{1} · {2}</value>
+  </data>
+  <data name="Scene3DDownloadCompleted" xml:space="preserve">
+    <value>角色模型已更新，可离线使用。</value>
+  </data>
+  <data name="Scene3DDownloadCancelled" xml:space="preserve">
+    <value>下载已取消，已完成的角色可继续使用。</value>
+  </data>
+  <data name="Scene3DDownloadFailed" xml:space="preserve">
+    <value>下载失败，可重试。已完成的角色可继续使用。</value>
+  </data>
+  <data name="Scene3DDownloadPartialFailure" xml:space="preserve">
+    <value>{0} 个角色下载失败，请重试。其他角色已保存。</value>
+  </data>
+  <data name="Scene3DDownloadError" xml:space="preserve">
+    <value>角色模型下载失败：{0}</value>
+  </data>
+  <data name="Scene3DModelMissing" xml:space="preserve">
+    <value>尚未下载该角色模型。</value>
+  </data>
+  <data name="Scene3DModelLoadFailed" xml:space="preserve">
+    <value>角色模型加载失败，请更新模型后重试。</value>
+  </data>
+  <data name="Scene3DScene" xml:space="preserve">
+    <value>场景</value>
+  </data>
+  <data name="Scene3DDefaultScene" xml:space="preserve">
+    <value>默认场景</value>
+  </data>
+  <data name="Scene3DImportScene" xml:space="preserve">
+    <value>导入场景（GLB）</value>
+  </data>
+  <data name="Scene3DRestoreScene" xml:space="preserve">
+    <value>恢复默认场景</value>
+  </data>
+  <data name="Scene3DMoreScenes" xml:space="preserve">
+    <value>获取更多场景</value>
+  </data>
+  <data name="Scene3DSceneTutorial" xml:space="preserve">
+    <value>场景导入教程</value>
+  </data>
+  <data name="Scene3DSceneFilter" xml:space="preserve">
+    <value>GLB 场景 (*.glb)|*.glb</value>
+  </data>
+  <data name="Scene3DSimplifyPrompt" xml:space="preserve">
+    <value>此场景包含 {0:N0} 个三角面、{1:N0} 个顶点、{2} 个材质部件。
+
+是否简化网格以优化性能？目标约为 20 万三角面。</value>
+  </data>
+  <data name="Scene3DSceneImportError" xml:space="preserve">
+    <value>场景加载失败，此前的场景保持不变：{0}</value>
+  </data>
+  <data name="Scene3DSceneRestoreError" xml:space="preserve">
+    <value>无法恢复此前场景，暂时显示默认地面：{0}</value>
+  </data>
+  <data name="Scene3DSettingsError" xml:space="preserve">
+    <value>设置保存失败：{0}</value>
+  </data>
+  <data name="Scene3DLinkError" xml:space="preserve">
+    <value>无法打开链接：{0}</value>
+  </data>
+  <data name="Scene3DCalibrationHint" xml:space="preserve">
+    <value>请调整五个槽位的位置、旋转和缩放。已下载时会放入示例角色；未下载时可先设置槽位坐标。完成后请重新配置运镜。</value>
+  </data>
+  <data name="Scene3DFinishCalibration" xml:space="preserve">
+    <value>完成校准</value>
+  </data>
+  <data name="Scene3DRecalibrate" xml:space="preserve">
+    <value>重新校准人物位置</value>
+  </data>
+  <data name="Scene3DHunterSlot" xml:space="preserve">
+    <value>监管者</value>
+  </data>
+  <data name="Scene3DSurvivorSlot" xml:space="preserve">
+    <value>求生者 {0}</value>
+  </data>
+  <data name="Scene3DCameraViews" xml:space="preserve">
+    <value>预设机位</value>
+  </data>
+  <data name="Scene3DViewFront" xml:space="preserve">
+    <value>正面全景</value>
+  </data>
+  <data name="Scene3DViewLeft" xml:space="preserve">
+    <value>左侧视角</value>
+  </data>
+  <data name="Scene3DViewRight" xml:space="preserve">
+    <value>右侧视角</value>
+  </data>
+  <data name="Scene3DViewAbove" xml:space="preserve">
+    <value>舞台俯视角</value>
+  </data>
+  <data name="Scene3DViewWide" xml:space="preserve">
+    <value>全景远景</value>
+  </data>
+  <data name="Scene3DWebRetry" xml:space="preserve"><value>重新检测 / 重试</value></data>
+  <data name="Scene3DWebInstallRuntime" xml:space="preserve"><value>安装 ASP.NET Core Runtime</value></data>
+  <data name="Scene3DWebRuntimePage" xml:space="preserve"><value>运行时下载页面</value></data>
+  <data name="Scene3DWebPause" xml:space="preserve"><value>暂停</value></data>
+  <data name="Scene3DWebResume" xml:space="preserve"><value>继续</value></data>
+  <data name="Scene3DWebOpen" xml:space="preserve"><value>在浏览器中打开输出</value></data>
+  <data name="Scene3DWebCopy" xml:space="preserve"><value>复制 OBS 浏览器源地址</value></data>
+  <data name="Scene3DWebDisabled" xml:space="preserve"><value>启用 3D 功能后显示工作台。</value></data>
+  <data name="Scene3DWebRuntimeMissing" xml:space="preserve"><value>3D 输出需要 ASP.NET Core Runtime 10 (x64)，请安装后重新检测。</value></data>
+  <data name="Scene3DWebViewMissing" xml:space="preserve"><value>缺少 WebView2 Runtime。请从 Microsoft 官方 WebView2 下载页面安装。</value></data>
+  <data name="Scene3DWebStarting" xml:space="preserve"><value>正在启动 3D Web 输出…</value></data>
+  <data name="Scene3DWebRestart" xml:space="preserve"><value>运行时安装完成，请通过标题栏重启应用。</value></data>
+  <data name="Scene3DWebInstalling" xml:space="preserve"><value>正在安装运行时…</value></data>
+  <data name="Scene3DWebSettings" xml:space="preserve"><value>Web 输出设置</value></data>
+  <data name="Scene3DWebTransparent" xml:space="preserve"><value>透明背景</value></data>
+  <data name="Scene3DWebPort" xml:space="preserve"><value>监听端口（1024–65535，重启输出后生效）</value></data>
+  <data name="Scene3DWebPreviewFps" xml:space="preserve"><value>预览帧率（1–120）</value></data>
+  <data name="Scene3DWebOutputFps" xml:space="preserve"><value>输出帧率（1–120）</value></data>
+  <data name="Scene3DWebRestartHost" xml:space="preserve"><value>重启 Web 输出</value></data>
+  <data name="Scene3DWorkbenchPosition" xml:space="preserve"><value>选中槽位位置</value></data>
+  <data name="Scene3DWorkbenchRotation" xml:space="preserve"><value>旋转</value></data>
+  <data name="Scene3DWorkbenchScale" xml:space="preserve"><value>缩放</value></data>
+  <data name="Scene3DWorkbenchResetSlot" xml:space="preserve"><value>重置选中槽位</value></data>
+  <data name="Scene3DWorkbenchSmartBp" xml:space="preserve"><value>SmartBP 联动</value></data>
+  <data name="Scene3DWorkbenchCameraOutput" xml:space="preserve"><value>相机与 Web 输出</value></data>
+  <data name="Scene3DWorkbenchCameraOutputHelp" xml:space="preserve"><value>调节相机（鼠标 / WASD / 路径）会实时同步到OBS 浏览器源。</value></data>
+  <data name="Scene3DWorkbenchShots" xml:space="preserve"><value>多机位镜头</value></data>
+  <data name="Scene3DWorkbenchShotsHelp" xml:space="preserve"><value>把当前机位保存为镜头；切换到该镜头时自动播放设定好的位移 / 旋转 / 缩放运镜。</value></data>
+  <data name="Scene3DWorkbenchCaptureShot" xml:space="preserve"><value>记录当前机位</value></data>
+  <data name="Scene3DWorkbenchActivateShot" xml:space="preserve"><value>切换播放</value></data>
+  <data name="Scene3DWorkbenchStop" xml:space="preserve"><value>停止</value></data>
+  <data name="Scene3DWorkbenchDelete" xml:space="preserve"><value>删除</value></data>
+  <data name="Scene3DWorkbenchName" xml:space="preserve"><value>名称</value></data>
+  <data name="Scene3DWorkbenchTrigger" xml:space="preserve"><value>触发动作</value></data>
+  <data name="Scene3DWorkbenchTriggerHelp" xml:space="preserve"><value>设为非空时，对局引导到达该动作会自动播放此镜头（None 表示不自动触发）。</value></data>
+  <data name="Scene3DWorkbenchStartCamera" xml:space="preserve"><value>起始机位</value></data>
+  <data name="Scene3DWorkbenchFov" xml:space="preserve"><value>视场角</value></data>
+  <data name="Scene3DWorkbenchUseCurrentCamera" xml:space="preserve"><value>用当前机位更新</value></data>
+  <data name="Scene3DWorkbenchEnableKeyframes" xml:space="preserve"><value>启用关键帧（WASD 移动 / 鼠标转向后添加）</value></data>
+  <data name="Scene3DWorkbenchKeyframePrefix" xml:space="preserve"><value>关键帧 </value></data>
+  <data name="Scene3DWorkbenchAdd" xml:space="preserve"><value>添加</value></data>
+  <data name="Scene3DWorkbenchPositionPrefix" xml:space="preserve"><value>机位 </value></data>
+  <data name="Scene3DWorkbenchFacingPrefix" xml:space="preserve"><value>面朝 </value></data>
+  <data name="Scene3DWorkbenchFovPrefix" xml:space="preserve"><value>视场角 </value></data>
+  <data name="Scene3DWorkbenchEasing" xml:space="preserve"><value>曲线</value></data>
+  <data name="Scene3DWorkbenchTransition" xml:space="preserve"><value>过渡(ms)</value></data>
+  <data name="Scene3DWorkbenchEffects" xml:space="preserve"><value>运镜效果（可叠加）</value></data>
+  <data name="Scene3DWorkbenchAnimation" xml:space="preserve"><value>动画</value></data>
+  <data name="Scene3DWorkbenchDuration" xml:space="preserve"><value>时长</value></data>
+  <data name="Scene3DWorkbenchAmplitude" xml:space="preserve"><value>幅度</value></data>
+  <data name="Scene3DWorkbenchLoop" xml:space="preserve"><value>循环</value></data>
+  <data name="Scene3DWorkbenchSaveShot" xml:space="preserve"><value>保存镜头设置</value></data>
+  <data name="Scene3DWorkbenchLighting" xml:space="preserve"><value>灯光设置</value></data>
+  <data name="Scene3DWorkbenchLightingHelp" xml:space="preserve"><value>调整舞台各光源强度与色温，设置会同步到 Web 输出并自动保存。</value></data>
+  <data name="Scene3DWorkbenchAmbient" xml:space="preserve"><value>环境</value></data>
+  <data name="Scene3DWorkbenchKeyLight" xml:space="preserve"><value>主光</value></data>
+  <data name="Scene3DWorkbenchFillLight" xml:space="preserve"><value>补光</value></data>
+  <data name="Scene3DWorkbenchRimLight" xml:space="preserve"><value>轮廓</value></data>
+  <data name="Scene3DWorkbenchPointLight" xml:space="preserve"><value>点光</value></data>
+  <data name="Scene3DWorkbenchWarmth" xml:space="preserve"><value>色温</value></data>
+  <data name="Scene3DWorkbenchResetLighting" xml:space="preserve"><value>恢复默认灯光</value></data>
+  <data name="Scene3DWorkbenchBackground" xml:space="preserve"><value>天空贴图</value></data>
+  <data name="Scene3DWorkbenchBackgroundHelp" xml:space="preserve"><value>设置场景背景的天空 / 环境图，会同步到 Web 输出并自动保存。</value></data>
+  <data name="Scene3DWorkbenchChooseBackground" xml:space="preserve"><value>选择天空贴图</value></data>
+  <data name="Scene3DWorkbenchClear" xml:space="preserve"><value>清除</value></data>
+  <data name="Scene3DWorkbenchGuide" xml:space="preserve"><value>对局引导运镜</value></data>
+  <data name="Scene3DWorkbenchGuideHelp" xml:space="preserve"><value>BP 选出求生 / 监管者时自动播放对应运镜（SineInOut，默认 10000ms），等待时随机轮播。播放默认运镜时手动切换自定义镜头 / 自由操控视为接管，超过 5s 无操作预设运镜从起点重新接管；对局进入选择区域及以后停止所有自动切换。更换场景后自动禁用，调整任一预设关键帧并应用后恢复。</value></data>
+  <data name="Scene3DWorkbenchSceneChanged" xml:space="preserve"><value>场景已更换：请在下方编辑器中调整任一预设运镜的关键帧位置并点击「应用」，以重新启用引导运镜。</value></data>
+  <data name="Scene3DWorkbenchSwitchingPaused" xml:space="preserve"><value>已暂停自动切换（对局进入选择区域及以后）</value></data>
+  <data name="Scene3DWorkbenchManualControl" xml:space="preserve"><value>用户接管中，无操作后预设运镜将从起点接管</value></data>
+  <data name="Scene3DWorkbenchEnableGuide" xml:space="preserve"><value>启用对局引导运镜</value></data>
+  <data name="Scene3DWorkbenchIdleCycle" xml:space="preserve"><value>等待时随机轮播运镜</value></data>
+  <data name="Scene3DWorkbenchIdleInterval" xml:space="preserve"><value>等待间隔 (ms)</value></data>
+  <data name="Scene3DWorkbenchPickDuration" xml:space="preserve"><value>选角运镜时长 (ms)</value></data>
+  <data name="Scene3DWorkbenchIdleDuration" xml:space="preserve"><value>随机运镜时长 (ms)</value></data>
+  <data name="Scene3DWorkbenchRecoveryDelay" xml:space="preserve"><value>接管恢复时长 (ms)</value></data>
+  <data name="Scene3DWorkbenchPresetHelp" xml:space="preserve"><value>编辑每个预设运镜的起止关键帧（X / Y / Z / 偏航° / 俯仰° / 视场角），点击「应用」生效。</value></data>
+  <data name="Scene3DWorkbenchPresetEditHelp" xml:space="preserve"><value>在左侧视口直接用 WASD / QE 移动，鼠标左键拖动转向、右键拖动平移，参数会实时写入；编辑期间不会自动轮播或接管。再次点击同一编辑按钮可结束，点击该段「应用」保存并结束。</value></data>
+  <data name="Scene3DWorkbenchPickPresets" xml:space="preserve"><value>选角预设运镜（求生 1-4 / 监管者）</value></data>
+  <data name="Scene3DWorkbenchApply" xml:space="preserve"><value>应用</value></data>
+  <data name="Scene3DWorkbenchEditStart" xml:space="preserve"><value>编辑起点（WASD/QE/鼠标）</value></data>
+  <data name="Scene3DWorkbenchEditEnd" xml:space="preserve"><value>编辑终点</value></data>
+  <data name="Scene3DWorkbenchStartFields" xml:space="preserve"><value>起点：X / Y / Z / 偏航° / 俯仰° / 视场角</value></data>
+  <data name="Scene3DWorkbenchEndFields" xml:space="preserve"><value>终点：X / Y / Z / 偏航° / 俯仰° / 视场角</value></data>
+  <data name="Scene3DWorkbenchIdleMoves" xml:space="preserve"><value>等待随机运镜</value></data>
+  <data name="Scene3DImageFilter" xml:space="preserve"><value>图片 (*.png;*.jpg;*.jpeg;*.bmp;*.webp)|*.png;*.jpg;*.jpeg;*.bmp;*.webp|所有文件 (*.*)|*.*</value></data>
+  <data name="Scene3DChooseSky" xml:space="preserve"><value>选择天空贴图</value></data>
+  <data name="Scene3DSkyError" xml:space="preserve"><value>天空贴图设置失败：{0}</value></data>
+  <data name="Scene3DErrorTitle" xml:space="preserve"><value>错误</value></data>
+  <data name="Scene3DSelectSlotFirst" xml:space="preserve"><value>请先在角色阵容中选择一个槽位。</value></data>
+  <data name="Scene3DCharacterImportTitle" xml:space="preserve"><value>导入角色模型</value></data>
+  <data name="Scene3DCharacterFilter" xml:space="preserve"><value>3D 模型 (*.gltf;*.glb)|*.gltf;*.glb|GLTF 2.0 (*.gltf)|*.gltf|GLB (*.glb)|*.glb|所有文件 (*.*)|*.*</value></data>
+  <data name="Scene3DCharacterLoadError" xml:space="preserve"><value>模型加载失败：{0}</value></data>
+  <data name="Scene3DWebPreviewRatio" xml:space="preserve"><value>预览像素倍率上限（0.25–2）</value></data>
+  <data name="Scene3DWebOutputRatio" xml:space="preserve"><value>输出像素倍率上限（0.25–2）</value></data>
+</root>

@@ -36,6 +36,10 @@
 | manifest / 包身份 / URI / 依赖 / ZIP 安全 / 导入导出 | [BPUI 包规范](frontend/bpui-package-v3.md) |
 | 旧 Config 与 BPUI 转换 / 字段映射 / 启动迁移 | [Legacy 迁移](frontend/legacy-fronted-layout-migration.md) |
 
+## 3D 资源
+
+用户操作见 [3D 场景导入教程](user/scene3d-import.md)，维护与下载契约见 [更新与下载](build/updater-and-downloads.md#3d-角色模型与场景资源)。
+
 ## 后台、插件与资源
 
 | 工作范围 | 主文档 / 职责 |

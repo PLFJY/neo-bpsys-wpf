@@ -30,6 +30,13 @@
 
 | 字段 | 说明 |
 | --- | --- |
+| `IsScene3DEnabled` | 3D 功能开关，不依赖角色资源安装 |
+| `Scene3DPort` | 独立 3D Web Host 回环端口，默认 `19528`，启用新 Host 时校验范围 `1024–65535` |
+| `Scene3DTransparentBackground` | Web 输出透明背景，默认关闭 |
+| `Scene3DPreviewFps` / `Scene3DOutputFps` | 预览与输出目标帧率，默认 `30` / `60`，设置范围 `1–120` |
+| `Scene3DPreviewPixelRatio` / `Scene3DOutputPixelRatio` | 预览与输出像素倍率上限，默认 `1` / `2`，设置范围 `0.25–2`；实际倍率不超过设备 DPI |
+| `Scene3DSceneFile` / `Scene3DSceneName` | 托管 GLB 选择和原始名称；空选择使用默认地面 |
+| `Scene3DSimplifyScene` | 保留旧配置字段；Three.js 直接加载原始 GLB，不再使用 CPU 简化 |
 | `Version` | 主设置配置版本；当前为 `3`，缺失或 `null` 表示 legacy 配置 |
 | `ShowAfterUpdateTip` | 更新后提示是否显示 |
 | `IsRecordGlobalBan` | 是否记录全局 Ban |
@@ -48,6 +55,8 @@ active `Settings.cs` 不再包含旧前台窗口设置。旧 `BpWindowSettings`�
 ## 前台配置归属
 
 活动 Settings 不再保存各前台窗口的图片、TextSettings、尺寸和透明度。它们属于 FrontedWindowConfig.WindowSettings / CanvasSettings / ControlLayout；旧 BpWindowSettings 等 DTO 仅供显式迁移。旧 TextSettings 的颜色、字体、字重和序列化泄漏见[迁移规则](../frontend/legacy-fronted-layout-migration.md)。
+
+3D 场景选择使用 `SaveConfigCheckedAsync`：先完整写入同目录临时文件再替换配置，失败时抛出异常，场景服务撤销本次选择且保留当前快照。既有 `SaveConfigAsync` 的错误提示与调用语义不变。
 
 SettingsHostService.SaveConfigAsync 仍会将 AppData 实际路径替换为 %APPDATA%。无参数重置保存应用默认设置，不改变活动布局包；旧窗口级重置/迁移入口是 Obsolete 空壳，不应据旧 UI 说明删除用户图片。
 

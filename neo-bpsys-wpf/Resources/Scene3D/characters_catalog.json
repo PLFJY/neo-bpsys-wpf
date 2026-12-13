@@ -1,0 +1,515 @@
+{
+  "formatVersion": 1,
+  "characters": [
+    {
+      "characterId": "厂长.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/changzhang/changzhang.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "小丑.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/xiaochou/xiaochou.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "鹿头.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/lutou/lutou.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "杰克.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/jk/jieke.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "蜘蛛.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/zhizhu/zhizhu.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "红蝶.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/hongdie/h55_butcher_banshee.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "黄衣之主.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/huangyizhujiao/huanyizhizhu.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "宿伞之魂.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/heibaiwuchang/h55_wuchang_HB_idle.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "摄影师.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/shexiangshi/h55_Joseph_idle.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "疯眼.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/fengyan/burke_lv2_idle.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "梦之女巫.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/mengzhinvwu/h55_yidhra_zt_idle.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "爱哭鬼.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/aikugui/h55_boy_idle.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "孽蜥.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/niexi/h55_lizard_idle.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "红夫人.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/hongfuren/h55_redqu.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "26号守卫.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/26hsw/h55_bon_idle.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "使徒.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/shitu/joan_idle.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "小提琴家.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/tiqinjia/H55_paganini_skin_idle.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "雕刻家.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/diaokeshi/diaokeshi.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "博士.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/boshi/kexueguairen.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "破轮.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/polun/polun_.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "渔女.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/yunv/h55_yunv_idle.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "蜡像师.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/laxiangshi/wax_destroy.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "噩梦.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/heizhentan/messager.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "记录员.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/lady/lady.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "隐士.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/yinshi/hermit.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "守夜人.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/shouyeren/tufuithaqua.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "歌剧演员.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/gejuyanyuan/geju.gltf",
+      "revision": "1"
+    },
+    {
+      "characterId": "愚人金.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/yurenjin/KANTAN.gltf",
+      "revision": "1"
+    },
+    {
+      "characterId": "时空之影.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/shikongzhiying/skzy.gltf",
+      "revision": "1"
+    },
+    {
+      "characterId": "跛脚羊.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/bojiaoyang/space.gltf",
+      "revision": "1"
+    },
+    {
+      "characterId": "喧嚣.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/xuanxiao/show_idle_spzaji.gltf",
+      "revision": "1"
+    },
+    {
+      "characterId": "杂货商.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/zahuoshang/idle02.gltf",
+      "revision": "1"
+    },
+    {
+      "characterId": "台球手.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/taiqiushou/show_idle_billy_a03.gltf",
+      "revision": "1"
+    },
+    {
+      "characterId": "女王蜂.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/nvfengwang/spkunc_idle.gltf",
+      "revision": "1"
+    },
+    {
+      "characterId": "牙医.png",
+      "camp": "Hun",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/yayi/yy.gltf",
+      "revision": "1"
+    },
+    {
+      "characterId": "医生.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/yiyaoshi/yiyaoshi.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "律师.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/lvshi/h55_survivor_m_it.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "慈善家.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/cishanjia/h55_survivor_m_show_idle_qd.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "园丁.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/yuanding/yuanding.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "幸运儿.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/xingyuner/dm65_survivor_bo_idle.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "冒险家.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/maoxianjia/h55_survivor_m_show_idle_xcz.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "佣兵.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/guyongbing/yongbing.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "魔术师.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/moshushi/h55_survivor_m_show_idle.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "盲女.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/mangnv/mangnv.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "空军.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/kongjun/kongjun.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "舞女.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/wunv/wunv.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "前锋.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/qianfeng/qianfeng.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "机械师.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/jixieshi/jixieshi.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "祭司.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/jisi/jisi.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "调香师.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/xiangshuishi/h55_survivor_w_xiangshuishi.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "牛仔.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/niuzai/niuzai.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "先知.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/zhanpushi/h55_survivor_m_zbs_lv1_niao_idle.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "入殓师.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/rulianshi/rulianshi.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "勘探员.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/kantanyuan/h55_survivor_m_kantan.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "咒术师.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/zhoushu/h55_survivor_w_zhoushu.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "野人.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/yeren/yerenqishi.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "杂技演员.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/zajiyanyuan/zajiyanyuan.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "大副.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/dafu/h55_survivor_m_dafu_idle.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "调酒师.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/tiaojiushi/tiaojiushi.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "邮差.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/youchai/h55_survivor_m_yc_show_idle_yc.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "守墓人.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/shoumuren/shoumuren.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "囚徒.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/qiutu/h55_survivor_m_qiutu.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "昆虫学者.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/kunchongxuezhe/kunchong.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "画家.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/huajia/huajia.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "击球手.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/jiqiushou/h55_survivor_m_jiqiu.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "玩具商.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/wanjushang/h55_survivor_w_shangren_idle.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "心理学家.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/xinlixuejia/xinlixuejia.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "病患.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/binghuan/HuanBing_cp_nan.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "小说家.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/bzt/baizentan.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "小女孩.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/xnh/xiaonvhai.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "哭泣小丑.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/spxiaochou/xiaochou.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "教授.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/jiaoshou/h55_survivor_m_niexi.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "古董商.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/gudongshang/wushuniang.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "作曲家.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/yinyuejia/yinyuejia.gltf?1",
+      "revision": "1"
+    },
+    {
+      "characterId": "记者.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/jizhe/jizhe1.gltf",
+      "revision": "1"
+    },
+    {
+      "characterId": "飞行家.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/feixingjia/feixingjia.gltf",
+      "revision": "1"
+    },
+    {
+      "characterId": "拉拉队员.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/laladuiyuan/laladui.gltf",
+      "revision": "1"
+    },
+    {
+      "characterId": "木偶师.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/muoushi/bugoushi.gltf",
+      "revision": "1"
+    },
+    {
+      "characterId": "火灾调查员.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/huozaidiaochayuan/xiaofang.gltf",
+      "revision": "1"
+    },
+    {
+      "characterId": "法罗女士.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/faluonvshi/faluo.gltf",
+      "revision": "1"
+    },
+    {
+      "characterId": "骑士.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/duxinqishi/duxinqishi.gltf",
+      "revision": "1"
+    },
+    {
+      "characterId": "气象学家.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/qixiangxuejia/qixiang.gltf",
+      "revision": "1"
+    },
+    {
+      "characterId": "弓箭手.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/gongjianshou/gongjianshou.gltf",
+      "revision": "1"
+    },
+    {
+      "characterId": "逃脱大师.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/taotuodashi/show_idle_ttds.gltf",
+      "revision": "1"
+    },
+    {
+      "characterId": "幻灯师.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/huandengshi/hds_idle.gltf",
+      "revision": "1"
+    }
+  ]
+}

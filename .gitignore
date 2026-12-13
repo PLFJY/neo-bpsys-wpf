@@ -284,6 +284,7 @@ FakesAssemblies/
 # Node.js Tools for Visual Studio
 .ntvs_analysis.dat
 node_modules/
+neo-bpsys-wpf.Scene3D.Host/Web/dist/
 
 # Visual Studio 6 build log
 *.plg
@@ -378,8 +379,6 @@ diff.txt
 third_party/7zip/.cache/
 third_party/7zip/.extract/
 
-# Scene3D model distribution packages (upload through GitHub Releases)
-*.pvg3d
 
 # OS metadata
 .DS_Store

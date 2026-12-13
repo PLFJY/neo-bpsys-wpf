@@ -1,3 +1,4 @@
+﻿using neo_bpsys_wpf.Core.Services.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using neo_bpsys_wpf.Core.Abstractions;
@@ -19,9 +20,7 @@ public sealed class WebRendererPlugin : PluginBase
     {
         services.AddSingleton<WebRendererSettingsStore>();
         services.AddSingleton(serviceProvider => WebRendererLaunchOptions.FromConfiguration(context.Configuration, serviceProvider.GetRequiredService<WebRendererSettingsStore>().Settings));
-        services.AddSingleton<WebRendererRuntimeDetector>();
-        services.AddSingleton<WebRendererRuntimeReleaseFeed>();
-        services.AddSingleton<WebRendererRuntimeSetupService>();
+        services.AddAspNetCoreRuntime();
         services.AddSingleton<WebRendererBootstrapBuilder>();
         services.AddSingleton<WebRendererRuntimeStatePublisher>();
         services.AddSingleton<IWebTransitionGateway, WebTransitionGateway>();

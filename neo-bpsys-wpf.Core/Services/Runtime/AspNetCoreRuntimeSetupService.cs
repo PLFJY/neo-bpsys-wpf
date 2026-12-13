@@ -1,15 +1,15 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 
-namespace neo_bpsys_wpf.WebRenderer.Services;
+namespace neo_bpsys_wpf.Core.Services.Runtime;
 
 /// <summary>
 /// ASP.NET Core Runtime 安装引导流程的状态。
 /// </summary>
-public enum WebRendererRuntimeSetupState
+public enum AspNetCoreRuntimeSetupState
 {
     /// <summary>空闲，尚未开始或已重置。</summary>
     Idle,
@@ -25,19 +25,19 @@ public enum WebRendererRuntimeSetupState
     Installing,
     /// <summary>安装已完成并通过重新检测，等待用户重启应用。</summary>
     AwaitingRestart,
-    /// <summary>流程失败，参见 <see cref="WebRendererRuntimeSetupStatus.ErrorMessage"/>。</summary>
+    /// <summary>流程失败，参见 <see cref="AspNetCoreRuntimeSetupStatus.ErrorMessage"/>。</summary>
     Failed
 }
 
 /// <summary>
-/// 表示 <see cref="WebRendererRuntimeSetupService"/> 的当前状态快照。
+/// 表示 <see cref="AspNetCoreRuntimeSetupService"/> 的当前状态快照。
 /// </summary>
 /// <param name="State">当前阶段。</param>
 /// <param name="DownloadProgress">下载进度，范围 0-100；非下载阶段为 0。</param>
 /// <param name="PendingVersion">正在处理的 ASP.NET Core Runtime 版本号；尚未获取则为 <c>null</c>。</param>
 /// <param name="ErrorMessage">失败原因；非失败状态为 <c>null</c>。</param>
-public sealed record WebRendererRuntimeSetupStatus(
-    WebRendererRuntimeSetupState State,
+public sealed record AspNetCoreRuntimeSetupStatus(
+    AspNetCoreRuntimeSetupState State,
     double DownloadProgress,
     string? PendingVersion,
     string? ErrorMessage)
@@ -45,49 +45,49 @@ public sealed record WebRendererRuntimeSetupStatus(
     /// <summary>
     /// 默认的空闲状态。
     /// </summary>
-    public static WebRendererRuntimeSetupStatus Idle { get; } = new(WebRendererRuntimeSetupState.Idle, 0, null, null);
+    public static AspNetCoreRuntimeSetupStatus Idle { get; } = new(AspNetCoreRuntimeSetupState.Idle, 0, null, null);
 
     /// <summary>
     /// 当前是否处于忙态（任何进行中的阶段）。
     /// </summary>
-    public bool IsBusy => State is WebRendererRuntimeSetupState.FetchingRelease
-        or WebRendererRuntimeSetupState.Downloading
-        or WebRendererRuntimeSetupState.Paused
-        or WebRendererRuntimeSetupState.Verifying
-        or WebRendererRuntimeSetupState.Installing;
+    public bool IsBusy => State is AspNetCoreRuntimeSetupState.FetchingRelease
+        or AspNetCoreRuntimeSetupState.Downloading
+        or AspNetCoreRuntimeSetupState.Paused
+        or AspNetCoreRuntimeSetupState.Verifying
+        or AspNetCoreRuntimeSetupState.Installing;
 }
 
 /// <summary>
 /// 封装 ASP.NET Core Runtime 的下载、校验、静默安装与重启标记流程。
 /// </summary>
-public sealed class WebRendererRuntimeSetupService
+public sealed class AspNetCoreRuntimeSetupService
 {
     private static readonly TimeSpan InstallTimeout = TimeSpan.FromMinutes(5);
     private static readonly string DownloadDirectory = Path.Combine(Path.GetTempPath(), "neo-bpsys-wpf_WebRenderer");
 
-    private readonly WebRendererRuntimeDetector _runtimeDetector;
-    private readonly WebRendererRuntimeReleaseFeed _releaseFeed;
+    private readonly AspNetCoreRuntimeDetector _runtimeDetector;
+    private readonly AspNetCoreRuntimeReleaseFeed _releaseFeed;
     private readonly IGlobalRestartService _globalRestartService;
-    private readonly ILogger<WebRendererRuntimeSetupService> _logger;
+    private readonly ILogger<AspNetCoreRuntimeSetupService> _logger;
     private readonly IFileDownloadService _fileDownloadService;
     private int _running;
-    private WebRendererRuntimeSetupStatus _status = WebRendererRuntimeSetupStatus.Idle;
+    private AspNetCoreRuntimeSetupStatus _status = AspNetCoreRuntimeSetupStatus.Idle;
     private IFileDownloadOperation? _currentDownload;
     private CancellationTokenSource? _setupCancellation;
 
     /// <summary>
-    /// 初始化 <see cref="WebRendererRuntimeSetupService"/>。
+    /// 初始化 <see cref="AspNetCoreRuntimeSetupService"/>。
     /// </summary>
     /// <param name="runtimeDetector">ASP.NET Core Runtime 检测器。</param>
     /// <param name="releaseFeed">官方 release metadata 查询服务。</param>
     /// <param name="globalRestartService">全局重启状态服务。</param>
     /// <param name="logger">日志记录器。</param>
     /// <param name="fileDownloadService">统一文件下载服务。</param>
-    public WebRendererRuntimeSetupService(
-        WebRendererRuntimeDetector runtimeDetector,
-        WebRendererRuntimeReleaseFeed releaseFeed,
+    public AspNetCoreRuntimeSetupService(
+        AspNetCoreRuntimeDetector runtimeDetector,
+        AspNetCoreRuntimeReleaseFeed releaseFeed,
         IGlobalRestartService globalRestartService,
-        ILogger<WebRendererRuntimeSetupService> logger,
+        ILogger<AspNetCoreRuntimeSetupService> logger,
         IFileDownloadService fileDownloadService)
     {
         _runtimeDetector = runtimeDetector;
@@ -100,7 +100,7 @@ public sealed class WebRendererRuntimeSetupService
     /// <summary>
     /// 当前状态快照。
     /// </summary>
-    public WebRendererRuntimeSetupStatus Status => _status;
+    public AspNetCoreRuntimeSetupStatus Status => _status;
 
     /// <summary>
     /// 状态变化时触发；订阅者应在 UI 线程上刷新。
@@ -132,7 +132,7 @@ public sealed class WebRendererRuntimeSetupService
         }
         catch (OperationCanceledException) when (_setupCancellation.IsCancellationRequested)
         {
-            SetStatus(WebRendererRuntimeSetupStatus.Idle);
+            SetStatus(AspNetCoreRuntimeSetupStatus.Idle);
         }
         finally
         {
@@ -144,12 +144,12 @@ public sealed class WebRendererRuntimeSetupService
 
     private async Task RunSetupCoreAsync(CancellationToken cancellationToken)
     {
-        SetStatus(new WebRendererRuntimeSetupStatus(WebRendererRuntimeSetupState.FetchingRelease, 0, null, null));
+        SetStatus(new AspNetCoreRuntimeSetupStatus(AspNetCoreRuntimeSetupState.FetchingRelease, 0, null, null));
 
         var release = await _releaseFeed.FetchLatestAsync(cancellationToken).ConfigureAwait(false);
         if (release is null)
         {
-            _logger.LogWarning("Online release metadata fetch failed; falling back to known version {Version}", WebRendererRuntimeReleaseFeed.KnownFallbackVersion);
+            _logger.LogWarning("Online release metadata fetch failed; falling back to known version {Version}", AspNetCoreRuntimeReleaseFeed.KnownFallbackVersion);
             release = _releaseFeed.GetFallback();
         }
 
@@ -161,19 +161,19 @@ public sealed class WebRendererRuntimeSetupService
             _logger.LogError(
                 "Rejected ASP.NET Core runtime release metadata. Version={Version}, DownloadUrl={DownloadUrl}",
                 release.Version, release.DownloadUrl);
-            SetStatus(new WebRendererRuntimeSetupStatus(WebRendererRuntimeSetupState.Failed, 0, release.Version,
+            SetStatus(new AspNetCoreRuntimeSetupStatus(AspNetCoreRuntimeSetupState.Failed, 0, release.Version,
                 "官方运行时版本或下载地址校验失败，已取消安装。请稍后重试或使用“打开官方下载页”手动安装。"));
             return;
         }
 
-        SetStatus(new WebRendererRuntimeSetupStatus(WebRendererRuntimeSetupState.Downloading, 0, release.Version, null));
+        SetStatus(new AspNetCoreRuntimeSetupStatus(AspNetCoreRuntimeSetupState.Downloading, 0, release.Version, null));
 
         Directory.CreateDirectory(DownloadDirectory);
         var installerPath = Path.Combine(DownloadDirectory, $"aspnetcore-runtime-{release.Version}-win-x64.exe");
         if (!IsUnderDirectory(installerPath, DownloadDirectory))
         {
             _logger.LogError("Resolved installer path escapes the download directory: {InstallerPath}", installerPath);
-            SetStatus(new WebRendererRuntimeSetupStatus(WebRendererRuntimeSetupState.Failed, 0, release.Version,
+            SetStatus(new AspNetCoreRuntimeSetupStatus(AspNetCoreRuntimeSetupState.Failed, 0, release.Version,
                 "安装包路径校验失败，已取消安装。请稍后重试或使用“打开官方下载页”手动安装。"));
             return;
         }
@@ -187,14 +187,14 @@ public sealed class WebRendererRuntimeSetupService
         {
             _logger.LogError(ex, "Failed to download ASP.NET Core runtime installer from {Url}", release.DownloadUrl);
             CleanupFile(installerPath);
-            SetStatus(new WebRendererRuntimeSetupStatus(WebRendererRuntimeSetupState.Failed, 0, release.Version, $"下载失败：{ex.Message}"));
+            SetStatus(new AspNetCoreRuntimeSetupStatus(AspNetCoreRuntimeSetupState.Failed, 0, release.Version, $"下载失败：{ex.Message}"));
             return;
         }
 
         if (cancellationToken.IsCancellationRequested)
         {
             CleanupFile(installerPath);
-            SetStatus(WebRendererRuntimeSetupStatus.Idle);
+            SetStatus(AspNetCoreRuntimeSetupStatus.Idle);
             return;
         }
 
@@ -203,20 +203,20 @@ public sealed class WebRendererRuntimeSetupService
         {
             CleanupFile(installerPath);
             _logger.LogError("ASP.NET Core runtime release metadata did not provide SHA-512; refusing to execute an unverified installer.");
-            SetStatus(new WebRendererRuntimeSetupStatus(WebRendererRuntimeSetupState.Failed, 0, release.Version,
+            SetStatus(new AspNetCoreRuntimeSetupStatus(AspNetCoreRuntimeSetupState.Failed, 0, release.Version,
                 "官方元数据未提供安装包校验值，已取消自动安装。请稍后重试或使用“打开官方下载页”手动安装。"));
             return;
         }
 
-        SetStatus(new WebRendererRuntimeSetupStatus(WebRendererRuntimeSetupState.Verifying, 0, release.Version, null));
+        SetStatus(new AspNetCoreRuntimeSetupStatus(AspNetCoreRuntimeSetupState.Verifying, 0, release.Version, null));
         if (!await VerifySha512Async(installerPath, release.Sha512, cancellationToken).ConfigureAwait(false))
         {
             CleanupFile(installerPath);
-            SetStatus(new WebRendererRuntimeSetupStatus(WebRendererRuntimeSetupState.Failed, 0, release.Version, "installer 校验失败，文件可能已损坏。"));
+            SetStatus(new AspNetCoreRuntimeSetupStatus(AspNetCoreRuntimeSetupState.Failed, 0, release.Version, "installer 校验失败，文件可能已损坏。"));
             return;
         }
 
-        SetStatus(new WebRendererRuntimeSetupStatus(WebRendererRuntimeSetupState.Installing, 0, release.Version, null));
+        SetStatus(new AspNetCoreRuntimeSetupStatus(AspNetCoreRuntimeSetupState.Installing, 0, release.Version, null));
 
         int exitCode;
         try
@@ -226,20 +226,20 @@ public sealed class WebRendererRuntimeSetupService
         catch (System.ComponentModel.Win32Exception ex)
         {
             _logger.LogWarning(ex, "UAC elevation was declined by the user.");
-            SetStatus(new WebRendererRuntimeSetupStatus(WebRendererRuntimeSetupState.Failed, 0, release.Version, "安装被取消（UAC 未授权）。可点击“打开官方下载页”手动安装。"));
+            SetStatus(new AspNetCoreRuntimeSetupStatus(AspNetCoreRuntimeSetupState.Failed, 0, release.Version, "安装被取消（UAC 未授权）。可点击“打开官方下载页”手动安装。"));
             return;
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
             _logger.LogError(ex, "Installer execution failed.");
-            SetStatus(new WebRendererRuntimeSetupStatus(WebRendererRuntimeSetupState.Failed, 0, release.Version, $"安装执行失败：{ex.Message}"));
+            SetStatus(new AspNetCoreRuntimeSetupStatus(AspNetCoreRuntimeSetupState.Failed, 0, release.Version, $"安装执行失败：{ex.Message}"));
             return;
         }
 
         if (exitCode != 0)
         {
             _logger.LogError("ASP.NET Core runtime installer exited with code {ExitCode}", exitCode);
-            SetStatus(new WebRendererRuntimeSetupStatus(WebRendererRuntimeSetupState.Failed, 0, release.Version, $"安装失败，installer 退出码：{exitCode}。可点击“打开官方下载页”手动安装。"));
+            SetStatus(new AspNetCoreRuntimeSetupStatus(AspNetCoreRuntimeSetupState.Failed, 0, release.Version, $"安装失败，installer 退出码：{exitCode}。可点击“打开官方下载页”手动安装。"));
             return;
         }
 
@@ -247,12 +247,12 @@ public sealed class WebRendererRuntimeSetupService
         if (!recheck.IsAvailable)
         {
             _logger.LogError("Recheck after install reported runtime still unavailable: {Error}", recheck.ErrorMessage);
-            SetStatus(new WebRendererRuntimeSetupStatus(WebRendererRuntimeSetupState.Failed, 0, release.Version, "安装已完成，但未能检测到 ASP.NET Core Runtime。请重启应用后再试，或手动从官方下载页安装。"));
+            SetStatus(new AspNetCoreRuntimeSetupStatus(AspNetCoreRuntimeSetupState.Failed, 0, release.Version, "安装已完成，但未能检测到 ASP.NET Core Runtime。请重启应用后再试，或手动从官方下载页安装。"));
             return;
         }
 
         _globalRestartService.IsRestartRequired = true;
-        SetStatus(new WebRendererRuntimeSetupStatus(WebRendererRuntimeSetupState.AwaitingRestart, 100, release.Version, null));
+        SetStatus(new AspNetCoreRuntimeSetupStatus(AspNetCoreRuntimeSetupState.AwaitingRestart, 100, release.Version, null));
     }
 
     private async Task DownloadInstallerAsync(Uri downloadUri, string installerPath, string version, CancellationToken cancellationToken)
@@ -279,9 +279,9 @@ public sealed class WebRendererRuntimeSetupService
         void OnStateChanged(object? sender, EventArgs args)
         {
             var state = operation.State == FileDownloadState.Paused
-                ? WebRendererRuntimeSetupState.Paused
-                : WebRendererRuntimeSetupState.Downloading;
-            SetStatus(new WebRendererRuntimeSetupStatus(
+                ? AspNetCoreRuntimeSetupState.Paused
+                : AspNetCoreRuntimeSetupState.Downloading;
+            SetStatus(new AspNetCoreRuntimeSetupStatus(
                 state,
                 operation.Progress.Percentage ?? 0,
                 version,
@@ -300,6 +300,7 @@ public sealed class WebRendererRuntimeSetupService
 
     private async Task<int> RunInstallerAsync(string installerPath, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var startInfo = new ProcessStartInfo(installerPath)
         {
             Arguments = "/quiet /norestart",
@@ -307,24 +308,28 @@ public sealed class WebRendererRuntimeSetupService
             UseShellExecute = true
         };
         using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("无法启动 installer 进程。");
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        cts.CancelAfter(InstallTimeout);
+        // 安装进程已提交给 Windows 后，取消下载流程不能提前释放全局安装门闩。
+        // 否则另一个模块可能在旧安装器尚未退出时启动第二个安装器。
+        using var cts = new CancellationTokenSource(InstallTimeout);
         try
         {
             await process.WaitForExitAsync(cts.Token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
             if (!process.HasExited)
             {
-                try { process.Kill(true); } catch { }
+                try { process.Kill(true); }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+                { _logger.LogWarning(ex, "Runtime installer is still running; keeping installation serialized until it exits"); }
+                await process.WaitForExitAsync().ConfigureAwait(false);
             }
             throw new TimeoutException($"安装超时（{InstallTimeout.TotalMinutes:0} 分钟）。");
         }
         return process.ExitCode;
     }
 
-    private void SetStatus(WebRendererRuntimeSetupStatus status)
+    private void SetStatus(AspNetCoreRuntimeSetupStatus status)
     {
         _status = status;
         StatusChanged?.Invoke(this, EventArgs.Empty);

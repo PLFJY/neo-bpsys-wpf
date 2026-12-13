@@ -17,6 +17,13 @@ public interface ISettingsHostService
     /// 保存配置
     /// </summary>
     Task SaveConfigAsync();
+
+    /// <summary>完整保存主配置；写入失败时抛出异常，供需要提交确认的资源操作使用。</summary>
+    /// <returns>配置原子替换完成的任务。</returns>
+    /// <exception cref="NotSupportedException">当前配置提供方未实现可确认的保存。</exception>
+    /// <exception cref="System.IO.IOException">配置写入或替换失败。</exception>
+    /// <exception cref="UnauthorizedAccessException">配置文件不可写或被独占锁定。</exception>
+    Task SaveConfigCheckedAsync() => throw new NotSupportedException("Checked configuration saving is not supported.");
     /// <summary>
     /// 读取配置
     /// </summary>

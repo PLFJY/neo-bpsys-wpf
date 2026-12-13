@@ -1,3 +1,4 @@
+﻿using neo_bpsys_wpf.Core.Services.Runtime;
 using CommunityToolkit.Mvvm.Input;
 using neo_bpsys_wpf.Core.Abstractions;
 using neo_bpsys_wpf.Core.Abstractions.Services;
@@ -22,8 +23,8 @@ public sealed partial class WebRendererManagementViewModel : ViewModelBase
     private readonly IFrontedWindowRegistry _windowRegistry;
     private readonly ISettingsHostService _settingsHostService;
     private readonly WebRendererLifecycleOperationCoordinator _lifecycleCoordinator;
-    private readonly WebRendererRuntimeSetupService _runtimeSetupService;
-    private readonly WebRendererRuntimeDetector _runtimeDetector;
+    private readonly AspNetCoreRuntimeSetupService _runtimeSetupService;
+    private readonly AspNetCoreRuntimeDetector _runtimeDetector;
     private string _host;
     private double _port;
     private bool _startWithApplication;
@@ -35,8 +36,8 @@ public sealed partial class WebRendererManagementViewModel : ViewModelBase
     public WebRendererManagementViewModel(WebRendererSidecarService service, WebRendererSettingsStore settingsStore,
         IFrontedWindowRegistry windowRegistry, ISettingsHostService settingsHostService,
         WebRendererLifecycleOperationCoordinator lifecycleCoordinator,
-        WebRendererRuntimeSetupService runtimeSetupService, IGlobalRestartService globalRestartService,
-        WebRendererRuntimeDetector runtimeDetector)
+        AspNetCoreRuntimeSetupService runtimeSetupService, IGlobalRestartService globalRestartService,
+        AspNetCoreRuntimeDetector runtimeDetector)
     {
         _service = service; _settingsStore = settingsStore;
         _windowRegistry = windowRegistry; _settingsHostService = settingsHostService; _lifecycleCoordinator = lifecycleCoordinator;
@@ -95,10 +96,10 @@ public sealed partial class WebRendererManagementViewModel : ViewModelBase
 
     /// <summary>获取 runtime installer 是否处于可暂停的下载阶段。</summary>
     public bool CanPauseRuntimeDownload =>
-        RuntimeSetupState == WebRendererRuntimeSetupState.Downloading;
+        RuntimeSetupState == AspNetCoreRuntimeSetupState.Downloading;
 
     /// <summary>获取 runtime 安装引导流程当前阶段。</summary>
-    public WebRendererRuntimeSetupState RuntimeSetupState { get; private set; }
+    public AspNetCoreRuntimeSetupState RuntimeSetupState { get; private set; }
 
     /// <summary>获取 runtime installer 下载进度（0-100）。</summary>
     public double RuntimeDownloadProgress { get; private set; }
@@ -173,8 +174,8 @@ public sealed partial class WebRendererManagementViewModel : ViewModelBase
         RuntimeSetupState = setupStatus.State;
         RuntimeDownloadProgress = setupStatus.DownloadProgress;
         IsRuntimeSetupBusy = setupStatus.IsBusy;
-        IsRuntimeDownloadPaused = setupStatus.State == WebRendererRuntimeSetupState.Paused;
-        IsRuntimeAwaitingRestart = setupStatus.State == WebRendererRuntimeSetupState.AwaitingRestart;
+        IsRuntimeDownloadPaused = setupStatus.State == AspNetCoreRuntimeSetupState.Paused;
+        IsRuntimeAwaitingRestart = setupStatus.State == AspNetCoreRuntimeSetupState.AwaitingRestart;
         RuntimeSetupMessage = BuildRuntimeSetupMessage(setupStatus);
         foreach (var name in new[] { nameof(RuntimeSetupState), nameof(RuntimeDownloadProgress), nameof(IsRuntimeSetupBusy), nameof(IsRuntimeDownloadPaused), nameof(CanPauseRuntimeDownload), nameof(IsRuntimeAwaitingRestart), nameof(RuntimeSetupMessage) })
             OnPropertyChanged(name);
@@ -182,16 +183,16 @@ public sealed partial class WebRendererManagementViewModel : ViewModelBase
         RecheckRuntimeCommand.NotifyCanExecuteChanged();
     }
 
-    private static string? BuildRuntimeSetupMessage(WebRendererRuntimeSetupStatus status) => status.State switch
+    private static string? BuildRuntimeSetupMessage(AspNetCoreRuntimeSetupStatus status) => status.State switch
     {
-        WebRendererRuntimeSetupState.Idle => null,
-        WebRendererRuntimeSetupState.FetchingRelease => "正在查询最新版本...",
-        WebRendererRuntimeSetupState.Downloading => $"正在下载 ASP.NET Core Runtime {status.PendingVersion}... {status.DownloadProgress:0}%",
-        WebRendererRuntimeSetupState.Paused => $"ASP.NET Core Runtime {status.PendingVersion} 下载已暂停，已完成 {status.DownloadProgress:0}%。",
-        WebRendererRuntimeSetupState.Verifying => "正在校验 installer 完整性...",
-        WebRendererRuntimeSetupState.Installing => "正在安装（请在 UAC 弹窗中确认）...",
-        WebRendererRuntimeSetupState.AwaitingRestart => "安装完成。请点击应用右上角的重启按钮以启动 Web 前台。",
-        WebRendererRuntimeSetupState.Failed => status.ErrorMessage,
+        AspNetCoreRuntimeSetupState.Idle => null,
+        AspNetCoreRuntimeSetupState.FetchingRelease => "正在查询最新版本...",
+        AspNetCoreRuntimeSetupState.Downloading => $"正在下载 ASP.NET Core Runtime {status.PendingVersion}... {status.DownloadProgress:0}%",
+        AspNetCoreRuntimeSetupState.Paused => $"ASP.NET Core Runtime {status.PendingVersion} 下载已暂停，已完成 {status.DownloadProgress:0}%。",
+        AspNetCoreRuntimeSetupState.Verifying => "正在校验 installer 完整性...",
+        AspNetCoreRuntimeSetupState.Installing => "正在安装（请在 UAC 弹窗中确认）...",
+        AspNetCoreRuntimeSetupState.AwaitingRestart => "安装完成。请点击应用右上角的重启按钮以启动 Web 前台。",
+        AspNetCoreRuntimeSetupState.Failed => status.ErrorMessage,
         _ => null
     };
 
@@ -203,7 +204,7 @@ public sealed partial class WebRendererManagementViewModel : ViewModelBase
             Application.Current?.Dispatcher.BeginInvoke(() =>
             {
                 // 安装完成等待重启时不覆盖 IsRuntimeMissing，引导区域继续显示"等待重启"文案
-                if (RuntimeSetupState == WebRendererRuntimeSetupState.AwaitingRestart)
+                if (RuntimeSetupState == AspNetCoreRuntimeSetupState.AwaitingRestart)
                     return;
                 IsRuntimeMissing = !result.IsAvailable;
                 OnPropertyChanged(nameof(IsRuntimeMissing));

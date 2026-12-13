@@ -181,40 +181,40 @@ public class CameraPlaybackService : IDisposable
         tl.AddKeyframe(new CameraKeyframe
         {
             TimeMs = 0,
-            Position = new Point3D(10, 6, 10),
-            LookDirection = new Vector3D(0, -2, -1),
+            Position = new Point3D(1.5, 3, -13),
+            LookDirection = new Vector3D(0, -2, 13),
             Label = "起始",
             Easing = EasingType.Linear
         });
         tl.AddKeyframe(new CameraKeyframe
         {
             TimeMs = 2500,
-            Position = new Point3D(-10, 5, 10),
-            LookDirection = new Vector3D(0, -1.5, -1),
+            Position = new Point3D(-10, 5, -10),
+            LookDirection = new Vector3D(11.5, -4, 10),
             Label = "左侧",
             Easing = EasingType.CubicInOut
         });
         tl.AddKeyframe(new CameraKeyframe
         {
             TimeMs = 5000,
-            Position = new Point3D(-10, 7, -10),
-            LookDirection = new Vector3D(0, -2, 1),
+            Position = new Point3D(1.5, 7, 13),
+            LookDirection = new Vector3D(0, -6, -13),
             Label = "背面",
             Easing = EasingType.CubicInOut
         });
         tl.AddKeyframe(new CameraKeyframe
         {
             TimeMs = 7500,
-            Position = new Point3D(10, 5, -10),
-            LookDirection = new Vector3D(0, -1.5, 1),
+            Position = new Point3D(13, 5, -10),
+            LookDirection = new Vector3D(-11.5, -4, 10),
             Label = "右侧",
             Easing = EasingType.CubicInOut
         });
         tl.AddKeyframe(new CameraKeyframe
         {
             TimeMs = 10000,
-            Position = new Point3D(10, 6, 10),
-            LookDirection = new Vector3D(0, -2, -1),
+            Position = new Point3D(1.5, 3, -13),
+            LookDirection = new Vector3D(0, -2, 13),
             Label = "回到起点",
             Easing = EasingType.CubicOut
         });
