@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO.Pipes;
 using System.Net;
 using System.Net.WebSockets;
@@ -24,7 +24,7 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 });
 builder.WebHost.ConfigureKestrel(server => server.Listen(IPAddress.Loopback, port));
 var app = builder.Build();
-var state = new SceneState(options["--asset-root"]);
+var state = new SceneState(options["--asset-root"], app.Lifetime.ApplicationStopping);
 var stopping = app.Lifetime.ApplicationStopping;
 app.Use(async (context, next) =>
 {
@@ -77,8 +77,11 @@ _ = Task.Run(async () =>
             var commands = Task.Run(async () =>
             {
                 await foreach (var command in state.Commands.Reader.ReadAllAsync(session.Token))
-                    await writer.WriteLineAsync(command.AsMemory(), session.Token);
+                    if (state.IsCurrentSession(command.Generation))
+                        await writer.WriteLineAsync(command.Payload.AsMemory(), session.Token);
             }, session.Token);
+            _ = commands.ContinueWith(_ => session.Cancel(), CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             try
             {
                 while (await ReadLineAsync(reader, session.Token) is { } line)
@@ -86,14 +89,15 @@ _ = Task.Run(async () =>
                     var message = JsonNode.Parse(line)?.AsObject() ?? throw new InvalidDataException("Invalid state.");
                     if (message["type"]?.GetValue<string>() == "shutdown" && message["protocolVersion"]?.GetValue<int>() == 1)
                     { app.Lifetime.StopApplication(); break; }
-                    state.Apply(message);
+                    await state.ApplyAsync(message, session.Token);
                 }
             }
+            catch (OperationCanceledException) when (session.IsCancellationRequested && !stopping.IsCancellationRequested) { }
             finally
             {
                 session.Cancel();
                 try { await commands; } catch (OperationCanceledException) { }
-                state.Disconnect();
+                finally { state.Disconnect(); }
             }
         }
         catch (Exception ex) when (ex is IOException or TimeoutException or System.Text.Json.JsonException or InvalidDataException)
@@ -117,7 +121,7 @@ static async Task<string?> ReadLineAsync(StreamReader reader, CancellationToken 
     return null;
 }
 
-internal sealed class SceneState
+internal sealed partial class SceneState
 {
     private readonly string _assetRoot;
     private Dictionary<string, string> _assets = new(StringComparer.Ordinal);
@@ -125,16 +129,30 @@ internal sealed class SceneState
     private readonly HashSet<Channel<string>> _clients = [];
     private JsonObject? _snapshot;
     private long _revision;
-    internal SceneState(string assetRoot) => _assetRoot = Path.GetFullPath(assetRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+    private long _sessionGeneration;
+    private readonly CancellationToken _stopping;
+    internal SceneState(string assetRoot, CancellationToken stopping)
+    {
+        _assetRoot = Path.GetFullPath(assetRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        _stopping = stopping;
+    }
     internal bool Ready { get { lock (_gate) return _snapshot != null; } }
-    internal Channel<string> Commands { get; } = Channel.CreateBounded<string>(new BoundedChannelOptions(32) { FullMode = BoundedChannelFullMode.DropOldest });
+    internal Channel<(long Generation, string Payload)> Commands { get; } = Channel.CreateBounded<(long, string)>(new BoundedChannelOptions(32) { FullMode = BoundedChannelFullMode.Wait });
+    internal bool IsCurrentSession(long generation) { lock (_gate) return _snapshot != null && generation == _sessionGeneration; }
 
     internal void Disconnect()
     {
         lock (_gate)
         {
-            _snapshot = null; _assets.Clear();
+            _sessionGeneration++;
+            _snapshot = null; _assets.Clear(); _entranceBarriers.Clear(); _modelStatuses.Clear(); _publishedModelStatuses.Clear();
             while (Commands.Reader.TryRead(out _)) { }
+            // IPC 会话的 revision 从头开始；关闭旧客户端，要求新连接先接收新的完整快照。
+            foreach (var client in _clients)
+            {
+                while (client.Reader.TryRead(out _)) { }
+                client.Writer.TryComplete();
+            }
         }
     }
 
@@ -152,18 +170,28 @@ internal sealed class SceneState
         }
     }
 
-    private bool IsSafeAsset(string path)
+    private bool IsSafeAsset(string path, bool requireFile = true)
     {
-        if (!Path.GetFullPath(path).StartsWith(_assetRoot, StringComparison.OrdinalIgnoreCase) || !File.Exists(path)) return false;
-        if (Path.GetExtension(path).ToLowerInvariant() is not (".glb" or ".gltf" or ".bin" or ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".ktx2")) return false;
-        if (new FileInfo(path).Length > 512L * 1024 * 1024) return false;
-        for (FileSystemInfo? entry = new FileInfo(path); entry != null; entry = entry is FileInfo file ? file.Directory : ((DirectoryInfo)entry).Parent)
-            if ((entry.Attributes & FileAttributes.ReparsePoint) != 0) return false;
-        return true;
+        try
+        {
+            if (!Path.GetFullPath(path).StartsWith(_assetRoot, StringComparison.OrdinalIgnoreCase)) return false;
+            if (Path.GetExtension(path).ToLowerInvariant() is not (".glb" or ".gltf" or ".bin" or ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".ktx2" or ".hdr")) return false;
+            var file = new FileInfo(path);
+            if (requireFile && !file.Exists) return false;
+            if (file.Exists && file.Length > 512L * 1024 * 1024) return false;
+            for (FileSystemInfo? entry = file; entry != null; entry = entry is FileInfo item ? item.Directory : ((DirectoryInfo)entry).Parent)
+                if (entry.Exists && (entry.Attributes & FileAttributes.ReparsePoint) != 0) return false;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        { return false; }
     }
 
-    internal void Apply(JsonObject message)
+    internal async Task ApplyAsync(JsonObject message, CancellationToken token)
     {
+        List<string> readyEvents;
+        List<string> modelStatuses;
+        long generation;
         lock (_gate)
         {
             if (message["protocolVersion"] is not JsonValue protocol || !protocol.TryGetValue<int>(out var version) || version != 1)
@@ -185,7 +213,8 @@ internal sealed class SceneState
                     if (item.Value is not JsonValue pathValue || !pathValue.TryGetValue<string>(out var assetPath) || string.IsNullOrWhiteSpace(assetPath))
                         throw new InvalidDataException("Invalid asset path.");
                     var path = Path.GetFullPath(assetPath);
-                    if (!IsSafeAsset(path)) throw new InvalidDataException("Asset is outside the authorized root or unsupported.");
+                    // 文件可能在投影与接收之间被移除。保留安全路径授权，实际请求时重新验证文件。
+                    if (!IsSafeAsset(path, requireFile: false)) throw new InvalidDataException("Asset is outside the authorized root or unsupported.");
                     assets.Add(item.Key, path);
                 }
                 nextAssets = assets;
@@ -200,13 +229,17 @@ internal sealed class SceneState
                 ["type"] = type, ["protocolVersion"] = 1, ["revision"] = revision,
                 ["serverTime"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), ["state"] = message["state"]!.DeepClone()
             }.ToJsonString();
+            SynchronizeEntranceBarriers();
             foreach (var client in _clients)
             {
                 // 队列已有待发送帧时用完整快照替换，避免慢客户端丢失增量。
                 var missed = client.Reader.TryRead(out _);
                 client.Writer.TryWrite(missed ? Snapshot() : delta);
             }
+            readyEvents = CollectReadyEntrances(); modelStatuses = CollectModelStatuses(); generation = _sessionGeneration;
         }
+        foreach (var id in readyEvents) await QueueEntranceReadyAsync(generation, id, token);
+        await QueueModelStatusesAsync(generation, modelStatuses, token);
     }
 
     private string Snapshot() => new JsonObject
@@ -218,7 +251,8 @@ internal sealed class SceneState
     internal async Task AttachAsync(WebSocket socket, bool editable, CancellationToken token)
     {
         var queue = Channel.CreateBounded<string>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest });
-        lock (_gate) { _clients.Add(queue); if (_snapshot != null) queue.Writer.TryWrite(Snapshot()); }
+        long generation;
+        lock (_gate) { generation = _sessionGeneration; _clients.Add(queue); JoinEntranceBarriers(queue); if (_snapshot != null) queue.Writer.TryWrite(Snapshot()); }
         using var session = CancellationTokenSource.CreateLinkedTokenSource(token);
         var sending = Task.Run(async () =>
         {
@@ -226,7 +260,7 @@ internal sealed class SceneState
                 await socket.SendAsync(Encoding.UTF8.GetBytes(payload), WebSocketMessageType.Text, true, session.Token);
         }, session.Token);
         _ = sending.ContinueWith(_ => session.Cancel(), CancellationToken.None,
-            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         try
         {
             var buffer = new byte[16384];
@@ -234,16 +268,38 @@ internal sealed class SceneState
             {
                 var received = await socket.ReceiveAsync(buffer.AsMemory(), session.Token);
                 if (received.MessageType == WebSocketMessageType.Close) break;
-                if (!editable || !received.EndOfMessage || received.MessageType != WebSocketMessageType.Text) break;
+                if (!received.EndOfMessage || received.MessageType != WebSocketMessageType.Text) break;
                 var command = JsonNode.Parse(buffer.AsSpan(0, received.Count))?.AsObject();
-                if (command?["type"]?.GetValue<string>() is not ("camera" or "transform" or "select")) break;
-                lock (_gate) { if (_snapshot != null) Commands.Writer.TryWrite(command.ToJsonString()); }
+                if (!IsCurrentSession(generation)) break;
+                if (command?["type"]?.GetValue<string>() == "modelStatus")
+                {
+                    List<string> statuses;
+                    lock (_gate) { ReportModelStatus(queue, command); statuses = CollectModelStatuses(); }
+                    await QueueModelStatusesAsync(generation, statuses, session.Token); continue;
+                }
+                if (command?["type"]?.GetValue<string>() == "modelReady")
+                {
+                    List<string> readyEvents;
+                    lock (_gate) readyEvents = ReportModelReady(queue, command);
+                    foreach (var id in readyEvents) await QueueEntranceReadyAsync(generation, id, _stopping);
+                    continue;
+                }
+                if (!editable || command?["type"]?.GetValue<string>() is not ("camera" or "transform" or "select")) break;
+                bool ready;
+                lock (_gate) ready = _snapshot != null && generation == _sessionGeneration;
+                // 拖拽消息可属于不同槽位，丢弃旧消息会让累计确认误报成功。
+                // 使用背压保留顺序；连接取消时停止等待。
+                if (ready) await Commands.Writer.WriteAsync((generation, command.ToJsonString()), session.Token);
             }
         }
         catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or System.Text.Json.JsonException or InvalidOperationException) { }
         finally
         {
-            lock (_gate) _clients.Remove(queue);
+            List<string> readyEvents;
+            List<string> statuses;
+            lock (_gate) { _clients.Remove(queue); _modelStatuses.Remove(queue); statuses = CollectModelStatuses(); readyEvents = LeaveEntranceBarriers(queue); }
+            foreach (var id in readyEvents) await QueueEntranceReadyAsync(generation, id, _stopping);
+            await QueueModelStatusesAsync(generation, statuses, _stopping);
             session.Cancel();
             try { await sending; } catch (Exception ex) when (ex is WebSocketException or OperationCanceledException) { }
         }

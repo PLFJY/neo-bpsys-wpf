@@ -1,4 +1,4 @@
-using System.Windows.Media.Media3D;
+﻿using System.Windows.Media.Media3D;
 using neo_bpsys_wpf.Core.Models.Scene3D;
 
 namespace neo_bpsys_wpf.Core.Services.Scene3D;
@@ -14,6 +14,7 @@ public class CameraPlaybackService : IDisposable
     private readonly System.Diagnostics.Stopwatch _stopwatch = new();
     private CancellationTokenSource? _cts;
     private double _currentTimeMs;
+    private double _completedLoopTimeMs;
     private double _speed = 1.0;
 
     /// <summary>当前时间轴。</summary>
@@ -24,6 +25,9 @@ public class CameraPlaybackService : IDisposable
 
     /// <summary>当前播放时间（毫秒）。</summary>
     public int CurrentTimeMs => (int)_currentTimeMs;
+
+    /// <summary>当前游标加已完成循环的播放时间（毫秒）；加载、停止和跳转会清除循环累计值。</summary>
+    public double ElapsedTimeMs => _completedLoopTimeMs + _currentTimeMs;
 
     /// <summary>倍速（0.5 = 半速，2.0 = 两倍速）。</summary>
     public double Speed
@@ -45,7 +49,7 @@ public class CameraPlaybackService : IDisposable
     {
         Pause();
         Timeline = timeline;
-        _currentTimeMs = 0;
+        _currentTimeMs = 0; _completedLoopTimeMs = 0;
         // 立即产出第一帧，不先广播旧时间轴的起点。
         if (timeline.Keyframes.Count > 0)
             FrameUpdated?.Invoke(this, timeline.Sample(0));
@@ -66,7 +70,7 @@ public class CameraPlaybackService : IDisposable
             return;
         }
 
-        if (_currentTimeMs >= total) _currentTimeMs = 0;
+        if (_currentTimeMs >= total) { _currentTimeMs = 0; _completedLoopTimeMs = 0; }
         _cts?.Dispose();
         _cts = new CancellationTokenSource();
         IsPlaying = true;
@@ -90,7 +94,7 @@ public class CameraPlaybackService : IDisposable
     public void Stop()
     {
         Pause();
-        _currentTimeMs = 0;
+        _currentTimeMs = 0; _completedLoopTimeMs = 0;
         if (Timeline is { Keyframes.Count: > 0 })
             FrameUpdated?.Invoke(this, Timeline.Sample(0));
     }
@@ -100,6 +104,7 @@ public class CameraPlaybackService : IDisposable
     /// </summary>
     public void Seek(int timeMs)
     {
+        _completedLoopTimeMs = 0;
         if (Timeline == null || Timeline.Keyframes.Count == 0)
         {
             _currentTimeMs = 0;
@@ -142,6 +147,7 @@ public class CameraPlaybackService : IDisposable
                 {
                     if (Timeline.Loop)
                     {
+                        _completedLoopTimeMs += Math.Floor(_currentTimeMs / total) * total;
                         _currentTimeMs %= total;
                     }
                     else
@@ -163,6 +169,7 @@ public class CameraPlaybackService : IDisposable
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         Stop();

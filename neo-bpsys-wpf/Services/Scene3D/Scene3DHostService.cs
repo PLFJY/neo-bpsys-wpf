@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
 using System.Security.Cryptography;
@@ -112,6 +112,7 @@ public sealed class Scene3DHostService : IDisposable, IHostedService
                 if (hello?["type"]?.GetValue<string>() != "ready" || hello["protocolVersion"]?.GetValue<int>() != 1)
                     throw new InvalidDataException("Invalid Scene3D handshake.");
                 using var connection = CancellationTokenSource.CreateLinkedTokenSource(token);
+                var connectionToken = connection.Token;
                 var sending = SendAsync(writer, connection.Token);
                 _ = sending.ContinueWith(_ => connection.Cancel(), CancellationToken.None,
                     TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
@@ -121,7 +122,7 @@ public sealed class Scene3DHostService : IDisposable, IHostedService
                     {
                         if (line.Length > 16384) throw new InvalidDataException("Scene3D edit exceeds limit.");
                         if (JsonNode.Parse(line) is JsonObject command)
-                            OnUi(() => EditRequested?.Invoke(this, command));
+                            OnUi(() => { if (!connectionToken.IsCancellationRequested && ReferenceEquals(_activeWriter, writer)) EditRequested?.Invoke(this, command); });
                     }
                 }
                 finally

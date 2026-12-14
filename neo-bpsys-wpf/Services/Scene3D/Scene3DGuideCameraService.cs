@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
@@ -15,6 +15,7 @@ using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Enums;
 using neo_bpsys_wpf.Core.Events;
 using neo_bpsys_wpf.Core.Models.Scene3D;
+using neo_bpsys_wpf.Helpers;
 
 namespace neo_bpsys_wpf.Services.Scene3D;
 
@@ -23,14 +24,14 @@ namespace neo_bpsys_wpf.Services.Scene3D;
 /// <list type="bullet">
 /// <item>BP 选出求生 1-4 / 监管者时，自动播放对应关键帧运镜（SineInOut，默认 10000ms）；</item>
 /// <item>等待 / 空闲时，从预设运镜池中随机轮播；</item>
-/// <item>播放默认运镜时，用户手动切换自定义镜头 / 自由操控即「接管」，超过 5s 未操作则预设运镜从起点重新接管；</item>
+/// <item>手动镜头播放结束后恢复自动运镜；静态或循环镜头需手动恢复，自由操控按配置延时恢复；</item>
 /// <item>对局进入「选择区域及以后」（优先用 SmartBP 识别阶段，未启用时回退到引导结束）时，停止所有运镜自动切换；</item>
 /// <item>自定义镜头可设置触发动作：对局引导到达该动作时自动播放；</item>
 /// <item>更换场景后自动禁用并常驻提示，待用户在编辑器里调整任一预设关键帧参数并应用后恢复；</item>
-/// <item>所有开关、时长与预设保存在 %AppData%/Scene3D/guide_camera.json，可自定义播放时机与位置。</item>
+/// <item>所有开关、时长与预设保存在当前场景配置的 guide_camera.json，可自定义播放时机与位置。</item>
 /// </list>
 /// </summary>
-public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
+public sealed partial class Scene3DGuideCameraService : INotifyPropertyChanged
 {
     private readonly Scene3DCameraService _camera;
     private readonly Scene3DCharacterService _characters;
@@ -40,7 +41,6 @@ public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
     private readonly ISmartBpLivePhaseProvider? _phaseProvider;
     private readonly Dispatcher _dispatcher;
 
-    private readonly Dictionary<Scene3DCharacterSlot, string> _lastModelNames = new();
     private readonly DispatcherTimer _idleTimer;
     private readonly DispatcherTimer _takeoverTimer;
     private readonly Random _rng = new();
@@ -53,6 +53,13 @@ public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
     private int _takeoverTimeoutMs = 5000;
 
     private bool _moveActive;
+    private enum AutomaticPriority { None, Idle, Guidance, Pick }
+    private AutomaticPriority _activePriority;
+    private string? _automaticShotId;
+    private string? _finalShotId;
+    private bool _pendingFinalShot;
+    private string? _manualShotId;
+    private bool _manualPathActive;
     private int _lastIdleIndex = -1;
     private bool _disabledByScene;
     private bool _userTakenOver;
@@ -91,8 +98,15 @@ public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
         _camera = camera;
         _characters = characters;
         _sceneContent = sceneContent;
+        sceneContent.Configurations.RegisterValidator("guide_camera.json", json =>
+        {
+            var value = JsonSerializer.Deserialize<GuideCameraConfig>(json, JsonOptions);
+            if (value?.PickClips == null || value.IdleClips == null || value.PickClips.Any(clip => clip == null || !AreClipNumbersFinite(clip)) || value.IdleClips.Any(clip => clip == null || !AreClipNumbersFinite(clip)))
+                throw new InvalidDataException("Invalid guide camera configuration.");
+        });
         _guidance = guidance;
         _settings = settings;
+        settings.LanguageSettingChanged += OnGuideLanguageChanged;
         _phaseProvider = phaseProvider;
         _dispatcher = Dispatcher.CurrentDispatcher;
 
@@ -107,14 +121,22 @@ public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
 
         LoadConfig();
         BuildEditors();
+        sceneContent.Configurations.Flushing += (_, _) => SaveConfig();
+        sceneContent.Configurations.Reloading += (_, _) => ReloadSceneConfiguration();
 
-        // 快照当前已加载角色，避免启动 / 换局时的批量加载误触发选角动画。
-        foreach (var slot in Enum.GetValues<Scene3DCharacterSlot>())
-            _lastModelNames[slot] = _characters.GetSlot(slot).ModelName ?? "";
-
-        _characters.SlotModelChanged += OnSlotModelChanged;
+        _characters.BpCharacterPicked += OnBpCharacterPicked;
+        _characters.CurrentLineupGameChanged += OnDirectorGameChanged;
+        _characters.SlotModelChanged += OnLineupResourceChanged;
+        _camera.DirectorPlanChanged += OnDirectorPlanChanged;
+        _camera.ShotPlaybackStarted += OnDirectorShotStarted;
+        EnsureNewSceneDirector();
+        InitializeDirectorLineup();
         _sceneContent.SceneChanged += OnSceneChanged;
         _camera.CameraControlTakenOver += OnCameraControlTakenOver;
+        _camera.ManualShotRequested += OnManualShotRequested;
+        _camera.ShotPlaybackCompleted += OnShotPlaybackCompleted;
+        _camera.ManualPathStarted += OnManualPathStarted;
+        _camera.ManualPathCompleted += OnManualPathCompleted;
         _camera.CameraStateChanged += OnDirectEditCameraStateChanged;
         _guidance.GuidanceStepChanged += OnGuidanceStepChanged;
         _guidance.GuidanceStateChanged += OnGuidanceStateChanged;
@@ -176,7 +198,9 @@ public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
             OnPropertyChanged();
             if (_enabled)
             {
-                if (value && CanAutoPlay) ScheduleIdle(); else StopIdle();
+                if (value && CanAutoPlay) ScheduleIdle();
+                else if (!value && UsesEventDirector && _activePriority == AutomaticPriority.Idle) StopEverything();
+                else StopIdle();
             }
         }
     }
@@ -276,16 +300,17 @@ public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
     /// <summary>当前直接编辑的预设与端点说明。</summary>
     public string DirectClipEditDescription => _directEditClip == null
         ? string.Empty
-        : $"正在编辑：{_directEditClip.Label} · {(_directEditStart ? "起点" : "终点")}";
+        : string.Format(GuideText("Scene3DGuideEditing"), _directEditClip.Label, GuideText(_directEditStart ? "Scene3DGuideStart" : "Scene3DGuideEnd"));
 
-    private bool CanAutoPlay => _settings.Settings.IsScene3DEnabled && _enabled && !_disabledByScene && !_autoSwitchingPaused && !_userTakenOver && _directEditClip == null;
+    internal bool CanAutoPlay => _settings.Settings.IsScene3DEnabled && _enabled && !_disabledByScene && !_autoSwitchingPaused && !_userTakenOver && _directEditClip == null;
 
     /// <summary>功能开关或模型包状态变化后，重新计算自动运镜状态。</summary>
     public void RefreshFeatureState()
     {
-        if (!CanAutoPlay)
+        EnsureNewSceneDirector();
+        if (!_settings.Settings.IsScene3DEnabled || !_enabled || _disabledByScene)
         {
-            StopEverything();
+            StopEverything(preserveManualPlayback: _settings.Settings.IsScene3DEnabled);
             return;
         }
         RecomputePaused();
@@ -294,34 +319,32 @@ public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
 
     // ============ 事件处理 ============
 
-    private void OnSlotModelChanged(object? sender, Scene3DCharacterSlot slot)
+    private void OnBpCharacterPicked(object? sender, Scene3DCharacterSlot slot)
     {
         RunOnUi(() =>
         {
-            var state = _characters.GetSlot(slot);
-            var name = state.ModelName ?? "";
-            var prev = _lastModelNames.TryGetValue(slot, out var p) ? p : "";
-            _lastModelNames[slot] = name;
-
-            // 启动宽限期：忽略进入页面时的批量加载。
-            if (DateTime.UtcNow < _startupGraceUntil) return;
-            if (string.IsNullOrEmpty(name) || name == prev) return;
-            if (!_settings.Settings.IsScene3DEnabled || !_enabled || _disabledByScene || _autoSwitchingPaused || _directEditClip != null) return;
+            if (UsesEventDirector) { OnDirectorPick(slot); return; }
+            if (!CanAutoPlay) return;
             if (!TryGetPickClip(slot, out var clip)) return;
 
-            // 选角事件是引导动作：清除接管状态并从预设起点播放。
-            _userTakenOver = false;
-            OnPropertyChanged(nameof(IsUserTakenOver));
-            StopTakeoverTimer();
             StopIdle();
+            // 取消旧展示会同步执行其完成回调；最终请求应等待最新选角展示。
+            var pendingFinal = _pendingFinalShot;
+            _pendingFinalShot = false;
             _camera.StopGuideMove();
+            StopIdle(); // 取消回调可能重新安排空闲计时器。
+            _pendingFinalShot = pendingFinal;
             _moveActive = true;
             _camera.PlayGuideMove(clip.From, clip.To, _pickDurationMs, OnMoveCompleted);
+            _automaticShotId = null;
+            _finalShotId = null;
+            _activePriority = AutomaticPriority.Pick;
         });
     }
 
     private void OnSceneChanged(object? sender, System.EventArgs e)
     {
+        if (_sceneContent.Configurations.IsSceneScoped) return;
         // 更换场景后预设位置可能不再匹配：禁用并常驻提示，待用户手动调整预设后恢复。
         _disabledByScene = true;
         ShowSceneRecalibrationHint = true;
@@ -347,10 +370,94 @@ public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
             }
             // 用户手动切换自定义镜头或自由操控：接管，暂停预设自动轮播，5s 后恢复。
             _userTakenOver = true;
+            _pendingFinalShot = false;
+            _manualShotId = null;
+            _manualBinding = null;
+            _manualPathActive = false;
+            _automaticShotId = null;
+            _finalShotId = null;
+            // 手动操作取消引导运镜时不会调用原完成回调。
+            _moveActive = false;
+            _activePriority = AutomaticPriority.None;
             OnPropertyChanged(nameof(IsUserTakenOver));
             StopIdle();
-            RestartTakeoverTimer();
+            _bindingTimer?.Stop(); _activeBinding = null; _pendingLineupEvent = null;
+            if (_camera.DirectorPlan is not { } plan || plan.ManualRecovery == DirectorManualRecovery.AfterTimeout) RestartTakeoverTimer();
+            else StopTakeoverTimer();
         });
+    }
+
+    private void OnManualShotRequested(object? sender, CameraShot shot)
+    {
+        RunOnUi(() =>
+        {
+            _manualShotId = shot.Id;
+            _manualBinding = _pendingManualBinding?.Clone() ?? Scene3DCameraService.ShotPlaybackBinding(shot);
+            // 新方案显式选择恢复策略；旧方案保留有限播放结束恢复的行为。
+            if (_camera.DirectorPlan is { ManualRecovery: DirectorManualRecovery.AfterTimeout }) RestartTakeoverTimer();
+            else StopTakeoverTimer();
+        });
+    }
+
+    private void OnManualPathStarted(object? sender, EventArgs e) => RunOnUi(() =>
+    {
+        _manualPathActive = true;
+        if (_camera.DirectorPlan is { ManualRecovery: DirectorManualRecovery.AfterTimeout }) RestartTakeoverTimer();
+        else StopTakeoverTimer();
+    });
+
+    private void OnManualPathCompleted(object? sender, EventArgs e) => RunOnUi(() =>
+    {
+        if (_userTakenOver && _manualPathActive && _camera.DirectorPlan is not { ManualRecovery: not DirectorManualRecovery.AfterCompletion }) ResumeAutomatic();
+    });
+
+    private void OnShotPlaybackCompleted(object? sender, CameraShot shot)
+    {
+        RunOnUi(() =>
+        {
+            if (_userTakenOver && _manualShotId == shot.Id)
+            {
+                if (_manualBinding != null) { CompleteManualBinding(); return; }
+                if (_camera.DirectorPlan is { ManualRecovery: not DirectorManualRecovery.AfterCompletion }) return;
+                ResumeAutomatic();
+                return;
+            }
+            if (_automaticShotId != shot.Id) return;
+            if (UsesEventDirector && _activeBinding != null) { CompleteDirectorBinding(); return; }
+            if (_finalShotId == shot.Id)
+            {
+                // 最终阵容保持画面，直到下一次业务事件或用户接管。
+                _automaticShotId = null;
+                return;
+            }
+            _automaticShotId = null;
+            _activePriority = AutomaticPriority.None;
+            if (CanAutoPlay) ScheduleIdle();
+        });
+    }
+
+    /// <summary>释放手动接管，允许后续业务事件和空闲运镜控制相机。</summary>
+    public void ResumeAutomatic()
+    {
+        StopTakeoverTimer();
+        if (_userTakenOver && _manualBinding != null) _bindingTimer?.Stop();
+        _manualBinding = null;
+        _manualShotId = null;
+        _manualPathActive = false;
+        if (!_userTakenOver) return;
+        _userTakenOver = false;
+        OnPropertyChanged(nameof(IsUserTakenOver));
+        if (CanAutoPlay) ScheduleIdle();
+    }
+
+    /// <summary>手动暂停自动运镜，直到用户主动恢复。</summary>
+    public void SuspendAutomatic()
+    {
+        _userTakenOver = true;
+        _manualShotId = null;
+        _manualPathActive = false; _manualBinding = null;
+        StopEverything(preserveManualPlayback: false);
+        OnPropertyChanged(nameof(IsUserTakenOver));
     }
 
     private void OnDirectEditCameraStateChanged(object? sender, CameraState state)
@@ -380,7 +487,13 @@ public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
         {
             _guidanceWasStarted = true;
             RecomputePaused();
-            TryActivateTriggeredShot(e.Action);
+            if (UsesEventDirector)
+            {
+                if (_lastDirectorStep == (e.StepIndex, e.Action)) return;
+                _lastDirectorStep = (e.StepIndex, e.Action);
+                if (Scene3DDefaultDirectorPlan.FromAction(e.Action) is { } kind) RequestDirectorEvent(kind, AutomaticPriority.Guidance, e.Action == GameAction.EndGuidance);
+            }
+            else TryActivateTriggeredShot(e.Action, allowPausedFinal: e.Action == GameAction.EndGuidance);
         });
     }
 
@@ -388,15 +501,52 @@ public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
     {
         RunOnUi(() =>
         {
-            if (e.IsStarted) _guidanceWasStarted = true;
+            if (e.IsStarted)
+            {
+                _guidanceWasStarted = true;
+                _lastDirectorStep = null;
+                _pendingFinalShot = false;
+                if (_finalShotId != null)
+                {
+                    _camera.StopShotIfCurrent(_finalShotId);
+                    _finalShotId = null;
+                    _automaticShotId = null;
+                    _activePriority = AutomaticPriority.None;
+                }
+            }
+            if (!e.IsStarted && string.Equals(e.Reason, "Cancelled", StringComparison.Ordinal))
+                _pendingFinalShot = false;
             RecomputePaused();
+            if (UsesEventDirector && e.IsStarted) RequestDirectorEvent(DirectorEvent.GuidanceStarted, AutomaticPriority.Guidance);
+            // 正常完成引导不一定经过 EndGuidance 步骤；取消引导不触发最终展示。
+            if (!e.IsStarted && !string.Equals(e.Reason, "Cancelled", StringComparison.Ordinal))
+            {
+                if (UsesEventDirector) RequestDirectorEvent(DirectorEvent.EndGuidance, AutomaticPriority.Guidance, true);
+                else TryActivateTriggeredShot(GameAction.EndGuidance, allowPausedFinal: true);
+            }
         });
     }
 
     private void OnPhaseChanged(object? sender, string? phase)
     {
         // SmartBP 识别循环在后台线程触发，需切回 UI 线程操作运镜。
-        RunOnUi(RecomputePaused);
+        RunOnUi(() =>
+        {
+            RecomputePaused();
+            if (!UsesEventDirector || _guidance.IsGuidanceStarted) return;
+            // 这些字面量来自 SmartBP 的已发布阶段契约，角色选择仍由独立 Pick 事件驱动。
+            DirectorEvent? kind = phase switch
+            {
+                "屏蔽求生者" => DirectorEvent.BanSur, "屏蔽监管者" => DirectorEvent.BanHun,
+                "选择求生者" => DirectorEvent.PickSur, "选择监管者" => DirectorEvent.PickHun,
+                "求生者选择角色中" => DirectorEvent.DistributeChara,
+                "求生者选择天赋中" => DirectorEvent.PickSurTalent, "监管者选择天赋中" => DirectorEvent.PickHunTalent,
+                _ => null
+            };
+            if (kind == null || kind == _lastSmartDirectorEvent) return;
+            _lastSmartDirectorEvent = kind;
+            RequestDirectorEvent(kind.Value, AutomaticPriority.Guidance);
+        });
     }
 
     private void OnIdleTick(object? sender, System.EventArgs e)
@@ -410,14 +560,19 @@ public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
     private void OnTakeoverTick(object? sender, System.EventArgs e)
     {
         _takeoverTimer.Stop();
-        _userTakenOver = false;
-        OnPropertyChanged(nameof(IsUserTakenOver));
-        if (CanAutoPlay) PlayRandomIdle();
+        ResumeAutomatic();
     }
 
     private void OnMoveCompleted()
     {
         _moveActive = false;
+        _activePriority = AutomaticPriority.None;
+        if (_pendingFinalShot)
+        {
+            _pendingFinalShot = false;
+            TryActivateTriggeredShot(GameAction.EndGuidance, allowPausedFinal: true);
+            if (_finalShotId != null) return;
+        }
         if (CanAutoPlay) ScheduleIdle();
     }
 
@@ -444,29 +599,56 @@ public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
         if (_autoSwitchingPaused == paused) return;
         _autoSwitchingPaused = paused;
         OnPropertyChanged(nameof(IsAutoSwitchingPaused));
-        if (paused) StopEverything();
+        if (paused && _finalShotId != null)
+        {
+            // 最终展示已经开始时，后续 SmartBP 阶段只禁止新的自动切换。
+            StopIdle();
+            StopTakeoverTimer();
+        }
+        else if (paused && UsesEventDirector && string.IsNullOrEmpty(phase) && _activePriority == AutomaticPriority.Pick) { StopIdle(); StopTakeoverTimer(); }
+        else if (paused) StopEverything();
         else if (CanAutoPlay) ScheduleIdle();
     }
 
     /// <summary>引导到达某个动作时，若有自定义镜头设置了该触发动作则自动播放。</summary>
-    private void TryActivateTriggeredShot(GameAction action)
+    private void TryActivateTriggeredShot(GameAction action, bool allowPausedFinal = false)
     {
+        if (UsesEventDirector)
+        {
+            if (Scene3DDefaultDirectorPlan.FromAction(action) is { } kind) RequestDirectorEvent(kind, AutomaticPriority.Guidance, allowPausedFinal);
+            return;
+        }
         if (action == GameAction.None) return;
-        if (!CanAutoPlay) return;
+        // 同一引导结束可能同时通过步骤变化和停止通知到达；不要重启最终镜头。
+        if (allowPausedFinal && _finalShotId != null) return;
+        var phase = _phaseProvider?.CurrentPhase;
+        var finalAllowed = allowPausedFinal && _settings.Settings.IsScene3DEnabled && _enabled &&
+            !_disabledByScene && !_userTakenOver && _directEditClip == null &&
+            (string.IsNullOrEmpty(phase) || !AreaSelectionAndLaterPhases.Contains(phase));
+        if (!CanAutoPlay && !finalAllowed) return;
+        if (_activePriority == AutomaticPriority.Pick)
+        {
+            if (allowPausedFinal) _pendingFinalShot = true;
+            return;
+        }
         var shot = _camera.Shots.FirstOrDefault(s => s.TriggerAction == action);
-        if (shot == null) return;
+        if (shot == null || !Scene3DCameraService.IsShotDataValid(shot)) return;
 
-        _userTakenOver = false;
-        OnPropertyChanged(nameof(IsUserTakenOver));
-        StopTakeoverTimer();
         StopIdle();
+        // 事件镜头会取消正在播放的引导／空闲镜头；取消不会执行完成回调。
+        // 同步释放占用标志，避免事件镜头结束后空闲调度永久认为仍在运镜。
+        _moveActive = false;
         _camera.ActivateShot(shot, userInitiated: false);
+        _automaticShotId = shot.Id;
+        _finalShotId = allowPausedFinal ? shot.Id : null;
+        _activePriority = AutomaticPriority.Guidance;
     }
 
     private void PlayRandomIdle()
     {
-        if (!CanAutoPlay || _moveActive) return;
+        if (!CanAutoPlay || _moveActive || _activePriority != AutomaticPriority.None) return;
         if (DateTime.UtcNow < _startupGraceUntil) { ScheduleIdle(); return; }
+        if (UsesEventDirector) { RequestDirectorEvent(DirectorEvent.Idle, AutomaticPriority.Idle); return; }
         if (_idleClips.Count == 0) return;
 
         // 随机选一段，尽量不与上一段相同。
@@ -479,6 +661,7 @@ public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
         StopIdle();
         _moveActive = true;
         _camera.PlayGuideMove(clip.From, clip.To, _idleDurationMs, OnMoveCompleted);
+        _activePriority = AutomaticPriority.Idle;
     }
 
     private bool TryGetPickClip(Scene3DCharacterSlot slot, out GuideClip clip)
@@ -520,18 +703,26 @@ public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
 
     private void StopTakeoverTimer() => _takeoverTimer.Stop();
 
-    private void StopEverything()
+    private void StopEverything(bool preserveManualPlayback = true)
     {
         StopIdle();
-        StopTakeoverTimer();
+        if (!preserveManualPlayback || !_userTakenOver) { StopTakeoverTimer(); _bindingTimer?.Stop(); }
+        _activeBinding = null; _pendingLineupEvent = null;
+        var automaticShot = _automaticShotId;
+        _automaticShotId = null;
+        _finalShotId = null;
+        _pendingFinalShot = false;
+        if (automaticShot != null) _camera.StopShotIfCurrent(automaticShot);
         _camera.StopGuideMove();
+        StopIdle(); // 停止运镜的同步回调可能重新安排空闲计时器。
         _moveActive = false;
+        _activePriority = AutomaticPriority.None;
     }
 
     /// <summary>切换到视口直接编辑某个预设端点；再次点击同一端点则结束编辑。</summary>
     private void ToggleDirectClipEdit(object? parameter, bool start)
     {
-        if (parameter is not GuideClipEditModel m) return;
+        if (parameter is not GuideClipEditModel m || !ValidateClipEditor(m)) return;
         if (ReferenceEquals(_directEditClip, m) && _directEditStart == start)
         {
             EndDirectClipEdit();
@@ -552,7 +743,8 @@ public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
         OnPropertyChanged(nameof(DirectClipEditDescription));
 
         // 直接编辑期间禁止预设轮播和接管恢复；先把相机定位到待编辑端点。
-        StopEverything();
+        _manualBinding = null; _manualShotId = null; _manualPathActive = false;
+        StopEverything(preserveManualPlayback: false);
         var state = start
             ? Pose(m.Sx, m.Sy, m.Sz, m.Syaw, m.Spitch, m.Sfov)
             : Pose(m.Ex, m.Ey, m.Ez, m.Eyaw, m.Epitch, m.Efov);
@@ -583,10 +775,22 @@ public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
         if (CanAutoPlay) ScheduleIdle();
     }
 
+    /// <summary>预设编辑的数值错误；为空时没有错误。</summary>
+    public string? ClipEditError { get; private set; }
+    private static bool AreClipNumbersFinite(GuideClipDto clip) => new[] { clip.Sx, clip.Sy, clip.Sz, clip.Syaw, clip.Spitch, clip.Sfov,
+        clip.Ex, clip.Ey, clip.Ez, clip.Eyaw, clip.Epitch, clip.Efov }.All(double.IsFinite);
+    private bool ValidateClipEditor(GuideClipEditModel model)
+    {
+        var valid = new[] { model.Sx, model.Sy, model.Sz, model.Syaw, model.Spitch, model.Sfov,
+            model.Ex, model.Ey, model.Ez, model.Eyaw, model.Epitch, model.Efov }.All(double.IsFinite);
+        ClipEditError = valid ? null : GuideText("Scene3DShotNumbersInvalid"); OnPropertyChanged(nameof(ClipEditError));
+        return valid;
+    }
+
     /// <summary>应用某个预设运镜的参数编辑；若因换场景被禁用，则一并恢复启用。</summary>
     public void ApplyClipEdit(object? parameter)
     {
-        if (parameter is not GuideClipEditModel m) return;
+        if (parameter is not GuideClipEditModel m || !ValidateClipEditor(m)) return;
         var list = m.Category == "选角" ? _pickClips : _idleClips;
         if (m.Index < 0 || m.Index >= list.Count) return;
 
@@ -624,13 +828,21 @@ public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
             IdleClipEditors.Add(MakeEditor("等待", i, _idleClips[i]));
     }
 
+    private void OnGuideLanguageChanged(object? sender, LanguageChangedEventArgs e) => RunOnUi(() =>
+    {
+        foreach (var item in PickClipEditors.Concat(IdleClipEditors)) item.SetLabel(GuideLabel(item.Category, item.Index));
+        OnPropertyChanged(nameof(DirectClipEditDescription));
+    });
+    private static string GuideText(string key) => I18nHelper.GetLocalizedString(AppI18nDictionaries.Scene3D, key);
+    private static string GuideLabel(string category, int index) => category == "选角"
+        ? index < 4 ? string.Format(GuideText("Scene3DGuideSurvivorPick"), index + 1) : GuideText("Scene3DGuideHunterPick")
+        : string.Format(GuideText("Scene3DGuideIdle"), index + 1);
+
     private static GuideClipEditModel MakeEditor(string category, int index, GuideClip clip)
     {
         var f = FromState(clip.From);
         var t = FromState(clip.To);
-        var label = category == "选角"
-            ? (index < 4 ? $"求生{index + 1}选角" : "监管者选角")
-            : $"等待运镜 {index + 1}";
+        var label = GuideLabel(category, index);
         return new GuideClipEditModel(label, category, index,
             f.X, f.Y, f.Z, f.Yaw, f.Pitch, f.Fov,
             t.X, t.Y, t.Z, t.Yaw, t.Pitch, t.Fov);
@@ -638,7 +850,17 @@ public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
 
     // ============ 预设与持久化 ============
 
-    private string ConfigPath => Path.Combine(AppConstants.AppDataPath, "Scene3D", "guide_camera.json");
+    private string ConfigPath => _sceneContent.Configurations.PathFor("guide_camera.json");
+    private void ReloadSceneConfiguration()
+    {
+        EndDirectClipEdit(); StopEverything(preserveManualPlayback: false);
+        _manualShotId = null; _manualBinding = null; _manualPathActive = false; _userTakenOver = false;
+        LoadConfig(); BuildEditors();
+        EnsureNewSceneDirector();
+        OnPropertyChanged(string.Empty);
+        RecomputePaused();
+        if (CanAutoPlay) ScheduleIdle();
+    }
 
     private void LoadConfig()
     {
@@ -649,8 +871,9 @@ public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
             if (File.Exists(ConfigPath))
                 cfg = JsonSerializer.Deserialize<GuideCameraConfig>(File.ReadAllText(ConfigPath), JsonOptions);
         }
-        catch
+        catch (Exception ex)
         {
+            _sceneContent.Configurations.ReadFailed("guide_camera.json", ex);
             cfg = null;
         }
 
@@ -668,8 +891,7 @@ public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
         _pickClips = (cfg.PickClips.Count > 0 ? cfg.PickClips : def.PickClips).Select(ToClip).ToList();
         _idleClips = (cfg.IdleClips.Count > 0 ? cfg.IdleClips : def.IdleClips).Select(ToClip).ToList();
 
-        // 首次运行写出默认配置，便于用户自定义位置与播放时机。
-        if (!File.Exists(ConfigPath)) SaveConfig();
+        // 默认值仅用于尚未配置的场景；读取阶段不创建配置文件。
     }
 
     private void SaveConfig()
@@ -688,9 +910,7 @@ public sealed class Scene3DGuideCameraService : INotifyPropertyChanged
                 PickClips = _pickClips.Select(ToDto).ToList(),
                 IdleClips = _idleClips.Select(ToDto).ToList()
             };
-            var dir = Path.GetDirectoryName(ConfigPath);
-            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            File.WriteAllText(ConfigPath, JsonSerializer.Serialize(cfg, JsonOptions));
+            _sceneContent.Configurations.Write("guide_camera.json", JsonSerializer.Serialize(cfg, JsonOptions));
         }
         catch
         {
@@ -779,8 +999,10 @@ internal readonly record struct GuideClip(CameraState From, CameraState To);
 /// <summary>预设运镜的可编辑参数模型（绑定到右侧面板编辑器）。</summary>
 public sealed partial class GuideClipEditModel : ObservableObject
 {
-    /// <summary>显示名称，如「求生1选角」「等待运镜 3」。</summary>
-    public string Label { get; }
+    private string _label;
+    /// <summary>当前语言的预设显示名称。</summary>
+    public string Label => _label;
+    internal void SetLabel(string label) { _label = label; OnPropertyChanged(nameof(Label)); }
     /// <summary>分类：选角 / 等待。</summary>
     public string Category { get; }
     /// <summary>在所属分类中的索引。</summary>
@@ -805,7 +1027,7 @@ public sealed partial class GuideClipEditModel : ObservableObject
         double sx, double sy, double sz, double syaw, double spitch, double sfov,
         double ex, double ey, double ez, double eyaw, double epitch, double efov)
     {
-        Label = label;
+        _label = label;
         Category = category;
         Index = index;
         _sx = sx; _sy = sy; _sz = sz; _syaw = syaw; _spitch = spitch; _sfov = sfov;

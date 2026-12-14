@@ -1,4 +1,4 @@
-/** Protocol 1 uses the existing right-handed Y-up scene coordinates. WPF FOV is horizontal. */
+﻿/** Protocol 1 uses the existing right-handed Y-up scene coordinates. WPF FOV is horizontal. */
 export type Vec3 = [number, number, number];
 export interface Asset {
   url: string;
@@ -15,21 +15,30 @@ export interface Camera {
 }
 export interface Character {
   slot: number;
+  generation: number;
   model: Asset | null;
   position: Vec3;
   yaw: number;
   scale: number;
   animation: { clipIndex: number; startedAt: number; speed: number; playing: boolean };
-  entrance: { startedAt: number; duration: number } | null;
+  entrance: { eventId: string | null; startedAt: number; duration: number; effect: 'Rise' | 'Fade' | 'Scale' | 'Direct'; easing: 'Linear' | 'SineInOut' | 'CubicInOut'; clipIndex: number; playAnimation: boolean } | null;
 }
+export interface WeatherLayer {
+  rain: number; snow: number; fallSpeed: number; windX: number; windZ: number; ambientMultiplier: number; fogDensity: number;
+}
+export interface Weather { from: WeatherLayer; to: WeatherLayer; startedAt: number; duration: number; seed: number; phaseX: number; phaseY: number; phaseZ: number }
 export interface State {
   interaction: { movementSpeed: number };
   sceneVisible: boolean;
+  sceneUnavailable: boolean;
   scene: Asset | null;
   characters: Character[];
   camera: Camera;
+  cameraCut: number;
+  cameraFade: { startedAt: number; duration: number; easing: string; samples: number[] } | null;
   lighting: { ambient: number; key: number; fill: number; rim: number; spot: number; warmth: number };
-  background: { color: string; transparent: boolean; image: Asset | null };
+  weather: Weather;
+  background: { kind?: 'Solid' | 'Transparent' | 'Image' | 'Panorama' | 'Cube' | 'Hdr' | null; color: string; transparent: boolean; image: Asset | null; panorama: boolean; useEnvironment: boolean; rotation: number; brightness: number; environmentIntensity: number; hdr: Asset | null; useHdrEnvironment: boolean; showHdrBackground: boolean; cube: Asset[] | null; useCubeEnvironment: boolean; showCubeBackground: boolean };
   quality: { previewFps: number; outputFps: number; previewPixelRatio: number; outputPixelRatio: number };
 }
 export interface Snapshot {

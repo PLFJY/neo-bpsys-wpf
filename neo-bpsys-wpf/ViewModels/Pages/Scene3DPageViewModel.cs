@@ -30,18 +30,18 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
     private readonly Scene3DLightingService? _lighting;
     private readonly Scene3DSkyService? _sky;
     private readonly Scene3DGuideCameraService? _guide;
+    private readonly Scene3DWebStateService? _webState;
     private bool _disposed;
     private bool _isDragging;
 
     // 角色模型状态
     private string _objFilePath = "";
-    private bool _isCharacterEntering;
     private CharacterSlotViewModel? _selectedSlot;
 
     // 相机坐标显示
     private string _cameraPositionText = "(0, 0, 0)";
     private string _cameraFovText = "60°";
-    private string _cameraModeText = "自由机位";
+    private string _cameraModeText = "";
 
     // 自由机位数值编辑与播放控制
     private string _cameraPosX = "0", _cameraPosY = "0", _cameraPosZ = "0";
@@ -66,7 +66,7 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
     private EasingType _editEasing = EasingType.Linear;
 
     // 路径持久化
-    private string _pathName = "我的运镜路径";
+    private string _pathName = ModelText("Scene3DNewPathName");
     private string? _selectedSavedPath;
 
     // 输出窗口
@@ -83,7 +83,7 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
     private CameraShot? _selectedCameraShot;
     private CameraShotEffect? _selectedShotEffect;
     private CameraShotKeyframe? _selectedShotKeyframe;
-    private string _shotName = "我的镜头";
+    private string _shotName = ModelText("Scene3DNewShotName");
 
     /// <summary>设计时无参构造函数（不连接服务，避免设计器崩溃）。</summary>
     public Scene3DPageViewModel()
@@ -106,7 +106,8 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
         Scene3DLightingService lighting,
         Scene3DSkyService sky,
         Scene3DGuideCameraService guide,
-        Scene3DCharacterDownloadService modelDownloader)
+        Scene3DCharacterDownloadService modelDownloader,
+        Scene3DWebStateService webState)
         : this()
     {
         _camera = camera;
@@ -115,11 +116,17 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
         _catalog = catalog;
         settings.LanguageSettingChanged += OnSceneLanguageChanged;
         sceneContent.SceneChanged += OnSceneSelectionChanged;
+        sceneContent.ConfigurationReloaded += OnSceneSelectionChanged;
+        sceneContent.ConfigurationStatusChanged += OnConfigurationStatusChanged;
         _modelDownloader = modelDownloader;
         _characters = characters;
         _lighting = lighting;
         _sky = sky;
         _guide = guide;
+        _webState = webState;
+        InitializeShotPreview();
+        webState.DraftChanged += OnDraftChanged;
+        webState.CameraDraftEdited += OnCameraDraftEdited;
         _playbackSpeed = camera.CurrentSpeed;
         _isLooping = camera.Timeline.Loop;
 
@@ -146,7 +153,11 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
         _camera.TimelineChanged += OnTimelineChanged;
         _camera.PlaybackStateChanged += OnPlaybackStateChanged;
         _camera.ShotsChanged += OnCameraShotsChanged;
+        _camera.DirectorPlanChanged += OnDirectorBindingsChanged;
+        RefreshDirectorBindings();
+        _camera.ShotsStorageErrorChanged += OnShotsStorageErrorChanged;
         _characters.SlotModelChanged += OnSlotModelChanged;
+        _characters.SlotProjectionStatusChanged += OnSlotModelChanged;
         _characters.SlotTransformsChanged += OnSlotTransformsChanged;
         _characters.CalibrationStateChanged += OnCalibrationStateChanged;
 
@@ -174,8 +185,7 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
         {
             if (_settings == null || IsScene3DEnabled == value) return;
             _settings.Settings.IsScene3DEnabled = value;
-            if (!value) { _characters?.ClearAll(); }
-            else _characters?.RefreshFromBp();
+            if (value) _characters?.RefreshFromBp();
             _guide?.RefreshFeatureState();
             _ = SaveFeatureSettingAsync();
             RefreshScene3DSetupState();
@@ -197,7 +207,7 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>当前场景名称。</summary>
     public string CurrentSceneName => _sceneContent?.SceneName ?? ModelText("Scene3DDefaultScene");
     /// <summary>持久化场景恢复失败时显示的错误。</summary>
-    public string SceneRestoreError => _sceneContent?.RestoreError is { } error
+    public string SceneRestoreError => (_sceneContent?.ConfigurationError ?? _sceneContent?.RestoreError) is { } error
         ? string.Format(ModelText("Scene3DSceneRestoreError"), error) : "";
 
     private void OnSceneLanguageChanged(object? sender, neo_bpsys_wpf.Core.Events.LanguageChangedEventArgs e)
@@ -205,11 +215,32 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
         _ = _catalog?.All;
         OnPropertyChanged(nameof(CurrentSceneName));
         OnPropertyChanged(nameof(SceneRestoreError));
+        OnPropertyChanged(nameof(WorkbenchModeLabel));
+        OnPropertyChanged(nameof(ShotMotionOptions));
+        OnPropertyChanged(nameof(LocalizedGameActionOptions)); OnPropertyChanged(nameof(LocalizedEasingOptions)); OnPropertyChanged(nameof(ShotTargetOptions));
+        OnPropertyChanged(nameof(EnterButtonLabel)); OnPropertyChanged(nameof(CharacterAnimationModeHint));
+        OnPropertyChanged(nameof(ShotPreviewPlayLabel)); OnPropertyChanged(nameof(ShotPreviewTimeLabel)); OnPropertyChanged(nameof(ShotPlaybackStatus));
+        OnPropertyChanged(nameof(DirectorTransitionOptions)); OnPropertyChanged(nameof(DirectorEndOptions)); OnPropertyChanged(nameof(DirectorRecoveryOptions));
+        OnPropertyChanged(nameof(ShotSaveActionLabel));
+        if (_camera != null) UpdateCameraText(_camera.GetCurrentState());
         RefreshModelDownloadState();
     }
 
+    private void OnConfigurationStatusChanged(object? sender, EventArgs e) => OnPropertyChanged(nameof(SceneRestoreError));
     private void OnSceneSelectionChanged(object? sender, EventArgs e)
     {
+        OnPropertyChanged(nameof(NumericEditScope));
+        if (_lighting is { } lighting)
+        {
+            var settings = lighting.Settings;
+            _lightAmbient = settings.Ambient; _lightKey = settings.Key; _lightFill = settings.Fill;
+            _lightRim = settings.Rim; _lightSpot = settings.Spot; _lightWarmth = settings.Warmth;
+            OnPropertyChanged(nameof(LightAmbient)); OnPropertyChanged(nameof(LightKey)); OnPropertyChanged(nameof(LightFill));
+            OnPropertyChanged(nameof(LightRim)); OnPropertyChanged(nameof(LightSpot)); OnPropertyChanged(nameof(LightWarmth));
+        }
+        RefreshCameraShots();
+        RefreshInitialCameraProperties();
+        RefreshDirectorBindings();
         OnPropertyChanged(nameof(CurrentSceneName));
         OnPropertyChanged(nameof(SceneRestoreError));
     }
@@ -328,6 +359,7 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
         {
             if (ReferenceEquals(_selectedSlot, value)) return;
             _selectedSlot = value;
+            OnPropertyChanged(nameof(NumericEditScope));
             OnPropertyChanged();
             RefreshSlotProperties();
             RaiseTransformProperties();
@@ -343,8 +375,12 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
             if (_characters == null || _characters.AutoFollowBp == value) return;
             _characters.AutoFollowBp = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(ManualCharacterControl));
         }
     }
+
+    /// <summary>手动模式下允许独立编辑角色选择。</summary>
+    public bool ManualCharacterControl => !AutoFollowBp;
 
     /// <summary>是否处于人物位置校准模式（替换场景模型后自动进入）。</summary>
     public bool IsCalibrating => _characters?.IsCalibrating ?? false;
@@ -381,7 +417,7 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
     }
 
     /// <summary>选中槽位的角色状态文本。</summary>
-    public string SelectedCharacterName => _selectedSlot?.ModelStatus ?? "未选择角色";
+    public string SelectedCharacterName => _selectedSlot?.ModelStatus ?? ModelText("Scene3DNoCharacter");
 
     /// <summary>最近一次手动导入的模型文件路径。</summary>
     public string ObjFilePath
@@ -394,26 +430,32 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
     public bool ObjLoaded => _selectedSlot?.IsLoaded ?? false;
 
     /// <summary>选中槽位的模型状态文本。</summary>
-    public string ObjStatus => _selectedSlot?.ModelStatus ?? "未选择槽位";
+    public string ObjStatus => _selectedSlot?.ModelStatus ?? ModelText("Scene3DNoSlot");
 
     // ======== 角色变换（作用于选中槽位） ========
 
     /// <summary>选中槽位的角色位置 X。</summary>
-    public double CharPosX { get => _selectedSlot?.PosX ?? 0; set => ApplySlotTransform(x: value); }
+    public double CharPosX { get => SelectedDraft?.X ?? _selectedSlot?.PosX ?? 0; set => ApplySlotTransform(x: value); }
     /// <summary>选中槽位的角色位置 Y。</summary>
-    public double CharPosY { get => _selectedSlot?.PosY ?? 0; set => ApplySlotTransform(y: value); }
+    public double CharPosY { get => SelectedDraft?.Y ?? _selectedSlot?.PosY ?? 0; set => ApplySlotTransform(y: value); }
     /// <summary>选中槽位的角色位置 Z。</summary>
-    public double CharPosZ { get => _selectedSlot?.PosZ ?? 0; set => ApplySlotTransform(z: value); }
+    public double CharPosZ { get => SelectedDraft?.Z ?? _selectedSlot?.PosZ ?? 0; set => ApplySlotTransform(z: value); }
     /// <summary>选中槽位绕 Y 轴旋转（度）。</summary>
-    public double CharYaw { get => _selectedSlot?.Yaw ?? 0; set => ApplySlotTransform(yaw: value); }
+    public double CharYaw { get => SelectedDraft?.Yaw ?? _selectedSlot?.Yaw ?? 0; set => ApplySlotTransform(yaw: value); }
     /// <summary>选中槽位缩放。</summary>
-    public double CharScale { get => _selectedSlot?.Scale ?? 1; set => ApplySlotTransform(scale: value); }
+    public double CharScale { get => SelectedDraft?.Scale ?? _selectedSlot?.Scale ?? 1; set => ApplySlotTransform(scale: value); }
 
     /// <summary>重置选中槽位变换为默认站位。</summary>
     public void ResetCharacterTransform()
     {
         if (_selectedSlot == null) return;
-        _selectedSlot.ResetTransform();
+        if (_webState?.IsEditing == true)
+        {
+            var slot = _selectedSlot.Slot;
+            _webState.SetDraft(slot, new Scene3DWebStateService.DraftTransform(slot == Scene3DCharacterSlot.Hunter ? 6 : -3 + (int)slot * 2,
+                0, 0, 0, slot == Scene3DCharacterSlot.Hunter ? 1.35 : 1));
+        }
+        else _selectedSlot.ResetTransform();
         RaiseTransformProperties();
     }
 
@@ -442,8 +484,58 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
     private void ApplySlotTransform(double? x = null, double? y = null, double? z = null, double? yaw = null, double? scale = null)
     {
         if (_selectedSlot == null) return;
-        _selectedSlot.SetTransform(x, y, z, yaw, scale);
+        if (SelectedDraft is { } draft)
+            _webState!.SetDraft(_selectedSlot.Slot, draft with { X = x ?? draft.X, Y = y ?? draft.Y, Z = z ?? draft.Z,
+                Yaw = yaw ?? draft.Yaw, Scale = scale ?? draft.Scale });
+        else _selectedSlot.SetTransform(x, y, z, yaw, scale);
         RaiseTransformProperties();
+    }
+
+    private Scene3DWebStateService.DraftTransform? SelectedDraft => _selectedSlot == null ? null : _webState?.GetDraft(_selectedSlot.Slot);
+    /// <summary>数值编辑所属会话与对象标识，避免失焦时写入已切换的对象。</summary>
+    public object NumericEditScope => new NumericInputScope(_webState?.EditEpoch ?? 0, _sceneContent?.CurrentSceneId,
+        _selectedSlot, _selectedCameraShot, _selectedShotKeyframe, _selectedShotEffect);
+    private sealed record NumericInputScope(long Epoch, string? SceneId, object? Slot, object? Shot, object? Frame, object? Effect);
+    /// <summary>当前工作台模式名称。</summary>
+    public string WorkbenchModeLabel => ModelText(_webState?.IsEditing == true ? "Scene3DWorkbenchEditMode" : "Scene3DWorkbenchDirectorMode");
+    /// <summary>是否可直接操作直播摄像机。</summary>
+    public bool CanControlLiveCamera => _webState?.IsEditing != true;
+    /// <summary>是否可在直播机位中编辑原引导预设。</summary>
+    public bool CanEditLegacyCamera => UsesLegacyDirector && CanControlLiveCamera;
+    /// <summary>将选中槽位的一项变换恢复为其默认值。</summary>
+    /// <param name="property">X、Y、Z、Yaw 或 Scale。</param>
+    public void ResetCharacterProperty(string property)
+    {
+        if (_selectedSlot == null) return;
+        switch (property)
+        {
+            case "X": ApplySlotTransform(x: _selectedSlot.Slot == Scene3DCharacterSlot.Hunter ? 6 : -3 + (int)_selectedSlot.Slot * 2); break;
+            case "Y": ApplySlotTransform(y: 0); break;
+            case "Z": ApplySlotTransform(z: 0); break;
+            case "Yaw": ApplySlotTransform(yaw: 0); break;
+            case "Scale": ApplySlotTransform(scale: _selectedSlot.Slot == Scene3DCharacterSlot.Hunter ? 1.35 : 1); break;
+        }
+    }
+
+    private bool _showingShotDraft;
+    private void OnDraftChanged(object? sender, EventArgs e)
+    {
+        InvalidateShotPreview();
+        OnPropertyChanged(nameof(NumericEditScope));
+        OnPropertyChanged(nameof(SkyImageName));
+        RaiseTransformProperties();
+        if (!Nullable.Equals(_lastInitialPose, CurrentInitialPose))
+        { _lastInitialPose = CurrentInitialPose; RefreshInitialCameraProperties(); }
+        var editing = _webState?.IsEditing == true;
+        if (_showingShotDraft == editing) return;
+        _showingShotDraft = editing;
+        RefreshLightingEditor();
+        OnPropertyChanged(nameof(EnvironmentModeLabel)); OnPropertyChanged(nameof(WeatherApplyLabel)); OnPropertyChanged(nameof(SkyApplyLabel));
+        OnPropertyChanged(nameof(WorkbenchModeLabel)); OnPropertyChanged(nameof(CanControlLiveCamera)); OnPropertyChanged(nameof(CanEditLegacyCamera));
+        RefreshDirectorBindings();
+        OnPropertyChanged(nameof(CanActivateCameraShot));
+        OnPropertyChanged(nameof(ShotSaveActionLabel));
+        RefreshCameraShots();
     }
 
     private void RaiseTransformProperties()
@@ -463,7 +555,7 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(ObjStatus));
         OnPropertyChanged(nameof(SelectedCharacterName));
         OnPropertyChanged(nameof(LineupSummary));
-        OnPropertyChanged(nameof(EnterButtonLabel));
+        OnPropertyChanged(nameof(EnterButtonLabel)); OnPropertyChanged(nameof(CharacterAnimationModeHint));
     }
 
     private void OnSlotModelChanged(object? sender, Scene3DCharacterSlot slot)
@@ -490,435 +582,16 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
 
     // ======== 出场动画 ========
 
-    /// <summary>是否正在播出场动画。</summary>
-    public bool IsCharacterEntering
-    {
-        get => _isCharacterEntering;
-        set { _isCharacterEntering = value; OnPropertyChanged(); OnPropertyChanged(nameof(EnterButtonLabel)); }
-    }
-
-    /// <summary>出场动画按钮文本。</summary>
-    public string EnterButtonLabel => _isCharacterEntering ? "出场中..." : "播放出场动画";
+    /// <summary>角色入场重播操作的本地化文字，区分编辑预览与直播重播。</summary>
+    public string EnterButtonLabel => ModelText(_webState?.IsEditing == true ? "Scene3DPreviewEntrance" : "Scene3DReplayEntrance");
+    /// <summary>编辑期间的角色动画草稿说明。</summary>
+    public string CharacterAnimationModeHint => _webState?.IsEditing == true ? ModelText("Scene3DAnimationDraftHint") : "";
 
     /// <summary>触发角色出场动画。</summary>
     public void TriggerEnterAnimation()
     {
         if (!ObjLoaded) return;
-        IsCharacterEntering = true;
         CharacterEnterAnimationRequested?.Invoke(this, EventArgs.Empty);
-    }
-
-    // ======== 运镜时间轴（原接口，底层走共享服务） ========
-
-    /// <summary>底层播放服务（code-behind 用于拖动滑块时暂停）。</summary>
-    public Scene3DCameraService? PlaybackService => _camera;
-
-    /// <summary>是否正在播放（由共享播放服务驱动，只读）。</summary>
-    public bool IsPlaying => _camera?.IsPlaying ?? false;
-
-    /// <summary>播放 / 暂停按钮文本。</summary>
-    public string PlayButtonLabel => IsPlaying ? "暂停运镜" : "播放运镜";
-
-    /// <summary>播放倍速（0.1～10 倍）。</summary>
-    public double PlaybackSpeed
-    {
-        get => _playbackSpeed;
-        set
-        {
-            if (!double.IsFinite(value)) return;
-            _camera?.SetSpeed(value);
-            _playbackSpeed = _camera?.CurrentSpeed ?? Math.Clamp(value, 0.1, 10);
-            OnPropertyChanged();
-        }
-    }
-
-    /// <summary>是否循环播放当前时间轴。</summary>
-    public bool IsLooping
-    {
-        get => _isLooping;
-        set
-        {
-            _isLooping = value;
-            if (_camera != null) _camera.Timeline.Loop = value;
-            OnPropertyChanged();
-        }
-    }
-
-    /// <summary>当前播放时间（毫秒），修改时立即定位并预览。</summary>
-    public int PlaybackTimeMs
-    {
-        get => _camera?.CurrentTimeMs ?? 0;
-        set
-        {
-            if (_camera == null) return;
-            if (_camera.CurrentTimeMs == value && _camera.Mode == CameraControlMode.Path) return;
-            _camera.Seek(value);
-            OnPropertyChanged();
-        }
-    }
-
-    /// <summary>时间轴总时长（毫秒）。</summary>
-    public int PlaybackTotalMs => _camera?.Timeline.TotalDurationMs ?? 0;
-
-    /// <summary>滑块是否正在拖动。</summary>
-    public bool IsDragging
-    {
-        get => _isDragging;
-        set { _isDragging = value; OnPropertyChanged(); }
-    }
-
-    /// <summary>切换播放 / 暂停。</summary>
-    public void TogglePlayback()
-    {
-        if (_camera == null) return;
-        if (_camera.IsPlaying) _camera.Pause();
-        else _camera.Play();
-    }
-
-    /// <summary>停止播放并回到起点。</summary>
-    public void StopPlayback() => _camera?.Stop();
-
-    /// <summary>重新加载默认演示运镜路径。</summary>
-    public void ReloadDemoTimeline() => _camera?.ReloadDemoTimeline();
-
-    // ======== 相机坐标显示（新） ========
-
-    /// <summary>当前相机位置文本。</summary>
-    public string CameraPositionText { get => _cameraPositionText; set { _cameraPositionText = value; OnPropertyChanged(); } }
-    /// <summary>当前视场角文本。</summary>
-    public string CameraFovText { get => _cameraFovText; set { _cameraFovText = value; OnPropertyChanged(); } }
-    /// <summary>当前控制模式文本。</summary>
-    public string CameraModeText { get => _cameraModeText; set { _cameraModeText = value; OnPropertyChanged(); } }
-
-    /// <summary>自由机位移动速度（单位/秒）。</summary>
-    public double MovementSpeed
-    {
-        get => _movementSpeed;
-        set
-        {
-            if (!double.IsFinite(value)) return;
-            _movementSpeed = Math.Clamp(value, 0.1, 100);
-            OnPropertyChanged();
-        }
-    }
-
-    /// <summary>数值编辑：相机位置 X。</summary>
-    public string CameraPosX { get => _cameraPosX; set => SetCameraEditValue(ref _cameraPosX, value); }
-    /// <summary>数值编辑：相机位置 Y。</summary>
-    public string CameraPosY { get => _cameraPosY; set => SetCameraEditValue(ref _cameraPosY, value); }
-    /// <summary>数值编辑：相机位置 Z。</summary>
-    public string CameraPosZ { get => _cameraPosZ; set => SetCameraEditValue(ref _cameraPosZ, value); }
-    /// <summary>数值编辑：看向方向 X。</summary>
-    public string CameraLookX { get => _cameraLookX; set => SetCameraEditValue(ref _cameraLookX, value); }
-    /// <summary>数值编辑：看向方向 Y。</summary>
-    public string CameraLookY { get => _cameraLookY; set => SetCameraEditValue(ref _cameraLookY, value); }
-    /// <summary>数值编辑：看向方向 Z。</summary>
-    public string CameraLookZ { get => _cameraLookZ; set => SetCameraEditValue(ref _cameraLookZ, value); }
-    /// <summary>数值编辑：视场角（度）。</summary>
-    public string CameraFieldOfView { get => _cameraFieldOfView; set => SetCameraEditValue(ref _cameraFieldOfView, value); }
-
-    /// <summary>当前数值输入是否未通过校验。</summary>
-    public bool HasCameraEditError
-    {
-        get => _hasCameraEditError;
-        private set { _hasCameraEditError = value; OnPropertyChanged(); }
-    }
-
-    /// <summary>校验并应用数值机位，同时接管为自由模式。</summary>
-    /// <returns>所有输入合法并已应用时返回 <c>true</c>。</returns>
-    public bool ApplyCameraEdit()
-    {
-        if (_camera == null) return false;
-        if (!TryParseFinite(CameraPosX, out var px) || !TryParseFinite(CameraPosY, out var py) ||
-            !TryParseFinite(CameraPosZ, out var pz) || !TryParseFinite(CameraLookX, out var lx) ||
-            !TryParseFinite(CameraLookY, out var ly) || !TryParseFinite(CameraLookZ, out var lz) ||
-            !TryParseFinite(CameraFieldOfView, out var fov) || fov <= 0 || fov >= 180)
-        {
-            HasCameraEditError = true;
-            return false;
-        }
-
-        var look = new System.Windows.Media.Media3D.Vector3D(lx, ly, lz);
-        if (look.LengthSquared < 1e-8)
-        {
-            HasCameraEditError = true;
-            return false;
-        }
-
-        HasCameraEditError = false;
-        _cameraEditDirty = false;
-        _camera.SetFreeCamera(new CameraState
-        {
-            Position = new System.Windows.Media.Media3D.Point3D(px, py, pz),
-            LookDirection = look,
-            UpDirection = new System.Windows.Media.Media3D.Vector3D(0, 1, 0),
-            FieldOfView = fov
-        });
-        return true;
-    }
-
-    private void SetCameraEditValue(ref string field, string value, [CallerMemberName] string? name = null)
-    {
-        if (field == value) return;
-        field = value;
-        if (!_suppressCameraEditTracking)
-        {
-            _cameraEditDirty = true;
-            HasCameraEditError = false;
-        }
-        OnPropertyChanged(name);
-    }
-
-    private static bool TryParseFinite(string text, out double value)
-    {
-        return (double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out value) ||
-                double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value)) &&
-               double.IsFinite(value);
-    }
-
-    private void UpdateCameraEditBuffer(CameraState state)
-    {
-        if (_cameraEditDirty) return;
-        _suppressCameraEditTracking = true;
-        CameraPosX = state.Position.X.ToString("G9", CultureInfo.CurrentCulture);
-        CameraPosY = state.Position.Y.ToString("G9", CultureInfo.CurrentCulture);
-        CameraPosZ = state.Position.Z.ToString("G9", CultureInfo.CurrentCulture);
-        CameraLookX = state.LookDirection.X.ToString("G9", CultureInfo.CurrentCulture);
-        CameraLookY = state.LookDirection.Y.ToString("G9", CultureInfo.CurrentCulture);
-        CameraLookZ = state.LookDirection.Z.ToString("G9", CultureInfo.CurrentCulture);
-        CameraFieldOfView = state.FieldOfView.ToString("G9", CultureInfo.CurrentCulture);
-        _suppressCameraEditTracking = false;
-    }
-
-    // ======== 关键帧路径编辑（新） ========
-
-    /// <summary>时间轴关键帧集合（UI 列表绑定）。</summary>
-    public ObservableCollection<CameraKeyframe> Keyframes { get; }
-
-    /// <summary>当前选中的关键帧（编辑表单绑定）。</summary>
-    public CameraKeyframe? SelectedKeyframe
-    {
-        get => _selectedKeyframe;
-        set
-        {
-            if (ReferenceEquals(_selectedKeyframe, value)) return;
-            _selectedKeyframe = value;
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(HasSelectedKeyframe));
-            LoadEditFromSelected();
-            if (value != null && _camera != null && !_isRebuildingKeyframes)
-            {
-                _camera.Pause();
-                _camera.Seek(value.TimeMs);
-            }
-        }
-    }
-
-    /// <summary>是否有选中关键帧。</summary>
-    public bool HasSelectedKeyframe => _selectedKeyframe != null;
-
-    // ===== 关键帧编辑缓冲（绑定到编辑表单） =====
-    /// <summary>编辑缓冲：标签。</summary>
-    public string EditLabel { get => _editLabel; set { _editLabel = value; OnPropertyChanged(); } }
-    /// <summary>编辑缓冲：时间（毫秒）。</summary>
-    public string EditTimeMs { get => _editTimeMs; set { _editTimeMs = value; OnPropertyChanged(); } }
-    /// <summary>编辑缓冲：位置 X。</summary>
-    public string EditPosX { get => _editPosX; set { _editPosX = value; OnPropertyChanged(); } }
-    /// <summary>编辑缓冲：位置 Y。</summary>
-    public string EditPosY { get => _editPosY; set { _editPosY = value; OnPropertyChanged(); } }
-    /// <summary>编辑缓冲：位置 Z。</summary>
-    public string EditPosZ { get => _editPosZ; set { _editPosZ = value; OnPropertyChanged(); } }
-    /// <summary>编辑缓冲：朝向 X。</summary>
-    public string EditLookX { get => _editLookX; set { _editLookX = value; OnPropertyChanged(); } }
-    /// <summary>编辑缓冲：朝向 Y。</summary>
-    public string EditLookY { get => _editLookY; set { _editLookY = value; OnPropertyChanged(); } }
-    /// <summary>编辑缓冲：朝向 Z。</summary>
-    public string EditLookZ { get => _editLookZ; set { _editLookZ = value; OnPropertyChanged(); } }
-    /// <summary>编辑缓冲：FOV（空表示不覆盖）。</summary>
-    public string EditFov { get => _editFov; set { _editFov = value; OnPropertyChanged(); } }
-    /// <summary>编辑缓冲：缓动曲线。</summary>
-    public EasingType EditEasing { get => _editEasing; set { _editEasing = value; OnPropertyChanged(); } }
-
-    private void LoadEditFromSelected()
-    {
-        var k = _selectedKeyframe;
-        if (k == null) return;
-        EditLabel = k.Label;
-        EditTimeMs = k.TimeMs.ToString();
-        EditPosX = k.Position.X.ToString("F2");
-        EditPosY = k.Position.Y.ToString("F2");
-        EditPosZ = k.Position.Z.ToString("F2");
-        EditLookX = k.LookDirection.X.ToString("F2");
-        EditLookY = k.LookDirection.Y.ToString("F2");
-        EditLookZ = k.LookDirection.Z.ToString("F2");
-        EditFov = k.FieldOfView.HasValue ? k.FieldOfView.Value.ToString("F1") : "";
-        EditEasing = k.Easing;
-    }
-
-    /// <summary>可选缓动类型列表。</summary>
-    public IReadOnlyList<EasingType> EasingOptions { get; }
-
-    /// <summary>可选对局触发动作列表（自定义镜头绑定到该动作时自动播放）。</summary>
-    public IReadOnlyList<GameAction> GameActionOptions { get; } = Enum.GetValues<GameAction>().ToList();
-
-    /// <summary>把当前相机视角捕获为新关键帧并选中预览。</summary>
-    public void AddKeyframeFromCurrent()
-    {
-        var kf = _camera?.AddKeyframeFromCurrent();
-        if (kf != null) SelectedKeyframe = kf;
-    }
-
-    /// <summary>删除当前选中的关键帧。</summary>
-    public void DeleteSelectedKeyframe() { if (_selectedKeyframe != null) _camera?.RemoveKeyframe(_selectedKeyframe); }
-
-    /// <summary>应用对选中关键帧的编辑（从编辑缓冲写回）并跳转到该帧预览。</summary>
-    public void ApplyKeyframeEdit()
-    {
-        var k = _selectedKeyframe;
-        if (k == null || _camera == null) return;
-
-        k.Label = EditLabel;
-        if (int.TryParse(EditTimeMs, out var t)) k.TimeMs = Math.Max(0, t);
-
-        double px = k.Position.X, py = k.Position.Y, pz = k.Position.Z;
-        if (double.TryParse(EditPosX, out var vx)) px = vx;
-        if (double.TryParse(EditPosY, out var vy)) py = vy;
-        if (double.TryParse(EditPosZ, out var vz)) pz = vz;
-        k.Position = new System.Windows.Media.Media3D.Point3D(px, py, pz);
-
-        double lx = k.LookDirection.X, ly = k.LookDirection.Y, lz = k.LookDirection.Z;
-        if (double.TryParse(EditLookX, out var dx)) lx = dx;
-        if (double.TryParse(EditLookY, out var dy)) ly = dy;
-        if (double.TryParse(EditLookZ, out var dz)) lz = dz;
-        k.LookDirection = new System.Windows.Media.Media3D.Vector3D(lx, ly, lz);
-
-        k.FieldOfView = TryParseFinite(EditFov, out var fov) && fov is > 0 and < 180 ? fov : null;
-        k.Easing = EditEasing;
-
-        _camera.NotifyKeyframesChanged();
-        _camera.Seek(k.TimeMs);
-    }
-
-    /// <summary>提交时间轴拖动结果，一次完成时间修改、重排序、表单刷新与定位。</summary>
-    public void CommitKeyframeTime(CameraKeyframe keyframe, int timeMs)
-    {
-        if (_camera == null || !_camera.Timeline.Keyframes.Contains(keyframe)) return;
-        SelectedKeyframe = keyframe;
-        keyframe.TimeMs = Math.Max(0, timeMs);
-        _camera.NotifyKeyframesChanged();
-        _camera.Seek(keyframe.TimeMs);
-        EditTimeMs = keyframe.TimeMs.ToString();
-    }
-
-    /// <summary>跳转到选中关键帧所在时间。</summary>
-    public void SeekToSelectedKeyframe() { if (_selectedKeyframe != null) _camera?.Seek(_selectedKeyframe.TimeMs); }
-
-    /// <summary>移动选中关键帧顺序（交换相邻时间）。</summary>
-    public void MoveSelectedKeyframe(bool up)
-    {
-        if (_camera == null || _selectedKeyframe == null) return;
-        var list = _camera.Timeline.Keyframes;
-        int idx = list.IndexOf(_selectedKeyframe);
-        int swapWith = up ? idx - 1 : idx + 1;
-        if (swapWith < 0 || swapWith >= list.Count) return;
-        var other = list[swapWith];
-        (_selectedKeyframe.TimeMs, other.TimeMs) = (other.TimeMs, _selectedKeyframe.TimeMs);
-        _camera.NotifyKeyframesChanged();
-        _camera.Seek(_selectedKeyframe.TimeMs);
-    }
-
-    /// <summary>清空所有关键帧。</summary>
-    public void ClearKeyframes() => _camera?.ClearKeyframes();
-
-    // ======== 路径持久化（新） ========
-
-    /// <summary>已保存路径名列表。</summary>
-    public ObservableCollection<string> SavedPaths { get; }
-
-    /// <summary>选中的已保存路径名。</summary>
-    public string? SelectedSavedPath { get => _selectedSavedPath; set { _selectedSavedPath = value; OnPropertyChanged(); } }
-
-    /// <summary>保存 / 另存为时使用的路径名。</summary>
-    public string PathName { get => _pathName; set { _pathName = value; OnPropertyChanged(); } }
-
-    /// <summary>保存当前时间轴为命名路径。</summary>
-    public void SaveCurrentPath()
-    {
-        if (string.IsNullOrWhiteSpace(_pathName)) return;
-        _camera?.SavePath(_pathName.Trim());
-        RefreshSavedPaths();
-    }
-
-    /// <summary>加载选中的已保存路径。</summary>
-    public void LoadSelectedPath() { if (_selectedSavedPath != null) _camera?.LoadPath(_selectedSavedPath); }
-
-    /// <summary>删除选中的已保存路径。</summary>
-    public void DeleteSelectedPath()
-    {
-        if (_selectedSavedPath != null) { _camera?.DeletePath(_selectedSavedPath); RefreshSavedPaths(); }
-    }
-
-    private void RefreshSavedPaths()
-    {
-        if (_camera == null) return;
-        SavedPaths.Clear();
-        foreach (var p in _camera.ListSavedPaths()) SavedPaths.Add(p);
-    }
-
-    // ======== 服务事件处理 ========
-
-    private void OnCameraStateChanged(object? sender, CameraState state)
-    {
-        Application.Current?.Dispatcher.Invoke(() =>
-        {
-            UpdateCameraText(state);
-            UpdateCameraEditBuffer(state);
-            CameraStateChanged?.Invoke(this, state);
-            OnPropertyChanged(nameof(PlaybackTimeMs));
-            OnPropertyChanged(nameof(IsPlaying));
-            OnPropertyChanged(nameof(PlayButtonLabel));
-        });
-    }
-
-    private void OnTimelineChanged(object? sender, EventArgs e)
-    {
-        Application.Current?.Dispatcher.Invoke(() =>
-        {
-            _isLooping = _camera?.Timeline.Loop ?? _isLooping;
-            RebuildKeyframes();
-            OnPropertyChanged(nameof(PlaybackTotalMs));
-            OnPropertyChanged(nameof(PlaybackTimeMs));
-            OnPropertyChanged(nameof(IsLooping));
-        });
-    }
-
-    private void OnPlaybackStateChanged(object? sender, EventArgs e)
-    {
-        Application.Current?.Dispatcher.Invoke(() =>
-        {
-            OnPropertyChanged(nameof(IsPlaying));
-            OnPropertyChanged(nameof(PlayButtonLabel));
-            OnPropertyChanged(nameof(PlaybackTimeMs));
-        });
-    }
-
-    private void UpdateCameraText(CameraState s)
-    {
-        CameraPositionText = $"({s.Position.X:F1}, {s.Position.Y:F1}, {s.Position.Z:F1})";
-        CameraFovText = $"{s.FieldOfView:F0}°";
-        CameraModeText = _camera?.Mode == CameraControlMode.Path ? "路径播放" : "自由机位";
-    }
-
-    private void RebuildKeyframes()
-    {
-        if (_camera == null) return;
-        var keep = _selectedKeyframe;
-        _isRebuildingKeyframes = true;
-        Keyframes.Clear();
-        foreach (var k in _camera.Timeline.Keyframes) Keyframes.Add(k);
-        if (keep != null && Keyframes.Contains(keep)) SelectedKeyframe = keep;
-        else SelectedKeyframe = Keyframes.FirstOrDefault();
-        _isRebuildingKeyframes = false;
     }
 
     /// <inheritdoc/>
@@ -931,10 +604,13 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
+        DisposeShotPreview();
+        if (_selectedCameraShot?.Playback is { } playback) playback.PropertyChanged -= OnShotPlaybackChanged;
         if (_disposed) return;
         _disposed = true;
         if (_settings != null) _settings.LanguageSettingChanged -= OnSceneLanguageChanged;
-        if (_sceneContent != null) _sceneContent.SceneChanged -= OnSceneSelectionChanged;
+        if (_sceneContent != null) { _sceneContent.SceneChanged -= OnSceneSelectionChanged; _sceneContent.ConfigurationReloaded -= OnSceneSelectionChanged; _sceneContent.ConfigurationStatusChanged -= OnConfigurationStatusChanged; }
+        if (_webState != null) { _webState.DraftChanged -= OnDraftChanged; _webState.CameraDraftEdited -= OnCameraDraftEdited; }
         _modelDownloadCancellation?.Cancel();
         if (_camera != null)
         {
@@ -942,10 +618,13 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
             _camera.TimelineChanged -= OnTimelineChanged;
             _camera.PlaybackStateChanged -= OnPlaybackStateChanged;
             _camera.ShotsChanged -= OnCameraShotsChanged;
+            _camera.DirectorPlanChanged -= OnDirectorBindingsChanged;
+            _camera.ShotsStorageErrorChanged -= OnShotsStorageErrorChanged;
         }
         if (_characters != null)
         {
             _characters.SlotModelChanged -= OnSlotModelChanged;
+            _characters.SlotProjectionStatusChanged -= OnSlotModelChanged;
             _characters.SlotTransformsChanged -= OnSlotTransformsChanged;
             _characters.CalibrationStateChanged -= OnCalibrationStateChanged;
         }
@@ -958,6 +637,14 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>已保存的镜头列表。</summary>
     public ObservableCollection<CameraShot> CameraShots { get; } = [];
 
+    /// <summary>镜头文件读取或保存错误；空字符串表示没有错误。</summary>
+    public string ShotsStorageError => _camera?.ShotsStorageError is { } error
+        ? string.Format(neo_bpsys_wpf.Helpers.I18nHelper.GetLocalizedString(
+            neo_bpsys_wpf.Helpers.AppI18nDictionaries.Scene3D, "Scene3DShotStorageError"), error)
+        : string.Empty;
+
+    private void OnShotsStorageErrorChanged(object? sender, EventArgs e) => OnPropertyChanged(nameof(ShotsStorageError));
+
     /// <summary>当前选中的镜头。</summary>
     public CameraShot? SelectedCameraShot
     {
@@ -965,14 +652,22 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
         set
         {
             if (ReferenceEquals(_selectedCameraShot, value)) return;
+            if (_selectedCameraShot?.Playback is { } oldPlayback) oldPlayback.PropertyChanged -= OnShotPlaybackChanged;
             _selectedCameraShot = value;
+            if (value?.Playback is { } playback) playback.PropertyChanged += OnShotPlaybackChanged;
+            OnPropertyChanged(nameof(NumericEditScope));
+            RefreshCameraEditorProperties();
+            InvalidateShotPreview();
             OnPropertyChanged();
             OnPropertyChanged(nameof(HasSelectedCameraShot));
+            OnPropertyChanged(nameof(CanActivateCameraShot));
             OnPropertyChanged(nameof(ShotPositionX));
             OnPropertyChanged(nameof(ShotPositionY));
             OnPropertyChanged(nameof(ShotPositionZ));
             OnPropertyChanged(nameof(ShotFieldOfView));
             OnPropertyChanged(nameof(UseShotKeyframes));
+            OnPropertyChanged(nameof(ShotKeyframeLoop));
+            OnPropertyChanged(nameof(ShotKeyframeSphericalRotation));
             OnPropertyChanged(nameof(CanEditShotEffects));
             RefreshShotEffects();
             RefreshShotKeyframes();
@@ -987,6 +682,7 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
         {
             if (_selectedCameraShot == null || _selectedCameraShot.UseKeyframes == value) return;
             _selectedCameraShot.UseKeyframes = value;
+            RefreshCameraEditorProperties();
             OnPropertyChanged();
             OnPropertyChanged(nameof(CanEditShotEffects));
             SaveSelectedCameraShot();
@@ -995,6 +691,31 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
 
     /// <summary>关键帧模式下是否允编辑运镜效果。</summary>
     public bool CanEditShotEffects => !(_selectedCameraShot?.UseKeyframes ?? false);
+
+    /// <summary>选中镜头的关键帧路径是否循环。</summary>
+    public bool ShotKeyframeLoop
+    {
+        get => _selectedCameraShot?.KeyframeLoop ?? false;
+        set
+        {
+            if (_selectedCameraShot == null || _selectedCameraShot.KeyframeLoop == value) return;
+            _selectedCameraShot.KeyframeLoop = value;
+            OnPropertyChanged();
+            SaveSelectedCameraShot();
+        }
+    }
+
+    /// <summary>选中镜头的关键帧是否使用完整姿态球面插值。</summary>
+    public bool ShotKeyframeSphericalRotation
+    {
+        get => _selectedCameraShot?.KeyframeSphericalRotation ?? false;
+        set
+        {
+            if (_selectedCameraShot == null || _selectedCameraShot.KeyframeSphericalRotation == value) return;
+            _selectedCameraShot.KeyframeSphericalRotation = value;
+            OnPropertyChanged(); SaveSelectedCameraShot();
+        }
+    }
 
     /// <summary>选中镜头的关键帧列表。</summary>
     public ObservableCollection<CameraShotKeyframe> ShotKeyframes { get; } = [];
@@ -1007,6 +728,8 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
         {
             if (ReferenceEquals(_selectedShotKeyframe, value)) return;
             _selectedShotKeyframe = value;
+            OnPropertyChanged(nameof(NumericEditScope));
+            RefreshCameraEditorProperties();
             OnPropertyChanged();
             OnPropertyChanged(nameof(HasSelectedShotKeyframe));
         }
@@ -1031,6 +754,7 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
 
         SelectedShotKeyframe = ShotKeyframes.FirstOrDefault(frame => frame.Id == selectedId)
                                ?? ShotKeyframes.FirstOrDefault();
+        RefreshCameraEditorProperties();
     }
 
     /// <summary>把当前机位追加为选中镜头的关键帧。</summary>
@@ -1077,8 +801,62 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
         SaveSelectedCameraShot();
     }
 
+    /// <summary>在选中关键帧之后插入当前摄像机姿态。</summary>
+    public void InsertShotKeyframe()
+    {
+        if (_camera == null || _selectedCameraShot == null || _selectedShotKeyframe == null) return;
+        var index = _selectedCameraShot.Keyframes.IndexOf(_selectedShotKeyframe);
+        if (index < 0) return;
+        var state = _camera.GetCurrentState();
+        var frame = new CameraShotKeyframe { Position = state.Position, LookDirection = state.LookDirection,
+            UpDirection = state.UpDirection, FieldOfView = state.FieldOfView, DurationMs = 2000, Easing = EasingType.CubicInOut };
+        _selectedCameraShot.Keyframes.Insert(index + 1, frame);
+        RefreshShotKeyframes(); SelectedShotKeyframe = frame; SaveSelectedCameraShot();
+    }
+
+    /// <summary>复制选中关键帧并在其后插入独立副本。</summary>
+    public void DuplicateShotKeyframe()
+    {
+        if (_selectedCameraShot == null || _selectedShotKeyframe == null) return;
+        var index = _selectedCameraShot.Keyframes.IndexOf(_selectedShotKeyframe);
+        if (index < 0) return;
+        var copy = _selectedShotKeyframe.Clone();
+        copy.Id = Guid.NewGuid().ToString("N");
+        _selectedCameraShot.Keyframes.Insert(index + 1, copy);
+        RefreshShotKeyframes(); SelectedShotKeyframe = copy; SaveSelectedCameraShot();
+    }
+
+    /// <summary>将选中的关键帧前移或后移一个位置。</summary>
+    /// <param name="offset">移动方向；仅允许 -1 或 1。</param>
+    public void MoveShotKeyframe(int offset)
+    {
+        if (offset is not (-1 or 1) || _selectedCameraShot == null || _selectedShotKeyframe == null) return;
+        var frames = _selectedCameraShot.Keyframes;
+        var frame = _selectedShotKeyframe;
+        var index = frames.IndexOf(frame);
+        var target = index + offset;
+        if (index < 0 || target < 0 || target >= frames.Count) return;
+        frames.RemoveAt(index); frames.Insert(target, frame);
+        RefreshShotKeyframes(); SelectedShotKeyframe = frame; SaveSelectedCameraShot();
+    }
+
+    /// <summary>将共享摄像机切换到选中关键帧的姿态。</summary>
+    public void JumpToShotKeyframe()
+    {
+        if (_camera == null || _selectedShotKeyframe == null) return;
+        var frame = _selectedShotKeyframe;
+        _camera.SetFreeCamera(new CameraState { Position = frame.Position, LookDirection = frame.LookDirection,
+            UpDirection = frame.UpDirection, FieldOfView = frame.FieldOfView });
+    }
+
     /// <summary>是否有选中的镜头。</summary>
     public bool HasSelectedCameraShot => _selectedCameraShot != null;
+
+    /// <summary>当前是否可将选中镜头播放到直播输出。</summary>
+    public bool CanActivateCameraShot => _selectedCameraShot != null && _webState?.IsEditing != true && _camera?.CanPlayShotDirectly(_selectedCameraShot) == true;
+
+    /// <summary>当前镜头保存入口的操作名称。</summary>
+    public string ShotSaveActionLabel => ModelText(_webState?.IsEditing == true ? "Scene3DApplySceneDraft" : "Scene3DWorkbenchSaveShot");
 
     /// <summary>选中镜头叠加的运镜效果（可同时启用多个）。</summary>
     public ObservableCollection<CameraShotEffect> ShotEffects { get; } = [];
@@ -1091,6 +869,7 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
         {
             if (ReferenceEquals(_selectedShotEffect, value)) return;
             _selectedShotEffect = value;
+            OnPropertyChanged(nameof(NumericEditScope));
             OnPropertyChanged();
             OnPropertyChanged(nameof(HasSelectedShotEffect));
         }
@@ -1102,48 +881,42 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>镜头起始机位 X 坐标。</summary>
     public double ShotPositionX
     {
-        get => _selectedCameraShot?.Position.X ?? 0;
+        get => EditedPose(false)?.Position.X ?? 0;
         set => SetShotPosition(x: value);
     }
 
     /// <summary>镜头起始机位 Y 坐标。</summary>
     public double ShotPositionY
     {
-        get => _selectedCameraShot?.Position.Y ?? 0;
+        get => EditedPose(false)?.Position.Y ?? 0;
         set => SetShotPosition(y: value);
     }
 
     /// <summary>镜头起始机位 Z 坐标。</summary>
     public double ShotPositionZ
     {
-        get => _selectedCameraShot?.Position.Z ?? 0;
+        get => EditedPose(false)?.Position.Z ?? 0;
         set => SetShotPosition(z: value);
     }
 
     /// <summary>镜头起始视场角。</summary>
     public double ShotFieldOfView
     {
-        get => _selectedCameraShot?.FieldOfView ?? 60;
+        get => EditedPose(false)?.FieldOfView ?? 60;
         set
         {
-            if (_selectedCameraShot == null || !double.IsFinite(value)) return;
-            _selectedCameraShot.FieldOfView = Math.Clamp(value, 5, 150);
-            OnPropertyChanged();
+            if (!double.IsFinite(value) || EditedPose(false) is not { } pose) return;
+            pose.FieldOfView = Math.Clamp(value, 5, 150); SetEditedShotPose(pose, false);
         }
     }
 
     private void SetShotPosition(double? x = null, double? y = null, double? z = null)
     {
-        if (_selectedCameraShot == null) return;
-        var p = _selectedCameraShot.Position;
-        var nx = x ?? p.X;
-        var ny = y ?? p.Y;
-        var nz = z ?? p.Z;
-        if (!double.IsFinite(nx) || !double.IsFinite(ny) || !double.IsFinite(nz)) return;
-        _selectedCameraShot.Position = new Point3D(nx, ny, nz);
-        OnPropertyChanged(nameof(ShotPositionX));
-        OnPropertyChanged(nameof(ShotPositionY));
-        OnPropertyChanged(nameof(ShotPositionZ));
+        if (EditedPose(false) is not { } pose) return;
+        var position = new Point3D(x ?? pose.Position.X, y ?? pose.Position.Y, z ?? pose.Position.Z);
+        if (!double.IsFinite(position.X) || !double.IsFinite(position.Y) || !double.IsFinite(position.Z) ||
+            Math.Abs(position.X) > 100000 || Math.Abs(position.Y) > 100000 || Math.Abs(position.Z) > 100000) return;
+        pose.Position = position; SetEditedShotPose(pose, false);
     }
 
     private void RefreshShotEffects()
@@ -1152,11 +925,6 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
         ShotEffects.Clear();
         if (_selectedCameraShot != null)
         {
-            // 没有运镜效果时补一个默认动画：否则「动画」下拉绑定的源对象为 null，
-            // 用户选了类型也写不进镜头，激活后会被判定为无动画而静止不动。
-            if (_selectedCameraShot.Effects.Count == 0 && !_selectedCameraShot.UseKeyframes)
-                _selectedCameraShot.Effects.Add(new CameraShotEffect());
-
             foreach (var effect in _selectedCameraShot.Effects) ShotEffects.Add(effect);
         }
 
@@ -1189,7 +957,8 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
     public void UpdateSelectedShotStart()
     {
         if (_camera == null || _selectedCameraShot == null) return;
-        _camera.UpdateShotStartFromCurrent(_selectedCameraShot);
+        if (_webState?.IsEditing == true) SetEditedShotPose(_camera.GetCurrentState(), false);
+        else _camera.UpdateShotStartFromCurrent(_selectedCameraShot);
         OnPropertyChanged(nameof(ShotPositionX));
         OnPropertyChanged(nameof(ShotPositionY));
         OnPropertyChanged(nameof(ShotPositionZ));
@@ -1209,22 +978,48 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
     }
 
     /// <summary>运镜类型选项（带中文标签）。</summary>
-    public IReadOnlyList<ShotMotionOption> ShotMotionOptions { get; } =
-    [
-        new(CameraShotMotion.None, "无（静止）"),
-        new(CameraShotMotion.Dolly, "位移（推拉）"),
-        new(CameraShotMotion.Orbit, "旋转（环绕）"),
-        new(CameraShotMotion.Zoom, "缩放（变焦）"),
-        new(CameraShotMotion.Pan, "固定旋转（摇镜）")
-    ];
+    public IReadOnlyList<ShotMotionOption> ShotMotionOptions =>
+        Enum.GetValues<CameraShotMotion>().Select(motion => new ShotMotionOption(motion,
+            neo_bpsys_wpf.Helpers.I18nHelper.GetLocalizedString(neo_bpsys_wpf.Helpers.AppI18nDictionaries.Scene3D,
+                $"Scene3DShotMotion{motion}"))).ToArray();
 
     /// <summary>把当前机位保存为新镜头。</summary>
     public void CaptureCameraShot()
     {
         if (_camera == null) return;
+        if (_webState?.IsEditing == true) { CaptureObserverShot(_camera.GetCurrentState()); return; }
         var shot = _camera.AddShotFromCurrent(ShotName);
         RefreshCameraShots();
         SelectedCameraShot = CameraShots.FirstOrDefault(s => s.Id == shot.Id);
+    }
+
+    /// <summary>将编辑观察相机姿态保存为新镜头。</summary>
+    /// <param name="state">已校验的观察相机姿态。</param>
+    public void CaptureObserverShot(CameraState state)
+    {
+        if (_camera == null) return;
+        var shot = new CameraShot { Name = string.IsNullOrWhiteSpace(ShotName) ? CurrentSceneName : ShotName.Trim(),
+            Position = state.Position, LookDirection = state.LookDirection, UpDirection = state.UpDirection, FieldOfView = state.FieldOfView };
+        if (_webState?.IsEditing == true) _webState.AddDraftShot(shot); else _camera.AddShots([shot]);
+        RefreshCameraShots();
+        SelectedCameraShot = CameraShots.FirstOrDefault(item => item.Id == shot.Id);
+    }
+
+    /// <summary>复制选中镜头，生成新的镜头及子项标识。</summary>
+    public void DuplicateSelectedCameraShot()
+    {
+        if (_camera == null || SelectedCameraShot == null) return;
+        var copy = SelectedCameraShot.Clone();
+        copy.Id = Guid.NewGuid().ToString("N");
+        foreach (var effect in copy.Effects) effect.Id = Guid.NewGuid().ToString("N");
+        foreach (var frame in copy.Keyframes) frame.Id = Guid.NewGuid().ToString("N");
+        // 旧触发动作属于绑定；复制资源不会自动建立第二个事件绑定。
+        copy.TriggerAction = neo_bpsys_wpf.Core.Enums.GameAction.None;
+        copy.Name = string.Format(neo_bpsys_wpf.Helpers.I18nHelper.GetLocalizedString(
+            neo_bpsys_wpf.Helpers.AppI18nDictionaries.Scene3D, "Scene3DShotCopyName"), copy.Name);
+        if (_webState?.IsEditing == true) _webState.AddDraftShot(copy); else _camera.AddShots([copy]);
+        RefreshCameraShots();
+        SelectedCameraShot = CameraShots.FirstOrDefault(shot => shot.Id == copy.Id);
     }
 
     /// <summary>切换到选中镜头并播放其运镜动画。</summary>
@@ -1232,6 +1027,7 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
     {
         if (_camera == null || SelectedCameraShot == null) return;
         // 用户手动点击自定义镜头：视为「接管」运镜，5s 内无操作再由预设运镜接管。
+        if (_webState?.IsEditing == true) return;
         _camera.ActivateShot(SelectedCameraShot, userInitiated: true);
     }
 
@@ -1242,128 +1038,44 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
     public void DeleteSelectedCameraShot()
     {
         if (_camera == null || SelectedCameraShot == null) return;
-        _camera.RemoveShot(SelectedCameraShot);
+        if (_webState?.IsEditing == true) _webState.RemoveDraftShot(SelectedCameraShot.Id); else _camera.RemoveShot(SelectedCameraShot);
         RefreshCameraShots();
         SelectedCameraShot = CameraShots.FirstOrDefault();
     }
 
     /// <summary>把选中镜头的参数（名称 / 运镜 / 时长 / 幅度 / 缓动 / 循环）保存到磁盘。</summary>
-    public void SaveSelectedCameraShot() => _camera?.NotifyShotChanged();
+    public void SaveSelectedCameraShot()
+    {
+        OnPropertyChanged(nameof(CanActivateCameraShot)); OnPropertyChanged(nameof(ShotPlaybackStatus)); OnPropertyChanged(nameof(DirectorBindingStatus));
+        if (_webState?.IsEditing != true) _camera?.NotifyShotChanged();
+        else _webState.NotifyDraftChanged();
+    }
 
     private void RefreshCameraShots()
     {
         if (_camera == null) return;
         var selectedId = SelectedCameraShot?.Id;
+        var frameId = SelectedShotKeyframe?.Id;
+        var effectId = SelectedShotEffect?.Id;
         CameraShots.Clear();
-        foreach (var shot in _camera.Shots) CameraShots.Add(shot);
+        foreach (var shot in _webState?.DraftShots ?? _camera.Shots) CameraShots.Add(shot);
         SelectedCameraShot = CameraShots.FirstOrDefault(s => s.Id == selectedId)
                              ?? CameraShots.FirstOrDefault();
+        if (frameId != null) SelectedShotKeyframe = ShotKeyframes.FirstOrDefault(frame => frame.Id == frameId) ?? ShotKeyframes.FirstOrDefault();
+        if (effectId != null) SelectedShotEffect = ShotEffects.FirstOrDefault(effect => effect.Id == effectId) ?? ShotEffects.FirstOrDefault();
+        OnPropertyChanged(nameof(DirectorBindingStatus));
     }
 
     private void OnCameraShotsChanged(object? sender, EventArgs e)
     {
-        if (_camera == null) return;
-        var ids = _camera.Shots.Select(s => s.Id).ToList();
-        if (ids.Count == CameraShots.Count &&
-            ids.Select((id, i) => CameraShots[i].Id == id).All(x => x))
+        if (_camera == null || _webState?.IsEditing == true) return;
+        var shots = _camera.Shots;
+        if (shots.Count == CameraShots.Count && shots.Select((shot, index) => ReferenceEquals(shot, CameraShots[index])).All(equal => equal))
             return;
         RefreshCameraShots();
     }
 
-    // ======== 灯光设置 ========
 
-    /// <summary>共享灯光设置服务（供 View 订阅变化并重建灯光）。</summary>
-    public Scene3DLightingService? Lighting => _lighting;
-
-    // ======== 天空贴图 ========
-
-    /// <summary>共享天空贴图设置服务（供 View 订阅变化并更新背景）。</summary>
-    public Scene3DSkyService? Sky => _sky;
-
-    /// <summary>当前天空贴图文件名；未设置时为提示文本。</summary>
-    public string SkyImageName
-    {
-        get
-        {
-            var path = _sky?.ImagePath;
-            return string.IsNullOrWhiteSpace(path) ? "未设置天空贴图" : Path.GetFileName(path);
-        }
-    }
-
-    private void OnSkyChanged(object? sender, EventArgs e) => OnPropertyChanged(nameof(SkyImageName));
-
-    /// <summary>环境光强度。</summary>
-    public double LightAmbient
-    {
-        get => _lightAmbient;
-        set { _lightAmbient = value; OnPropertyChanged(); PushLighting(); }
-    }
-
-    /// <summary>主光强度。</summary>
-    public double LightKey
-    {
-        get => _lightKey;
-        set { _lightKey = value; OnPropertyChanged(); PushLighting(); }
-    }
-
-    /// <summary>补光强度。</summary>
-    public double LightFill
-    {
-        get => _lightFill;
-        set { _lightFill = value; OnPropertyChanged(); PushLighting(); }
-    }
-
-    /// <summary>轮廓光强度。</summary>
-    public double LightRim
-    {
-        get => _lightRim;
-        set { _lightRim = value; OnPropertyChanged(); PushLighting(); }
-    }
-
-    /// <summary>舞台点光强度。</summary>
-    public double LightSpot
-    {
-        get => _lightSpot;
-        set { _lightSpot = value; OnPropertyChanged(); PushLighting(); }
-    }
-
-    /// <summary>色温：-1 偏冷，0 默认，+1 偏暖。</summary>
-    public double LightWarmth
-    {
-        get => _lightWarmth;
-        set { _lightWarmth = value; OnPropertyChanged(); PushLighting(); }
-    }
-
-    /// <summary>恢复默认灯光。</summary>
-    public void ResetLighting()
-    {
-        _lightAmbient = 1;
-        _lightKey = 1;
-        _lightFill = 1;
-        _lightRim = 1;
-        _lightSpot = 1;
-        _lightWarmth = 0;
-        OnPropertyChanged(nameof(LightAmbient));
-        OnPropertyChanged(nameof(LightKey));
-        OnPropertyChanged(nameof(LightFill));
-        OnPropertyChanged(nameof(LightRim));
-        OnPropertyChanged(nameof(LightSpot));
-        OnPropertyChanged(nameof(LightWarmth));
-        PushLighting();
-    }
-
-    private void PushLighting()
-    {
-        _lighting?.Update(new Scene3DLightingSettings
-        {
-            Ambient = _lightAmbient,
-            Key = _lightKey,
-            Fill = _lightFill,
-            Rim = _lightRim,
-            Spot = _lightSpot,
-            Warmth = _lightWarmth
-        });
-    }
 }
 
 /// <summary>运镜类型选项（用于下拉框显示中文标签）。</summary>
@@ -1401,8 +1113,18 @@ public sealed class CharacterSlotViewModel : INotifyPropertyChanged
         get
         {
             var state = State;
-            if (!string.IsNullOrEmpty(state.Error)) return state.Error;
-            return state.IsLoaded ? state.ModelName : "未选择";
+            if (!string.IsNullOrEmpty(state.Error)) return string.IsNullOrEmpty(state.ModelName) ? state.Error : $"{state.ModelName} · {state.Error}";
+            if (state.ProjectionErrorGeneration == state.ModelGeneration && !string.IsNullOrEmpty(state.ProjectionError))
+            {
+                var format = neo_bpsys_wpf.Helpers.I18nHelper.GetLocalizedString(neo_bpsys_wpf.Helpers.AppI18nDictionaries.Scene3D, "Scene3DCharacterLoadError");
+                return $"{state.ModelName} · {string.Format(format, state.ProjectionError)}";
+            }
+            if (state.RenderStatusGeneration == state.ModelGeneration && state.FailedRenderClients > 0)
+            {
+                var format = neo_bpsys_wpf.Helpers.I18nHelper.GetLocalizedString(neo_bpsys_wpf.Helpers.AppI18nDictionaries.Scene3D, "Scene3DRenderClientError");
+                return $"{state.ModelName} · {string.Format(format, state.FailedRenderClients, state.ReadyRenderClients)}";
+            }
+            return state.IsLoaded ? state.ModelName : neo_bpsys_wpf.Helpers.I18nHelper.GetLocalizedString(neo_bpsys_wpf.Helpers.AppI18nDictionaries.Scene3D, "Scene3DNoCharacter");
         }
     }
 

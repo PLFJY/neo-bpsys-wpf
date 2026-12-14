@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using neo_bpsys_wpf.Core.Abstractions;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Enums;
@@ -63,6 +63,13 @@ public partial class Settings : ObservableObjectBase
 
     /// <summary>当前托管 GLB 场景文件名；空值表示程序化默认场景。</summary>
     public string? Scene3DSceneFile { get; set; }
+
+    /// <summary>场景目录的稳定 ID；旧配置和默认场景为空。</summary>
+    public string? Scene3DSceneId { get; set; }
+
+    /// <summary>场景导演配置版本：0 为原全局文件，1 为按稳定场景身份独立保存。</summary>
+    public int Scene3DConfigurationVersion { get; set; }
+
 
     /// <summary>当前导入场景的原始名称。</summary>
     public string? Scene3DSceneName { get; set; }

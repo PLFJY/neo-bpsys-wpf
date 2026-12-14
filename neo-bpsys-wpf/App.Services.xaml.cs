@@ -113,7 +113,8 @@ public partial class App
         services.AddSingleton<FrontedCharacterTransitionQueue>();
         services.AddSingleton<ICharacterTransitionQueue>(sp => sp.GetRequiredService<FrontedCharacterTransitionQueue>());
         services.AddSingleton<IFrontedCharacterPresentationService>(sp => sp.GetRequiredService<FrontedCharacterTransitionQueue>());
-        services.AddSingleton<ICharacterSelectionService, CharacterSelectionService>();
+        services.AddSingleton<CharacterSelectionService>();
+        services.AddSingleton<ICharacterSelectionService>(sp => sp.GetRequiredService<CharacterSelectionService>());
 
         //Tool Services
         services.AddSingleton<IFilePickerService, FilePickerService>();
@@ -308,12 +309,16 @@ public partial class App
         services.AddSingleton<Scene3DWebStateService>();
         services.AddSingleton<CharacterModelCatalog>();
         services.AddSingleton<Scene3DCharacterDownloadService>();
+        services.AddSingleton<Scene3DSceneConfigurations>();
         services.AddSingleton<Scene3DContentService>();
         services.AddSingleton<Scene3DCameraService>();
         services.AddSingleton<Scene3DCharacterService>();
         services.AddSingleton<Scene3DLightingService>();
         services.AddSingleton<Scene3DSkyService>();
+        services.AddSingleton<Scene3DWeatherService>();
         services.AddSingleton<Scene3DGuideCameraService>();
+        services.AddSingleton<Scene3DDirectorService>();
+        services.AddTransient<Scene3DDirectorWindow>();
 
         PluginService.InitializePlugins(context, services);
     }

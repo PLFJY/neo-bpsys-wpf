@@ -1,6 +1,11 @@
-import * as THREE from 'three';
+﻿import * as THREE from 'three';
+import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
+import { createEnvironmentRenderer } from './environment';
 import { ModelPool, type ModelLease } from './assets';
-import type { Camera, Character, Snapshot, State } from './protocol';
+import { createCharacterRenderer } from './characters';
+import type { Camera, Character, Snapshot, State, Vec3 } from './protocol';
+import { WeatherRenderer } from './weather';
+import { CameraPoseHelper } from './camera-helper';
 
 const preview = location.pathname.endsWith('/preview');
 const token = new URLSearchParams(location.hash.slice(1)).get('token');
@@ -8,30 +13,26 @@ const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPr
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 document.body.append(renderer.domElement);
+const cameraFade = document.createElement('div');
+Object.assign(cameraFade.style, { position: 'fixed', inset: '0', background: '#000', pointerEvents: 'none', opacity: '0', zIndex: '10' });
+document.body.append(cameraFade);
 const scene = new THREE.Scene();
+const broadcastCameraHelper = preview ? new CameraPoseHelper(scene) : null;
+const editingCameraHelper = preview ? new CameraPoseHelper(scene, 0x70d9c2) : null;
+const environmentRenderer = createEnvironmentRenderer(scene, renderer);
 const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 5000);
 camera.position.set(0, 3, 10);
 camera.lookAt(0, 1, 0);
-const ambient = new THREE.AmbientLight(0xffffff, 1);
-const keyLight = new THREE.DirectionalLight(0xffffff, 2);
-keyLight.position.set(5, 8, 5);
-scene.add(ambient, keyLight);
-const fillLight = new THREE.DirectionalLight(0x8babd6, 0.4);
-fillLight.position.set(6.5, 1.8, -5.5);
-const rimLight = new THREE.DirectionalLight(0x718fb8, 0.6);
-rimLight.position.set(1.5, -3.2, 9.2);
-const stageLight = new THREE.PointLight(0xffbd81, 20, 30);
-stageLight.position.set(0, 9, -6);
-scene.add(fillLight, rimLight, stageLight);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0x363940, roughness: 0.95 }));
 ground.rotation.x = -Math.PI / 2;
 scene.add(ground);
 const pool = new ModelPool(renderer);
-interface Instance { lease: ModelLease; mixer: THREE.AnimationMixer; state: Character; animationKey: string }
-const characters = new Map<number, Instance>();
-const modelKeys = new Map<number, string>();
-const generations = new Map<number, number>();
-const failedCharacters = new Set<number>();
+const weatherRenderer = new WeatherRenderer(scene, preview);
+const characterRenderer = createCharacterRenderer(scene, pool, slot => current?.characters.find(value => value.slot === slot),
+  effectiveCharacter, (value, successful) => { reportModelStatus(value, successful); reportEntranceReady(value); });
+const characters = characterRenderer.instances;
+const modelKeys = characterRenderer.modelKeys;
+const failedCharacters = characterRenderer.failed;
 let sceneFailed = false;
 const cameraSamples: Camera[] = [];
 let sceneGeneration = 0;
@@ -40,18 +41,240 @@ let customScene: ModelLease | null = null;
 let current: State | null = null;
 let offset = 0;
 let socket: WebSocket | null = null;
+let snapshotReady = false;
+let draftReady = false;
+function canEdit(): boolean { return socket?.readyState === WebSocket.OPEN && snapshotReady && draftReady; }
 let retry = 500;
 let stopped = false;
-let backgroundGeneration = 0;
-let backgroundKey = '';
-let backgroundTexture: THREE.Texture | null = null;
 const keys = new Set<string>();
-let pointer: { x: number; y: number; button: number; slot?: number } | null = null;
+let pointer: { x: number; y: number; button: number; slot?: number; start?: DraftTransform } | null = null;
 const raycaster = new THREE.Raycaster();
+// Editing helpers belong only to the private workbench viewport.
+const editingGrid = new THREE.GridHelper(40, 80, 0x6e8b99, 0x46545c);
+let gridSpacing = 0.5;
+function setGridSpacing(distance: number): void {
+  if (gridSpacing === distance) return;
+  gridSpacing = distance;
+  const replacement = new THREE.GridHelper(distance * 80, 80, 0x6e8b99, 0x46545c);
+  editingGrid.geometry.dispose();
+  editingGrid.geometry = replacement.geometry;
+  if (Array.isArray(replacement.material)) for (const material of replacement.material) material.dispose();
+  else replacement.material.dispose();
+}
+editingGrid.position.y = 0.005;
+editingGrid.visible = false;
+if (preview) scene.add(editingGrid);
+const slotHelpers = new Map<number, THREE.Group>();
+const transformControls = new TransformControls(camera, renderer.domElement);
+transformControls.enabled = false;
+if (preview) scene.add(transformControls.getHelper());
+let selectedSlot = -1;
+let dragScale = 1;
+transformControls.addEventListener('mouseDown', () => {
+  pointer = null;
+  dragScale = transformControls.object?.scale.x ?? 1;
+});
+transformControls.addEventListener('objectChange', () => {
+  const object = transformControls.object;
+  if (!editing || !object) return;
+  if (cameraEditing) {
+    if (!cameraTarget || !cameraDraftPose || object !== editingCameraHelper?.object) return;
+    cameraDraftPose = { position: object.position.toArray(),
+      lookDirection: new THREE.Vector3(0, 0, -1).applyQuaternion(object.quaternion).toArray(),
+      upDirection: new THREE.Vector3(0, 1, 0).applyQuaternion(object.quaternion).toArray(),
+      horizontalFov: cameraDraftPose.horizontalFov };
+    queuedCameraPose = cameraDraftPose;
+    flushCameraDraft();
+    return;
+  }
+  if (selectedSlot < 0) return;
+  if (transformControls.mode === 'scale') {
+    const values = [object.scale.x, object.scale.y, object.scale.z];
+    const value = values.reduce((a, b) => Math.abs(b - dragScale) > Math.abs(a - dragScale) ? b : a, dragScale);
+    object.scale.setScalar(THREE.MathUtils.clamp(value, 0.001, 1000));
+  }
+  const value: DraftTransform = { slot: selectedSlot, position: object.position.toArray(),
+    yaw: THREE.MathUtils.radToDeg(object.rotation.y), scale: object.scale.x,
+    modelYawOffset: draftTransforms.get(selectedSlot)?.modelYawOffset ?? 0 };
+  draftTransforms.set(selectedSlot, value);
+  const instance = characters.get(selectedSlot);
+  if (instance) instance.state = { ...instance.state, ...value };
+  sendTransform(value);
+});
+function cancelGizmoDrag(): void {
+  if (!transformControls.dragging) return;
+  transformControls.reset();
+  transformControls.pointerUp(null);
+}
+function slotHelper(slot: number): THREE.Group {
+  let helper = slotHelpers.get(slot);
+  if (helper) return helper;
+  helper = new THREE.Group();
+  helper.userData.slot = slot;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.48, 0.56, 32), new THREE.MeshBasicMaterial({ color: 0x70d9c2, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.025;
+  helper.add(ring);
+  const placeholder = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 8), new THREE.MeshBasicMaterial({ color: 0x70d9c2, wireframe: true }));
+  placeholder.position.y = 0.9;
+  helper.add(placeholder);
+  scene.add(helper);
+  slotHelpers.set(slot, helper);
+  return helper;
+}
+type EditorEnvironment = Pick<State, 'lighting' | 'background' | 'weather'>;
+let editorSceneVisible: boolean | null = null;
+let editorEnvironment: EditorEnvironment | null = null;
+function effectiveEnvironment(value: State): EditorEnvironment { return editing && editorEnvironment ? editorEnvironment : value; }
+type CameraPose = Omit<Camera, 'sampledAt'>;
+type CameraTarget = { kind: 'initial' | 'shot' | 'frame'; shotId?: string | null; frameId?: string | null; pose: CameraPose };
+let cameraEditing = false;
+let cameraTarget: CameraTarget | null = null;
+let cameraDraftPose: CameraPose | null = null;
+let queuedCameraPose: CameraPose | null = null;
+let pendingCamera: { sequence: number; pose: CameraPose } | null = null;
+function targetKey(target: CameraTarget | null | undefined): string {
+  return target ? `${target.kind}|${target.shotId ?? ''}|${target.frameId ?? ''}` : '';
+}
+function flushCameraDraft(): void {
+  if (!editing || !canEdit() || !cameraTarget || !queuedCameraPose || pendingCamera) return;
+  const sequence = ++clientSequence;
+  pendingCamera = { sequence, pose: queuedCameraPose };
+  queuedCameraPose = null;
+  command({ type: 'cameraDraft', target: { kind: cameraTarget.kind, shotId: cameraTarget.shotId ?? null,
+    frameId: cameraTarget.frameId ?? null }, pose: pendingCamera.pose, clientSequence: sequence, expectedRevision: draftRevision });
+}
+type DraftTransform = { slot: number; position: Vec3; yaw: number; scale: number; modelYawOffset: number };
+let editing = false;
+let editEpoch = 0;
+let draftRevision = 0;
+let clientSequence = 0;
+const pendingTransforms = new Map<number, { sequence: number; value: DraftTransform }>();
+let draftTransforms = new Map<number, DraftTransform>();
+// Apply only after the current drag and all preview edits have been acknowledged.
+(window as unknown as { sceneDraftSnapshot: () => unknown }).sceneDraftSnapshot = () =>
+  editing && canEdit() && pendingTransforms.size === 0 && !pendingCamera && !queuedCameraPose && !transformControls.dragging && !pointer?.start
+    ? { epoch: editEpoch, revision: draftRevision, characters: [...draftTransforms.values()] } : null;
+(window as unknown as { sceneObserverSnapshot: () => unknown }).sceneObserverSnapshot = () =>
+  editing && canEdit() ? { epoch: editEpoch, position: camera.position.toArray(),
+    lookDirection: camera.getWorldDirection(new THREE.Vector3()).toArray(), upDirection: new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion).toArray(),
+    horizontalFov: THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect)) } : null;
+type DraftAnimationClips = { slot: number; generation: number; idle: number; entrance: number };
+type DraftEntranceSettings = Pick<NonNullable<Character['entrance']>, 'effect' | 'duration' | 'easing' | 'playAnimation'>;
+type DraftEntranceReplay = { eventId: string; startedAt: number; targets: { slot: number; generation: number }[] };
+let draftAnimations = new Map<number, DraftAnimationClips>();
+let draftEntranceSettings: DraftEntranceSettings | null = null;
+let draftEntranceReplay: DraftEntranceReplay | null = null;
+let reportedDraftReplay: string | null = null;
+function effectiveCharacter(value: Character): Character {
+  if (!editing) return value;
+  const transform = draftTransforms.get(value.slot);
+  const proposed = draftAnimations.get(value.slot);
+  const clips = proposed?.generation === value.generation ? proposed : null;
+  let entrance = value.entrance;
+  if (entrance && draftEntranceSettings) entrance = { ...entrance, ...draftEntranceSettings, clipIndex: clips?.entrance ?? entrance.clipIndex };
+  if (draftEntranceReplay && draftEntranceSettings && draftEntranceReplay.targets.some(target => target.slot === value.slot && target.generation === value.generation))
+    entrance = { ...draftEntranceSettings, eventId: draftEntranceReplay.eventId, startedAt: draftEntranceReplay.startedAt, clipIndex: clips?.entrance ?? value.entrance?.clipIndex ?? -1 };
+  return { ...value, position: transform?.position ?? value.position, yaw: transform?.yaw ?? value.yaw, scale: transform?.scale ?? value.scale, animation: { ...value.animation, clipIndex: clips?.idle ?? value.animation.clipIndex }, entrance };
+}
+const webview = (window as unknown as { chrome?: { webview?: { addEventListener: (type: string, listener: (event: MessageEvent) => void) => void; postMessage: (value: unknown) => void } } }).chrome?.webview;
+function notifyObserverInteraction(): void {
+  if (editing && webview) webview.postMessage({ type: 'observerInteraction', epoch: editEpoch });
+}
+if (preview && webview) webview.addEventListener('message', event => {
+  const observer = event.data as { type?: string; epoch?: number; camera?: Camera; previewPlayback?: boolean };
+  if (observer?.type === 'sceneObserver') {
+    if (editing && canEdit() && observer.epoch === editEpoch && observer.camera) {
+      if (observer.previewPlayback) {
+        if (pointer || keys.size || transformControls.dragging) return;
+      } else { cancelGizmoDrag(); pointer = null; keys.clear(); }
+      applyCamera(observer.camera);
+    }
+    return;
+  }
+  const value = event.data as { type?: string; editing?: boolean; epoch?: number; revision?: number; clientSequence?: number; characters?: DraftTransform[];
+    environment?: EditorEnvironment | null; sceneVisible?: boolean | null; characterAnimations?: DraftAnimationClips[]; entranceSettings?: DraftEntranceSettings | null; entranceReplay?: DraftEntranceReplay | null; cameraEditing?: boolean; cameraTarget?: CameraTarget | null; cameraEditSequence?: number; cameraEditAccepted?: boolean;
+    selectedSlot?: number; mode?: 'translate' | 'rotate' | 'scale'; space?: 'world' | 'local';
+    grid?: boolean; snap?: boolean; snapDistance?: number; snapAngle?: number };
+  if (value?.type !== 'sceneDraft' || typeof value.editing !== 'boolean' || !Number.isSafeInteger(value.epoch) || !Number.isSafeInteger(value.revision) || !Number.isSafeInteger(value.clientSequence) || !Array.isArray(value.characters)) return;
+  // The host can deliver older buffered updates after a newer draft state.
+  if (value.epoch! < editEpoch || (value.epoch === editEpoch && value.revision! < draftRevision)) return;
+  // Cancel a drag if its slot's model orientation changes while BP remains live.
+  // The incoming authoritative draft can then replace the stale local coordinates.
+  const cameraTargetChanged = targetKey(value.cameraTarget) !== targetKey(cameraTarget) || value.cameraEditing !== cameraEditing;
+  const cameraSessionChanged = value.epoch !== editEpoch || !value.editing;
+  if ((cameraTargetChanged || cameraSessionChanged) && cameraEditing && transformControls.dragging) cancelGizmoDrag();
+  if (cameraTargetChanged || cameraSessionChanged) { pendingCamera = null; queuedCameraPose = null; }
+  if (cameraSessionChanged) { editorSceneVisible = null; editorEnvironment = null; draftAnimations.clear(); draftEntranceSettings = null; draftEntranceReplay = null; reportedDraftReplay = null; }
+  if (Array.isArray(value.characterAnimations)) draftAnimations = new Map(value.characterAnimations.map(item => [item.slot, item]));
+  draftEntranceSettings = value.entranceSettings ?? null; draftEntranceReplay = value.entranceReplay ?? null;
+  editorSceneVisible = typeof value.sceneVisible === 'boolean' ? value.sceneVisible : null;
+  if (value.environment) editorEnvironment = value.environment;
+  if (pendingCamera && Number.isSafeInteger(value.cameraEditSequence) && value.cameraEditSequence! >= pendingCamera.sequence) {
+    if (!value.cameraEditAccepted) queuedCameraPose = null;
+    pendingCamera = null;
+  }
+  const dragSlot = transformControls.dragging && !cameraEditing ? selectedSlot : pointer?.start?.slot;
+  const oldOffset = dragSlot === undefined ? undefined : draftTransforms.get(dragSlot)?.modelYawOffset;
+  const newOffset = value.characters.find(item => item.slot === dragSlot)?.modelYawOffset;
+  const modelChanged = dragSlot !== undefined && oldOffset !== undefined && newOffset !== oldOffset;
+  // A drag belongs to the session in which it started. Never let a subsequent
+  // pointer move write a discarded draft into the live scene.
+  if (value.epoch !== editEpoch) { pendingTransforms.clear(); clientSequence = 0; }
+  if (value.epoch !== editEpoch || modelChanged) pointer = null;
+  if (modelChanged && dragSlot !== undefined) pendingTransforms.delete(dragSlot);
+  if ((!value.editing || (!cameraEditing && value.selectedSlot !== selectedSlot) || value.epoch !== editEpoch || modelChanged) && transformControls.dragging) cancelGizmoDrag();
+  editing = value.editing;
+  cameraEditing = value.cameraEditing === true;
+  cameraTarget = value.cameraTarget ?? null;
+  if (!pendingCamera && !queuedCameraPose) cameraDraftPose = cameraTarget?.pose ?? null;
+  draftReady = true;
+  editingGrid.visible = editing && value.grid !== false;
+  transformControls.enabled = editing && canEdit();
+  if (!editing) for (const helper of slotHelpers.values()) helper.visible = false;
+  editEpoch = value.epoch!;
+  draftRevision = value.revision!;
+  clientSequence = Math.max(clientSequence, value.clientSequence!);
+  for (const [slot, pending] of pendingTransforms) if (pending.sequence <= value.clientSequence!) pendingTransforms.delete(slot);
+  const draggingSlot = transformControls.dragging ? selectedSlot : pointer?.start?.slot;
+  const previousDraft = draggingSlot === undefined ? undefined : draftTransforms.get(draggingSlot);
+  draftTransforms = new Map(value.characters.map(item => [item.slot, item]));
+  if (draggingSlot !== undefined && previousDraft) draftTransforms.set(draggingSlot, previousDraft);
+  for (const [slot, pending] of pendingTransforms) draftTransforms.set(slot, pending.value);
+  selectedSlot = Number.isInteger(value.selectedSlot) ? value.selectedSlot! : -1;
+  const mode = value.mode === 'rotate' || value.mode === 'scale' ? value.mode : 'translate';
+  transformControls.setMode(mode);
+  transformControls.setSpace(value.space === 'local' ? 'local' : 'world');
+  transformControls.showX = cameraEditing || mode !== 'rotate';
+  transformControls.showY = true;
+  transformControls.showZ = cameraEditing || mode !== 'rotate';
+  const distance = Number.isFinite(value.snapDistance) && value.snapDistance! > 0 ? value.snapDistance! : 0.5;
+  setGridSpacing(distance);
+  transformControls.setTranslationSnap(value.snap ? distance : null);
+  transformControls.setRotationSnap(value.snap && value.snapAngle ? THREE.MathUtils.degToRad(value.snapAngle) : null);
+  if (editing && cameraEditing && cameraDraftPose && editingCameraHelper) {
+    editingCameraHelper.update(cameraDraftPose, camera.aspect, true);
+    if (transformControls.object !== editingCameraHelper.object) transformControls.attach(editingCameraHelper.object);
+  } else if (editing && !cameraEditing && selectedSlot >= 0 && selectedSlot <= 4) {
+    const helper = slotHelper(selectedSlot);
+    if (transformControls.object !== helper) transformControls.attach(helper);
+  } else transformControls.detach();
+  if (current) { environmentRenderer.apply(effectiveEnvironment(current)); for (const character of current.characters) void characterRenderer.update(effectiveCharacter(character)); }
+  reportDraftEntranceReady();
+  flushCameraDraft();
+});
 function command(value: object): void {
-  if (preview && token && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(value));
+  if (preview && token && canEdit()) socket!.send(JSON.stringify({ ...value, editEpoch }));
+}
+function sendTransform(value: DraftTransform): void {
+  if (editing && canEdit()) {
+    const sequence = ++clientSequence;
+    pendingTransforms.set(value.slot, { sequence, value });
+    command({ type: 'transform', ...value, clientSequence: sequence });
+  } else command({ type: 'transform', ...value });
 }
 function sendCamera(): void {
+  if (editing) return;
   const direction = camera.getWorldDirection(new THREE.Vector3());
   command({ type: 'camera', position: camera.position.toArray(), lookDirection: direction.toArray(),
     upDirection: camera.up.toArray(), horizontalFov: current?.camera.horizontalFov ?? 45 });
@@ -60,24 +283,41 @@ if (preview && token) {
   renderer.domElement.tabIndex = 0;
   renderer.domElement.addEventListener('contextmenu', event => event.preventDefault());
   renderer.domElement.addEventListener('pointerdown', event => {
-    renderer.domElement.focus(); renderer.domElement.setPointerCapture(event.pointerId);
+    notifyObserverInteraction();
+    renderer.domElement.focus();
+    if (!canEdit() || transformControls.dragging) return;
+    renderer.domElement.setPointerCapture(event.pointerId);
     raycaster.setFromCamera(new THREE.Vector2(event.clientX / innerWidth * 2 - 1, 1 - event.clientY / innerHeight * 2), camera);
-    let node: THREE.Object3D | null = raycaster.intersectObjects([...characters.values()].map(value => value.lease.root), true)[0]?.object ?? null;
+    let node: THREE.Object3D | null = raycaster.intersectObjects([...characters.values()].map(value => value.lease.root).concat(editing ? [...slotHelpers.values()] : []), true)[0]?.object ?? null;
     while (node && node.userData.slot === undefined) node = node.parent;
     const slot = node?.userData.slot as number | undefined;
     if (slot !== undefined) command({ type: 'select', slot });
-    pointer = { x: event.clientX, y: event.clientY, button: event.button, slot: event.shiftKey ? slot : undefined };
+    const dragged = !cameraEditing && event.shiftKey && slot !== undefined ? current?.characters.find(value => value.slot === slot) : undefined;
+    const start = editing && dragged ? effectiveCharacter(dragged) : undefined;
+    pointer = { x: event.clientX, y: event.clientY, button: event.button, slot: !cameraEditing && event.shiftKey ? slot : undefined,
+      start: start ? { slot: start.slot, position: [...start.position], yaw: start.yaw, scale: start.scale,
+        modelYawOffset: draftTransforms.get(start.slot)?.modelYawOffset ?? 0 } : undefined };
   });
   renderer.domElement.addEventListener('pointermove', event => {
-    if (!pointer || !current) return;
+    if (transformControls.dragging || !pointer || !current) return;
     const dx = event.clientX - pointer.x, dy = event.clientY - pointer.y;
     pointer.x = event.clientX; pointer.y = event.clientY;
     if (pointer.slot !== undefined) {
-      const character = current.characters.find(value => value.slot === pointer!.slot);
+      const original = current.characters.find(value => value.slot === pointer!.slot);
+      const character = original && effectiveCharacter(original);
       if (!character) return;
       raycaster.setFromCamera(new THREE.Vector2(event.clientX / innerWidth * 2 - 1, 1 - event.clientY / innerHeight * 2), camera);
       const hit = raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -character.position[1]), new THREE.Vector3());
-      if (hit) command({ type: 'transform', slot: character.slot, position: hit.toArray(), yaw: character.yaw, scale: character.scale });
+      if (hit) {
+        const transform: DraftTransform = { slot: character.slot, position: hit.toArray(), yaw: character.yaw, scale: character.scale,
+          modelYawOffset: draftTransforms.get(character.slot)?.modelYawOffset ?? 0 };
+        if (editing) {
+          draftTransforms.set(character.slot, transform);
+          const instance = characters.get(character.slot);
+          if (instance) instance.state = { ...instance.state, ...transform };
+        }
+        sendTransform(transform);
+      }
     } else {
       if (pointer.button === 0) {
         const angles = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
@@ -91,59 +331,70 @@ if (preview && token) {
     }
   });
   const releasePointer = () => { pointer = null; };
+  const cancelPointer = () => {
+    const start = pointer?.start;
+    if (editing && start) {
+      draftTransforms.set(start.slot, start);
+      const instance = characters.get(start.slot);
+      if (instance) instance.state = { ...instance.state, ...start };
+      sendTransform(start);
+    }
+    pointer = null;
+  };
   renderer.domElement.addEventListener('pointerup', releasePointer);
-  renderer.domElement.addEventListener('pointercancel', releasePointer);
-  renderer.domElement.addEventListener('lostpointercapture', releasePointer);
+  renderer.domElement.addEventListener('pointercancel', () => { cancelGizmoDrag(); cancelPointer(); });
+  renderer.domElement.addEventListener('lostpointercapture', () => { cancelGizmoDrag(); cancelPointer(); });
   renderer.domElement.addEventListener('wheel', event => {
-    event.preventDefault(); camera.position.addScaledVector(camera.getWorldDirection(new THREE.Vector3()), -event.deltaY * 0.005); sendCamera();
+    notifyObserverInteraction();
+    event.preventDefault(); if (!canEdit()) return; camera.position.addScaledVector(camera.getWorldDirection(new THREE.Vector3()), -event.deltaY * 0.005); sendCamera();
   }, { passive: false });
   renderer.domElement.addEventListener('keydown', event => {
-    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', 'ShiftRight'].includes(event.code)) { keys.add(event.code); event.preventDefault(); }
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE'].includes(event.code)) notifyObserverInteraction();
+    if (event.code === 'Escape' && (transformControls.dragging || pointer?.start)) {
+      cancelGizmoDrag(); cancelPointer(); event.preventDefault(); return;
+    }
+    if (canEdit() && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', 'ShiftRight'].includes(event.code)) { keys.add(event.code); event.preventDefault(); }
   });
   renderer.domElement.addEventListener('keyup', event => keys.delete(event.code));
-  renderer.domElement.addEventListener('blur', () => { keys.clear(); pointer = null; });
+  renderer.domElement.addEventListener('blur', () => { cancelGizmoDrag(); cancelPointer(); keys.clear(); });
 }
 
-function removeCharacter(slot: number): void {
-  const instance = characters.get(slot);
-  if (!instance) return;
-  instance.mixer.stopAllAction();
-  instance.mixer.uncacheRoot(instance.lease.root);
-  instance.lease.release();
-  characters.delete(slot);
+// This reports resource readiness only. Output clients cannot issue business or editing commands.
+const readyEntrances = new Set<string>();
+function reportEntranceReady(value: Character): void {
+  const authority = current?.characters.find(character => character.slot === value.slot);
+  if (!authority) return; value = authority;
+  const id = value.entrance?.eventId;
+  if (!id || value.entrance!.startedAt !== 0 || socket?.readyState !== WebSocket.OPEN) return;
+  const key = `${value.slot}:${id}`;
+  if (readyEntrances.has(key)) return;
+  // Events are replaced in the authority state; retain only the five currently acknowledged slots.
+  for (const previous of readyEntrances) if (previous.startsWith(`${value.slot}:`)) readyEntrances.delete(previous);
+  readyEntrances.add(key);
+  socket.send(JSON.stringify({ type: 'modelReady', slot: value.slot, eventId: id }));
 }
 
-async function updateCharacter(value: Character): Promise<void> {
-  const key = JSON.stringify(value.model);
-  if (modelKeys.get(value.slot) === key) {
-    const instance = characters.get(value.slot);
-    if (instance) instance.state = value;
-    return;
-  }
-  modelKeys.set(value.slot, key);
-  const generation = (generations.get(value.slot) ?? 0) + 1;
-  generations.set(value.slot, generation);
-  removeCharacter(value.slot);
-  if (!value.model) return;
-  try {
-    const lease = await pool.acquire(value.model);
-    if (stopped || generations.get(value.slot) !== generation) { lease.release(); return; }
-    const latest = current?.characters.find(item => item.slot === value.slot);
-    if (!latest) { lease.release(); return; }
-    // Keep the existing normalized character height (1.7 scene units).
-    const bounds = new THREE.Box3().setFromObject(lease.root);
-    const size = bounds.getSize(new THREE.Vector3());
-    const normalizer = new THREE.Group();
-    const factor = size.y > 1e-8 ? 1.7 / size.y : 1;
-    lease.root.scale.multiplyScalar(factor);
-    lease.root.position.add(new THREE.Vector3(-(bounds.min.x + bounds.max.x) / 2, -bounds.min.y, -(bounds.min.z + bounds.max.z) / 2).multiplyScalar(factor));
-    normalizer.add(lease.root);
-    scene.add(normalizer);
-    const originalRelease = lease.release;
-    lease.release = () => { normalizer.removeFromParent(); originalRelease(); };
-    normalizer.userData.slot = value.slot;
-    characters.set(value.slot, { lease, mixer: new THREE.AnimationMixer(lease.root), state: latest, animationKey: '' });
-  } catch (error) { if (generations.get(value.slot) === generation) failedCharacters.add(value.slot); console.error('Character load failed', error); }
+function reportDraftEntranceReady(): void {
+  const replay = draftEntranceReplay;
+  if (!editing || !replay || replay.startedAt !== 0 || reportedDraftReplay === replay.eventId || !webview || !canEdit()) return;
+  const pending = replay.targets.filter(target => current?.characters.some(character => character.slot === target.slot && character.generation === target.generation && character.model));
+  if (pending.some(target => {
+    const authority = current!.characters.find(character => character.slot === target.slot)!;
+    return modelKeys.get(target.slot) !== JSON.stringify(authority.model) || !characters.has(target.slot) && !failedCharacters.has(target.slot);
+  })) return;
+  reportedDraftReplay = replay.eventId;
+  webview.postMessage({ type: 'draftEntranceReady', epoch: editEpoch, eventId: replay.eventId });
+}
+const reportedModels = new Map<number, string>();
+function reportModelStatus(value: Character, successful: boolean): void {
+  reportDraftEntranceReady();
+  const authority = current?.characters.find(character => character.slot === value.slot);
+  if (!authority) return; value = authority;
+  if (socket?.readyState !== WebSocket.OPEN) return;
+  const key = JSON.stringify([value.generation, value.model, successful]);
+  if (reportedModels.get(value.slot) === key) return;
+  reportedModels.set(value.slot, key);
+  socket.send(JSON.stringify({ type: 'modelStatus', slot: value.slot, generation: value.generation, successful }));
 }
 
 async function updateScene(value: State['scene']): Promise<void> {
@@ -151,6 +402,7 @@ async function updateScene(value: State['scene']): Promise<void> {
   if (key === sceneKey) return;
   sceneKey = key;
   const generation = ++sceneGeneration;
+  sceneFailed = false;
   customScene?.release(); customScene = null;
   ground.visible = value === null;
   if (!value) return;
@@ -191,45 +443,17 @@ function sampleCamera(now: number): Camera | null {
 }
 
 function applyState(value: State): void {
+  if (value.cameraCut !== current?.cameraCut) cameraSamples.length = 0;
   current = value;
   if (cameraSamples.at(-1)?.sampledAt !== value.camera.sampledAt) {
     cameraSamples.push(value.camera);
     if (cameraSamples.length > 8) cameraSamples.shift();
   }
-  applyCamera(value.camera);
-  ambient.color.set(0xffffff); ambient.intensity = value.lighting.ambient * 0.35;
-  const warmth = THREE.MathUtils.clamp(value.lighting.warmth, -1, 1);
-  const warmColor = new THREE.Color().setRGB(1 + Math.min(0, warmth * 0.25), 0.94 - Math.abs(warmth) * 0.08, 0.87 - Math.max(0, warmth * 0.3));
-  keyLight.color.copy(warmColor); keyLight.intensity = value.lighting.key * 2;
-  keyLight.position.set(-5.5, 7.2, -6.2);
-  fillLight.intensity = value.lighting.fill * 0.4;
-  fillLight.color.setRGB(0.55 - Math.min(0, warmth) * 0.15, 0.67, 0.84 + Math.min(0, warmth) * 0.15);
-  rimLight.intensity = value.lighting.rim * 0.6;
-  stageLight.color.copy(warmColor); stageLight.intensity = value.lighting.spot * 20;
-  renderer.setClearAlpha(value.background.transparent ? 0 : 1);
-  scene.background = value.background.transparent ? null : new THREE.Color(value.background.color);
-  const imageKey = JSON.stringify(value.background.image);
-  if (imageKey !== backgroundKey) {
-    backgroundKey = imageKey;
-    const generation = ++backgroundGeneration;
-    backgroundTexture?.dispose(); backgroundTexture = null;
-    if (value.background.image) {
-      const url = new URL(value.background.image.url, location.origin);
-      if (url.origin === location.origin && /^\/scene-assets\/[A-Za-z0-9-]{16,128}$/.test(url.pathname)) {
-        void (async () => { try {
-          const texture = await new THREE.TextureLoader().loadAsync(url.href);
-          if (stopped || generation !== backgroundGeneration) texture.dispose();
-          else { texture.colorSpace = THREE.SRGBColorSpace; texture.mapping = THREE.EquirectangularReflectionMapping; backgroundTexture = texture; }
-        } catch (error) { if (generation === backgroundGeneration) backgroundKey = ''; console.error('Background load failed', error); } })();
-      }
-    }
-  }
+  if (!editing && (!preview || (!pointer && keys.size === 0))) applyCamera(value.camera);
+  environmentRenderer.apply(effectiveEnvironment(value));
   void updateScene(value.scene);
-  const activeSlots = new Set(value.characters.map(item => item.slot));
-  for (const slot of modelKeys.keys()) if (!activeSlots.has(slot)) {
-    generations.set(slot, (generations.get(slot) ?? 0) + 1); modelKeys.delete(slot); removeCharacter(slot);
-  }
-  for (const character of value.characters) void updateCharacter(character);
+  characterRenderer.retainSlots(new Set(value.characters.map(item => item.slot)));
+  for (const character of value.characters) void characterRenderer.update(effectiveCharacter(character));
 }
 
 function connect(): void {
@@ -237,23 +461,36 @@ function connect(): void {
   const url = new URL('/ws', location.origin); url.protocol = 'ws:';
   if (preview && token) url.searchParams.set('token', token);
   const connection = new WebSocket(url);
-  socket = connection;
+  socket = connection; readyEntrances.clear(); reportedModels.clear(); reportedDraftReplay = null;
+  snapshotReady = false; draftReady = !preview || !webview;
+  let revision = 0;
+  let receivedSnapshot = false;
   connection.onopen = () => {
-    retry = 500; cameraSamples.length = 0;
-    for (const slot of failedCharacters) modelKeys.delete(slot);
-    failedCharacters.clear();
+    if (socket !== connection) return;
+    retry = 500; cameraSamples.length = 0; environmentRenderer.resetFailures();
+    if (preview) webview?.postMessage({ type: 'requestSceneDraft' });
+    characterRenderer.retryFailed();
     if (sceneFailed) { sceneKey = ''; sceneFailed = false; }
   };
   connection.onmessage = event => {
+    if (socket !== connection) return;
     try {
       const message = JSON.parse(event.data) as Omit<Snapshot, 'type'> & { type: 'snapshot' | 'update' };
-      if (!['snapshot', 'update'].includes(message.type) || message.protocolVersion !== 1 || !message.state) return;
+      if (!['snapshot', 'update'].includes(message.type) || message.protocolVersion !== 1 || !message.state ||
+          !Number.isSafeInteger(message.revision) || message.revision <= revision || !Number.isFinite(message.serverTime) ||
+          (message.type === 'update' && !receivedSnapshot)) return;
+      revision = message.revision;
       offset = message.serverTime - Date.now();
-      if (message.type === 'snapshot') applyState(message.state);
+      if (message.type === 'snapshot') { receivedSnapshot = true; snapshotReady = true; applyState(message.state); transformControls.enabled = editing && canEdit(); }
       else if (current) applyState({ ...current, ...message.state });
     } catch (error) { console.error('Invalid Scene3D state', error); }
   };
-  connection.onclose = () => { if (!stopped) { setTimeout(connect, retry); retry = Math.min(retry * 2, 10000); } };
+  connection.onclose = () => {
+    if (!stopped && socket === connection) {
+      cancelGizmoDrag(); pointer = null; keys.clear(); pendingTransforms.clear(); pendingCamera = null; queuedCameraPose = null; snapshotReady = false; draftReady = false; transformControls.enabled = false;
+      setTimeout(connect, retry); retry = Math.min(retry * 2, 10000);
+    }
+  };
 }
 
 let lastFrame = 0;
@@ -272,7 +509,7 @@ function frame(time: number): void {
   if (renderer.domElement.clientWidth !== innerWidth || renderer.domElement.clientHeight !== innerHeight) renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / Math.max(1, innerHeight);
   const sampledCamera = sampleCamera(Date.now() + offset);
-  if (sampledCamera) applyCamera(sampledCamera);
+  if (sampledCamera && !editing && (!preview || (!pointer && keys.size === 0))) applyCamera(sampledCamera);
   if (keys.size && preview) {
     const forward = camera.getWorldDirection(new THREE.Vector3()); forward.y = 0; forward.normalize();
     const right = new THREE.Vector3().crossVectors(forward, camera.up).normalize();
@@ -283,35 +520,56 @@ function frame(time: number): void {
     if (move.lengthSq()) { camera.position.addScaledVector(move.normalize(), delta * (current?.interaction.movementSpeed ?? 3) * (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 3 : 1)); sendCamera(); }
   }
   const now = Date.now() + offset;
-  ground.visible = current?.scene === null && current.sceneVisible;
-  if (customScene) customScene.root.visible = current?.sceneVisible === true;
-  for (const instance of characters.values()) {
-    const value = instance.state;
-    const root = instance.lease.root.parent!;
-    root.position.fromArray(value.position);
-    root.rotation.y = THREE.MathUtils.degToRad(value.yaw);
-    root.scale.setScalar(value.scale);
-    if (value.entrance) {
-      const progress = THREE.MathUtils.clamp((now - value.entrance.startedAt) / Math.max(1, value.entrance.duration), 0, 1);
-      root.position.y -= (1 - progress) * 2;
-    }
-    const animationKey = JSON.stringify(value.animation);
-    if (animationKey !== instance.animationKey) {
-      instance.animationKey = animationKey; instance.mixer.stopAllAction();
-      const clip = instance.lease.clips[value.animation.clipIndex];
-      if (clip) instance.mixer.clipAction(clip).play();
-    }
-    if (value.animation.playing) instance.mixer.setTime(Math.max(0, (now - value.animation.startedAt) / 1000) * value.animation.speed);
+  if (current) {
+    const environment = effectiveEnvironment(current);
+    const weatherQuality = Math.min(1, pixelRatio / (preview ? 1 : 2)) * Math.min(1, fps / (preview ? 30 : 60));
+    environmentRenderer.update(environment, weatherRenderer.update(environment.weather, now, weatherQuality));
   }
-  if (current && !current.background.transparent && backgroundTexture) scene.background = backgroundTexture;
+  const sceneVisible = editing && editorSceneVisible !== null ? editorSceneVisible : current?.sceneVisible === true;
+  ground.visible = current?.scene === null && !current.sceneUnavailable && sceneVisible;
+  if (customScene) customScene.root.visible = sceneVisible;
+  if (preview && current) for (const original of current.characters) {
+    const value = effectiveCharacter(original);
+    const helper = slotHelper(value.slot);
+    helper.visible = editing;
+    if (!(transformControls.dragging && selectedSlot === value.slot)) {
+      helper.position.fromArray(value.position);
+      helper.rotation.set(0, THREE.MathUtils.degToRad(value.yaw), 0);
+      helper.scale.setScalar(value.scale);
+    }
+    (helper.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.color.setHex(value.slot === selectedSlot ? 0xffd36e : 0x70d9c2);
+    helper.children[1].visible = !characters.has(value.slot);
+  }
+  characterRenderer.render(now);
+
+  const fade = current?.cameraFade;
+  const fadePhase = fade ? Math.max(0, (Date.now() + offset - fade.startedAt) / fade.duration) : 2;
+  const fadeAmount = fadePhase < 1 ? (fadePhase < 0.5 ? fadePhase * 2 : (1 - fadePhase) * 2) : 0;
+  const fadeSample = fadeAmount * Math.max(0, (fade?.samples.length ?? 1) - 1);
+  const fadeIndex = Math.floor(fadeSample);
+  const fadeOpacity = fade ? THREE.MathUtils.lerp(fade.samples[fadeIndex] ?? 0,
+    fade.samples[Math.min(fadeIndex + 1, fade.samples.length - 1)] ?? 0, fadeSample - fadeIndex) : 0;
+  cameraFade.style.opacity = String(editing ? 0 : THREE.MathUtils.clamp(fadeOpacity, 0, 1));
+  broadcastCameraHelper?.update(sampledCamera, camera.aspect, editing);
+  editingCameraHelper?.update(cameraDraftPose, camera.aspect, editing && cameraEditing);
   renderer.render(scene, camera);
 }
 renderer.domElement.addEventListener('webglcontextlost', event => { event.preventDefault(); contextLost = true; });
 renderer.domElement.addEventListener('webglcontextrestored', () => { contextLost = false; });
 window.addEventListener('pagehide', () => {
-  stopped = true; socket?.close();
-  for (const slot of characters.keys()) removeCharacter(slot);
-  customScene?.release(); backgroundTexture?.dispose();
-  ground.geometry.dispose(); (ground.material as THREE.Material).dispose(); pool.dispose(); renderer.dispose();
+  stopped = true;
+  environmentRenderer.dispose(); socket?.close();
+  characterRenderer.dispose();
+  customScene?.release();
+  for (const helper of slotHelpers.values()) helper.traverse(node => {
+    if (node instanceof THREE.Mesh) { node.geometry.dispose(); (node.material as THREE.Material).dispose(); }
+  });
+  broadcastCameraHelper?.dispose();
+  editingCameraHelper?.dispose();
+  transformControls.dispose();
+  editingGrid.geometry.dispose();
+  if (Array.isArray(editingGrid.material)) for (const material of editingGrid.material) material.dispose();
+  else editingGrid.material.dispose();
+  weatherRenderer.dispose(); ground.geometry.dispose(); (ground.material as THREE.Material).dispose(); pool.dispose(); renderer.dispose();
 });
 connect(); requestAnimationFrame(frame);

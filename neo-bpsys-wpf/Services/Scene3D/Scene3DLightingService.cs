@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Text.Json;
 using System.Windows;
 using neo_bpsys_wpf.Core;
@@ -9,18 +9,29 @@ namespace neo_bpsys_wpf.Services.Scene3D;
 /// <summary>
 /// 3D 场景灯光设置服务（Singleton）。
 /// 工作台调节后广播 <see cref="Changed"/>，预览与输出窗口同步重建灯光。
-/// 设置持久化到 {AppData}/Scene3D/lighting.json。
+/// 设置由场景配置存储定位；原全局文件仅供版本 0 使用。
 /// </summary>
 public class Scene3DLightingService
 {
+    private readonly Scene3DSceneConfigurations _configurations;
     private readonly object _gate = new();
     private Scene3DLightingSettings _settings;
     private System.Windows.Threading.DispatcherTimer? _saveTimer;
 
     /// <summary>初始化服务并加载已保存的灯光设置。</summary>
-    public Scene3DLightingService()
+    /// <param name="configurations">场景配置存储。</param>
+    public Scene3DLightingService(Scene3DSceneConfigurations configurations)
     {
+        _configurations = configurations;
+        configurations.RegisterValidator("lighting.json", json =>
+        {
+            var value = JsonSerializer.Deserialize<Scene3DLightingSettings>(json) ?? throw new InvalidDataException("Invalid lighting configuration.");
+            if (new[] { value.Ambient, value.Key, value.Fill, value.Rim, value.Spot }.Any(v => !double.IsFinite(v) || v < 0) ||
+                !double.IsFinite(value.Warmth) || value.Warmth is < -1 or > 1) throw new InvalidDataException("Invalid lighting values.");
+        });
         _settings = Load();
+        configurations.Flushing += (_, _) => { _saveTimer?.Stop(); Save(); };
+        configurations.Reloading += (_, _) => { _saveTimer?.Stop(); lock (_gate) _settings = Load(); Changed?.Invoke(this, EventArgs.Empty); };
     }
 
     /// <summary>当前灯光设置（只读快照语义，修改请调用 <see cref="Update"/>）。</summary>
@@ -41,20 +52,19 @@ public class Scene3DLightingService
         RunOnUi(() => Changed?.Invoke(this, EventArgs.Empty));
     }
 
+    internal void ApplyDraftMemory(Scene3DLightingSettings settings)
+    {
+        _saveTimer?.Stop();
+        lock (_gate) _settings = settings.Clone();
+        RunOnUi(() => Changed?.Invoke(this, EventArgs.Empty));
+    }
+
     /// <summary>恢复默认灯光。</summary>
     public void Reset() => Update(new Scene3DLightingSettings());
 
-    private static string FilePath
-    {
-        get
-        {
-            var dir = Path.Combine(AppConstants.AppDataPath, "Scene3D");
-            Directory.CreateDirectory(dir);
-            return Path.Combine(dir, "lighting.json");
-        }
-    }
+    private string FilePath => _configurations.PathFor("lighting.json");
 
-    private static Scene3DLightingSettings Load()
+    private Scene3DLightingSettings Load()
     {
         try
         {
@@ -63,8 +73,9 @@ public class Scene3DLightingService
             return JsonSerializer.Deserialize<Scene3DLightingSettings>(File.ReadAllText(path))
                    ?? new Scene3DLightingSettings();
         }
-        catch
+        catch (Exception ex)
         {
+            _configurations.ReadFailed("lighting.json", ex);
             return new Scene3DLightingSettings();
         }
     }
@@ -101,7 +112,7 @@ public class Scene3DLightingService
         {
             Scene3DLightingSettings snapshot;
             lock (_gate) snapshot = _settings.Clone();
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(snapshot, new JsonSerializerOptions
+            _configurations.Write("lighting.json", JsonSerializer.Serialize(snapshot, new JsonSerializerOptions
             {
                 WriteIndented = true
             }));

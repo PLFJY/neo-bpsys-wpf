@@ -2,6 +2,9 @@ namespace neo_bpsys_wpf.ViewModels.Pages;
 
 public partial class Scene3DPageViewModel
 {
+    /// <summary>通知工作台刷新由其他导演入口修改的透明输出设置。</summary>
+    public void RefreshTransparentOutput() => OnPropertyChanged(nameof(TransparentOutput));
+
     /// <summary>预览渲染像素倍率上限。</summary>
     public double PreviewPixelRatio
     {

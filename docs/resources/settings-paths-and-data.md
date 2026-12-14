@@ -1,4 +1,4 @@
-# 设置、路径与用户数据
+﻿# 设置、路径与用户数据
 
 共享比赛状态见 [shared-data-and-state.md](../architecture/shared-data-and-state.md)。资源、字体、本地化和默认布局文件见 [resources-localization-and-assets.md](resources-localization-and-assets.md)。
 
@@ -36,6 +36,8 @@
 | `Scene3DPreviewFps` / `Scene3DOutputFps` | 预览与输出目标帧率，默认 `30` / `60`，设置范围 `1–120` |
 | `Scene3DPreviewPixelRatio` / `Scene3DOutputPixelRatio` | 预览与输出像素倍率上限，默认 `1` / `2`，设置范围 `0.25–2`；实际倍率不超过设备 DPI |
 | `Scene3DSceneFile` / `Scene3DSceneName` | 托管 GLB 选择和原始名称；空选择使用默认地面 |
+| `Scene3DSceneId` | 场景目录稳定 ID；旧配置及默认场景为空 |
+| `Scene3DConfigurationVersion` | `0` 保留原全局配置路径；首次场景切换复制旧配置后保存为 `1`，以稳定场景 ID 定位独立配置目录 |
 | `Scene3DSimplifyScene` | 保留旧配置字段；Three.js 直接加载原始 GLB，不再使用 CPU 简化 |
 | `Version` | 主设置配置版本；当前为 `3`，缺失或 `null` 表示 legacy 配置 |
 | `ShowAfterUpdateTip` | 更新后提示是否显示 |
@@ -96,3 +98,11 @@ Debug 构建下修改 SmartBP 模块目录不复制模块文件，也不写迁�
 正常运行时没有“无包管理器时回退 loose store”的构造路径；旧 *Config-*.json、CustomUi 和缺版本 Config 只进入[启动迁移](../frontend/legacy-fronted-layout-migration.md)，源文件不能因普通切包而清空。已安装资源与字体隔离、URI、安全大小与解压限制以 BPUI 为准。
 
 卸载脚本总是尝试删除 SmartBP 模块目录，路径依次来自注册表 ModuleRoot、SmartBpModuleState.json、默认目录；再询问是否删除应用 AppData（含日志、设置）。拒绝删除磁盘根、系统目录、安装目录和整个 AppData 配置目录。
+
+## 3D 场景配置路径
+
+`Scene3D/scenes.json` 保存场景资源目录。按场景配置位于 `Scene3D/SceneConfigurations/{sceneId}/`，默认场景键为 `default`，目录内的 `profile.json` 使用版本 1 并记录相同的场景键。现有全局配置仅在首次实际切换场景时复制到原场景目录，原文件保留；读取时不补写或猜测其他场景的配置。目录内各配置文件可缺省，表示使用该项内置默认值；已有文件按对应格式校验，不从旧目录或其他场景补全。
+
+当前独立保存站位校准、镜头及显式初始摄像机和事件导演方案、引导运镜、灯光、天空、天气、角色入场及动画片段选择，以及工作台网格和吸附偏好。托管 GLB、天空素材、控制台布局及窗口状态继续使用各自原目录；配置引用这些资源，不复制资源文件。配置复制产生的 `.backup-...` 保留原目标目录，重载失败产生的 `.rejected-...` 保留未采用的配置。操作与运行时边界见 [3D 模块](../handover-3d-scene-and-startup.md)。
+
+`camera_shots.json.DirectorPlan.Version=1` 是事件导演模式契约，缺省保持旧触发语义；启用/迁移由实际使用新方案的操作完成。绑定、镜头与初始机位在同一摄像机文件中保存，格式及调度边界见 [3D 模块](../handover-3d-scene-and-startup.md)。

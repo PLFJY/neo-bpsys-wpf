@@ -1,4 +1,4 @@
-﻿<?xml version='1.0' encoding='utf-8'?>
+<?xml version='1.0' encoding='utf-8'?>
 <root>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
@@ -203,16 +203,17 @@
   <data name="Scene3DWorkbenchChooseBackground" xml:space="preserve"><value>选择天空贴图</value></data>
   <data name="Scene3DWorkbenchClear" xml:space="preserve"><value>清除</value></data>
   <data name="Scene3DWorkbenchGuide" xml:space="preserve"><value>对局引导运镜</value></data>
-  <data name="Scene3DWorkbenchGuideHelp" xml:space="preserve"><value>BP 选出求生 / 监管者时自动播放对应运镜（SineInOut，默认 10000ms），等待时随机轮播。播放默认运镜时手动切换自定义镜头 / 自由操控视为接管，超过 5s 无操作预设运镜从起点重新接管；对局进入选择区域及以后停止所有自动切换。更换场景后自动禁用，调整任一预设关键帧并应用后恢复。</value></data>
+  <data name="Scene3DWorkbenchGuideHelp" xml:space="preserve"><value>选角时播放对应运镜，等待时随机轮播。手动镜头播放完成后恢复自动运镜；静态和循环镜头需手动恢复。自由操控后按设定的无操作时间恢复。选择区域及以后暂停自动切换。</value></data>
   <data name="Scene3DWorkbenchSceneChanged" xml:space="preserve"><value>场景已更换：请在下方编辑器中调整任一预设运镜的关键帧位置并点击「应用」，以重新启用引导运镜。</value></data>
   <data name="Scene3DWorkbenchSwitchingPaused" xml:space="preserve"><value>已暂停自动切换（对局进入选择区域及以后）</value></data>
-  <data name="Scene3DWorkbenchManualControl" xml:space="preserve"><value>用户接管中，无操作后预设运镜将从起点接管</value></data>
+  <data name="Scene3DWorkbenchManualControl" xml:space="preserve"><value>手动接管中</value></data>
+  <data name="Scene3DResumeAutomatic" xml:space="preserve"><value>恢复自动运镜</value></data>
   <data name="Scene3DWorkbenchEnableGuide" xml:space="preserve"><value>启用对局引导运镜</value></data>
   <data name="Scene3DWorkbenchIdleCycle" xml:space="preserve"><value>等待时随机轮播运镜</value></data>
   <data name="Scene3DWorkbenchIdleInterval" xml:space="preserve"><value>等待间隔 (ms)</value></data>
   <data name="Scene3DWorkbenchPickDuration" xml:space="preserve"><value>选角运镜时长 (ms)</value></data>
   <data name="Scene3DWorkbenchIdleDuration" xml:space="preserve"><value>随机运镜时长 (ms)</value></data>
-  <data name="Scene3DWorkbenchRecoveryDelay" xml:space="preserve"><value>接管恢复时长 (ms)</value></data>
+  <data name="Scene3DWorkbenchRecoveryDelay" xml:space="preserve"><value>自由操控恢复延时 (ms)</value></data>
   <data name="Scene3DWorkbenchPresetHelp" xml:space="preserve"><value>编辑每个预设运镜的起止关键帧（X / Y / Z / 偏航° / 俯仰° / 视场角），点击「应用」生效。</value></data>
   <data name="Scene3DWorkbenchPresetEditHelp" xml:space="preserve"><value>在左侧视口直接用 WASD / QE 移动，鼠标左键拖动转向、右键拖动平移，参数会实时写入；编辑期间不会自动轮播或接管。再次点击同一编辑按钮可结束，点击该段「应用」保存并结束。</value></data>
   <data name="Scene3DWorkbenchPickPresets" xml:space="preserve"><value>选角预设运镜（求生 1-4 / 监管者）</value></data>
@@ -232,4 +233,335 @@
   <data name="Scene3DCharacterLoadError" xml:space="preserve"><value>模型加载失败：{0}</value></data>
   <data name="Scene3DWebPreviewRatio" xml:space="preserve"><value>预览像素倍率上限（0.25–2）</value></data>
   <data name="Scene3DWebOutputRatio" xml:space="preserve"><value>输出像素倍率上限（0.25–2）</value></data>
+  <data name="Scene3DEntranceEffect" xml:space="preserve"><value>角色入场效果</value></data>
+  <data name="Scene3DEntranceRise" xml:space="preserve"><value>上升</value></data>
+  <data name="Scene3DEntranceFade" xml:space="preserve"><value>淡入</value></data>
+  <data name="Scene3DEntranceScale" xml:space="preserve"><value>缩放</value></data>
+  <data name="Scene3DEntranceDirect" xml:space="preserve"><value>直接出现</value></data>
+  <data name="Scene3DEntranceDuration" xml:space="preserve"><value>入场时长（毫秒，100–30000）</value></data>
+  <data name="Scene3DEntranceEasing" xml:space="preserve"><value>入场缓动</value></data>
+  <data name="Scene3DEntranceLinear" xml:space="preserve"><value>匀速</value></data>
+  <data name="Scene3DEntranceSine" xml:space="preserve"><value>正弦缓入缓出</value></data>
+  <data name="Scene3DEntranceCubic" xml:space="preserve"><value>三次缓入缓出</value></data>
+  <data name="Scene3DEntrancePlayAnimation" xml:space="preserve"><value>播放入场骨骼动画</value></data>
+  <data name="Scene3DIdleClip" xml:space="preserve"><value>待机动画片段</value></data>
+  <data name="Scene3DEntranceClip" xml:space="preserve"><value>入场动画片段</value></data>
+  <data name="Scene3DNoEntranceClip" xml:space="preserve"><value>不播放独立入场片段</value></data>
+  <data name="Scene3DUnnamedClip" xml:space="preserve"><value>动画 {0}</value></data>
+  <data name="Scene3DWeatherTitle" xml:space="preserve"><value>天气</value></data>
+  <data name="Scene3DWeatherPreset" xml:space="preserve"><value>天气预设</value></data>
+  <data name="Scene3DWeatherName" xml:space="preserve"><value>自定义预设名称</value></data>
+  <data name="Scene3DWeatherType" xml:space="preserve"><value>天气类型</value></data>
+  <data name="Scene3DWeatherClear" xml:space="preserve"><value>晴天</value></data>
+  <data name="Scene3DWeatherRain" xml:space="preserve"><value>雨天</value></data>
+  <data name="Scene3DWeatherSnow" xml:space="preserve"><value>下雪</value></data>
+  <data name="Scene3DWeatherIntensity" xml:space="preserve"><value>降水强度（0–1）</value></data>
+  <data name="Scene3DWeatherSpeed" xml:space="preserve"><value>下落速度（0.1–40）</value></data>
+  <data name="Scene3DWeatherWindX" xml:space="preserve"><value>X 方向风速（-20–20）</value></data>
+  <data name="Scene3DWeatherWindZ" xml:space="preserve"><value>Z 方向风速（-20–20）</value></data>
+  <data name="Scene3DWeatherAmbient" xml:space="preserve"><value>环境光倍率（0–2）</value></data>
+  <data name="Scene3DWeatherFog" xml:space="preserve"><value>雾密度（0–0.1）</value></data>
+  <data name="Scene3DWeatherApply" xml:space="preserve"><value>应用</value></data>
+  <data name="Scene3DWeatherSave" xml:space="preserve"><value>保存预设</value></data>
+  <data name="Scene3DWeatherCopy" xml:space="preserve"><value>复制预设</value></data>
+  <data name="Scene3DWeatherDelete" xml:space="preserve"><value>删除预设</value></data>
+  <data name="Scene3DWeatherReset" xml:space="preserve"><value>恢复默认</value></data>
+  <data name="Scene3DWeatherInvalid" xml:space="preserve"><value>请检查参数范围；保存预设时还需填写名称。</value></data>
+  <data name="Scene3DDirectorOpen" xml:space="preserve"><value>打开导演控制台</value></data>
+  <data name="Scene3DDirectorTitle" xml:space="preserve"><value>3D 导演控制台</value></data>
+  <data name="Scene3DDirectorDefault" xml:space="preserve"><value>默认布局</value></data>
+  <data name="Scene3DDirectorShot0" xml:space="preserve"><value>全景</value></data>
+  <data name="Scene3DDirectorShot1" xml:space="preserve"><value>求生者 1</value></data>
+  <data name="Scene3DDirectorShot2" xml:space="preserve"><value>求生者 2</value></data>
+  <data name="Scene3DDirectorShot3" xml:space="preserve"><value>求生者 3</value></data>
+  <data name="Scene3DDirectorShot4" xml:space="preserve"><value>求生者 4</value></data>
+  <data name="Scene3DDirectorShot5" xml:space="preserve"><value>监管者特写</value></data>
+  <data name="Scene3DDirectorShot6" xml:space="preserve"><value>环绕展示</value></data>
+  <data name="Scene3DDirectorShot7" xml:space="preserve"><value>阵容展示</value></data>
+  <data name="Scene3DDirectorShot8" xml:space="preserve"><value>缓慢推镜</value></data>
+  <data name="Scene3DDirectorActionShot" xml:space="preserve"><value>镜头</value></data>
+  <data name="Scene3DDirectorActionStop" xml:space="preserve"><value>停止运镜</value></data>
+  <data name="Scene3DDirectorActionPauseAutomatic" xml:space="preserve"><value>暂停自动运镜</value></data>
+  <data name="Scene3DDirectorActionResumeAutomatic" xml:space="preserve"><value>恢复自动运镜</value></data>
+  <data name="Scene3DDirectorActionReplayCharacter" xml:space="preserve"><value>重播角色入场</value></data>
+  <data name="Scene3DDirectorActionWeather" xml:space="preserve"><value>天气</value></data>
+  <data name="Scene3DDirectorActionToggleScene" xml:space="preserve"><value>切换场景显示</value></data>
+  <data name="Scene3DDirectorActionToggleBackground" xml:space="preserve"><value>切换透明背景</value></data>
+  <data name="Scene3DDirectorLayoutName" xml:space="preserve"><value>布局名称</value></data>
+  <data name="Scene3DDirectorColumns" xml:space="preserve"><value>列数</value></data>
+  <data name="Scene3DDirectorNewLayout" xml:space="preserve"><value>新建布局</value></data>
+  <data name="Scene3DDirectorCopyLayout" xml:space="preserve"><value>复制布局</value></data>
+  <data name="Scene3DDirectorDeleteLayout" xml:space="preserve"><value>删除布局</value></data>
+  <data name="Scene3DDirectorButtonName" xml:space="preserve"><value>按钮名称</value></data>
+  <data name="Scene3DDirectorAction" xml:space="preserve"><value>动作类型</value></data>
+  <data name="Scene3DDirectorTarget" xml:space="preserve"><value>动作目标</value></data>
+  <data name="Scene3DDirectorIcon" xml:space="preserve"><value>图标（Symbol 名称）</value></data>
+  <data name="Scene3DDirectorColor" xml:space="preserve"><value>强调色</value></data>
+  <data name="Scene3DDirectorThemeColor" xml:space="preserve"><value>跟随主题</value></data>
+  <data name="Scene3DDirectorBlue" xml:space="preserve"><value>蓝色</value></data>
+  <data name="Scene3DDirectorGreen" xml:space="preserve"><value>绿色</value></data>
+  <data name="Scene3DDirectorOrange" xml:space="preserve"><value>橙色</value></data>
+  <data name="Scene3DDirectorRed" xml:space="preserve"><value>红色</value></data>
+  <data name="Scene3DDirectorCopyButton" xml:space="preserve"><value>复制按钮</value></data>
+  <data name="Scene3DDirectorDeleteButton" xml:space="preserve"><value>删除按钮</value></data>
+  <data name="Scene3DDirectorAddButton" xml:space="preserve"><value>添加按钮</value></data>
+  <data name="Scene3DDirectorNewButton" xml:space="preserve"><value>新按钮</value></data>
+  <data name="Scene3DDirectorStop" xml:space="preserve"><value>停止</value></data>
+  <data name="Scene3DDirectorEdit" xml:space="preserve"><value>编辑</value></data>
+  <data name="Scene3DDirectorSave" xml:space="preserve"><value>保存</value></data>
+  <data name="Scene3DDirectorCancel" xml:space="preserve"><value>取消</value></data>
+  <data name="Scene3DDirectorReset" xml:space="preserve"><value>恢复默认</value></data>
+  <data name="Scene3DDirectorInvalid" xml:space="preserve"><value>请检查布局和按钮名称，以及配置目录是否可写。</value></data>
+  <data name="Scene3DDirectorLoadError" xml:space="preserve"><value>无法读取布局；原文件已保留。可编辑并保存新布局。</value></data>
+  <data name="Scene3DDirectorUnavailable" xml:space="preserve"><value>资源不可用</value></data>
+  <data name="Scene3DDirectorOffline" xml:space="preserve"><value>Web 输出未启动</value></data>
+  <data name="Scene3DDirectorNoShot" xml:space="preserve"><value>自由机位</value></data>
+  <data name="Scene3DDirectorManual" xml:space="preserve"><value>手动接管</value></data>
+  <data name="Scene3DDirectorPaused" xml:space="preserve"><value>自动切换已暂停</value></data>
+  <data name="Scene3DDirectorAuto" xml:space="preserve"><value>自动运镜</value></data>
+  <data name="Scene3DDirectorAllCharacters" xml:space="preserve"><value>全部角色</value></data>
+  <data name="Scene3DDirectorLoop" xml:space="preserve"><value>循环中</value></data>
+  <data name="Scene3DModelUnavailable" xml:space="preserve"><value>暂无对应模型</value></data>
+  <data name="Scene3DNoCharacter" xml:space="preserve"><value>未选择角色</value></data>
+  <data name="Scene3DShotMotionNone" xml:space="preserve"><value>静止</value></data>
+  <data name="Scene3DShotMotionDolly" xml:space="preserve"><value>推拉</value></data>
+  <data name="Scene3DShotMotionOrbit" xml:space="preserve"><value>水平环绕</value></data>
+  <data name="Scene3DShotMotionZoom" xml:space="preserve"><value>视场角缩放</value></data>
+  <data name="Scene3DShotMotionPan" xml:space="preserve"><value>摇镜</value></data>
+  <data name="Scene3DShotMotionTruck" xml:space="preserve"><value>水平横移</value></data>
+  <data name="Scene3DShotMotionPedestal" xml:space="preserve"><value>垂直升降</value></data>
+  <data name="Scene3DShotDuplicate" xml:space="preserve"><value>复制镜头</value></data>
+  <data name="Scene3DShotCopyName" xml:space="preserve"><value>{0}（副本）</value></data>
+  <data name="Scene3DKeyframeInsert" xml:space="preserve"><value>插入当前机位</value></data>
+  <data name="Scene3DKeyframeCopy" xml:space="preserve"><value>复制</value></data>
+  <data name="Scene3DKeyframeUp" xml:space="preserve"><value>上移</value></data>
+  <data name="Scene3DKeyframeDown" xml:space="preserve"><value>下移</value></data>
+  <data name="Scene3DKeyframeJump" xml:space="preserve"><value>切换到此机位</value></data>
+  <data name="Scene3DKeyframeLoop" xml:space="preserve"><value>循环播放关键帧</value></data>
+  <data name="Scene3DKeyframeSpherical" xml:space="preserve"><value>平滑插值完整摄像机朝向</value></data>
+  <data name="Scene3DShotStorageError" xml:space="preserve"><value>镜头文件读取或保存失败：{0}。读取失败时原文件不会被覆盖。</value></data>
+  <data name="Scene3DResourceWarning" xml:space="preserve"><value>场景或背景资源不可用：{0}</value></data>
+  <data name="Scene3DBeginSceneDraft" xml:space="preserve"><value>编辑场景</value></data>
+  <data name="Scene3DApplySceneDraft" xml:space="preserve"><value>应用修改</value></data>
+  <data name="Scene3DCancelSceneDraft" xml:space="preserve"><value>取消编辑</value></data>
+  <data name="Scene3DEditMove" xml:space="preserve"><value>移动</value></data>
+  <data name="Scene3DEditRotate" xml:space="preserve"><value>旋转</value></data>
+  <data name="Scene3DEditScale" xml:space="preserve"><value>缩放</value></data>
+  <data name="Scene3DEditWorld" xml:space="preserve"><value>世界坐标</value></data>
+  <data name="Scene3DEditLocal" xml:space="preserve"><value>局部坐标</value></data>
+  <data name="Scene3DEditGrid" xml:space="preserve"><value>网格</value></data>
+  <data name="Scene3DEditSnap" xml:space="preserve"><value>吸附</value></data>
+  <data name="Scene3DEditAngleSnap" xml:space="preserve"><value>旋转吸附角度（度）</value></data>
+  <data name="Scene3DEditSnapInvalid" xml:space="preserve"><value>请输入有效的吸附间距（0–1000）和角度（0–180）；无效时吸附关闭。</value></data>
+  <data name="Scene3DSkyProjection" xml:space="preserve"><value>图片投影</value></data>
+  <data name="Scene3DSkyFlat" xml:space="preserve"><value>二维背景图</value></data>
+  <data name="Scene3DSkyPanorama" xml:space="preserve"><value>360° 全景图</value></data>
+  <data name="Scene3DSkyUseEnvironment" xml:space="preserve"><value>启用环境光照和反射</value></data>
+  <data name="Scene3DSkyRotation" xml:space="preserve"><value>旋转（-180 至 180°）</value></data>
+  <data name="Scene3DSkyBrightness" xml:space="preserve"><value>背景亮度（0–5）</value></data>
+  <data name="Scene3DSkyEnvironmentIntensity" xml:space="preserve"><value>环境强度（0–5）</value></data>
+  <data name="Scene3DSkyInvalidOptions" xml:space="preserve"><value>请输入范围内的有效数值。</value></data>
+  <data name="Scene3DSkyApplyOptions" xml:space="preserve"><value>应用背景设置</value></data>
+  <data name="Scene3DSkyImportFilter" xml:space="preserve"><value>图片 (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp</value></data>
+  <data name="Scene3DHdrEnvironmentSource" xml:space="preserve"><value>环境光照来源</value></data>
+  <data name="Scene3DHdrSource" xml:space="preserve"><value>HDR 环境贴图</value></data>
+  <data name="Scene3DHdrBackground" xml:space="preserve"><value>使用 HDR 作为背景</value></data>
+  <data name="Scene3DHdrImport" xml:space="preserve"><value>导入 HDR</value></data>
+  <data name="Scene3DHdrNone" xml:space="preserve"><value>未导入 HDR</value></data>
+  <data name="Scene3DHdrFilter" xml:space="preserve"><value>Radiance HDR (*.hdr)|*.hdr</value></data>
+  <data name="Scene3DCubeTitle" xml:space="preserve"><value>六面天空盒</value></data>
+  <data name="Scene3DCubeHelp" xml:space="preserve"><value>点击方向选择方形贴图；批量导入时文件名为 px、nx、py、ny、pz、nz。</value></data>
+  <data name="Scene3DCubeCount" xml:space="preserve"><value>已选择 {0}/6 面</value></data>
+  <data name="Scene3DCubeImportAll" xml:space="preserve"><value>导入文件夹</value></data>
+  <data name="Scene3DCubeFolderInvalid" xml:space="preserve"><value>文件夹须包含六个唯一的 px、nx、py、ny、pz、nz 图片。</value></data>
+  <data name="Scene3DCubeIncomplete" xml:space="preserve"><value>请选择完整的六面贴图。</value></data>
+  <data name="Scene3DCubeConflict" xml:space="preserve"><value>HDR 背景和六面背景不能同时启用。</value></data>
+  <data name="Scene3DSceneCatalog" xml:space="preserve"><value>已导入场景</value></data>
+  <data name="Scene3DSelectSavedScene" xml:space="preserve"><value>切换场景</value></data>
+  <data name="Scene3DUpdateScene" xml:space="preserve"><value>更新当前场景文件</value></data>
+  <data name="Scene3DCatalogError" xml:space="preserve"><value>无法读取场景目录：{0}。原目录文件已保留，修复后重启。</value></data>
+  <data name="Scene3DDraftUnavailable" xml:space="preserve"><value>预览未就绪，无法应用站位；请等待连接恢复后重试。</value></data>
+  <data name="Scene3DCaptureObserverShot" xml:space="preserve"><value>从观察视角创建镜头</value></data>
+  <data name="Scene3DObserverToShot" xml:space="preserve"><value>将观察视角用于选中镜头</value></data>
+  <data name="Scene3DObserverToFrame" xml:space="preserve"><value>将观察视角用于选中关键帧</value></data>
+  <data name="Scene3DCameraYaw" xml:space="preserve"><value>偏航 (°)</value></data>
+  <data name="Scene3DCameraPitch" xml:space="preserve"><value>俯仰 (°)</value></data>
+  <data name="Scene3DCameraRoll" xml:space="preserve"><value>翻滚 (°)</value></data>
+  <data name="Scene3DShotDraftApplyError" xml:space="preserve"><value>摄像机草稿未应用。镜头或初始机位可能已被其他操作修改，或配置无法保存；请检查存储错误，或取消后重新编辑。</value></data>
+  <data name="Scene3DConfigurationSource" xml:space="preserve"><value>配置来源场景</value></data>
+  <data name="Scene3DCopyConfiguration" xml:space="preserve"><value>复制导演配置到当前场景</value></data>
+  <data name="Scene3DEditorSaveError" xml:space="preserve"><value>编辑工具设置保存失败：{0}</value></data>
+  <data name="Scene3DInitialCamera" xml:space="preserve"><value>场景初始摄像机</value></data>
+  <data name="Scene3DObserverToInitial" xml:space="preserve"><value>将观察视角设为初始机位</value></data>
+  <data name="Scene3DObserveInitial" xml:space="preserve"><value>观察初始机位</value></data>
+  <data name="Scene3DResetInitial" xml:space="preserve"><value>恢复默认机位</value></data>
+  <data name="Scene3DRestoreInitial" xml:space="preserve"><value>切到场景初始机位</value></data>
+  <data name="Scene3DEditTargetCharacter" xml:space="preserve"><value>角色站位</value></data>
+  <data name="Scene3DEditTargetShot" xml:space="preserve"><value>选中镜头起始姿态</value></data>
+  <data name="Scene3DEditTargetFrame" xml:space="preserve"><value>选中关键帧</value></data>
+  <data name="Scene3DDirectorBindings" xml:space="preserve"><value>事件与镜头绑定</value></data>
+  <data name="Scene3DDirectorPlanMode" xml:space="preserve"><value>事件导演方案已启用；修改后保存生效。</value></data>
+  <data name="Scene3DLegacyDirectorMode" xml:space="preserve"><value>当前使用原引导运镜。启用事件方案会保留镜头并迁移原触发设置。</value></data>
+  <data name="Scene3DEnableDirectorPlan" xml:space="preserve"><value>启用并迁移事件绑定</value></data>
+  <data name="Scene3DRestoreDirectorPlan" xml:space="preserve"><value>恢复默认导演方案</value></data>
+  <data name="Scene3DSaveDirectorBindings" xml:space="preserve"><value>保存事件绑定</value></data>
+  <data name="Scene3DBindingEnabled" xml:space="preserve"><value>启用此事件</value></data>
+  <data name="Scene3DBindingShot" xml:space="preserve"><value>触发镜头</value></data>
+  <data name="Scene3DBindingTransition" xml:space="preserve"><value>转场方式</value></data>
+  <data name="Scene3DBindingTransitionDuration" xml:space="preserve"><value>转场时长（毫秒）</value></data>
+  <data name="Scene3DBindingEnd" xml:space="preserve"><value>镜头结束后</value></data>
+  <data name="Scene3DBindingReturnShot" xml:space="preserve"><value>返回镜头（选择返回行为时使用）</value></data>
+  <data name="Scene3DBindingHoldDuration" xml:space="preserve"><value>静态镜头展示时长（毫秒）</value></data>
+  <data name="Scene3DManualRecovery" xml:space="preserve"><value>手动接管恢复策略</value></data>
+  <data name="Scene3DBindingDisabled" xml:space="preserve"><value>此事件绑定已停用。</value></data>
+  <data name="Scene3DBindingUnavailable" xml:space="preserve"><value>引用的镜头不可用，请重新选择目标；绑定引用仍保留。</value></data>
+  <data name="Scene3DDirectorPlanSaveError" xml:space="preserve"><value>导演方案未保存，请检查镜头配置存储错误。</value></data>
+  <data name="Scene3DDirectorPlanInvalid" xml:space="preserve"><value>导演方案无效：{0}</value></data>
+  <data name="Scene3DTransitionCut" xml:space="preserve"><value>直接切换</value></data>
+  <data name="Scene3DTransitionSmooth" xml:space="preserve"><value>平滑移动</value></data>
+  <data name="Scene3DTransitionFade" xml:space="preserve"><value>淡出切换淡入</value></data>
+  <data name="Scene3DShotEndHold" xml:space="preserve"><value>保持最终姿态</value></data>
+  <data name="Scene3DShotEndReturnShot" xml:space="preserve"><value>返回指定镜头</value></data>
+  <data name="Scene3DShotEndResumeAutomatic" xml:space="preserve"><value>恢复自动运镜</value></data>
+  <data name="Scene3DShotEndLoop" xml:space="preserve"><value>持续循环</value></data>
+  <data name="Scene3DRecoveryAfterCompletion" xml:space="preserve"><value>当前镜头结束后恢复</value></data>
+  <data name="Scene3DRecoveryManual" xml:space="preserve"><value>仅手动恢复</value></data>
+  <data name="Scene3DRecoveryAfterTimeout" xml:space="preserve"><value>经过指定时间恢复</value></data>
+  <data name="Scene3DRecoveryOnNextEvent" xml:space="preserve"><value>下一有效业务事件恢复</value></data>
+  <data name="Scene3DDirectorEventGuidanceStarted" xml:space="preserve"><value>对局引导开始</value></data>
+  <data name="Scene3DDirectorEventBanMap" xml:space="preserve"><value>进入禁用地图阶段</value></data>
+  <data name="Scene3DDirectorEventPickMap" xml:space="preserve"><value>进入选择地图阶段</value></data>
+  <data name="Scene3DDirectorEventPickCamp" xml:space="preserve"><value>进入选择阵营阶段</value></data>
+  <data name="Scene3DDirectorEventBanSur" xml:space="preserve"><value>进入禁用求生者阶段</value></data>
+  <data name="Scene3DDirectorEventBanHun" xml:space="preserve"><value>进入禁用监管者阶段</value></data>
+  <data name="Scene3DDirectorEventPickSur" xml:space="preserve"><value>进入选择求生者阶段</value></data>
+  <data name="Scene3DDirectorEventPickHun" xml:space="preserve"><value>进入选择监管者阶段</value></data>
+  <data name="Scene3DDirectorEventPickSurTalent" xml:space="preserve"><value>进入求生者天赋阶段</value></data>
+  <data name="Scene3DDirectorEventPickHunTalent" xml:space="preserve"><value>进入监管者天赋阶段</value></data>
+  <data name="Scene3DDirectorEventDistributeChara" xml:space="preserve"><value>分配角色</value></data>
+  <data name="Scene3DDirectorEventEndGuidance" xml:space="preserve"><value>对局引导结束</value></data>
+  <data name="Scene3DDirectorEventHunterPicked" xml:space="preserve"><value>监管者完成选角</value></data>
+  <data name="Scene3DDirectorEventSurvivorsCompleted" xml:space="preserve"><value>求生者阵容选定完成</value></data>
+  <data name="Scene3DDirectorEventLineupCompleted" xml:space="preserve"><value>全部阵容选定完成</value></data>
+  <data name="Scene3DDirectorEventGameChanged" xml:space="preserve"><value>切换或重置对局</value></data>
+  <data name="Scene3DDirectorEventIdle" xml:space="preserve"><value>空闲状态</value></data>
+  <data name="Scene3DDirectorEventManual" xml:space="preserve"><value>用户主动触发</value></data>
+  <data name="Scene3DDirectorEventSurvivor1Picked" xml:space="preserve"><value>求生者 1 完成选角</value></data>
+  <data name="Scene3DDirectorEventSurvivor2Picked" xml:space="preserve"><value>求生者 2 完成选角</value></data>
+  <data name="Scene3DDirectorEventSurvivor3Picked" xml:space="preserve"><value>求生者 3 完成选角</value></data>
+  <data name="Scene3DDirectorEventSurvivor4Picked" xml:space="preserve"><value>求生者 4 完成选角</value></data>
+  <data name="Scene3DTriggerSavedBinding" xml:space="preserve"><value>手动触发已保存绑定</value></data>
+  <data name="Scene3DTriggerBindingUnavailable" xml:space="preserve"><value>已保存绑定未启用或镜头不可用，请先保存有效绑定。</value></data>
+  <data name="Scene3DSceneDraftInvalid" xml:space="preserve"><value>场景草稿无效：{0}</value></data>
+  <data name="Scene3DWorkbenchEditMode" xml:space="preserve"><value>场景编辑模式</value></data>
+  <data name="Scene3DWorkbenchDirectorMode" xml:space="preserve"><value>导演模式</value></data>
+  <data name="Scene3DResetProperty" xml:space="preserve"><value>复位此项</value></data>
+  <data name="Scene3DTabDirector" xml:space="preserve"><value>导演</value></data>
+  <data name="Scene3DTabLineup" xml:space="preserve"><value>阵容</value></data>
+  <data name="Scene3DTabScene" xml:space="preserve"><value>场景</value></data>
+  <data name="Scene3DTabEnvironment" xml:space="preserve"><value>环境</value></data>
+  <data name="Scene3DLineupDetails" xml:space="preserve"><value>阵容同步信息</value></data>
+  <data name="Scene3DShotProperties" xml:space="preserve"><value>镜头与关键帧参数</value></data>
+  <data name="Scene3DLiveCamera" xml:space="preserve"><value>直播摄像机与预设</value></data>
+  <data name="Scene3DLegacyPresets" xml:space="preserve"><value>原引导运镜预设</value></data>
+  <data name="Scene3DResourceManagement" xml:space="preserve"><value>资源与运行时管理</value></data>
+  <data name="Scene3DLightingOptions" xml:space="preserve"><value>灯光设置</value></data>
+  <data name="Scene3DSkyOptions" xml:space="preserve"><value>天空与背景</value></data>
+  <data name="Scene3DResizeProperties" xml:space="preserve"><value>调整属性面板宽度</value></data>
+  <data name="Scene3DEditShotInViewport" xml:space="preserve"><value>在视口编辑镜头起点</value></data>
+  <data name="Scene3DEditFrameInViewport" xml:space="preserve"><value>在视口编辑关键帧</value></data>
+  <data name="Scene3DWorkbenchTitle" xml:space="preserve"><value>3D 导播工作台</value></data>
+  <data name="Scene3DCameraModeFree" xml:space="preserve"><value>自由机位</value></data>
+  <data name="Scene3DCameraModePath" xml:space="preserve"><value>路径播放</value></data>
+  <data name="Scene3DCameraModeShot" xml:space="preserve"><value>镜头播放</value></data>
+  <data name="Scene3DEnvironmentDraftHint" xml:space="preserve"><value>灯光修改直接预览；天气与天空参数先点击预览，再使用顶部“应用修改”提交。取消编辑会丢弃环境修改。</value></data>
+  <data name="Scene3DWeatherPreview" xml:space="preserve"><value>预览天气参数</value></data>
+  <data name="Scene3DSkyPreview" xml:space="preserve"><value>预览天空参数</value></data>
+  <data name="Scene3DEnvironmentPreviewError" xml:space="preserve"><value>环境预览失败：{0}</value></data>
+  <data name="Scene3DSkyNone" xml:space="preserve"><value>未设置天空贴图</value></data>
+  <data name="Scene3DDraftStorageError" xml:space="preserve"><value>场景草稿保存失败，请检查配置错误：{0}</value></data>
+  <data name="Scene3DWeatherBindSky" xml:space="preserve"><value>切换此天气时使用当前天空设置</value></data>
+  <data name="Scene3DBackgroundLegacy" xml:space="preserve"><value>沿用现有背景设置</value></data>
+  <data name="Scene3DBackgroundSolid" xml:space="preserve"><value>纯色</value></data>
+  <data name="Scene3DBackgroundTransparent" xml:space="preserve"><value>透明</value></data>
+  <data name="Scene3DBackgroundType" xml:space="preserve"><value>背景类型</value></data>
+  <data name="Scene3DBackgroundColor" xml:space="preserve"><value>背景颜色（#RRGGBB）</value></data>
+  <data name="Scene3DBackgroundInvalid" xml:space="preserve"><value>请输入有效的 #RRGGBB 背景颜色。</value></data>
+  <data name="Scene3DTargetNone" xml:space="preserve"><value>不指定目标（保持朝向）</value></data>
+  <data name="Scene3DTargetSurvivors" xml:space="preserve"><value>求生者阵容中心</value></data>
+  <data name="Scene3DTargetLineup" xml:space="preserve"><value>五人阵容中心</value></data>
+  <data name="Scene3DTargetPoint" xml:space="preserve"><value>指定场景坐标</value></data>
+  <data name="Scene3DShotTarget" xml:space="preserve"><value>构图／环绕目标</value></data>
+  <data name="Scene3DTrackTarget" xml:space="preserve"><value>运镜时持续朝向目标</value></data>
+  <data name="Scene3DTargetSurvivor1" xml:space="preserve"><value>求生者 1</value></data>
+  <data name="Scene3DTargetSurvivor2" xml:space="preserve"><value>求生者 2</value></data>
+  <data name="Scene3DTargetSurvivor3" xml:space="preserve"><value>求生者 3</value></data>
+  <data name="Scene3DTargetSurvivor4" xml:space="preserve"><value>求生者 4</value></data>
+  <data name="Scene3DTargetHunter" xml:space="preserve"><value>监管者</value></data>
+  <data name="Scene3DBackgroundImageRequired" xml:space="preserve"><value>请先导入背景图片。</value></data>
+  <data name="Scene3DPreviewPlay" xml:space="preserve"><value>播放预览</value></data>
+  <data name="Scene3DPreviewPause" xml:space="preserve"><value>暂停预览</value></data>
+  <data name="Scene3DPreviewStop" xml:space="preserve"><value>回到起点</value></data>
+  <data name="Scene3DPrivateShotPreview" xml:space="preserve"><value>观察相机时间轴预览</value></data>
+  <data name="Scene3DPreviewLoop" xml:space="preserve"><value>循环预览</value></data>
+  <data name="Scene3DPreviewTimeFormat" xml:space="preserve"><value>{0:F2} / {1:F2} 秒</value></data>
+  <data name="Scene3DPreviewDurationInvalid" xml:space="preserve"><value>镜头总时长过长，请缩短关键帧持续时间。</value></data>
+  <data name="Scene3DShotPlaybackDefaults" xml:space="preserve"><value>镜头播放默认设置</value></data>
+  <data name="Scene3DUseShotPlayback" xml:space="preserve"><value>直接播放时使用镜头设置（事件绑定独立配置）</value></data>
+  <data name="Scene3DBindingTransitionEasing" xml:space="preserve"><value>转场缓动</value></data>
+  <data name="Scene3DShotPlaybackInvalid" xml:space="preserve"><value>镜头播放设置无效或返回镜头不可用，请修正后保存。</value></data>
+  <data name="Scene3DEasingLinear" xml:space="preserve"><value>线性</value></data>
+  <data name="Scene3DEasingSineIn" xml:space="preserve"><value>正弦 · 渐入</value></data>
+  <data name="Scene3DEasingSineOut" xml:space="preserve"><value>正弦 · 渐出</value></data>
+  <data name="Scene3DEasingSineInOut" xml:space="preserve"><value>正弦 · 渐入渐出</value></data>
+  <data name="Scene3DEasingCubicIn" xml:space="preserve"><value>三次 · 渐入</value></data>
+  <data name="Scene3DEasingCubicOut" xml:space="preserve"><value>三次 · 渐出</value></data>
+  <data name="Scene3DEasingCubicInOut" xml:space="preserve"><value>三次 · 渐入渐出</value></data>
+  <data name="Scene3DEasingBackIn" xml:space="preserve"><value>回弹 · 渐入</value></data>
+  <data name="Scene3DEasingBackOut" xml:space="preserve"><value>回弹 · 渐出</value></data>
+  <data name="Scene3DEasingBackInOut" xml:space="preserve"><value>回弹 · 渐入渐出</value></data>
+  <data name="Scene3DEasingQuadraticIn" xml:space="preserve"><value>二次 · 渐入</value></data>
+  <data name="Scene3DEasingQuadraticOut" xml:space="preserve"><value>二次 · 渐出</value></data>
+  <data name="Scene3DEasingQuadraticInOut" xml:space="preserve"><value>二次 · 渐入渐出</value></data>
+  <data name="Scene3DEasingQuinticIn" xml:space="preserve"><value>五次 · 渐入</value></data>
+  <data name="Scene3DEasingQuinticOut" xml:space="preserve"><value>五次 · 渐出</value></data>
+  <data name="Scene3DEasingQuinticInOut" xml:space="preserve"><value>五次 · 渐入渐出</value></data>
+  <data name="Scene3DRenderClientError" xml:space="preserve"><value>模型在 {0} 个预览／输出客户端加载失败（{1} 个已加载）。</value></data>
+  <data name="Scene3DPreviewEntrance" xml:space="preserve"><value>预览角色入场</value></data>
+  <data name="Scene3DReplayEntrance" xml:space="preserve"><value>重播角色入场</value></data>
+  <data name="Scene3DAnimationDraftHint" xml:space="preserve"><value>入场参数与动画片段仅在编辑视口预览，应用修改后用于直播。</value></data>
+  <data name="Scene3DNewPathName" xml:space="preserve"><value>我的运镜路径</value></data>
+  <data name="Scene3DNewShotName" xml:space="preserve"><value>我的镜头</value></data>
+  <data name="Scene3DNoSlot" xml:space="preserve"><value>未选择槽位</value></data>
+  <data name="Scene3DPausePath" xml:space="preserve"><value>暂停运镜</value></data>
+  <data name="Scene3DPlayPath" xml:space="preserve"><value>播放运镜</value></data>
+  <data name="Scene3DGuideEditing" xml:space="preserve"><value>正在编辑：{0} · {1}</value></data>
+  <data name="Scene3DGuideStart" xml:space="preserve"><value>起点</value></data>
+  <data name="Scene3DGuideEnd" xml:space="preserve"><value>终点</value></data>
+  <data name="Scene3DGuideSurvivorPick" xml:space="preserve"><value>求生者 {0} 选角</value></data>
+  <data name="Scene3DGuideHunterPick" xml:space="preserve"><value>监管者选角</value></data>
+  <data name="Scene3DGuideIdle" xml:space="preserve"><value>空闲运镜 {0}</value></data>
+  <data name="Scene3DIconCamera24" xml:space="preserve"><value>摄像机</value></data>
+  <data name="Scene3DIconPlay24" xml:space="preserve"><value>播放</value></data>
+  <data name="Scene3DIconStop24" xml:space="preserve"><value>停止</value></data>
+  <data name="Scene3DIconArrowUpRight24" xml:space="preserve"><value>入场</value></data>
+  <data name="Scene3DIconImage24" xml:space="preserve"><value>背景</value></data>
+  <data name="Scene3DIconFolderOpen24" xml:space="preserve"><value>场景</value></data>
+  <data name="Scene3DIconArrowReset24" xml:space="preserve"><value>恢复</value></data>
+  <data name="Scene3DIconEdit24" xml:space="preserve"><value>编辑</value></data>
+  <data name="Scene3DTriggerNone" xml:space="preserve"><value>不自动触发</value></data>
+  <data name="Scene3DFiniteNumberRequired" xml:space="preserve"><value>请输入有效的有限数值。</value></data>
+  <data name="Scene3DShotNumbersInvalid" xml:space="preserve"><value>镜头包含无效数值，请检查机位、视场角与运镜幅度。</value></data>
+  <data name="Scene3DCameraInputHelp" xml:space="preserve"><value>左键拖动：旋转视角 · 右键或中键拖动：平移 · 滚轮：推拉 · 悬停视口后使用 WASD 移动、Q/E 升降、Shift 加速</value></data>
+  <data name="Scene3DCharacterFollowHint" xml:space="preserve"><value>BP 选角后自动加载到对应槽位；手动选择可临时调整，后续 BP 选角会更新对应槽位。</value></data>
+  <data name="Scene3DShowModel" xml:space="preserve"><value>显示场景模型</value></data>
+  <data name="Scene3DImportCharacter" xml:space="preserve"><value>导入 glTF/GLB 到选中槽位</value></data>
+  <data name="Scene3DClearSlot" xml:space="preserve"><value>清空槽位</value></data>
+  <data name="Scene3DMovementSpeed" xml:space="preserve"><value>移动速度</value></data>
+  <data name="Scene3DCameraPosition" xml:space="preserve"><value>位置</value></data>
+  <data name="Scene3DCameraLookDirection" xml:space="preserve"><value>朝向</value></data>
+  <data name="Scene3DApplyCamera" xml:space="preserve"><value>应用机位</value></data>
+  <data name="Scene3DInvalidCamera" xml:space="preserve"><value>请输入有限坐标、非零朝向和 0–180° 之间的视场角。</value></data>
+  <data name="Scene3DCharacterLineup" xml:space="preserve"><value>角色阵容（4 求生者 + 1 监管者）</value></data>
+  <data name="Scene3DAutoFollowBp" xml:space="preserve"><value>跟随 BP 自动显示角色</value></data>
 </root>

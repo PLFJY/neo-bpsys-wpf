@@ -192,6 +192,13 @@ public partial class App : AppBase
         Application.Current.Resources["CurrentLanguage"] = XmlLanguage.GetLanguage(settingService.Settings.CultureInfo.Name);
         ProductTourFontResourceHelper.Apply(settingService.Settings.CultureInfo);
 
+        // 3D 业务联动在工作台打开之前就需要接收选角和引导事件。
+        if (settingService.Settings.IsScene3DEnabled)
+        {
+            try { _ = IAppHost.Host.Services.GetRequiredService<Services.Scene3D.Scene3DGuideCameraService>(); }
+            catch (Exception ex) { logger.LogError(ex, "Failed to initialize Scene3D integration"); }
+        }
+
         //启动host
         await IAppHost.Host.StartAsync();
         await IAppHost.Host.Services

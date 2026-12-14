@@ -350,6 +350,7 @@ public partial class CharacterSelectionService(
             HasUiAccess(),
             playerIndex,
             GetCharacterName(character));
+        var oldCharacter = sharedDataService.CurrentGame.SurPlayerList[playerIndex].Character;
         sharedDataService.CurrentGame.SurPlayerList[playerIndex].Character = character;
         sharedDataService.CurrentGame.BpSlotCommitState.SurvivorPicks[playerIndex] = explicitCommitState ??
             (character is null ? BpSlotCommitState.Pending : BpSlotCommitState.CommittedCharacter);
@@ -360,6 +361,7 @@ public partial class CharacterSelectionService(
         }
 
         CharacterSelected?.Invoke(this, new CharacterSelectedEventArgs(Camp.Sur, playerIndex));
+        NotifyPickChanged(Camp.Sur, playerIndex, oldCharacter, character);
     }
 
     private void CommitHunterPick(
@@ -371,6 +373,7 @@ public partial class CharacterSelectionService(
             "CharacterSelection CommitHunterPick: dispatcherAccess={DispatcherAccess}, characterName={CharacterName}",
             HasUiAccess(),
             GetCharacterName(character));
+        var oldCharacter = sharedDataService.CurrentGame.HunPlayer.Character;
         sharedDataService.CurrentGame.HunPlayer.Character = character;
         sharedDataService.CurrentGame.BpSlotCommitState.HunterPick = explicitCommitState ??
             (character is null ? BpSlotCommitState.Pending : BpSlotCommitState.CommittedCharacter);
@@ -381,6 +384,7 @@ public partial class CharacterSelectionService(
         }
 
         CharacterSelected?.Invoke(this, new CharacterSelectedEventArgs(Camp.Hun, -1));
+        NotifyPickChanged(Camp.Hun, -1, oldCharacter, character);
     }
 
     private void CommitSurvivorSwap(int sourceIndex, int targetIndex)
@@ -390,6 +394,8 @@ public partial class CharacterSelectionService(
             HasUiAccess(),
             sourceIndex,
             targetIndex);
+        var sourceCharacter = sharedDataService.CurrentGame.SurPlayerList[sourceIndex].Character;
+        var targetCharacter = sharedDataService.CurrentGame.SurPlayerList[targetIndex].Character;
         sharedDataService.CurrentGame.SwapCharactersInPlayers(sourceIndex, targetIndex);
         (sharedDataService.CurrentGame.BpSlotCommitState.SurvivorPicks[sourceIndex],
             sharedDataService.CurrentGame.BpSlotCommitState.SurvivorPicks[targetIndex]) =
@@ -397,7 +403,19 @@ public partial class CharacterSelectionService(
                 sharedDataService.CurrentGame.BpSlotCommitState.SurvivorPicks[sourceIndex]);
         CharacterSelected?.Invoke(this, new CharacterSelectedEventArgs(Camp.Sur, sourceIndex));
         CharacterSelected?.Invoke(this, new CharacterSelectedEventArgs(Camp.Sur, targetIndex));
+        NotifyPickChanged(Camp.Sur, sourceIndex, sourceCharacter, targetCharacter);
+        NotifyPickChanged(Camp.Sur, targetIndex, targetCharacter, sourceCharacter);
     }
+
+    private void NotifyPickChanged(Camp camp, int index, Character? previous, Character? current)
+    {
+        if (current == null || (previous != null && previous.Camp == current.Camp &&
+            previous.ImageFileName == current.ImageFileName)) return;
+        PickChanged?.Invoke(this, new CharacterSelectedEventArgs(camp, index));
+    }
+
+    /// <summary>已提交新的非空角色或替换角色；重复提交、清空及 Ban 不触发。</summary>
+    public event EventHandler<CharacterSelectedEventArgs>? PickChanged;
 
     private Task InvokeOnUiAsync(Action action)
     {

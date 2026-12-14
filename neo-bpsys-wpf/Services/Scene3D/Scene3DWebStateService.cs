@@ -11,7 +11,7 @@ using neo_bpsys_wpf.Core.Models.Scene3D;
 namespace neo_bpsys_wpf.Services.Scene3D;
 
 /// <summary>将 C# 业务状态投影至 Web 协议，并校验预览端的编辑请求。</summary>
-public sealed class Scene3DWebStateService : IDisposable
+public sealed partial class Scene3DWebStateService : IDisposable
 {
     private readonly Scene3DHostService _host;
     private readonly Scene3DCameraService _camera;
@@ -19,10 +19,14 @@ public sealed class Scene3DWebStateService : IDisposable
     private readonly Scene3DContentService _content;
     private readonly Scene3DLightingService _lighting;
     private readonly Scene3DSkyService _sky;
+    private readonly Scene3DWeatherService _weather;
     private readonly ISettingsHostService _settings;
     private readonly ILogger<Scene3DWebStateService> _logger;
     private readonly Dictionary<string, (JsonObject Asset, Dictionary<string, string> Files, Dictionary<string, (long Length, long Ticks)> Stamps)> _assetCache = new();
+    private readonly HashSet<string> _failedCharacterAssets = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, int> _cubeFaceSizes = new(StringComparer.OrdinalIgnoreCase);
     private bool _queued;
+    private bool _committingDraft;
     private Task _projection = Task.CompletedTask;
     private long _projectionRevision;
     private bool _disposed;
@@ -30,7 +34,6 @@ public sealed class Scene3DWebStateService : IDisposable
     private bool _sceneVisible = true;
     private long _cameraSampledAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
     private double _movementSpeed = 3;
-
     /// <summary>同步工作台现有的自由移动速度选项。</summary>
     /// <param name="speed">每秒移动距离。</param>
     public void SetMovementSpeed(double speed)
@@ -41,10 +44,20 @@ public sealed class Scene3DWebStateService : IDisposable
 
     /// <summary>设置场景模型及默认地面的显示状态，保持角色与相机可用。</summary>
     /// <param name="visible">是否显示场景。</param>
-    public void SetSceneVisible(bool visible) { _sceneVisible = visible; Queue(); }
+    public void SetSceneVisible(bool visible)
+    {
+        if (_sceneVisible == visible) return;
+        _sceneVisible = visible; Queue(); OutputOptionsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>场景模型及默认地面是否显示。</summary>
+    public bool SceneVisible => _sceneVisible;
 
     /// <summary>输出选项改变后请求重新投影业务状态。</summary>
-    public void RefreshOutputSettings() => Queue();
+    public void RefreshOutputSettings() { Queue(); OutputOptionsChanged?.Invoke(this, EventArgs.Empty); }
+
+    /// <summary>场景显示或输出选项发生变化。</summary>
+    public event EventHandler? OutputOptionsChanged;
 
     /// <summary>创建状态桥接；仅显式启用时开始发布。</summary>
     /// <param name="host">独立 Web Host。</param>
@@ -53,18 +66,21 @@ public sealed class Scene3DWebStateService : IDisposable
     /// <param name="content">场景管理。</param>
     /// <param name="lighting">灯光状态。</param>
     /// <param name="sky">天空状态。</param>
+    /// <param name="weather">天气状态。</param>
     /// <param name="settings">配置。</param>
     /// <param name="logger">状态投影错误日志。</param>
     public Scene3DWebStateService(Scene3DHostService host, Scene3DCameraService camera,
         Scene3DCharacterService characters, Scene3DContentService content, Scene3DLightingService lighting,
-        Scene3DSkyService sky, ISettingsHostService settings, ILogger<Scene3DWebStateService> logger)
+        Scene3DSkyService sky, Scene3DWeatherService weather, ISettingsHostService settings, ILogger<Scene3DWebStateService> logger)
     {
         _host = host; _camera = camera; _characters = characters; _content = content;
-        _lighting = lighting; _sky = sky; _settings = settings; _logger = logger;
+        _lighting = lighting; _sky = sky; _weather = weather; _settings = settings; _logger = logger;
         camera.CameraStateChanged += CameraChanged;
+        camera.TransitionChanged += Changed;
         characters.SlotModelChanged += ModelChanged;
         characters.SlotTransformsChanged += Changed;
-        content.SceneChanged += Changed; lighting.Changed += Changed; sky.Changed += Changed;
+        content.ConfigurationReloaded += SceneChanged;
+        content.SceneChanged += SceneChanged; lighting.Changed += Changed; sky.Changed += Changed; weather.Changed += Changed;
         host.EditRequested += Edit;
     }
 
@@ -74,7 +90,7 @@ public sealed class Scene3DWebStateService : IDisposable
     /// <summary>以共同时间基准重播五个角色的入场动作。</summary>
     public void ReplayEntrance()
     {
-        _characters.ReplayEntrance();
+        if (IsEditing) ReplayDraftEntrance(); else _characters.ReplayEntrance();
     }
 
     /// <summary>发布完整状态并按需启动 Host，重试时也可调用。</summary>
@@ -90,11 +106,12 @@ public sealed class Scene3DWebStateService : IDisposable
     private void CameraChanged(object? sender, CameraState state)
     { _cameraSampledAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); Queue(); }
     private void Changed(object? sender, EventArgs args) => Queue();
+    private void SceneChanged(object? sender, EventArgs args) { FinishDraft(false); Queue(); }
     private void ModelChanged(object? sender, Scene3DCharacterSlot slot)
-    { Queue(); }
+    { Queue(); if (IsEditing) { StartPendingDraftEntrance(); DraftChanged?.Invoke(this, EventArgs.Empty); } }
     private void Queue()
     {
-        if (!_enabled || _disposed) return;
+        if (!_enabled || _disposed || _committingDraft) return;
         _ = RequestProjectionAsync();
     }
 
@@ -132,35 +149,66 @@ public sealed class Scene3DWebStateService : IDisposable
     /// <summary>状态投影失败后在 UI 线程通知，旧业务选择保持不变。</summary>
     public event EventHandler? ProjectionFailed;
 
+    /// <summary>场景或背景资源不可用时的说明；不阻止其他状态发布。</summary>
+    public string? ResourceWarning { get; private set; }
+    /// <summary>资源警告发生变化。</summary>
+    public event EventHandler? ResourceWarningChanged;
+
     private static JsonNode Node(object value) => JsonSerializer.SerializeToNode(value)!;
     private static double[] Vector(Vector3D value) => [value.X, value.Y, value.Z];
     private static double[] Point(Point3D value) => [value.X, value.Y, value.Z];
+    private static object WeatherLayer(Scene3DWeatherLayer value) => new
+    {
+        rain = value.Rain, snow = value.Snow, fallSpeed = value.FallSpeed, windX = value.WindX,
+        windZ = value.WindZ, ambientMultiplier = value.AmbientMultiplier, fogDensity = value.FogDensity
+    };
 
     private async Task CaptureAsync(long revision)
     {
         if (_disposed || !_settings.Settings.IsScene3DEnabled) return;
         var camera = _camera.GetCurrentState();
+        var fade = _camera.Fade;
+        var cameraCut = _camera.CameraCutRevision;
         var light = _lighting.Settings;
         var sampledAt = _cameraSampledAt;
         var visible = _sceneVisible;
         var sceneFile = _settings.Settings.Scene3DSceneFile;
         var skyPath = _sky.ImagePath;
+        var hdrPath = _sky.HdrPath;
+        var cubeFaces = _sky.CubeFaces.ToArray();
+        var showCubeBackground = _sky.ShowCubeBackground;
+        var useCubeEnvironment = _sky.UseCubeEnvironment;
+        var useHdrEnvironment = _sky.UseHdrEnvironment;
+        var showHdrBackground = _sky.ShowHdrBackground;
+        var skyPanorama = _sky.IsPanorama;
+        var skyEnvironment = _sky.UseEnvironment;
+        var skyRotation = _sky.Rotation;
+        var skyBrightness = _sky.BackgroundIntensity;
+        var skyBackground = _sky.CaptureSettings();
+        var skyEnvironmentIntensity = _sky.EnvironmentIntensity;
         var transparent = _settings.Settings.Scene3DTransparentBackground;
         var previewFps = _settings.Settings.Scene3DPreviewFps;
         var outputFps = _settings.Settings.Scene3DOutputFps;
         var previewRatio = _settings.Settings.Scene3DPreviewPixelRatio;
         var outputRatio = _settings.Settings.Scene3DOutputPixelRatio;
         var movementSpeed = _movementSpeed;
+        var entrance = _characters.EntranceSettings;
+        var weather = _weather.Transition;
+        var draftSky = IsEditing ? _draftSky?.Copy() : null;
+        var draftLight = _draftLighting?.Clone(); var draftWeather = _draftWeatherTransition;
+        var draftEpoch = _editEpoch; var environmentRevision = _environmentRevision;
         var slots = _characters.Slots.Select(slot =>
         {
-            return new { slot.Slot, slot.ModelPath, slot.OffsetX, slot.OffsetY, slot.OffsetZ,
-                slot.Yaw, slot.ModelYawOffset, slot.Scale, slot.AnimationClipIndex, slot.AnimationStartedAt, slot.EntranceStartedAt };
+            return new { slot.Slot, slot.ModelPath, slot.ModelGeneration, slot.OffsetX, slot.OffsetY, slot.OffsetZ,
+                slot.Yaw, slot.ModelYawOffset, slot.Scale, slot.AnimationClipIndex, slot.EntranceClipIndex, slot.AnimationStartedAt, slot.EntranceStartedAt, slot.EntranceEventId };
         }).ToArray();
         var result = await Task.Run(() =>
         {
             var usedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var usedCubeKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var assets = new JsonObject();
-            JsonObject? Asset(string? path, bool model)
+            var warnings = new List<string>();
+            JsonObject? Asset(string? path, bool model, bool hdr = false)
             {
                 if (path == null) return null;
                 if (!File.Exists(path)) throw new FileNotFoundException("Selected Scene3D resource is missing.", path);
@@ -174,7 +222,8 @@ public sealed class Scene3DWebStateService : IDisposable
                 })) _assetCache.Remove(key);
                 if (!_assetCache.TryGetValue(key, out var cached))
                 {
-                    GltfResourceManifest.ValidateLocalFile(path);
+                    if (hdr) Scene3DSkyService.ValidateHdr(path);
+                    else GltfResourceManifest.ValidateLocalFile(path);
                     var token = Guid.NewGuid().ToString("N");
                     var authorizedPath = info.FullName;
                     // 既有天空设置允许用户图片路径；仅在使用 Web 输出时生成托管副本，不重写设置。
@@ -210,74 +259,129 @@ public sealed class Scene3DWebStateService : IDisposable
                 foreach (var item in cached.Files) assets[item.Key] = item.Value;
                 return (JsonObject)cached.Asset.DeepClone();
             }
+            JsonArray? Cube(string?[] faces)
+            {
+                if (faces.Length != 6 || faces.Any(path => path == null)) return null;
+                var sizes = faces.Select(path =>
+                {
+                    var file = new FileInfo(path!);
+                    if (!file.Exists) throw new FileNotFoundException("Selected cube face is missing.", path);
+                    var faceKey = file.FullName + "|" + file.Length + "|" + file.LastWriteTimeUtc.Ticks;
+                    usedCubeKeys.Add(faceKey);
+                    if (!_cubeFaceSizes.TryGetValue(faceKey, out var size)) _cubeFaceSizes[faceKey] = size = Scene3DSkyService.ValidateCubeFace(path!);
+                    return size;
+                }).ToArray();
+                if (sizes.Any(size => size != sizes[0])) throw new InvalidDataException("Cube faces must have identical dimensions.");
+                return new JsonArray(faces.Select(path => (JsonNode?)Asset(path, false)).ToArray());
+            }
             var characters = new JsonArray();
+            var characterErrors = new List<(Scene3DCharacterSlot Slot, long Generation, string Error)>();
             foreach (var slot in slots)
             {
+                JsonObject? model = null;
+                var characterError = "";
+                if (slot.ModelPath is { } modelPath)
+                {
+                    try
+                    {
+                        model = Asset(modelPath, true);
+                        _failedCharacterAssets.Remove(modelPath);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or KeyNotFoundException)
+                    {
+                        characterError = ex.Message;
+                        if (_failedCharacterAssets.Add(modelPath))
+                            _logger.LogWarning(ex, "Scene3D character asset unavailable: {Path}", modelPath);
+                    }
+                }
+                characterErrors.Add((slot.Slot, slot.ModelGeneration, characterError));
                 characters.Add(new JsonObject
                 {
-                    ["slot"] = (int)slot.Slot, ["model"] = Asset(slot.ModelPath, true),
+                    ["slot"] = (int)slot.Slot, ["generation"] = slot.ModelGeneration, ["model"] = model,
                     ["position"] = Node(new[] { slot.OffsetX, slot.OffsetY, slot.OffsetZ }),
                     ["yaw"] = slot.Yaw + slot.ModelYawOffset, ["scale"] = slot.Scale,
                     ["animation"] = Node(new { clipIndex = slot.AnimationClipIndex, startedAt = slot.AnimationStartedAt, speed = 1, playing = true }),
-                    ["entrance"] = Node(new { startedAt = slot.EntranceStartedAt, duration = 900 })
+                    ["entrance"] = Node(new { eventId = slot.EntranceEventId, startedAt = slot.EntranceStartedAt, duration = entrance.DurationMs,
+                        effect = entrance.Effect.ToString(), easing = entrance.Easing.ToString(),
+                        clipIndex = slot.EntranceClipIndex, playAnimation = entrance.PlayCharacterAnimation })
                 });
             }
-            var scenePath = sceneFile is { Length: > 0 } file
-                ? GltfResourceManifest.GetResourcePath(Path.Combine(AppConstants.AppDataPath, "Scene3D", "Scenes"), file) : null;
+            JsonObject? sceneAsset = null;
+            JsonObject? backgroundAsset = null;
+            JsonObject? hdrAsset = null;
+            JsonArray? cubeAssets = null;
+            var sceneUnavailable = false;
+            try
+            {
+                var scenePath = sceneFile is { Length: > 0 } file
+                    ? GltfResourceManifest.GetResourcePath(Path.Combine(AppConstants.AppDataPath, "Scene3D", "Scenes"), file) : null;
+                sceneAsset = Asset(scenePath, true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or KeyNotFoundException)
+            {
+                sceneUnavailable = true;
+                warnings.Add(ex.Message);
+            }
+            try { ValidateDraftSky(skyBackground, false); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or FormatException)
+            { warnings.Add(ex.Message); }
+            try { backgroundAsset = Asset(skyPath, false); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or KeyNotFoundException)
+            { warnings.Add(ex.Message); }
+            try { hdrAsset = Asset(hdrPath, false, hdr: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or KeyNotFoundException)
+            { warnings.Add(ex.Message); }
+            if (cubeFaces.Length == 6 && cubeFaces.All(path => path != null))
+            {
+                try
+                {
+                    cubeAssets = Cube(cubeFaces);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or KeyNotFoundException or NotSupportedException or FormatException)
+                { warnings.Add(ex.Message); }
+            }
             var state = new JsonObject
             {
-                ["scene"] = Asset(scenePath, true), ["sceneVisible"] = visible, ["characters"] = characters,
+                ["scene"] = sceneAsset, ["sceneUnavailable"] = sceneUnavailable, ["sceneVisible"] = visible, ["characters"] = characters,
+                ["cameraCut"] = cameraCut,
+                ["cameraFade"] = fade == null ? null : Node(new { startedAt = fade.StartedAt, duration = fade.DurationMs, easing = fade.Easing.ToString(), samples = fade.Samples }),
                 ["camera"] = Node(new { sampledAt = sampledAt, position = Point(camera.Position), lookDirection = Vector(camera.LookDirection), upDirection = Vector(camera.UpDirection), horizontalFov = camera.FieldOfView }),
                 ["lighting"] = Node(new { ambient = light.Ambient, key = light.Key, fill = light.Fill, rim = light.Rim, spot = light.Spot, warmth = light.Warmth }),
-                ["background"] = new JsonObject { ["color"] = "#171b23", ["transparent"] = transparent, ["image"] = Asset(skyPath, false) },
+                ["weather"] = Node(new { from = WeatherLayer(weather.From), to = WeatherLayer(weather.To), startedAt = weather.StartedAt, duration = weather.DurationMs, seed = weather.Seed, phaseX = weather.PhaseX, phaseY = weather.PhaseY, phaseZ = weather.PhaseZ }),
+                ["background"] = new JsonObject { ["kind"] = skyBackground.BackgroundKind, ["color"] = skyBackground.Color, ["transparent"] = transparent, ["image"] = backgroundAsset,
+                    ["panorama"] = skyPanorama, ["useEnvironment"] = skyEnvironment, ["rotation"] = skyRotation,
+                    ["brightness"] = skyBrightness, ["environmentIntensity"] = skyEnvironmentIntensity,
+                    ["hdr"] = hdrAsset, ["useHdrEnvironment"] = useHdrEnvironment, ["showHdrBackground"] = showHdrBackground,
+                    ["cube"] = cubeAssets, ["useCubeEnvironment"] = useCubeEnvironment, ["showCubeBackground"] = showCubeBackground },
                 ["quality"] = Node(new { previewFps = previewFps, outputFps = outputFps, previewPixelRatio = previewRatio, outputPixelRatio = outputRatio }),
                 ["interaction"] = Node(new { movementSpeed })
             };
+            JsonObject? previewEnvironment = null; string? previewEnvironmentError = null;
+            if (draftSky != null && draftLight != null && draftWeather != null)
+                (previewEnvironment, previewEnvironmentError) = ProjectDraftEnvironment(draftSky, draftLight, draftWeather,
+                    transparent, Asset, Cube);
+            foreach (var key in _cubeFaceSizes.Keys.Where(key => !usedCubeKeys.Contains(key)).ToArray()) _cubeFaceSizes.Remove(key);
             foreach (var unused in _assetCache.Keys.Where(key => !usedKeys.Contains(key)).ToArray()) _assetCache.Remove(unused);
-            return (State: state, Assets: assets);
+            return (State: state, Assets: assets, PreviewEnvironment: previewEnvironment, PreviewEnvironmentError: previewEnvironmentError, CharacterErrors: characterErrors, Warning: warnings.Count == 0 ? null : string.Join(Environment.NewLine, warnings));
         });
         if (!_disposed && revision == _projectionRevision && _settings.Settings.IsScene3DEnabled)
         {
             Error = null;
+            foreach (var item in result.CharacterErrors)
+                _characters.SetProjectionError(item.Slot, item.Generation, item.Error);
             _host.Publish(result.State, result.Assets);
-        }
-    }
-
-    private static double[] ReadVector(JsonObject command, string key)
-    {
-        var array = command[key]?.AsArray() ?? throw new InvalidDataException("Missing vector.");
-        if (array.Count != 3) throw new InvalidDataException("Invalid vector.");
-        var values = array.Select(value => value!.GetValue<double>()).ToArray();
-        if (values.Any(value => !double.IsFinite(value) || Math.Abs(value) > 100000)) throw new InvalidDataException("Invalid vector range.");
-        return values;
-    }
-    private void Edit(object? sender, JsonObject command)
-    {
-        if (!_enabled || !_settings.Settings.IsScene3DEnabled) return;
-        try
-        {
-            var type = command["type"]?.GetValue<string>();
-            if (type == "camera")
+            if (IsEditing && draftEpoch == _editEpoch && environmentRevision == _environmentRevision &&
+                (!JsonNode.DeepEquals(_projectedDraftEnvironment, result.PreviewEnvironment) || EnvironmentDraftError != result.PreviewEnvironmentError))
             {
-                var p = ReadVector(command, "position"); var l = ReadVector(command, "lookDirection"); var u = ReadVector(command, "upDirection");
-                var look = new Vector3D(l[0], l[1], l[2]); var up = new Vector3D(u[0], u[1], u[2]);
-                var fov = command["horizontalFov"]!.GetValue<double>();
-                if (!double.IsFinite(fov) || fov is < 1 or > 170 || look.LengthSquared < 1e-8 || Vector3D.CrossProduct(look, up).LengthSquared < 1e-8) return;
-                _camera.SetFreeCamera(new CameraState { Position = new Point3D(p[0], p[1], p[2]), LookDirection = look, UpDirection = up, FieldOfView = fov });
+                _projectedDraftEnvironment = result.PreviewEnvironment; EnvironmentDraftError = result.PreviewEnvironmentError;
+                DraftChanged?.Invoke(this, EventArgs.Empty);
             }
-            else if (type is "transform" or "select")
+            if (ResourceWarning != result.Warning)
             {
-                var slot = command["slot"]!.GetValue<int>();
-                if (slot is < 0 or > 4) return;
-                if (type == "select") { SlotSelected?.Invoke(this, (Scene3DCharacterSlot)slot); return; }
-                var p = ReadVector(command, "position"); var yaw = command["yaw"]!.GetValue<double>(); var scale = command["scale"]!.GetValue<double>();
-                if (!double.IsFinite(yaw) || !double.IsFinite(scale) || scale is <= 0 or > 1000) return;
-                var state = _characters.GetSlot((Scene3DCharacterSlot)slot);
-                _characters.SetTransform(state.Slot, p[0], p[1], p[2], yaw - state.ModelYawOffset, scale);
+                ResourceWarning = result.Warning;
+                ResourceWarningChanged?.Invoke(this, EventArgs.Empty);
             }
         }
-        catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or NullReferenceException or FormatException or OverflowException)
-        { _logger.LogDebug(ex, "Rejected Scene3D preview edit"); }
     }
 
     /// <summary>分离所有业务及通信事件。</summary>
@@ -285,6 +389,8 @@ public sealed class Scene3DWebStateService : IDisposable
     {
         _disposed = true; _camera.CameraStateChanged -= CameraChanged;
         _characters.SlotModelChanged -= ModelChanged; _characters.SlotTransformsChanged -= Changed;
-        _content.SceneChanged -= Changed; _lighting.Changed -= Changed; _sky.Changed -= Changed; _host.EditRequested -= Edit;
+        _camera.TransitionChanged -= Changed;
+        _content.ConfigurationReloaded -= SceneChanged;
+        _content.SceneChanged -= SceneChanged; _lighting.Changed -= Changed; _sky.Changed -= Changed; _weather.Changed -= Changed; _host.EditRequested -= Edit;
     }
 }
