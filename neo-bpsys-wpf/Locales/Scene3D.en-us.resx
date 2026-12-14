@@ -72,8 +72,11 @@
   <data name="Scene3DDefaultScene" xml:space="preserve">
     <value>Default scene</value>
   </data>
+  <data name="Scene3DDefaultModel" xml:space="preserve">
+    <value>Default model (The Mourning Theatre)</value>
+  </data>
   <data name="Scene3DImportScene" xml:space="preserve">
-    <value>Import scene (GLB)</value>
+    <value>Import scene (GLB / PMX)</value>
   </data>
   <data name="Scene3DRestoreScene" xml:space="preserve">
     <value>Restore default scene</value>
@@ -85,7 +88,7 @@
     <value>Scene import tutorial</value>
   </data>
   <data name="Scene3DSceneFilter" xml:space="preserve">
-    <value>GLB scenes (*.glb)|*.glb</value>
+    <value>3D scenes (*.glb;*.pmx)|*.glb;*.pmx</value>
   </data>
   <data name="Scene3DSimplifyPrompt" xml:space="preserve">
     <value>This scene contains {0:N0} triangles, {1:N0} vertices and {2} material parts.
@@ -235,6 +238,8 @@ Simplify meshes for better performance? The target is approximately 200,000 tria
   <data name="Scene3DWebOutputRatio" xml:space="preserve"><value>Output pixel ratio limit (0.25–2)</value></data>
   <data name="Scene3DEntranceEffect" xml:space="preserve"><value>Character entrance effect</value></data>
   <data name="Scene3DEntranceRise" xml:space="preserve"><value>Rise</value></data>
+  <data name="Scene3DEntranceBurnDissolve" xml:space="preserve"><value>Burning paper reveal</value></data>
+  <data name="Scene3DSelectPmxResources" xml:space="preserve"><value>Select the PMX resource folder (including textures)</value></data>
   <data name="Scene3DEntranceFade" xml:space="preserve"><value>Fade in</value></data>
   <data name="Scene3DEntranceScale" xml:space="preserve"><value>Scale in</value></data>
   <data name="Scene3DEntranceDirect" xml:space="preserve"><value>Appear immediately</value></data>
@@ -279,6 +284,11 @@ Simplify meshes for better performance? The target is approximately 200,000 tria
   <data name="Scene3DDirectorShot6" xml:space="preserve"><value>Orbit</value></data>
   <data name="Scene3DDirectorShot7" xml:space="preserve"><value>Lineup</value></data>
   <data name="Scene3DDirectorShot8" xml:space="preserve"><value>Slow push</value></data>
+  <data name="Scene3DDirectorShot9" xml:space="preserve"><value>Stage lateral reveal</value></data>
+  <data name="Scene3DDirectorShot10" xml:space="preserve"><value>Wide slow push</value></data>
+  <data name="Scene3DDirectorShot11" xml:space="preserve"><value>Angle to front</value></data>
+  <data name="Scene3DDirectorShot12" xml:space="preserve"><value>Gentle height reveal</value></data>
+  <data name="Scene3DDirectorShot13" xml:space="preserve"><value>Stage arc tour</value></data>
   <data name="Scene3DDirectorActionShot" xml:space="preserve"><value>Camera shot</value></data>
   <data name="Scene3DDirectorActionStop" xml:space="preserve"><value>Stop camera</value></data>
   <data name="Scene3DDirectorActionPauseAutomatic" xml:space="preserve"><value>Pause automatic camera</value></data>
@@ -377,6 +387,12 @@ Simplify meshes for better performance? The target is approximately 200,000 tria
   <data name="Scene3DCubeIncomplete" xml:space="preserve"><value>Select all six faces.</value></data>
   <data name="Scene3DCubeConflict" xml:space="preserve"><value>HDR and cube backgrounds cannot both be enabled.</value></data>
   <data name="Scene3DSceneCatalog" xml:space="preserve"><value>Imported scenes</value></data>
+  <data name="Scene3DSceneTransform" xml:space="preserve"><value>Scene alignment</value></data>
+  <data name="Scene3DSceneTransformHint" xml:space="preserve"><value>Adjust the whole GLB or PMX scene position, orientation, and scale. Character slots are not changed.</value></data>
+  <data name="Scene3DSceneTransformScale" xml:space="preserve"><value>Uniform scale</value></data>
+  <data name="Scene3DSceneTransformApply" xml:space="preserve"><value>Apply alignment</value></data>
+  <data name="Scene3DSceneTransformReset" xml:space="preserve"><value>Reset alignment</value></data>
+  <data name="Scene3DSceneTransformInvalid" xml:space="preserve"><value>Enter finite values. Scale must be greater than 0 and all values must be within the allowed range.</value></data>
   <data name="Scene3DSelectSavedScene" xml:space="preserve"><value>Select scene</value></data>
   <data name="Scene3DUpdateScene" xml:space="preserve"><value>Update current scene file</value></data>
   <data name="Scene3DCatalogError" xml:space="preserve"><value>Could not read the scene catalog: {0}. The original file is preserved; repair it and restart.</value></data>
@@ -471,6 +487,8 @@ Simplify meshes for better performance? The target is approximately 200,000 tria
   <data name="Scene3DEditShotInViewport" xml:space="preserve"><value>Edit shot start in viewport</value></data>
   <data name="Scene3DEditFrameInViewport" xml:space="preserve"><value>Edit keyframe in viewport</value></data>
   <data name="Scene3DWorkbenchTitle" xml:space="preserve"><value>3D broadcast workbench</value></data>
+  <data name="Scene3DWorkbenchFloat" xml:space="preserve"><value>Open workbench in a window</value></data>
+  <data name="Scene3DWorkbenchDock" xml:space="preserve"><value>Dock back to main window</value></data>
   <data name="Scene3DCameraModeFree" xml:space="preserve"><value>Free camera</value></data>
   <data name="Scene3DCameraModePath" xml:space="preserve"><value>Path playback</value></data>
   <data name="Scene3DCameraModeShot" xml:space="preserve"><value>Shot playback</value></data>

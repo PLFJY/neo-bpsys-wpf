@@ -1,6 +1,7 @@
 ﻿using neo_bpsys_wpf.Core.Models.Scene3D;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -29,6 +30,7 @@ namespace neo_bpsys_wpf.Views.Pages;
 [BackendPageInfo("scene-3d", "3D 场景", SymbolRegular.Globe24, BackendPageCategory.External)]
 public partial class Scene3DPage : Page
 {
+    private const string BuiltInDefaultModelId = "builtin-default-model";
     private Scene3DPageViewModel? _vm;
     private ModernFrame? _pageHost;
     private readonly Scene3DHostService _host;
@@ -37,6 +39,8 @@ public partial class Scene3DPage : Page
     private readonly AspNetCoreRuntimeDetector _runtime;
     private readonly Scene3DWeatherService _weather;
     private readonly IServiceProvider _services;
+    private readonly Scene3DWorkbenchWindowService _workbenchWindow;
+    private readonly Scene3DSceneTransformService _sceneTransform;
     private WebView2CompositionControl? _webView;
     private bool _starting;
     private bool _updatingEditorPreferences;
@@ -44,6 +48,8 @@ public partial class Scene3DPage : Page
     private bool _updatingAnimationClips;
     private bool _syncingOutputOptions;
     private int _generation;
+    private bool _initialized;
+    private bool _rehostPending;
 
     /// <summary>通过 DI 创建工作台。</summary>
     /// <param name="host">独立 Host。</param>
@@ -51,21 +57,30 @@ public partial class Scene3DPage : Page
     /// <param name="setup">共享 Runtime 安装流程。</param>
     /// <param name="runtime">运行时检测器。</param>
     /// <param name="weather">共享天气服务。</param>
+    /// <param name="workbenchWindow">主窗口与独立工作台窗口协调器。</param>
+    /// <param name="sceneTransform">当前场景资源整体变换。</param>
     /// <param name="services">用于按需创建导演控制台的服务容器。</param>
     public Scene3DPage(Scene3DHostService host, Scene3DWebStateService webState,
-        AspNetCoreRuntimeSetupService setup, AspNetCoreRuntimeDetector runtime, Scene3DWeatherService weather, IServiceProvider services)
+        AspNetCoreRuntimeSetupService setup, AspNetCoreRuntimeDetector runtime, Scene3DWeatherService weather,
+        Scene3DWorkbenchWindowService workbenchWindow, Scene3DSceneTransformService sceneTransform, IServiceProvider services)
     {
-        _host = host; _webState = webState; _setup = setup; _runtime = runtime; _weather = weather; _services = services;
+        _host = host; _webState = webState; _setup = setup; _runtime = runtime; _weather = weather;
+        _workbenchWindow = workbenchWindow; _sceneTransform = sceneTransform; _services = services;
         InitializeComponent();
+        _workbenchWindow.StateChanged += OnWorkbenchWindowStateChanged;
+        RefreshWorkbenchWindowButton();
         Loaded += OnLoaded; Unloaded += OnUnloaded;
     }
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        if (_initialized) { _rehostPending = false; HookPageHost(); return; }
         _vm = DataContext as Scene3DPageViewModel;
         RefreshEntranceControls();
         RefreshSkyOptions();
         if (_vm?.SceneContent is { } content) { content.SceneChanged += OnSceneCatalogChanged; content.ConfigurationReloaded += OnSceneCatalogChanged; }
         RefreshSceneCatalog();
+        RefreshSceneTransformControls();
+        _sceneTransform.Changed += OnSceneTransformChanged;
         RefreshEditorPreferences();
         _weather.Changed += OnWeatherChanged;
         RefreshWeatherControls();
@@ -82,12 +97,16 @@ public partial class Scene3DPage : Page
         _webState.ResourceWarningChanged += OnResourceWarningChanged;
         OnResourceWarningChanged(null, EventArgs.Empty);
         HookPageHost();
+        _initialized = true;
         await StartWebAsync();
     }
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
+        if (_rehostPending) { _rehostPending = false; return; }
+        _initialized = false;
         _generation++;
         if (_vm?.SceneContent is { } content) { content.SceneChanged -= OnSceneCatalogChanged; content.ConfigurationReloaded -= OnSceneCatalogChanged; }
+        _sceneTransform.Changed -= OnSceneTransformChanged;
         _webState.FinishDraft(false);
         _webState.DraftChanged -= OnDraftChanged;
         _weather.Changed -= OnWeatherChanged;
@@ -99,6 +118,18 @@ public partial class Scene3DPage : Page
         _webState.OutputOptionsChanged -= OnOutputOptionsChanged;
         if (_pageHost != null) _pageHost.SizeChanged -= OnPageHostSizeChanged;
         _webView?.Dispose(); _webView = null; WebViewportHost.Children.Clear();
+    }
+
+    internal void PrepareWorkbenchRehost() => _rehostPending = true;
+    internal void CompleteWorkbenchRehost() => _rehostPending = false;
+    private void ToggleWorkbenchWindow_Click(object sender, RoutedEventArgs e) => _workbenchWindow.Toggle();
+    private void OnWorkbenchWindowStateChanged(object? sender, EventArgs e) => RefreshWorkbenchWindowButton();
+    private void RefreshWorkbenchWindowButton()
+    {
+        if (WorkbenchWindowToggleButton == null) return;
+        var isFloating = _workbenchWindow.IsFloating;
+        FloatWorkbenchLabel.Visibility = isFloating ? Visibility.Collapsed : Visibility.Visible;
+        DockWorkbenchLabel.Visibility = isFloating ? Visibility.Visible : Visibility.Collapsed;
     }
     private async void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -454,7 +485,13 @@ public partial class Scene3DPage : Page
     private void HookPageHost()
     {
         var host = FindVisualAncestor<ModernFrame>(this);
-        if (host == null) return;
+        if (host == null)
+        {
+            if (_pageHost != null) _pageHost.SizeChanged -= OnPageHostSizeChanged;
+            _pageHost = null;
+            Height = double.NaN;
+            return;
+        }
 
         if (_pageHost != null && !ReferenceEquals(_pageHost, host))
             _pageHost.SizeChanged -= OnPageHostSizeChanged;
@@ -620,13 +657,43 @@ public partial class Scene3DPage : Page
 
     private void OnSceneCatalogChanged(object? sender, EventArgs e)
     {
-        RefreshSceneCatalog(); RefreshSkyOptions(); RefreshEntranceControls(); RefreshAnimationClips(); RefreshEditorPreferences();
+        RefreshSceneCatalog(); RefreshSceneTransformControls(); RefreshSkyOptions(); RefreshEntranceControls(); RefreshAnimationClips(); RefreshEditorPreferences();
     }
+    private void OnSceneTransformChanged(object? sender, EventArgs e) => RefreshSceneTransformControls();
+    private void RefreshSceneTransformControls()
+    {
+        if (!IsLoaded) return;
+        var settings = _sceneTransform.Settings;
+        SceneTransformX.Text = settings.X.ToString("G", CultureInfo.CurrentCulture);
+        SceneTransformY.Text = settings.Y.ToString("G", CultureInfo.CurrentCulture);
+        SceneTransformZ.Text = settings.Z.ToString("G", CultureInfo.CurrentCulture);
+        SceneTransformPitch.Text = settings.Pitch.ToString("G", CultureInfo.CurrentCulture);
+        SceneTransformYaw.Text = settings.Yaw.ToString("G", CultureInfo.CurrentCulture);
+        SceneTransformRoll.Text = settings.Roll.ToString("G", CultureInfo.CurrentCulture);
+        SceneTransformScale.Text = settings.Scale.ToString("G", CultureInfo.CurrentCulture);
+        SceneTransformError.Text = "";
+    }
+    private void ApplySceneTransform_Click(object sender, RoutedEventArgs e)
+    {
+        static bool Read(string text, out double value) => double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out value) && double.IsFinite(value);
+        if (!Read(SceneTransformX.Text, out var x) || !Read(SceneTransformY.Text, out var y) || !Read(SceneTransformZ.Text, out var z) ||
+            !Read(SceneTransformPitch.Text, out var pitch) || !Read(SceneTransformYaw.Text, out var yaw) || !Read(SceneTransformRoll.Text, out var roll) ||
+            !Read(SceneTransformScale.Text, out var scale) || Math.Abs(x) > 100000 || Math.Abs(y) > 100000 || Math.Abs(z) > 100000 ||
+            Math.Abs(pitch) > 36000 || Math.Abs(yaw) > 36000 || Math.Abs(roll) > 36000 || scale is <= 0 or > 10000)
+        { SceneTransformError.Text = SceneText("Scene3DSceneTransformInvalid"); return; }
+        _sceneTransform.Update(new Scene3DSceneTransformSettings { X = x, Y = y, Z = z, Pitch = pitch, Yaw = yaw, Roll = roll, Scale = scale });
+    }
+    private void ResetSceneTransform_Click(object sender, RoutedEventArgs e) => _sceneTransform.Reset();
     private void RefreshSceneCatalog()
     {
         if (_vm?.SceneContent is not { } content) return;
-        SceneCatalogBox.ItemsSource = content.Scenes;
-        SceneCatalogBox.SelectedItem = content.Scenes.FirstOrDefault(item => item.Id == content.CurrentSceneId);
+        var scenes = new List<Scene3DSceneEntry>
+        {
+            new(BuiltInDefaultModelId, SceneText("Scene3DDefaultModel"), string.Empty)
+        };
+        scenes.AddRange(content.Scenes);
+        SceneCatalogBox.ItemsSource = scenes;
+        SceneCatalogBox.SelectedItem = scenes.FirstOrDefault(item => item.Id == (content.CurrentSceneId ?? BuiltInDefaultModelId));
         var sources = content.Scenes.Where(scene => scene.Id != content.CurrentSceneId && content.HasConfiguration(scene.Id))
             .Select(scene => new ConfigurationSource(scene.Id, scene.Name)).ToList();
         if (content.CurrentSceneId != null && content.HasConfiguration("default")) sources.Insert(0, new("default", SceneText("Scene3DDefaultScene")));
@@ -644,7 +711,11 @@ public partial class Scene3DPage : Page
     private async void SelectSavedScene_Click(object sender, RoutedEventArgs e)
     {
         if (_vm?.SceneContent is not { } content || SceneCatalogBox.SelectedItem is not Scene3DSceneEntry scene) return;
-        try { await content.SelectAsync(scene.Id); }
+        try
+        {
+            if (scene.Id == BuiltInDefaultModelId) await content.RestoreDefaultAsync();
+            else await content.SelectAsync(scene.Id);
+        }
         catch (Exception ex) { SysMessageBox.Show(string.Format(SceneText("Scene3DSceneImportError"), ex.Message), SceneText("Scene3DSceneCatalog"), System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error); }
     }
     private async void UpdateScene_Click(object sender, RoutedEventArgs e)
@@ -652,7 +723,14 @@ public partial class Scene3DPage : Page
         if (_vm?.SceneContent is not { CurrentSceneId: not null } content) return;
         var dialog = new OpenFileDialog { Filter = SceneText("Scene3DSceneFilter"), Title = SceneText("Scene3DUpdateScene") };
         if (dialog.ShowDialog() != true) return;
-        try { await content.UpdateCurrentAsync(dialog.FileName); }
+        var directory = Path.GetDirectoryName(dialog.FileName)!;
+        if (Path.GetExtension(dialog.FileName).Equals(".pmx", StringComparison.OrdinalIgnoreCase))
+        {
+            var folder = new OpenFolderDialog { Title = SceneText("Scene3DSelectPmxResources"), InitialDirectory = directory };
+            if (folder.ShowDialog() != true) return;
+            directory = folder.FolderName;
+        }
+        try { await content.UpdateCurrentAsync(dialog.FileName, directory); }
         catch (Exception ex) { SysMessageBox.Show(string.Format(SceneText("Scene3DSceneImportError"), ex.Message), SceneText("Scene3DUpdateScene"), System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error); }
     }
     private async void ImportSceneButton_Click(object sender, RoutedEventArgs e)
@@ -665,12 +743,19 @@ public partial class Scene3DPage : Page
             Title = SceneText("Scene3DImportScene")
         };
         if (dlg.ShowDialog() != true) return;
+        var resourceDirectory = Path.GetDirectoryName(dlg.FileName)!;
+        if (Path.GetExtension(dlg.FileName).Equals(".pmx", StringComparison.OrdinalIgnoreCase))
+        {
+            var folder = new OpenFolderDialog { Title = SceneText("Scene3DSelectPmxResources"), InitialDirectory = resourceDirectory };
+            if (folder.ShowDialog() != true) return;
+            resourceDirectory = folder.FolderName;
+        }
 
         try
         {
             Mouse.OverrideCursor = Cursors.Wait;
 
-            await _vm.SceneContent.ImportAsync(dlg.FileName);
+            await _vm.SceneContent.ImportAsync(dlg.FileName, resourceDirectory);
         }
         catch (Exception ex)
         {

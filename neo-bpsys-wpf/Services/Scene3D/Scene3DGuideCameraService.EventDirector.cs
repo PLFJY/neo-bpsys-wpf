@@ -13,6 +13,7 @@ public sealed partial class Scene3DGuideCameraService
     private DirectorEvent? _pendingLineupEvent;
     private bool _survivorsWereComplete;
     private bool _lineupWasComplete;
+    private int _defaultIdleShotIndex = -1;
     private (int, GameAction)? _lastDirectorStep;
     private DirectorEvent? _lastSmartDirectorEvent;
     /// <summary>是否使用独立事件绑定；否则保持原引导运镜流程。</summary>
@@ -33,6 +34,7 @@ public sealed partial class Scene3DGuideCameraService
     {
         var binding = _camera.DirectorPlan?.Bindings.FirstOrDefault(binding => binding.Event == kind && binding.IsEnabled);
         var resource = binding == null ? null : _camera.Shots.FirstOrDefault(shot => shot.Id == binding.ShotId);
+        resource = SelectDefaultIdleShot(kind, binding, resource);
         if (binding == null || resource == null || !Scene3DCameraService.IsShotDataValid(resource) || !_settings.Settings.IsScene3DEnabled) return false;
         var shot = resource.Clone();
         MakeBindingLoop(shot, binding);
@@ -99,7 +101,10 @@ public sealed partial class Scene3DGuideCameraService
             Scene3DCharacterSlot.Survivor3 => DirectorEvent.Survivor3Picked,
             Scene3DCharacterSlot.Survivor4 => DirectorEvent.Survivor4Picked, _ => DirectorEvent.HunterPicked
         };
-        RequestDirectorEvent(kind, AutomaticPriority.Pick);
+        var binding = _camera.DirectorPlan?.Bindings.FirstOrDefault(item => item.Event == kind && item.IsEnabled);
+        var alreadyFramingTarget = binding != null && _automaticShotId == binding.ShotId && _activeBinding?.Event == kind &&
+            _activePriority == AutomaticPriority.Guidance;
+        if (!alreadyFramingTarget) RequestDirectorEvent(kind, AutomaticPriority.Pick);
         var survivors = _characters.Slots.Where(s => s.Slot != Scene3DCharacterSlot.Hunter).All(s => s.Entry != null);
         var all = survivors && _characters.GetSlot(Scene3DCharacterSlot.Hunter).Entry != null;
         DirectorEvent? completed = all && !_lineupWasComplete ? DirectorEvent.LineupCompleted
@@ -116,6 +121,7 @@ public sealed partial class Scene3DGuideCameraService
         var plan = _camera.DirectorPlan;
         var binding = plan?.Bindings.FirstOrDefault(binding => binding.Event == kind && binding.IsEnabled);
         var resource = binding == null ? null : _camera.Shots.FirstOrDefault(shot => shot.Id == binding.ShotId);
+        if (resource != null) resource = SelectDefaultIdleShot(kind, binding, resource);
         if (binding == null || resource == null || !Scene3DCameraService.IsShotDataValid(resource)) return false;
         if (_userTakenOver && priority >= AutomaticPriority.Guidance && plan!.ManualRecovery == DirectorManualRecovery.OnNextEvent) ResumeAutomatic();
         var phase = _phaseProvider?.CurrentPhase;
@@ -135,6 +141,17 @@ public sealed partial class Scene3DGuideCameraService
         _automaticShotId = shot.Id; _finalShotId = final ? shot.Id : null; _moveActive = false;
         _camera.ActivateShot(shot, false, binding.Transition, binding.TransitionMs, binding.TransitionEasing);
         return true;
+    }
+    private CameraShot? SelectDefaultIdleShot(DirectorEvent kind, DirectorEventBinding? binding, CameraShot? fallback)
+    {
+        if (kind != DirectorEvent.Idle || binding?.ShotId != "director.builtin.9" ||
+            !Scene3DDefaultDirectorPlan.IsDefaultPlan(_camera.DirectorPlan)) return fallback;
+        var idleShots = _camera.Shots.Select(shot => (Shot: shot,
+                Id: int.TryParse(shot.Id.Replace("director.builtin.", "", StringComparison.Ordinal), out var id) ? id : -1))
+            .Where(item => item.Id is >= 9 and <= 13).OrderBy(item => item.Id).Select(item => item.Shot).ToArray();
+        if (idleShots.Length == 0) return fallback;
+        _defaultIdleShotIndex = (_defaultIdleShotIndex + 1) % idleShots.Length;
+        return idleShots[_defaultIdleShotIndex];
     }
     private void OnDirectorShotStarted(object? sender, CameraShot shot)
     {

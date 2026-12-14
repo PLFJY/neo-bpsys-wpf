@@ -89,6 +89,16 @@
                     lex:ResxLocalizationProvider.DefaultDictionary="neo_bpsys_wpf.Locales.Scene3D" Content="{lex:Loc Scene3DWebOpen}"
                     Icon="{ui:SymbolIcon Symbol=Video24}"
                     Click="ToggleOutputWindow_Click" />
+                <ui:Button x:Name="WorkbenchWindowToggleButton" Margin="0,0,8,8"
+                    Click="ToggleWorkbenchWindow_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="WindowNew24" />
+                        <TextBlock x:Name="FloatWorkbenchLabel" Margin="6,0,0,0" VerticalAlignment="Center"
+                            Text="{lex:Loc Scene3DWorkbenchFloat}" />
+                        <TextBlock x:Name="DockWorkbenchLabel" Margin="6,0,0,0" VerticalAlignment="Center"
+                            Text="{lex:Loc Scene3DWorkbenchDock}" Visibility="Collapsed" />
+                    </StackPanel>
+                </ui:Button>
                 <ui:Button x:Name="CopyOutputButton" IsEnabled="False" Margin="0,0,8,8" lex:ResxLocalizationProvider.DefaultDictionary="neo_bpsys_wpf.Locales.Scene3D" Content="{lex:Loc Scene3DWebCopy}" Icon="{ui:SymbolIcon Symbol=Copy24}" Click="CopyOutput_Click" />
                 <TextBlock x:Name="OutputStatusText" Margin="12,0,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxWidth="190" VerticalAlignment="Center" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}, Mode=OneWay}" />
             </WrapPanel>
@@ -1003,6 +1013,7 @@
                                     <TextBlock Text="{lex:Loc Scene3DEntranceEffect}" />
                                     <ComboBox x:Name="EntranceEffectBox" SelectedValuePath="Tag" SelectionChanged="EntranceSettingsChanged">
                                         <ComboBoxItem Tag="Rise" Content="{lex:Loc Scene3DEntranceRise}" />
+                                    <ComboBoxItem Tag="BurnDissolve" Content="{lex:Loc Scene3DEntranceBurnDissolve}" />
                                         <ComboBoxItem Tag="Fade" Content="{lex:Loc Scene3DEntranceFade}" />
                                         <ComboBoxItem Tag="Scale" Content="{lex:Loc Scene3DEntranceScale}" />
                                         <ComboBoxItem Tag="Direct" Content="{lex:Loc Scene3DEntranceDirect}" />
@@ -1141,6 +1152,25 @@
                                     <ui:Button Margin="0,6,0,6" Content="{lex:Loc Scene3DMoreScenes}" Icon="{ui:SymbolIcon Symbol=Open24}" Click="MoreScenesButton_Click" />
                                     <ui:Button Margin="0,6,0,12" Content="{lex:Loc Scene3DSceneTutorial}" Icon="{ui:SymbolIcon Symbol=BookOpen24}" Click="SceneTutorialButton_Click" />
                                 </StackPanel>
+                                <Expander Header="{lex:Loc Scene3DSceneTransform}" Margin="0,4,0,8" IsExpanded="False">
+                                    <StackPanel Margin="4,4,4,8" lex:ResxLocalizationProvider.DefaultDictionary="neo_bpsys_wpf.Locales.Scene3D">
+                                        <TextBlock Text="{lex:Loc Scene3DSceneTransformHint}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                        <UniformGrid Columns="3">
+                                            <StackPanel Margin="2"><TextBlock Text="X" /><TextBox x:Name="SceneTransformX" Style="{StaticResource Scene3DCommitTextBoxStyle}" /></StackPanel>
+                                            <StackPanel Margin="2"><TextBlock Text="Y" /><TextBox x:Name="SceneTransformY" Style="{StaticResource Scene3DCommitTextBoxStyle}" /></StackPanel>
+                                            <StackPanel Margin="2"><TextBlock Text="Z" /><TextBox x:Name="SceneTransformZ" Style="{StaticResource Scene3DCommitTextBoxStyle}" /></StackPanel>
+                                            <StackPanel Margin="2"><TextBlock Text="{lex:Loc Scene3DCameraPitch}" /><TextBox x:Name="SceneTransformPitch" Style="{StaticResource Scene3DCommitTextBoxStyle}" /></StackPanel>
+                                            <StackPanel Margin="2"><TextBlock Text="{lex:Loc Scene3DCameraYaw}" /><TextBox x:Name="SceneTransformYaw" Style="{StaticResource Scene3DCommitTextBoxStyle}" /></StackPanel>
+                                            <StackPanel Margin="2"><TextBlock Text="{lex:Loc Scene3DCameraRoll}" /><TextBox x:Name="SceneTransformRoll" Style="{StaticResource Scene3DCommitTextBoxStyle}" /></StackPanel>
+                                            <StackPanel Margin="2"><TextBlock Text="{lex:Loc Scene3DSceneTransformScale}" /><TextBox x:Name="SceneTransformScale" Style="{StaticResource Scene3DCommitTextBoxStyle}" /></StackPanel>
+                                        </UniformGrid>
+                                        <TextBlock x:Name="SceneTransformError" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="2,4" />
+                                        <WrapPanel Margin="2,4,0,0">
+                                            <ui:Button Content="{lex:Loc Scene3DSceneTransformApply}" Icon="{ui:SymbolIcon Symbol=Checkmark24}" Click="ApplySceneTransform_Click" Margin="0,0,8,0" />
+                                            <ui:Button Content="{lex:Loc Scene3DSceneTransformReset}" Icon="{ui:SymbolIcon Symbol=ArrowReset24}" Click="ResetSceneTransform_Click" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Expander>
                                 <CheckBox
                                     x:Name="ShowSceneCheckBox"
                                     Margin="2,8,0,0"

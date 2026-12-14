@@ -9,6 +9,28 @@ public partial class Scene3DCameraService
 {
     private CameraState? _savedInitialCamera;
     internal CameraState? SavedInitialCamera { get { lock (_gate) return _savedInitialCamera; } }
+
+    internal bool SetInitialCameraFromScene(CameraState state)
+    {
+        ValidateCameraPose(state);
+        CameraState previous;
+        lock (_gate)
+        {
+            if (_savedInitialCamera != null) return false;
+            previous = CurrentState;
+            var normalized = NormalizeState(state);
+            _savedInitialCamera = normalized;
+            CurrentState = normalized;
+            HasExplicitCameraState = true;
+        }
+        if (!SaveShots())
+        {
+            lock (_gate) { _savedInitialCamera = null; CurrentState = previous; HasExplicitCameraState = true; }
+            return false;
+        }
+        BroadcastState(InitialCamera);
+        return true;
+    }
     /// <summary>当前场景初始机位；未显式配置时保持原有初始演示路径机位。</summary>
     public CameraState InitialCamera { get { lock (_gate) return _savedInitialCamera ?? DefaultInitialCamera; } }
     private static readonly CameraState BuiltInInitialCamera = CameraPlaybackService.CreateDemoTimeline().Sample(0);

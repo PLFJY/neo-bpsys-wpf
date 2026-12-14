@@ -83,7 +83,8 @@ public sealed class Scene3DHostService : IDisposable, IHostedService
             var start = new ProcessStartInfo(runtime.DotnetPath!) { UseShellExecute = false, CreateNoWindow = true };
             foreach (var argument in new[] { dll, "--pipe", pipe, "--port", _port.ToString(), "--parent", Environment.ProcessId.ToString(),
                 "--parent-start", Process.GetCurrentProcess().StartTime.ToUniversalTime().Ticks.ToString(), "--preview-token", _previewToken,
-                "--asset-root", Path.Combine(AppConstants.AppDataPath, "Scene3D") }) start.ArgumentList.Add(argument);
+                "--asset-root", Path.Combine(AppConstants.AppDataPath, "Scene3D"),
+                "--default-stage", Path.Combine(AppContext.BaseDirectory, "Resources", "Scene3D", "DefaultStage", "scene.glb") }) start.ArgumentList.Add(argument);
             _job = new WebHostProcessJob();
             _process = Process.Start(start) ?? throw new IOException("Could not start Scene3D Host.");
             _job.Assign(_process);

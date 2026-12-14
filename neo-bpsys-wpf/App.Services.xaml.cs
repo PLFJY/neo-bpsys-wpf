@@ -291,6 +291,8 @@ public partial class App
         services.AddBackendPage<PluginPage, PluginPageViewModel>();
         services.AddBackendPage<SmartBpPage, SmartBpPageViewModel>();
         services.AddBackendPage<Scene3DPage, Scene3DPageViewModel>();
+        services.AddSingleton<Scene3DWorkbenchWindowService>();
+        services.AddTransient<Scene3DWorkbenchWindow>();
 
         // 注册内置 v3 Layout 前台窗口（Canonical ID = LocalId，无 PackageId）
         services.AddFrontedV3LayoutWindow("BpWindow", isBuiltIn: true);
@@ -305,6 +307,7 @@ public partial class App
         // 3D 场景：角色下载、场景资源管理及工作台与输出窗口共享状态
         services.AddAspNetCoreRuntime();
         services.AddSingleton<Scene3DHostService>();
+        services.AddSingleton<Scene3DSceneTransformService>();
         services.AddHostedService(sp => sp.GetRequiredService<Scene3DHostService>());
         services.AddSingleton<Scene3DWebStateService>();
         services.AddSingleton<CharacterModelCatalog>();

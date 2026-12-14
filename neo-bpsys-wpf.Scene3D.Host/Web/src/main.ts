@@ -37,7 +37,7 @@ let sceneFailed = false;
 const cameraSamples: Camera[] = [];
 let sceneGeneration = 0;
 let sceneKey = '';
-let customScene: ModelLease | null = null;
+let customScene: { root: THREE.Group; release(): void } | null = null;
 let current: State | null = null;
 let offset = 0;
 let socket: WebSocket | null = null;
@@ -409,7 +409,23 @@ async function updateScene(value: State['scene']): Promise<void> {
   try {
     const lease = await pool.acquire(value);
     if (stopped || generation !== sceneGeneration) { lease.release(); return; }
-    customScene = lease; scene.add(lease.root);
+    const root = new THREE.Group();
+    root.add(lease.root);
+    const anchorNames = new Set(['_SURVIVOR_1', '_SURVIVOR_2', '_SURVIVOR_3', '_SURVIVOR_4', '_HUNTER', '_CAMERA_TARGET', '_CAMERA_INITIAL']);
+    const anchors: Record<string, { position: number[]; quaternion: number[]; scale: number[] }> = {};
+    root.updateMatrixWorld(true);
+    root.traverse(node => {
+      if (!anchorNames.has(node.name)) return;
+      const position = new THREE.Vector3(); const quaternion = new THREE.Quaternion(); const scale = new THREE.Vector3();
+      node.getWorldPosition(position); node.getWorldQuaternion(quaternion); node.getWorldScale(scale);
+      anchors[node.name] = { position: position.toArray(), quaternion: quaternion.toArray(), scale: scale.toArray() };
+      node.visible = false;
+    });
+    root.userData.sceneAnchors = anchors;
+    if (preview && socket?.readyState === WebSocket.OPEN && Object.keys(anchors).length > 0)
+      socket.send(JSON.stringify({ type: 'sceneAnchors', revision: value.revision, anchors }));
+    customScene = { root, release: () => { root.removeFromParent(); lease.release(); } };
+    scene.add(root);
   } catch (error) { if (generation === sceneGeneration) sceneFailed = true; console.error('Scene load failed', error); }
 }
 
@@ -527,7 +543,13 @@ function frame(time: number): void {
   }
   const sceneVisible = editing && editorSceneVisible !== null ? editorSceneVisible : current?.sceneVisible === true;
   ground.visible = current?.scene === null && !current.sceneUnavailable && sceneVisible;
-  if (customScene) customScene.root.visible = sceneVisible;
+  if (customScene) {
+    customScene.root.visible = sceneVisible;
+    customScene.root.position.fromArray(current?.sceneTransform.position ?? [0, 0, 0]);
+    const rotation = current?.sceneTransform.rotation ?? [0, 0, 0];
+    customScene.root.rotation.set(THREE.MathUtils.degToRad(rotation[0]), THREE.MathUtils.degToRad(rotation[1]), THREE.MathUtils.degToRad(rotation[2]));
+    customScene.root.scale.setScalar(current?.sceneTransform.scale ?? 1);
+  }
   if (preview && current) for (const original of current.characters) {
     const value = effectiveCharacter(original);
     const helper = slotHelper(value.slot);

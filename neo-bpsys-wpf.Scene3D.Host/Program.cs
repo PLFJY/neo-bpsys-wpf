@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.IO.Pipes;
 using System.Net;
 using System.Net.WebSockets;
@@ -24,13 +24,15 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 });
 builder.WebHost.ConfigureKestrel(server => server.Listen(IPAddress.Loopback, port));
 var app = builder.Build();
-var state = new SceneState(options["--asset-root"], app.Lifetime.ApplicationStopping);
+var state = new SceneState(options["--asset-root"], options["--default-stage"], app.Lifetime.ApplicationStopping);
 var stopping = app.Lifetime.ApplicationStopping;
 app.Use(async (context, next) =>
 {
     if (context.Request.Host.Port != port || context.Request.Host.Host is not ("127.0.0.1" or "localhost"))
     { context.Response.StatusCode = 403; return; }
-    context.Response.Headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+    // ImageBitmapLoader fetches embedded glTF image blobs. Policy img-src is not
+    // enough for that path: fetch(objectURL) is controlled by connect-src.
+    context.Response.Headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
     context.Response.Headers.CacheControl = "no-store";
     await next();
@@ -124,6 +126,8 @@ static async Task<string?> ReadLineAsync(StreamReader reader, CancellationToken 
 internal sealed partial class SceneState
 {
     private readonly string _assetRoot;
+    private readonly string _defaultStageRoot;
+    private readonly string _defaultStagePath;
     private Dictionary<string, string> _assets = new(StringComparer.Ordinal);
     private readonly object _gate = new();
     private readonly HashSet<Channel<string>> _clients = [];
@@ -131,9 +135,11 @@ internal sealed partial class SceneState
     private long _revision;
     private long _sessionGeneration;
     private readonly CancellationToken _stopping;
-    internal SceneState(string assetRoot, CancellationToken stopping)
+    internal SceneState(string assetRoot, string defaultStagePath, CancellationToken stopping)
     {
         _assetRoot = Path.GetFullPath(assetRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        _defaultStagePath = Path.GetFullPath(defaultStagePath);
+        _defaultStageRoot = Path.GetDirectoryName(_defaultStagePath)!.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         _stopping = stopping;
     }
     internal bool Ready { get { lock (_gate) return _snapshot != null; } }
@@ -174,8 +180,10 @@ internal sealed partial class SceneState
     {
         try
         {
-            if (!Path.GetFullPath(path).StartsWith(_assetRoot, StringComparison.OrdinalIgnoreCase)) return false;
-            if (Path.GetExtension(path).ToLowerInvariant() is not (".glb" or ".gltf" or ".bin" or ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".ktx2" or ".hdr")) return false;
+            var fullPath = Path.GetFullPath(path);
+            if (!fullPath.StartsWith(_assetRoot, StringComparison.OrdinalIgnoreCase) &&
+                !fullPath.StartsWith(_defaultStageRoot, StringComparison.OrdinalIgnoreCase)) return false;
+            if (Path.GetExtension(path).ToLowerInvariant() is not (".glb" or ".gltf" or ".pmx" or ".bin" or ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".tga" or ".dds" or ".spa" or ".sph" or ".ktx2" or ".hdr")) return false;
             var file = new FileInfo(path);
             if (requireFile && !file.Exists) return false;
             if (file.Exists && file.Length > 512L * 1024 * 1024) return false;
@@ -284,7 +292,7 @@ internal sealed partial class SceneState
                     foreach (var id in readyEvents) await QueueEntranceReadyAsync(generation, id, _stopping);
                     continue;
                 }
-                if (!editable || command?["type"]?.GetValue<string>() is not ("camera" or "transform" or "select")) break;
+                if (!editable || command?["type"]?.GetValue<string>() is not ("camera" or "transform" or "select" or "sceneAnchors")) break;
                 bool ready;
                 lock (_gate) ready = _snapshot != null && generation == _sessionGeneration;
                 // 拖拽消息可属于不同槽位，丢弃旧消息会让累计确认误报成功。

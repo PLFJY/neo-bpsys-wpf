@@ -9,7 +9,7 @@ internal static class GltfResourceManifest
 {
     internal static void ValidateLocalFile(string path)
     {
-        if (Path.GetExtension(path).ToLowerInvariant() is not (".glb" or ".gltf" or ".bin" or ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".ktx2"))
+        if (Path.GetExtension(path).ToLowerInvariant() is not (".glb" or ".gltf" or ".bin" or ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".tga" or ".dds" or ".spa" or ".sph" or ".pmx" or ".ktx2"))
             throw new InvalidDataException("Unsupported model resource type.");
         var file = new FileInfo(path);
         if (file.Length > 512L * 1024 * 1024) throw new InvalidDataException("Resource exceeds 512 MiB.");

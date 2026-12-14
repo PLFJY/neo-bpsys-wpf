@@ -1,4 +1,5 @@
 ﻿using System.IO;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Windows.Media.Media3D;
 using Microsoft.Extensions.Logging;
@@ -194,6 +195,7 @@ public sealed partial class Scene3DWebStateService
         try
         {
             var type = command["type"]?.GetValue<string>();
+            if (type == "sceneAnchors") { ApplySceneAnchors(command); return; }
             if (type == "modelRenderStatus")
             {
                 var slot = command["slot"]!.GetValue<int>();
@@ -250,6 +252,100 @@ public sealed partial class Scene3DWebStateService
         }
         catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or NullReferenceException or FormatException or OverflowException)
         { _logger.LogDebug(ex, "Rejected Scene3D preview edit"); }
+    }
+
+    private void ApplySceneAnchors(JsonObject command)
+    {
+        if (IsEditing || command["revision"]?.GetValue<string>() is not { Length: >= 16 and <= 128 } revision ||
+            command["anchors"] is not JsonObject anchors) return;
+        var sceneId = _content.CurrentSceneId ?? "default";
+        var key = sceneId + "|" + revision;
+        if (_appliedSceneAnchorRevisions.Contains(key)) return;
+        var shouldRefreshDefaultShots = HasUnmodifiedBuiltInDirector(_characters.Slots);
+        var sceneTransform = _sceneTransform.Settings;
+        var pitch = sceneTransform.Pitch * Math.PI / 180;
+        var yawAngle = sceneTransform.Yaw * Math.PI / 180;
+        var roll = sceneTransform.Roll * Math.PI / 180;
+        var cosX = Math.Cos(pitch); var sinX = Math.Sin(pitch);
+        var cosY = Math.Cos(yawAngle); var sinY = Math.Sin(yawAngle);
+        var cosZ = Math.Cos(roll); var sinZ = Math.Sin(roll);
+        Vector3D ApplyRotation(Vector3D value) => new(
+            cosY * cosZ * value.X - cosY * sinZ * value.Y + sinY * value.Z,
+            (cosX * sinZ + sinX * sinY * cosZ) * value.X + (cosX * cosZ - sinX * sinY * sinZ) * value.Y - sinX * cosY * value.Z,
+            (sinX * sinZ - cosX * sinY * cosZ) * value.X + (sinX * cosZ + cosX * sinY * sinZ) * value.Y + cosX * cosY * value.Z);
+        double[] TransformPosition(double[] value)
+        {
+            var point = ApplyRotation(new Vector3D(value[0], value[1], value[2]) * sceneTransform.Scale);
+            return [sceneTransform.X + point.X, sceneTransform.Y + point.Y, sceneTransform.Z + point.Z];
+        }
+
+        static bool ReadQuaternion(JsonObject anchor, out double x, out double y, out double z, out double w)
+        {
+            x = y = z = 0; w = 1;
+            if (anchor["quaternion"] is not JsonArray values || values.Count != 4) return false;
+            x = values[0]!.GetValue<double>(); y = values[1]!.GetValue<double>();
+            z = values[2]!.GetValue<double>(); w = values[3]!.GetValue<double>();
+            var length = Math.Sqrt(x * x + y * y + z * z + w * w);
+            if (!double.IsFinite(length) || length < 1e-8) return false;
+            x /= length; y /= length; z /= length; w /= length;
+            return new[] { x, y, z, w }.All(double.IsFinite);
+        }
+        static Vector3D Rotate(Vector3D value, double x, double y, double z, double w)
+        {
+            var q = new Vector3D(x, y, z);
+            var first = Vector3D.CrossProduct(q, value) * 2;
+            return value + first * w + Vector3D.CrossProduct(q, first);
+        }
+
+        if (_camera.SavedInitialCamera == null && anchors["_CAMERA_INITIAL"] is JsonObject cameraAnchor &&
+            ReadVector(cameraAnchor, "position") is { Length: 3 } rawCameraPosition &&
+            ReadQuaternion(cameraAnchor, out var cx, out var cy, out var cz, out var cw))
+        {
+            var cameraPosition = TransformPosition(rawCameraPosition);
+            var direction = ApplyRotation(Rotate(new Vector3D(0, 0, -1), cx, cy, cz, cw));
+            var up = ApplyRotation(Rotate(new Vector3D(0, 1, 0), cx, cy, cz, cw));
+            if (anchors["_CAMERA_TARGET"] is JsonObject targetAnchor)
+            {
+                var targetPosition = TransformPosition(ReadVector(targetAnchor, "position"));
+                direction = new Vector3D(targetPosition[0] - cameraPosition[0], targetPosition[1] - cameraPosition[1], targetPosition[2] - cameraPosition[2]);
+            }
+            if (direction.LengthSquared > 1e-8) direction.Normalize();
+            if (up.LengthSquared > 1e-8) up.Normalize();
+            _camera.SetInitialCameraFromScene(new CameraState
+            {
+                Position = new Point3D(cameraPosition[0], cameraPosition[1], cameraPosition[2]),
+                LookDirection = direction, UpDirection = up, FieldOfView = _camera.InitialCamera.FieldOfView
+            });
+        }
+
+        if (!_content.HasConfiguration("character_calibration.json"))
+        {
+            var slots = new[] { "_SURVIVOR_1", "_SURVIVOR_2", "_SURVIVOR_3", "_SURVIVOR_4", "_HUNTER" };
+            for (var index = 0; index < slots.Length; index++)
+            {
+                if (anchors[slots[index]] is not JsonObject anchor || ReadVector(anchor, "position") is not { Length: 3 } rawPosition ||
+                    rawPosition.Any(value => Math.Abs(value) > 100000) ||
+                    !ReadQuaternion(anchor, out var x, out var y, out var z, out var w)) continue;
+                var position = TransformPosition(rawPosition);
+                var forward = ApplyRotation(Rotate(new Vector3D(0, 0, -1), x, y, z, w));
+                var yaw = Math.Atan2(-forward.X, -forward.Z) * 180 / Math.PI;
+                _characters.SetTransform((Scene3DCharacterSlot)index, position[0], position[1], position[2], yaw,
+                    _characters.GetSlot((Scene3DCharacterSlot)index).Scale);
+            }
+        }
+        if (shouldRefreshDefaultShots && _camera.DirectorPlan is { } defaultPlan)
+            _camera.SaveDirectorPlan(defaultPlan, Scene3DDefaultDirectorPlan.CreateShots(_characters.Slots), replaceExistingShots: true);
+        _appliedSceneAnchorRevisions.Add(key);
+    }
+
+    private bool HasUnmodifiedBuiltInDirector(IReadOnlyList<Scene3DCharacterSlotState> slots)
+    {
+        var plan = _camera.DirectorPlan;
+        if (plan == null || JsonSerializer.Serialize(plan) != JsonSerializer.Serialize(Scene3DDefaultDirectorPlan.Create())) return false;
+        var expected = Scene3DDefaultDirectorPlan.CreateShots(slots).ToDictionary(shot => shot.Id);
+        var current = _camera.Shots;
+        return current.Count == expected.Count && current.All(shot => expected.TryGetValue(shot.Id, out var original) &&
+            JsonSerializer.Serialize(shot) == JsonSerializer.Serialize(original));
     }
 
 }

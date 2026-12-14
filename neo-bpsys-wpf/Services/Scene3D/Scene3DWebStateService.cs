@@ -16,14 +16,17 @@ public sealed partial class Scene3DWebStateService : IDisposable
     private readonly Scene3DHostService _host;
     private readonly Scene3DCameraService _camera;
     private readonly Scene3DCharacterService _characters;
+    private readonly CharacterModelCatalog _catalog;
     private readonly Scene3DContentService _content;
     private readonly Scene3DLightingService _lighting;
+    private readonly Scene3DSceneTransformService _sceneTransform;
     private readonly Scene3DSkyService _sky;
     private readonly Scene3DWeatherService _weather;
     private readonly ISettingsHostService _settings;
     private readonly ILogger<Scene3DWebStateService> _logger;
     private readonly Dictionary<string, (JsonObject Asset, Dictionary<string, string> Files, Dictionary<string, (long Length, long Ticks)> Stamps)> _assetCache = new();
     private readonly HashSet<string> _failedCharacterAssets = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _appliedSceneAnchorRevisions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _cubeFaceSizes = new(StringComparer.OrdinalIgnoreCase);
     private bool _queued;
     private bool _committingDraft;
@@ -65,22 +68,24 @@ public sealed partial class Scene3DWebStateService : IDisposable
     /// <param name="characters">BP 角色与校准。</param>
     /// <param name="content">场景管理。</param>
     /// <param name="lighting">灯光状态。</param>
+    /// <param name="sceneTransform">按场景保存的整体变换。</param>
     /// <param name="sky">天空状态。</param>
     /// <param name="weather">天气状态。</param>
     /// <param name="settings">配置。</param>
     /// <param name="logger">状态投影错误日志。</param>
     public Scene3DWebStateService(Scene3DHostService host, Scene3DCameraService camera,
-        Scene3DCharacterService characters, Scene3DContentService content, Scene3DLightingService lighting,
-        Scene3DSkyService sky, Scene3DWeatherService weather, ISettingsHostService settings, ILogger<Scene3DWebStateService> logger)
+        Scene3DCharacterService characters, CharacterModelCatalog catalog, Scene3DContentService content, Scene3DLightingService lighting,
+        Scene3DSceneTransformService sceneTransform, Scene3DSkyService sky, Scene3DWeatherService weather, ISettingsHostService settings,
+        ILogger<Scene3DWebStateService> logger)
     {
-        _host = host; _camera = camera; _characters = characters; _content = content;
-        _lighting = lighting; _sky = sky; _weather = weather; _settings = settings; _logger = logger;
+        _host = host; _camera = camera; _characters = characters; _catalog = catalog; _content = content;
+        _lighting = lighting; _sceneTransform = sceneTransform; _sky = sky; _weather = weather; _settings = settings; _logger = logger;
         camera.CameraStateChanged += CameraChanged;
         camera.TransitionChanged += Changed;
         characters.SlotModelChanged += ModelChanged;
         characters.SlotTransformsChanged += Changed;
         content.ConfigurationReloaded += SceneChanged;
-        content.SceneChanged += SceneChanged; lighting.Changed += Changed; sky.Changed += Changed; weather.Changed += Changed;
+        content.SceneChanged += SceneChanged; lighting.Changed += Changed; sceneTransform.Changed += Changed; sky.Changed += Changed; weather.Changed += Changed;
         host.EditRequested += Edit;
     }
 
@@ -170,6 +175,7 @@ public sealed partial class Scene3DWebStateService : IDisposable
         var fade = _camera.Fade;
         var cameraCut = _camera.CameraCutRevision;
         var light = _lighting.Settings;
+        var sceneTransform = _sceneTransform.Settings;
         var sampledAt = _cameraSampledAt;
         var visible = _sceneVisible;
         var sceneFile = _settings.Settings.Scene3DSceneFile;
@@ -199,7 +205,7 @@ public sealed partial class Scene3DWebStateService : IDisposable
         var draftEpoch = _editEpoch; var environmentRevision = _environmentRevision;
         var slots = _characters.Slots.Select(slot =>
         {
-            return new { slot.Slot, slot.ModelPath, slot.ModelGeneration, slot.OffsetX, slot.OffsetY, slot.OffsetZ,
+            return new { slot.Slot, slot.ModelPath, slot.ModelGeneration, CharacterId = slot.Entry?.CharacterId, slot.OffsetX, slot.OffsetY, slot.OffsetZ,
                 slot.Yaw, slot.ModelYawOffset, slot.Scale, slot.AnimationClipIndex, slot.EntranceClipIndex, slot.AnimationStartedAt, slot.EntranceStartedAt, slot.EntranceEventId };
         }).ToArray();
         var result = await Task.Run(() =>
@@ -208,12 +214,12 @@ public sealed partial class Scene3DWebStateService : IDisposable
             var usedCubeKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var assets = new JsonObject();
             var warnings = new List<string>();
-            JsonObject? Asset(string? path, bool model, bool hdr = false)
+            JsonObject? Asset(string? path, bool model, bool hdr = false, CharacterModelCatalog.ModelCalibration? calibration = null)
             {
                 if (path == null) return null;
                 if (!File.Exists(path)) throw new FileNotFoundException("Selected Scene3D resource is missing.", path);
                 var info = new FileInfo(path);
-                var key = info.FullName + "|" + info.Length + "|" + info.LastWriteTimeUtc.Ticks;
+                var key = info.FullName + "|" + info.Length + "|" + info.LastWriteTimeUtc.Ticks + "|" + (calibration == null ? "" : JsonSerializer.Serialize(calibration));
                 usedKeys.Add(key);
                 if (_assetCache.TryGetValue(key, out var previous) && previous.Stamps.Any(item =>
                 {
@@ -236,7 +242,8 @@ public sealed partial class Scene3DWebStateService : IDisposable
                     }
                     var files = new Dictionary<string, string> { [token] = authorizedPath };
                     var resources = new JsonObject();
-                    if (model)
+                    var format = hdr || !model ? "image" : Path.GetExtension(path).Equals(".pmx", StringComparison.OrdinalIgnoreCase) ? "pmx" : "gltf";
+                    if (model && format == "gltf")
                     {
                         using var document = GltfResourceManifest.ReadDocument(path);
                         foreach (var relative in GltfResourceManifest.GetExternalResources(document.RootElement))
@@ -248,12 +255,30 @@ public sealed partial class Scene3DWebStateService : IDisposable
                             resources[relative] = "/scene-assets/" + dependencyToken;
                         }
                     }
+                    else if (model && format == "pmx")
+                    {
+                        var sceneRoot = Path.Combine(AppConstants.AppDataPath, "Scene3D", "Scenes");
+                        var packageId = Path.GetRelativePath(sceneRoot, info.FullName).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
+                        var packageRoot = GltfResourceManifest.GetResourcePath(sceneRoot, packageId);
+                        foreach (var dependency in Directory.EnumerateFiles(packageRoot, "*", SearchOption.AllDirectories))
+                        {
+                            var extension = Path.GetExtension(dependency).ToLowerInvariant();
+                            if (extension is not (".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".tga" or ".dds" or ".spa" or ".sph")) continue;
+                            var relative = Path.GetRelativePath(info.DirectoryName!, dependency).Replace('\\', '/');
+                            GltfResourceManifest.ValidateLocalFile(dependency);
+                            var dependencyToken = Guid.NewGuid().ToString("N");
+                            files[dependencyToken] = dependency;
+                            resources[relative] = "/scene-assets/" + dependencyToken;
+                        }
+                    }
                     var stamps = files.Values.Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(file => file, file =>
                     {
                         var stamp = new FileInfo(file);
                         return (stamp.Length, stamp.LastWriteTimeUtc.Ticks);
                     });
-                    cached = (new JsonObject { ["url"] = "/scene-assets/" + token, ["revision"] = token, ["resources"] = resources }, files, stamps);
+                    var asset = new JsonObject { ["url"] = "/scene-assets/" + token, ["revision"] = token, ["format"] = format, ["resources"] = resources };
+                    if (calibration != null) asset["calibration"] = Node(calibration);
+                    cached = (asset, files, stamps);
                     _assetCache[key] = cached;
                 }
                 foreach (var item in cached.Files) assets[item.Key] = item.Value;
@@ -284,7 +309,7 @@ public sealed partial class Scene3DWebStateService : IDisposable
                 {
                     try
                     {
-                        model = Asset(modelPath, true);
+                        model = Asset(modelPath, true, calibration: _catalog.CalibrationFor(slot.CharacterId));
                         _failedCharacterAssets.Remove(modelPath);
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or KeyNotFoundException)
@@ -299,7 +324,7 @@ public sealed partial class Scene3DWebStateService : IDisposable
                 {
                     ["slot"] = (int)slot.Slot, ["generation"] = slot.ModelGeneration, ["model"] = model,
                     ["position"] = Node(new[] { slot.OffsetX, slot.OffsetY, slot.OffsetZ }),
-                    ["yaw"] = slot.Yaw + slot.ModelYawOffset, ["scale"] = slot.Scale,
+                    ["yaw"] = slot.Yaw, ["scale"] = slot.Scale,
                     ["animation"] = Node(new { clipIndex = slot.AnimationClipIndex, startedAt = slot.AnimationStartedAt, speed = 1, playing = true }),
                     ["entrance"] = Node(new { eventId = slot.EntranceEventId, startedAt = slot.EntranceStartedAt, duration = entrance.DurationMs,
                         effect = entrance.Effect.ToString(), easing = entrance.Easing.ToString(),
@@ -314,7 +339,9 @@ public sealed partial class Scene3DWebStateService : IDisposable
             try
             {
                 var scenePath = sceneFile is { Length: > 0 } file
-                    ? GltfResourceManifest.GetResourcePath(Path.Combine(AppConstants.AppDataPath, "Scene3D", "Scenes"), file) : null;
+                    ? GltfResourceManifest.GetResourcePath(Path.Combine(AppConstants.AppDataPath, "Scene3D", "Scenes"), file)
+                    : Path.Combine(AppContext.BaseDirectory, "Resources", "Scene3D", "DefaultStage", "scene.glb");
+                if (!File.Exists(scenePath)) scenePath = null;
                 sceneAsset = Asset(scenePath, true);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or KeyNotFoundException)
@@ -342,7 +369,9 @@ public sealed partial class Scene3DWebStateService : IDisposable
             }
             var state = new JsonObject
             {
-                ["scene"] = sceneAsset, ["sceneUnavailable"] = sceneUnavailable, ["sceneVisible"] = visible, ["characters"] = characters,
+                ["scene"] = sceneAsset, ["sceneTransform"] = Node(new { position = new[] { sceneTransform.X, sceneTransform.Y, sceneTransform.Z },
+                    rotation = new[] { sceneTransform.Pitch, sceneTransform.Yaw, sceneTransform.Roll }, scale = sceneTransform.Scale }),
+                ["sceneUnavailable"] = sceneUnavailable, ["sceneVisible"] = visible, ["characters"] = characters,
                 ["cameraCut"] = cameraCut,
                 ["cameraFade"] = fade == null ? null : Node(new { startedAt = fade.StartedAt, duration = fade.DurationMs, easing = fade.Easing.ToString(), samples = fade.Samples }),
                 ["camera"] = Node(new { sampledAt = sampledAt, position = Point(camera.Position), lookDirection = Vector(camera.LookDirection), upDirection = Vector(camera.UpDirection), horizontalFov = camera.FieldOfView }),
@@ -359,7 +388,7 @@ public sealed partial class Scene3DWebStateService : IDisposable
             JsonObject? previewEnvironment = null; string? previewEnvironmentError = null;
             if (draftSky != null && draftLight != null && draftWeather != null)
                 (previewEnvironment, previewEnvironmentError) = ProjectDraftEnvironment(draftSky, draftLight, draftWeather,
-                    transparent, Asset, Cube);
+                    transparent, (path, model, hdr) => Asset(path, model, hdr), Cube);
             foreach (var key in _cubeFaceSizes.Keys.Where(key => !usedCubeKeys.Contains(key)).ToArray()) _cubeFaceSizes.Remove(key);
             foreach (var unused in _assetCache.Keys.Where(key => !usedKeys.Contains(key)).ToArray()) _assetCache.Remove(unused);
             return (State: state, Assets: assets, PreviewEnvironment: previewEnvironment, PreviewEnvironmentError: previewEnvironmentError, CharacterErrors: characterErrors, Warning: warnings.Count == 0 ? null : string.Join(Environment.NewLine, warnings));
@@ -391,6 +420,7 @@ public sealed partial class Scene3DWebStateService : IDisposable
         _characters.SlotModelChanged -= ModelChanged; _characters.SlotTransformsChanged -= Changed;
         _camera.TransitionChanged -= Changed;
         _content.ConfigurationReloaded -= SceneChanged;
-        _content.SceneChanged -= SceneChanged; _lighting.Changed -= Changed; _sky.Changed -= Changed; _weather.Changed -= Changed; _host.EditRequested -= Edit;
+        _content.SceneChanged -= SceneChanged; _lighting.Changed -= Changed; _sceneTransform.Changed -= Changed;
+        _sky.Changed -= Changed; _weather.Changed -= Changed; _host.EditRequested -= Edit;
     }
 }

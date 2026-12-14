@@ -9,7 +9,7 @@ namespace neo_bpsys_wpf.Services.Scene3D;
 public sealed partial class Scene3DSceneConfigurations
 {
     private static readonly string[] Files = ["character_calibration.json", "camera_shots.json", "guide_camera.json",
-        "lighting.json", "sky.json", "weather.json", "entrance.json", "character_animations.json", "editor.json"];
+        "lighting.json", "sky.json", "weather.json", "entrance.json", "character_animations.json", "editor.json", "scene_transform.json"];
     private readonly ISettingsHostService _settings;
     private readonly Dictionary<string, Action<string>> _validators = new(StringComparer.Ordinal);
     internal void RegisterValidator(string file, Action<string> validate) => _validators.Add(file, validate);

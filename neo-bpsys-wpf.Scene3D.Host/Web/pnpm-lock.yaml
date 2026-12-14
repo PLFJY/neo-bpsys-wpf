@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@yohawing/three-mmd-loader':
+        specifier: 0.8.6
+        version: 0.8.6(three@0.182.0)
       three:
         specifier: 0.182.0
         version: 0.182.0
@@ -344,6 +347,11 @@ packages:
   '@webgpu/types@0.1.74':
     resolution: {integrity: sha512-lgiI4hbuLcI9unnm2cL/tvCaQU45dp0xcLWJh5uB/9MBGvIA4F8XIk7nSiBeg+K4xWGYwgZKn80LmERI5CxoTA==}
 
+  '@yohawing/three-mmd-loader@0.8.6':
+    resolution: {integrity: sha512-F3vz/aCo9d/CxEstRQWF5l4oE6eXqtTlP436iI2L66+nkaePFZ/Hw7wZiISlUrMNaAjSUiKRsJpufEZ7+ckDNQ==}
+    peerDependencies:
+      three: '>=0.176.0 <1.0.0'
+
   esbuild@0.28.2:
     resolution: {integrity: sha512-HKVLS8dvII+xoKW9kmqxbRKrnWEXfJJr/FZhhJmiqIB0e053QNYFqOBouTMO/k5sID4MvCiUCvv8b9M4h32wIA==}
     engines: {node: '>=18'}
@@ -625,6 +633,11 @@ snapshots:
   '@types/webxr@0.5.24': {}
 
   '@webgpu/types@0.1.74': {}
+
+  '@yohawing/three-mmd-loader@0.8.6(three@0.182.0)':
+    dependencies:
+      '@types/three': 0.182.0
+      three: 0.182.0
 
   esbuild@0.28.2:
     optionalDependencies:

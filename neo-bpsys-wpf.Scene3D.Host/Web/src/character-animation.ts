@@ -4,7 +4,7 @@ import type { CharacterInstance } from './characters';
 /** Samples skeleton clips and an independent entrance transform using the authority clock. */
 export function renderCharacter(instance: CharacterInstance, now: number): void {
     const value = instance.state;
-    const root = instance.lease.root.parent!;
+    const root = instance.transformRoot;
     root.visible = !value.entrance?.eventId || value.entrance.startedAt > 0 && now >= value.entrance.startedAt;
     root.position.fromArray(value.position);
     root.rotation.y = THREE.MathUtils.degToRad(value.yaw);
@@ -18,6 +18,12 @@ export function renderCharacter(instance: CharacterInstance, now: number): void 
       if (value.entrance.effect === 'Scale') root.scale.multiplyScalar(progress);
     }
     for (const [material, original] of instance.materials) material.opacity = original.opacity;
+    const burnProgress = value.entrance?.effect === 'BurnDissolve' ? progress : 1;
+    for (const original of instance.materials.values()) if (original.burn) {
+      original.burn.progress.value = burnProgress;
+      original.burn.baseY.value = value.position[1] + (value.model?.calibration?.modelYOffset ?? 0) * value.scale;
+      original.burn.height.value = 1.7 * (value.model?.calibration?.modelScaleMultiplier ?? 1) * value.scale;
+    }
     const entrance = value.entrance;
     const entranceClip = entrance?.playAnimation && entrance.startedAt > 0 && now >= entrance.startedAt &&
       now < entrance.startedAt + entrance.duration && entrance.clipIndex >= 0

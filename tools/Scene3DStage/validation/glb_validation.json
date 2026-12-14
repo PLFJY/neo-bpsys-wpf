@@ -1,0 +1,62 @@
+{
+  "file": "E:\\_PersonalStuff\\ASG\\bpsys\\neo-bpsys-wpf\\neo-bpsys-wpf\\Resources\\Scene3D\\DefaultStage\\scene.glb",
+  "bytes": 5647560,
+  "mib": 5.386,
+  "binaryChunkBytes": 5608052,
+  "nodes": 36,
+  "meshes": 29,
+  "primitives": 32,
+  "materials": 19,
+  "textures": 44,
+  "images": 27,
+  "embeddedImageBytes": 4332909,
+  "vertices": 121490,
+  "triangles": 79569,
+  "dracoPrimitives": 32,
+  "requiredAnchorsMissing": [],
+  "externalBuffers": 0,
+  "externalImages": 0,
+  "missingPositionOrNormal": [],
+  "textureCoordinates": [
+    "TEXCOORD_0",
+    "TEXCOORD_1"
+  ],
+  "occlusionTexCoords": [
+    1
+  ],
+  "vertexColorMeshes": 32,
+  "extensionsUsed": [
+    "KHR_draco_mesh_compression",
+    "KHR_materials_emissive_strength"
+  ],
+  "cameraToTargetAlignment": 1.0,
+  "cameraForward": [
+    -0.0,
+    -0.252869,
+    0.967501
+  ],
+  "cameraTargetDirection": [
+    0.0,
+    -0.252869,
+    0.9675
+  ],
+  "bounds": [
+    [
+      -16,
+      -0.054999999701976776,
+      -18
+    ],
+    [
+      16,
+      9.279999732971191,
+      10
+    ]
+  ],
+  "size": [
+    32,
+    9.335,
+    28
+  ],
+  "budgetErrors": [],
+  "pass": true
+}

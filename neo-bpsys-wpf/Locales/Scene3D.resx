@@ -72,8 +72,11 @@
   <data name="Scene3DDefaultScene" xml:space="preserve">
     <value>默认场景</value>
   </data>
+  <data name="Scene3DDefaultModel" xml:space="preserve">
+    <value>默认模型（哀悼剧场）</value>
+  </data>
   <data name="Scene3DImportScene" xml:space="preserve">
-    <value>导入场景（GLB）</value>
+    <value>导入场景（GLB / PMX）</value>
   </data>
   <data name="Scene3DRestoreScene" xml:space="preserve">
     <value>恢复默认场景</value>
@@ -85,7 +88,7 @@
     <value>场景导入教程</value>
   </data>
   <data name="Scene3DSceneFilter" xml:space="preserve">
-    <value>GLB 场景 (*.glb)|*.glb</value>
+    <value>3D 场景 (*.glb;*.pmx)|*.glb;*.pmx</value>
   </data>
   <data name="Scene3DSimplifyPrompt" xml:space="preserve">
     <value>此场景包含 {0:N0} 个三角面、{1:N0} 个顶点、{2} 个材质部件。
@@ -235,6 +238,8 @@
   <data name="Scene3DWebOutputRatio" xml:space="preserve"><value>输出像素倍率上限（0.25–2）</value></data>
   <data name="Scene3DEntranceEffect" xml:space="preserve"><value>角色入场效果</value></data>
   <data name="Scene3DEntranceRise" xml:space="preserve"><value>上升</value></data>
+  <data name="Scene3DEntranceBurnDissolve" xml:space="preserve"><value>烧纸显现</value></data>
+  <data name="Scene3DSelectPmxResources" xml:space="preserve"><value>选择 PMX 资源目录（含纹理）</value></data>
   <data name="Scene3DEntranceFade" xml:space="preserve"><value>淡入</value></data>
   <data name="Scene3DEntranceScale" xml:space="preserve"><value>缩放</value></data>
   <data name="Scene3DEntranceDirect" xml:space="preserve"><value>直接出现</value></data>
@@ -279,6 +284,11 @@
   <data name="Scene3DDirectorShot6" xml:space="preserve"><value>环绕展示</value></data>
   <data name="Scene3DDirectorShot7" xml:space="preserve"><value>阵容展示</value></data>
   <data name="Scene3DDirectorShot8" xml:space="preserve"><value>缓慢推镜</value></data>
+  <data name="Scene3DDirectorShot9" xml:space="preserve"><value>舞台横移建立</value></data>
+  <data name="Scene3DDirectorShot10" xml:space="preserve"><value>远景缓慢推进</value></data>
+  <data name="Scene3DDirectorShot11" xml:space="preserve"><value>斜侧转正面</value></data>
+  <data name="Scene3DDirectorShot12" xml:space="preserve"><value>空间轻升降</value></data>
+  <data name="Scene3DDirectorShot13" xml:space="preserve"><value>舞台弧线巡游</value></data>
   <data name="Scene3DDirectorActionShot" xml:space="preserve"><value>镜头</value></data>
   <data name="Scene3DDirectorActionStop" xml:space="preserve"><value>停止运镜</value></data>
   <data name="Scene3DDirectorActionPauseAutomatic" xml:space="preserve"><value>暂停自动运镜</value></data>
@@ -377,6 +387,12 @@
   <data name="Scene3DCubeIncomplete" xml:space="preserve"><value>请选择完整的六面贴图。</value></data>
   <data name="Scene3DCubeConflict" xml:space="preserve"><value>HDR 背景和六面背景不能同时启用。</value></data>
   <data name="Scene3DSceneCatalog" xml:space="preserve"><value>已导入场景</value></data>
+  <data name="Scene3DSceneTransform" xml:space="preserve"><value>场景整体校准</value></data>
+  <data name="Scene3DSceneTransformHint" xml:space="preserve"><value>调整 GLB 或 PMX 场景资源的整体位置、朝向和比例；仅影响场景模型，不改变角色槽位。</value></data>
+  <data name="Scene3DSceneTransformScale" xml:space="preserve"><value>统一缩放</value></data>
+  <data name="Scene3DSceneTransformApply" xml:space="preserve"><value>应用校准</value></data>
+  <data name="Scene3DSceneTransformReset" xml:space="preserve"><value>重置校准</value></data>
+  <data name="Scene3DSceneTransformInvalid" xml:space="preserve"><value>请输入有限数值；缩放须大于 0，平移、角度或缩放超出允许范围。</value></data>
   <data name="Scene3DSelectSavedScene" xml:space="preserve"><value>切换场景</value></data>
   <data name="Scene3DUpdateScene" xml:space="preserve"><value>更新当前场景文件</value></data>
   <data name="Scene3DCatalogError" xml:space="preserve"><value>无法读取场景目录：{0}。原目录文件已保留，修复后重启。</value></data>
@@ -471,6 +487,8 @@
   <data name="Scene3DEditShotInViewport" xml:space="preserve"><value>在视口编辑镜头起点</value></data>
   <data name="Scene3DEditFrameInViewport" xml:space="preserve"><value>在视口编辑关键帧</value></data>
   <data name="Scene3DWorkbenchTitle" xml:space="preserve"><value>3D 导播工作台</value></data>
+  <data name="Scene3DWorkbenchFloat" xml:space="preserve"><value>弹出工作台窗口</value></data>
+  <data name="Scene3DWorkbenchDock" xml:space="preserve"><value>停靠回主窗口</value></data>
   <data name="Scene3DCameraModeFree" xml:space="preserve"><value>自由机位</value></data>
   <data name="Scene3DCameraModePath" xml:space="preserve"><value>路径播放</value></data>
   <data name="Scene3DCameraModeShot" xml:space="preserve"><value>镜头播放</value></data>

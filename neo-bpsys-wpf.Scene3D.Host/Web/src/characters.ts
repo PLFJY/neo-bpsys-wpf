@@ -4,9 +4,26 @@ import type { Character } from './protocol';
 import { renderCharacter } from './character-animation';
 
 export interface CharacterInstance {
-  lease: ModelLease; mixer: THREE.AnimationMixer; state: Character; animationKey: string;
-  materials: Map<THREE.Material, { opacity: number; transparent: boolean; depthWrite: boolean }>;
+  lease: ModelLease; mixer: THREE.AnimationMixer; state: Character; animationKey: string; transformRoot: THREE.Group;
+  materials: Map<THREE.Material, { opacity: number; transparent: boolean; depthWrite: boolean; burn?: { progress: { value: number }; baseY: { value: number }; height: { value: number } } }>;
 }
+const shadowSize = 64;
+const shadowPixels = new Uint8Array(shadowSize * shadowSize * 4);
+for (let y = 0; y < shadowSize; y++) for (let x = 0; x < shadowSize; x++) {
+  const radius = Math.hypot((x + 0.5) / shadowSize * 2 - 1, (y + 0.5) / shadowSize * 2 - 1);
+  const edge = THREE.MathUtils.clamp((1 - radius) / 0.78, 0, 1);
+  const alpha = Math.round(156 * edge * edge * (3 - 2 * edge));
+  const index = (y * shadowSize + x) * 4;
+  shadowPixels[index] = 255; shadowPixels[index + 1] = 255; shadowPixels[index + 2] = 255; shadowPixels[index + 3] = alpha;
+}
+const shadowTexture = new THREE.DataTexture(shadowPixels, shadowSize, shadowSize, THREE.RGBAFormat);
+shadowTexture.minFilter = THREE.LinearMipmapLinearFilter;
+shadowTexture.magFilter = THREE.LinearFilter;
+shadowTexture.generateMipmaps = true;
+shadowTexture.needsUpdate = true;
+const shadowGeometry = new THREE.PlaneGeometry(1.45, 1.05);
+const shadowMaterial = new THREE.MeshBasicMaterial({ color: 0x080b12, map: shadowTexture, transparent: true,
+  opacity: 0.58, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
 /** Manages bounded slot instances while the model pool owns shared templates. */
 export function createCharacterRenderer(scene: THREE.Scene, pool: ModelPool,
   getCharacter: (slot: number) => Character | undefined, project: (value: Character) => Character,
@@ -42,12 +59,12 @@ async function updateCharacter(value: Character): Promise<void> {
   if (!value.model) return;
   let lease: ModelLease | null = null;
   let normalizer: THREE.Group | null = null;
-  const materials = new Map<THREE.Material, { opacity: number; transparent: boolean; depthWrite: boolean }>();
+  const materials = new Map<THREE.Material, { opacity: number; transparent: boolean; depthWrite: boolean; burn?: { progress: { value: number }; baseY: { value: number }; height: { value: number } } }>();
   try {
     lease = await pool.acquire(value.model);
     if (stopped || generations.get(value.slot) !== generation) return;
     const latest = getCharacter(value.slot);
-    if (!latest) return;
+    if (!latest?.model) return;
     // Keep the existing normalized character height (1.7 scene units).
     const bounds = new THREE.Box3().setFromObject(lease.root);
     const size = bounds.getSize(new THREE.Vector3());
@@ -55,7 +72,19 @@ async function updateCharacter(value: Character): Promise<void> {
     const factor = size.y > 1e-8 ? 1.7 / size.y : 1;
     lease.root.scale.multiplyScalar(factor);
     lease.root.position.add(new THREE.Vector3(-(bounds.min.x + bounds.max.x) / 2, -bounds.min.y, -(bounds.min.z + bounds.max.z) / 2).multiplyScalar(factor));
-    normalizer.add(lease.root);
+    const calibrationRoot = new THREE.Group();
+    const calibration = latest.model.calibration ?? { modelScaleMultiplier: 1, modelYOffset: 0, modelYawOffset: 0 };
+    calibrationRoot.scale.setScalar(calibration.modelScaleMultiplier);
+    calibrationRoot.position.y = calibration.modelYOffset;
+    calibrationRoot.rotation.y = THREE.MathUtils.degToRad(calibration.modelYawOffset);
+    const shadow = new THREE.Mesh(shadowGeometry, shadowMaterial);
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.012;
+    shadow.scale.setScalar(Math.max(0.45, Math.min(1.8, calibration.modelScaleMultiplier)));
+    shadow.renderOrder = 1;
+    normalizer.add(shadow);
+    normalizer.add(calibrationRoot);
+    calibrationRoot.add(lease.root);
     scene.add(normalizer);
     // The model pool shares template materials. Each slot needs its own materials for fading.
     const copies = new Map<THREE.Material, THREE.Material>();
@@ -63,7 +92,41 @@ async function updateCharacter(value: Character): Promise<void> {
       let material = copies.get(source);
       if (!material) {
         material = source.clone(); copies.set(source, material);
-        materials.set(material, { opacity: material.opacity, transparent: material.transparent, depthWrite: material.depthWrite });
+        const original = { opacity: material.opacity, transparent: material.transparent, depthWrite: material.depthWrite,
+          burn: { progress: { value: 1 }, baseY: { value: 0 }, height: { value: 1.7 * calibration.modelScaleMultiplier } } };
+        material.onBeforeCompile = shader => {
+          shader.uniforms.uBurnProgress = original.burn!.progress;
+          shader.uniforms.uBurnBaseY = original.burn!.baseY;
+          shader.uniforms.uBurnHeight = original.burn!.height;
+          shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSceneBurnWorldPosition;');
+          shader.vertexShader = shader.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSceneBurnWorldPosition = worldPosition.xyz;');
+          shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+            varying vec3 vSceneBurnWorldPosition;
+            uniform float uBurnProgress;
+            uniform float uBurnBaseY;
+            uniform float uBurnHeight;
+            float sceneBurnHash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+            float sceneBurnNoise(vec3 p) {
+              vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+              return mix(mix(mix(sceneBurnHash(i), sceneBurnHash(i + vec3(1,0,0)), f.x), mix(sceneBurnHash(i + vec3(0,1,0)), sceneBurnHash(i + vec3(1,1,0)), f.x), f.y),
+                mix(mix(sceneBurnHash(i + vec3(0,0,1)), sceneBurnHash(i + vec3(1,0,1)), f.x), mix(sceneBurnHash(i + vec3(0,1,1)), sceneBurnHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+            }`);
+          shader.fragmentShader = shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+            float burnNoise = sceneBurnNoise(vSceneBurnWorldPosition * 3.2) * 0.70 + sceneBurnNoise(vSceneBurnWorldPosition * 12.0) * 0.30;
+            float vSceneBurnWorldY = vSceneBurnWorldPosition.y;
+            float burnEdge = uBurnBaseY - 0.10 + uBurnHeight * uBurnProgress + (burnNoise - 0.5) * 0.18;
+            if (uBurnProgress < 0.999 && vSceneBurnWorldY > burnEdge) discard;
+            float burnActive = 1.0 - step(0.999, uBurnProgress);
+            float burnEmber = (1.0 - smoothstep(0.0, 0.025, abs(vSceneBurnWorldY - burnEdge))) * burnActive;
+            float burnChar = (1.0 - smoothstep(0.025, 0.105, abs(vSceneBurnWorldY - burnEdge))) * (1.0 - burnEmber) * burnActive;`);
+          shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+            totalEmissiveRadiance += vec3(1.0, 0.23, 0.025) * burnEmber * (0.8 + 0.2 * sin(uBurnProgress * 45.0));`);
+          shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+            diffuseColor.rgb *= 1.0 - burnChar * 0.72;`);
+        };
+        material.customProgramCacheKey = () => 'scene3d-burn-dissolve-v1';
+        material.needsUpdate = true;
+        materials.set(material, original);
       }
       return material;
     };
@@ -75,7 +138,7 @@ async function updateCharacter(value: Character): Promise<void> {
     const attachedRoot = normalizer;
     lease.release = () => { attachedRoot.removeFromParent(); originalRelease(); };
     normalizer.userData.slot = value.slot;
-    characters.set(value.slot, { lease, mixer: new THREE.AnimationMixer(lease.root), state: project(latest), animationKey: '', materials });
+    characters.set(value.slot, { lease, mixer: new THREE.AnimationMixer(lease.root), state: project(latest), animationKey: '', materials, transformRoot: normalizer });
     onReady(latest, true);
     lease = null;
   } catch (error) {
@@ -100,6 +163,11 @@ function retryFailed(): void {
   failedCharacters.clear();
 }
 function render(now: number): void { for (const instance of characters.values()) renderCharacter(instance, now); }
-function dispose(): void { stopped = true; for (const slot of characters.keys()) removeCharacter(slot); modelKeys.clear(); failedCharacters.clear(); }
+function dispose(): void {
+  stopped = true;
+  for (const slot of characters.keys()) removeCharacter(slot);
+  modelKeys.clear(); failedCharacters.clear();
+  shadowGeometry.dispose(); shadowMaterial.dispose(); shadowTexture.dispose();
+}
 return { instances: characters as ReadonlyMap<number, CharacterInstance>, modelKeys: modelKeys as ReadonlyMap<number, string>, failed: failedCharacters as ReadonlySet<number>, update: updateCharacter, retainSlots, retryFailed, render, dispose };
 }

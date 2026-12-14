@@ -1,0 +1,85 @@
+{
+  "meshObjects": 29,
+  "vertices": 44102,
+  "triangles": 79569,
+  "materials": [
+    "MAT_Brass",
+    "MAT_Candle",
+    "MAT_Carpet",
+    "MAT_Clock",
+    "MAT_ContactShadow",
+    "MAT_Damask",
+    "MAT_Flame",
+    "MAT_GlassLancet",
+    "MAT_GlassRose",
+    "MAT_Iron",
+    "MAT_MarbleFloor",
+    "MAT_Medallion",
+    "MAT_Parquet",
+    "MAT_Portrait",
+    "MAT_RavenFeather",
+    "MAT_Stone",
+    "MAT_ThornVine",
+    "MAT_Velvet",
+    "MAT_Wood"
+  ],
+  "materialCount": 19,
+  "markers": [
+    "_SURVIVOR_1",
+    "_SURVIVOR_2",
+    "_SURVIVOR_3",
+    "_SURVIVOR_4",
+    "_HUNTER",
+    "_CAMERA_INITIAL",
+    "_CAMERA_TARGET"
+  ],
+  "aoBaked": true,
+  "blendFile": "tools/Scene3DStage/scene.blend",
+  "blendBytes": 7366598,
+  "glbFile": "neo-bpsys-wpf/Resources/Scene3D/DefaultStage/scene.glb",
+  "glbBytes": 5647560,
+  "glbMiB": 5.386,
+  "previews": [
+    "tools\\Scene3DStage\\previews\\preview_wide.jpg",
+    "tools\\Scene3DStage\\previews\\preview_architecture.jpg",
+    "tools\\Scene3DStage\\previews\\preview_threequarter.jpg",
+    "tools\\Scene3DStage\\previews\\preview_hunter.jpg"
+  ],
+  "cameraInitial": [
+    0.949999988079071,
+    13.300000190734863,
+    6.199999809265137
+  ],
+  "cameraTarget": [
+    0.949999988079071,
+    0.10000000149011612,
+    2.75
+  ],
+  "survivorAnchors": [
+    [
+      -3.45,
+      0.55,
+      0.505
+    ],
+    [
+      -1.15,
+      0.55,
+      0.505
+    ],
+    [
+      1.15,
+      0.55,
+      0.505
+    ],
+    [
+      3.45,
+      0.55,
+      0.505
+    ]
+  ],
+  "hunterAnchor": [
+    6.12,
+    -0.22,
+    1.06
+  ]
+}

@@ -16,6 +16,8 @@ public sealed class CharacterModelCatalog
 {
     private readonly ISharedDataService _shared;
     private readonly IReadOnlyList<CharacterEntry> _all;
+    private readonly IReadOnlyDictionary<string, ModelCalibration> _calibrations;
+    private readonly double _calibrationReferenceHeight;
     internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
@@ -31,6 +33,11 @@ public sealed class CharacterModelCatalog
             Path.Combine(AppContext.BaseDirectory, "Resources", "Scene3D", "characters_catalog.json")), JsonOptions)
             ?? throw new InvalidDataException("Empty character catalog.");
         if (document.FormatVersion != 1) throw new InvalidDataException("Unsupported character catalog.");
+        if (!double.IsFinite(document.CalibrationReferenceHeight) || document.CalibrationReferenceHeight <= 0 ||
+            document.Calibrations.Any(pair => string.IsNullOrWhiteSpace(pair.Key) || pair.Value == null ||
+                !double.IsFinite(pair.Value.ModelScaleMultiplier) || pair.Value.ModelScaleMultiplier <= 0 ||
+                !double.IsFinite(pair.Value.ModelYOffset) || !double.IsFinite(pair.Value.ModelYawOffset)))
+            throw new InvalidDataException("Invalid character model calibration.");
         foreach (var entry in document.Characters)
         {
             if (string.IsNullOrWhiteSpace(entry.CharacterId) || string.IsNullOrWhiteSpace(entry.Revision) ||
@@ -43,6 +50,8 @@ public sealed class CharacterModelCatalog
         if (document.Characters.Select(e => (e.CharacterId, e.Camp)).Distinct().Count() != document.Characters.Count)
             throw new InvalidDataException("Duplicate character identity.");
         _all = document.Characters.AsReadOnly();
+        _calibrations = new Dictionary<string, ModelCalibration>(document.Calibrations, StringComparer.Ordinal);
+        _calibrationReferenceHeight = document.CalibrationReferenceHeight;
     }
 
     /// <summary>软件管理的角色模型目录，不读取旧资源包。</summary>
@@ -68,6 +77,19 @@ public sealed class CharacterModelCatalog
     /// <returns>清单条目，或空值。</returns>
     public CharacterEntry? Find(Character? character) => character == null ? null :
         All.FirstOrDefault(e => e.CharacterId == character.ImageFileName && e.Camp == character.Camp);
+
+    /// <summary>返回按稳定角色 ID 配置的模型修正参数。</summary>
+    /// <param name="characterId">清单中的角色立绘资源 ID。</param>
+    /// <returns>角色修正参数；未配置时返回默认值。</returns>
+    public ModelCalibration CalibrationFor(string? characterId) => characterId != null && _calibrations.TryGetValue(characterId, out var value)
+        ? value with { ModelYOffset = value.ModelYOffset * 1.7 / _calibrationReferenceHeight }
+        : new ModelCalibration();
+
+    /// <summary>角色模型的基础归一化修正。</summary>
+    /// <param name="ModelScaleMultiplier">归一化后的额外比例乘数。</param>
+    /// <param name="ModelYOffset">模型局部 Y 偏移，单位为当前 1.7 高度场景单位。</param>
+    /// <param name="ModelYawOffset">模型局部 Y 轴旋转修正，单位为度。</param>
+    public sealed record ModelCalibration(double ModelScaleMultiplier = 1, double ModelYOffset = 0, double ModelYawOffset = 0);
 
     /// <summary>角色资源的下载来源与本地版本身份。</summary>
     public sealed class CharacterEntry : ObservableObject
@@ -104,6 +126,10 @@ public sealed class CharacterModelCatalog
     {
         /// <summary>清单格式版本。</summary>
         public int FormatVersion { get; set; }
+        /// <summary>校准来源参数使用的参考模型高度。</summary>
+        public double CalibrationReferenceHeight { get; set; } = 2.5;
+        /// <summary>稳定角色 ID 对应的体型修正。</summary>
+        public Dictionary<string, ModelCalibration> Calibrations { get; set; } = new(StringComparer.Ordinal);
         /// <summary>角色集合。</summary>
         public List<CharacterEntry> Characters { get; set; } = [];
     }

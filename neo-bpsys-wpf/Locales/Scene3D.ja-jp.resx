@@ -72,8 +72,11 @@
   <data name="Scene3DDefaultScene" xml:space="preserve">
     <value>デフォルトシーン</value>
   </data>
+  <data name="Scene3DDefaultModel" xml:space="preserve">
+    <value>デフォルトモデル（The Mourning Theatre）</value>
+  </data>
   <data name="Scene3DImportScene" xml:space="preserve">
-    <value>シーンをインポート（GLB）</value>
+    <value>シーンをインポート（GLB / PMX）</value>
   </data>
   <data name="Scene3DRestoreScene" xml:space="preserve">
     <value>デフォルトシーンに戻す</value>
@@ -85,7 +88,7 @@
     <value>シーンのインポートガイド</value>
   </data>
   <data name="Scene3DSceneFilter" xml:space="preserve">
-    <value>GLB シーン (*.glb)|*.glb</value>
+    <value>3D シーン (*.glb;*.pmx)|*.glb;*.pmx</value>
   </data>
   <data name="Scene3DSimplifyPrompt" xml:space="preserve">
     <value>三角形 {0:N0}、頂点 {1:N0}、マテリアル部品 {2} 個が含まれています。
@@ -235,6 +238,8 @@
   <data name="Scene3DWebOutputRatio" xml:space="preserve"><value>出力のピクセル倍率上限（0.25–2）</value></data>
   <data name="Scene3DEntranceEffect" xml:space="preserve"><value>キャラクター登場効果</value></data>
   <data name="Scene3DEntranceRise" xml:space="preserve"><value>上昇</value></data>
+  <data name="Scene3DEntranceBurnDissolve" xml:space="preserve"><value>燃える紙のように現れる</value></data>
+  <data name="Scene3DSelectPmxResources" xml:space="preserve"><value>PMX のリソースフォルダー（テクスチャを含む）を選択</value></data>
   <data name="Scene3DEntranceFade" xml:space="preserve"><value>フェードイン</value></data>
   <data name="Scene3DEntranceScale" xml:space="preserve"><value>拡大</value></data>
   <data name="Scene3DEntranceDirect" xml:space="preserve"><value>すぐに表示</value></data>
@@ -279,6 +284,11 @@
   <data name="Scene3DDirectorShot6" xml:space="preserve"><value>周回</value></data>
   <data name="Scene3DDirectorShot7" xml:space="preserve"><value>ラインナップ</value></data>
   <data name="Scene3DDirectorShot8" xml:space="preserve"><value>ゆっくりズームイン</value></data>
+  <data name="Scene3DDirectorShot9" xml:space="preserve"><value>ステージ横移動</value></data>
+  <data name="Scene3DDirectorShot10" xml:space="preserve"><value>遠景からゆっくり接近</value></data>
+  <data name="Scene3DDirectorShot11" xml:space="preserve"><value>斜めから正面へ</value></data>
+  <data name="Scene3DDirectorShot12" xml:space="preserve"><value>高さをゆるやかに見せる</value></data>
+  <data name="Scene3DDirectorShot13" xml:space="preserve"><value>ステージを弧状に巡る</value></data>
   <data name="Scene3DDirectorActionShot" xml:space="preserve"><value>カメラショット</value></data>
   <data name="Scene3DDirectorActionStop" xml:space="preserve"><value>カメラ停止</value></data>
   <data name="Scene3DDirectorActionPauseAutomatic" xml:space="preserve"><value>自動カメラを一時停止</value></data>
@@ -377,6 +387,12 @@
   <data name="Scene3DCubeIncomplete" xml:space="preserve"><value>6 面すべてを選択してください。</value></data>
   <data name="Scene3DCubeConflict" xml:space="preserve"><value>HDR 背景とキューブ背景は同時に有効にできません。</value></data>
   <data name="Scene3DSceneCatalog" xml:space="preserve"><value>読み込み済みのシーン</value></data>
+  <data name="Scene3DSceneTransform" xml:space="preserve"><value>シーン全体の調整</value></data>
+  <data name="Scene3DSceneTransformHint" xml:space="preserve"><value>GLB または PMX シーン全体の位置、向き、縮尺を調整します。キャラクタースロットには影響しません。</value></data>
+  <data name="Scene3DSceneTransformScale" xml:space="preserve"><value>一様スケール</value></data>
+  <data name="Scene3DSceneTransformApply" xml:space="preserve"><value>調整を適用</value></data>
+  <data name="Scene3DSceneTransformReset" xml:space="preserve"><value>調整をリセット</value></data>
+  <data name="Scene3DSceneTransformInvalid" xml:space="preserve"><value>有限な数値を入力してください。スケールは 0 より大きく、各値は許容範囲内である必要があります。</value></data>
   <data name="Scene3DSelectSavedScene" xml:space="preserve"><value>シーンを切り替え</value></data>
   <data name="Scene3DUpdateScene" xml:space="preserve"><value>現在のシーンを更新</value></data>
   <data name="Scene3DCatalogError" xml:space="preserve"><value>シーン一覧を読み込めません：{0}。元のファイルを修復して再起動してください。</value></data>
@@ -471,6 +487,8 @@
   <data name="Scene3DEditShotInViewport" xml:space="preserve"><value>ビューポートでショット開始姿勢を編集</value></data>
   <data name="Scene3DEditFrameInViewport" xml:space="preserve"><value>ビューポートでキーフレームを編集</value></data>
   <data name="Scene3DWorkbenchTitle" xml:space="preserve"><value>3D 配信ワークベンチ</value></data>
+  <data name="Scene3DWorkbenchFloat" xml:space="preserve"><value>ワークベンチを別ウィンドウで開く</value></data>
+  <data name="Scene3DWorkbenchDock" xml:space="preserve"><value>メインウィンドウに戻す</value></data>
   <data name="Scene3DCameraModeFree" xml:space="preserve"><value>自由カメラ</value></data>
   <data name="Scene3DCameraModePath" xml:space="preserve"><value>パス再生</value></data>
   <data name="Scene3DCameraModeShot" xml:space="preserve"><value>ショット再生</value></data>

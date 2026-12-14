@@ -40,6 +40,10 @@
     <!-- Built-in plugins (list) -->
 
     <ItemGroup>
+        <Content Include="Resources\Scene3D\DefaultStage\scene.glb" Condition="Exists('Resources\Scene3D\DefaultStage\scene.glb')">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        </Content>
         <!-- Include = 插件 csproj 路径；FolderName = 复制到 Plugins\ 下的文件夹名 -->
         <BuiltinPlugin Include="..\Built-inPlugins\neo-bpsys-wpf.TeamJsonMaker\neo-bpsys-wpf.TeamJsonMaker.csproj">
             <FolderName>top.plfjy.bpsys.TeamJsonMaker</FolderName>

@@ -4,6 +4,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { ThreeMmdLoader, disposeMmdModel } from '@yohawing/three-mmd-loader/three';
 import type { Asset } from './protocol';
 
 /** Only the explicit resource table can resolve model dependencies; never follow arbitrary model URLs. */
@@ -47,6 +48,26 @@ export class ModelPool {
   private draco = new DRACOLoader().setDecoderPath('/decoders/draco/');
   constructor(private renderer: THREE.WebGLRenderer) { }
   async acquire(asset: Asset): Promise<ModelLease> {
+    if (asset.format === 'pmx') {
+      const main = authorizedUrl(asset.url);
+      const textureMap: Record<string, string> = {};
+      for (const [relative, target] of Object.entries(asset.resources)) {
+        // MMD texture lookups use PMX-relative paths. Each destination is still
+        // an opaque, host-authorized URL, and no request can escape that table.
+        const url = authorizedUrl(target);
+        textureMap[relative] = url;
+      }
+      const loader = new ThreeMmdLoader({ textureMap });
+      const model = await loader.loadModel(main, { outline: false, materialRenderOrder: true });
+      const root = model.root;
+      let released = false;
+      return { root, clips: [], release: () => {
+        if (released) return;
+        released = true;
+        root.removeFromParent();
+        disposeMmdModel(model);
+      } };
+    }
     const key = JSON.stringify(asset);
     let entry = this.entries.get(key);
     if (!entry) {

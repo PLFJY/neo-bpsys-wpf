@@ -3,6 +3,9 @@ export type Vec3 = [number, number, number];
 export interface Asset {
   url: string;
   revision: string;
+  /** Explicit loader contract; never inferred from the opaque authorized URL. */
+  format: 'gltf' | 'pmx' | 'image';
+  calibration?: { modelScaleMultiplier: number; modelYOffset: number; modelYawOffset: number };
   /** Maps every glTF relative resource URI to an authorized host URL. */
   resources: Record<string, string>;
 }
@@ -21,7 +24,7 @@ export interface Character {
   yaw: number;
   scale: number;
   animation: { clipIndex: number; startedAt: number; speed: number; playing: boolean };
-  entrance: { eventId: string | null; startedAt: number; duration: number; effect: 'Rise' | 'Fade' | 'Scale' | 'Direct'; easing: 'Linear' | 'SineInOut' | 'CubicInOut'; clipIndex: number; playAnimation: boolean } | null;
+  entrance: { eventId: string | null; startedAt: number; duration: number; effect: 'BurnDissolve' | 'Rise' | 'Fade' | 'Scale' | 'Direct'; easing: 'Linear' | 'SineInOut' | 'CubicInOut'; clipIndex: number; playAnimation: boolean } | null;
 }
 export interface WeatherLayer {
   rain: number; snow: number; fallSpeed: number; windX: number; windZ: number; ambientMultiplier: number; fogDensity: number;
@@ -32,6 +35,7 @@ export interface State {
   sceneVisible: boolean;
   sceneUnavailable: boolean;
   scene: Asset | null;
+  sceneTransform: { position: Vec3; rotation: Vec3; scale: number };
   characters: Character[];
   camera: Camera;
   cameraCut: number;

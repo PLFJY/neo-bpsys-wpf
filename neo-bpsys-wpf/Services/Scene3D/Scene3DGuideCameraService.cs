@@ -491,7 +491,15 @@ public sealed partial class Scene3DGuideCameraService : INotifyPropertyChanged
             {
                 if (_lastDirectorStep == (e.StepIndex, e.Action)) return;
                 _lastDirectorStep = (e.StepIndex, e.Action);
-                if (Scene3DDefaultDirectorPlan.FromAction(e.Action) is { } kind) RequestDirectorEvent(kind, AutomaticPriority.Guidance, e.Action == GameAction.EndGuidance);
+                if (Scene3DDefaultDirectorPlan.FromAction(e.Action) is { } kind)
+                {
+                    // A single survivor target in a default workflow gives the camera time to frame that slot before selection.
+                    // Group steps and customized plans keep their configured event binding.
+                    if (e.Action == GameAction.PickSur && e.Index is { Count: 1 } indexes && indexes[0] is >= 0 and < 4 &&
+                        Scene3DDefaultDirectorPlan.IsDefaultPlan(_camera.DirectorPlan))
+                        kind = (DirectorEvent)((int)DirectorEvent.Survivor1Picked + indexes[0]);
+                    RequestDirectorEvent(kind, AutomaticPriority.Guidance, e.Action == GameAction.EndGuidance);
+                }
             }
             else TryActivateTriggeredShot(e.Action, allowPausedFinal: e.Action == GameAction.EndGuidance);
         });

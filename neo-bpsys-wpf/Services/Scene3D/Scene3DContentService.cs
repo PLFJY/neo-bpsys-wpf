@@ -65,21 +65,24 @@ public sealed class Scene3DContentService
         try
         {
             var path = GltfResourceManifest.GetResourcePath(Path.Combine(AppConstants.AppDataPath, "Scene3D", "Scenes"), file);
-            using var document = GltfResourceManifest.ReadDocument(path);
+            ValidateSceneFile(path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         { RestoreError = ex.Message; }
     }
-    /// <summary>导入 GLB 与相对依赖；保存成功后发布新选择。</summary>
-    /// <param name="path">用户 GLB 文件。</param>
+    /// <summary>导入 GLB 或 PMX 场景及托管资源；保存成功后发布新选择。</summary>
+    /// <param name="path">用户 GLB 或 PMX 文件。</param>
+    /// <param name="resourceDirectory">PMX 的资源目录；GLB 时忽略。</param>
     /// <returns>导入任务。</returns>
-    public async Task ImportAsync(string path)
+    public async Task ImportAsync(string path, string? resourceDirectory = null)
     {
         await _gate.WaitAsync();
         try
         {
             RegisterCurrent();
-            var managed = await Scene3DModelFiles.ImportAsync(path, "Scenes", true);
+            var managed = Path.GetExtension(path).Equals(".pmx", StringComparison.OrdinalIgnoreCase)
+                ? await Scene3DModelFiles.ImportSceneAsync(path, resourceDirectory ?? Path.GetDirectoryName(Path.GetFullPath(path))!)
+                : await Scene3DModelFiles.ImportAsync(path, "Scenes", true);
             var root = Path.Combine(AppConstants.AppDataPath, "Scene3D", "Scenes");
             var relative = Path.GetRelativePath(root, managed).Replace('\\', '/');
             var entry = new Scene3DSceneEntry(Guid.NewGuid().ToString("N"), Path.GetFileNameWithoutExtension(path), relative);
@@ -109,7 +112,7 @@ public sealed class Scene3DContentService
             RegisterCurrent();
             var entry = _catalog.SingleOrDefault(value => value.Id == id) ?? throw new InvalidOperationException("Scene does not exist.");
             var full = GltfResourceManifest.GetResourcePath(Path.Combine(AppConstants.AppDataPath, "Scene3D", "Scenes"), entry.File);
-            using (GltfResourceManifest.ReadDocument(full)) { }
+            ValidateSceneFile(full);
             SaveCatalog();
             await SaveAsync(entry.File, entry.Name, entry.Id);
         }
@@ -117,9 +120,10 @@ public sealed class Scene3DContentService
     }
 
     /// <summary>以新文件更新当前导入场景并保留其稳定 ID。</summary>
-    /// <param name="path">替换用 GLB 文件。</param>
+    /// <param name="path">替换用 GLB 或 PMX 文件。</param>
+    /// <param name="resourceDirectory">PMX 纹理资源目录；GLB 时忽略。</param>
     /// <returns>导入和保存任务。</returns>
-    public async Task UpdateCurrentAsync(string path)
+    public async Task UpdateCurrentAsync(string path, string? resourceDirectory = null)
     {
         await _gate.WaitAsync();
         try
@@ -134,7 +138,9 @@ public sealed class Scene3DContentService
                 SaveCatalog();
                 await SaveAsync(original.File, original.Name, original.Id);
             }
-            var managed = await Scene3DModelFiles.ImportAsync(path, "Scenes", true);
+            var managed = Path.GetExtension(path).Equals(".pmx", StringComparison.OrdinalIgnoreCase)
+                ? await Scene3DModelFiles.ImportSceneAsync(path, resourceDirectory ?? Path.GetDirectoryName(Path.GetFullPath(path))!)
+                : await Scene3DModelFiles.ImportAsync(path, "Scenes", true);
             var root = Path.Combine(AppConstants.AppDataPath, "Scene3D", "Scenes");
             var next = original with { File = Path.GetRelativePath(root, managed).Replace('\\', '/') };
             _catalog[index] = next;
@@ -154,6 +160,15 @@ public sealed class Scene3DContentService
     }
 
     private static string LegacyId(string file) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(file))).ToLowerInvariant()[..32];
+    private static void ValidateSceneFile(string path)
+    {
+        if (Path.GetExtension(path).Equals(".pmx", StringComparison.OrdinalIgnoreCase))
+        {
+            GltfResourceManifest.ValidateLocalFile(path);
+            return;
+        }
+        using var document = GltfResourceManifest.ReadDocument(path);
+    }
     private void RegisterCurrent()
     {
         if (_catalogError != null) throw new IOException(_catalogError);
@@ -177,7 +192,7 @@ public sealed class Scene3DContentService
             var sceneRoot = Path.Combine(AppConstants.AppDataPath, "Scene3D", "Scenes");
             foreach (var entry in store.Scenes)
             {
-                if (!Guid.TryParseExact(entry.Id, "N", out _) || Path.GetExtension(entry.File) != ".glb")
+                if (!Guid.TryParseExact(entry.Id, "N", out _) || Path.GetExtension(entry.File).ToLowerInvariant() is not (".glb" or ".pmx"))
                     throw new InvalidDataException("Invalid scene identity or file type.");
                 _ = GltfResourceManifest.GetResourcePath(sceneRoot, entry.File);
             }

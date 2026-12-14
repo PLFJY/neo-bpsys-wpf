@@ -39,6 +39,8 @@ public enum Scene3DCharacterSlot
 /// <summary>角色入场时作用于槽位根节点的效果。</summary>
 public enum Scene3DEntranceEffect
 {
+    /// <summary>带焦黑过渡和发光火星的倒放烧纸显现。</summary>
+    BurnDissolve,
     /// <summary>从下方升起。</summary>
     Rise,
     /// <summary>逐渐显现。</summary>
@@ -64,9 +66,9 @@ public enum Scene3DEntranceEasing
 public sealed record Scene3DEntranceSettings
 {
     /// <summary>入场效果。</summary>
-    public Scene3DEntranceEffect Effect { get; init; } = Scene3DEntranceEffect.Rise;
+    public Scene3DEntranceEffect Effect { get; init; } = Scene3DEntranceEffect.BurnDissolve;
     /// <summary>入场时长，单位毫秒。</summary>
-    public int DurationMs { get; init; } = 900;
+    public int DurationMs { get; init; } = 2000;
     /// <summary>入场缓动。</summary>
     public Scene3DEntranceEasing Easing { get; init; } = Scene3DEntranceEasing.Linear;
     /// <summary>是否播放所选的入场骨骼动画；不影响待机动画。</summary>
@@ -164,6 +166,9 @@ public sealed class Scene3DCharacterSlotState
 
     /// <summary>模型缩放。</summary>
     public double Scale { get; internal set; }
+
+    /// <summary>已应用角色专属比例修正后的尺度乘数。</summary>
+    internal double ModelScaleMultiplier { get; set; } = 1;
 }
 
 /// <summary>
@@ -353,6 +358,7 @@ public sealed class Scene3DCharacterService : IDisposable
     {
         var state = _slots[slot];
         state.ImportGeneration++;
+        state.ModelScaleMultiplier = entry == null ? 1 : _catalog.CalibrationFor(entry.CharacterId).ModelScaleMultiplier;
         if (entry == null)
         {
             ClearSlot(slot);
@@ -392,7 +398,7 @@ public sealed class Scene3DCharacterService : IDisposable
         state.Entry = entry;
         state.ModelPath = path;
         state.ModelName = entry.DisplayName;
-        state.ModelYawOffset = DetectFacingOffset(entry.RoleDir);
+        state.ModelYawOffset = _catalog.CalibrationFor(entry.CharacterId).ModelYawOffset;
         state.Error = "";
         BeginLoadAnimationClips(state);
         RaiseModelChanged(slot);
@@ -415,6 +421,7 @@ public sealed class Scene3DCharacterService : IDisposable
         state.AnimationStartedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         state.EntranceStartedAt = 0; state.EntranceEventId = null;
         state.Entry = null;
+        state.ModelScaleMultiplier = 1;
         state.ModelPath = managed;
         state.ModelName = Path.GetFileNameWithoutExtension(path);
         state.ModelYawOffset = 0;
@@ -433,6 +440,7 @@ public sealed class Scene3DCharacterService : IDisposable
             return;
         state.ModelGeneration++;
         state.Entry = null;
+        state.ModelScaleMultiplier = 1;
         state.ModelName = "";
         state.ModelPath = null;
         state.EntranceStartedAt = 0; state.EntranceEventId = null;
@@ -835,6 +843,7 @@ public sealed class Scene3DCharacterService : IDisposable
             state.ImportGeneration++;
             state.ModelGeneration++;
             state.Entry = null;
+            state.ModelScaleMultiplier = 1;
             state.ModelPath = null;
             state.ModelName = character.Name;
             state.ModelYawOffset = 0;
@@ -970,17 +979,6 @@ public sealed class Scene3DCharacterService : IDisposable
     /// 需要额外翻转 180° 的角色目录：这些模型导出时原生面朝 +Z，
     /// 与默认「模型面朝 -Z + 槽位 Yaw 180°」的约定相反，直接摆放会背对机位。
     /// </summary>
-    private static readonly HashSet<string> PositiveZFacingRoles = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "dns",  // 斗牛士
-        "mjyr"  // 默剧艺人
-    };
-
-    /// <summary>返回模型朝向修正角（0 或 180°）。</summary>
-    /// <param name="roleDir">角色模型目录名。</param>
-    private static double DetectFacingOffset(string roleDir) =>
-        PositiveZFacingRoles.Contains(roleDir) ? 180 : 0;
-
     private static Scene3DCharacterSlotState CreateDefault(Scene3DCharacterSlot slot)
     {
         var label = slot == Scene3DCharacterSlot.Hunter
