@@ -25,7 +25,7 @@ public sealed class Scene3DWorkbenchWindowService
 
     /// <summary>创建工作台窗口协调器。</summary>
     /// <param name="navigation">后台主窗口导航服务。</param>
-    /// <param name="services">用于获取单例工作台页面和窗口的服务容器。</param>
+    /// <param name="services">用于获取单例工作台页面和新窗口的服务容器。</param>
     public Scene3DWorkbenchWindowService(INavigationService navigation, IServiceProvider services)
     { _navigation = navigation; _services = services; }
 
@@ -45,82 +45,104 @@ public sealed class Scene3DWorkbenchWindowService
         if (IsFloating) Dock(); else Float();
     }
 
+    private bool _transferring;
+
     /// <summary>将当前工作台转移到独立可调整窗口。</summary>
-    public void Float()
+    public async void Float()
     {
-        if (_docking) return;
+        if (_transferring) return;
         if (_window is { IsVisible: true }) { _window.Activate(); return; }
-        _page ??= _services.GetRequiredService<Scene3DPage>();
-        _window ??= _services.GetRequiredService<Scene3DWorkbenchWindow>();
-        _window.LocationChanged -= OnWindowBoundsChanged;
-        _window.SizeChanged -= OnWindowBoundsChanged;
-        _window.StateChanged -= OnWindowStateChanged;
-        _window.LocationChanged += OnWindowBoundsChanged;
-        _window.SizeChanged += OnWindowBoundsChanged;
-        _window.StateChanged += OnWindowStateChanged;
-        _page.PrepareWorkbenchRehost();
-        if (!_navigation.Navigate(typeof(HomePage))) { _page.CompleteWorkbenchRehost(); return; }
-        var page = _page;
-        var window = _window;
-        _ = window.Dispatcher.BeginInvoke(new Action(() =>
+        _transferring = true;
+        try
         {
-            try
+            var page = _page ??= _services.GetRequiredService<Scene3DPage>();
+            var window = _window ??= _services.GetRequiredService<Scene3DWorkbenchWindow>();
+            window.LocationChanged -= OnWindowBoundsChanged;
+            window.SizeChanged -= OnWindowBoundsChanged;
+            window.StateChanged -= OnWindowStateChanged;
+            window.LocationChanged += OnWindowBoundsChanged;
+            window.SizeChanged += OnWindowBoundsChanged;
+            window.StateChanged += OnWindowStateChanged;
+            page.PrepareWorkbenchRehost();
+            if (!await ChangeHostAsync(page, false, () =>
             {
-                RestoreBounds(window);
-                window.HostFrame.Navigate(page);
+                // 先释放内部 WPF Frame 的 Page，避免 ModernFrame 退场动画保留旧宿主。
+                if (page.NavigationService is { } navigation) navigation.Content = null;
+                return _navigation.Navigate(typeof(HomePage));
+            }))
+            {
+                await page.CompleteWorkbenchRehostAsync();
+                return;
+            }
+            RestoreBounds(window);
+            await ChangeHostAsync(page, true, () =>
+            {
+                var accepted = window.HostFrame.Navigate(page);
                 window.Show();
                 window.Activate();
-                window.Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    page.CompleteWorkbenchRehost();
-                    StateChanged?.Invoke(this, EventArgs.Empty);
-                }), DispatcherPriority.ContextIdle);
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Scene3D workbench float failed: {ex}");
-                window.HostFrame.Navigate(new Page());
-                _navigation.Navigate(typeof(Scene3DPage));
-                page.CompleteWorkbenchRehost();
-                StateChanged?.Invoke(this, EventArgs.Empty);
-            }
-        }), DispatcherPriority.Loaded);
+                return accepted;
+            });
+            await page.CompleteWorkbenchRehostAsync();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Scene3D workbench float failed: {ex}");
+        }
+        finally
+        {
+            _transferring = false;
+            StateChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     /// <summary>将独立工作台页面放回主窗口并关闭独立窗口。</summary>
-    public void Dock()
+    public async void Dock()
     {
-        if (_window is not { } window || _page is not { } page || _docking) return;
-        _docking = true;
-        SaveBounds(window);
-        page.PrepareWorkbenchRehost();
-        window.HostFrame.Navigate(new Page());
-        _ = window.Dispatcher.BeginInvoke(new Action(() =>
+        if (_transferring || _window is not { } window || _page is not { } page) return;
+        _transferring = _docking = true;
+        try
         {
-            try
+            SaveBounds(window);
+            page.PrepareWorkbenchRehost();
+            await ChangeHostAsync(page, false, () => window.HostFrame.Navigate(new Page()));
+            if (!await ChangeHostAsync(page, true, () => _navigation.Navigate(typeof(Scene3DPage))))
             {
-                if (!_navigation.Navigate(typeof(Scene3DPage)))
-                {
-                    window.HostFrame.Navigate(page);
-                    page.CompleteWorkbenchRehost();
-                    return;
-                }
-                window.Hide();
-                window.Close();
-                _window = null;
+                await ChangeHostAsync(page, true, () => window.HostFrame.Navigate(page));
+                await page.CompleteWorkbenchRehostAsync();
+                return;
             }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Scene3D workbench dock failed: {ex}");
-                if (!window.IsVisible) window.Show();
-            }
-            finally
-            {
-                _docking = false;
-                page.CompleteWorkbenchRehost();
-                StateChanged?.Invoke(this, EventArgs.Empty);
-            }
-        }), DispatcherPriority.Loaded);
+            await page.CompleteWorkbenchRehostAsync();
+            window.Close();
+            _window = null;
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Scene3D workbench dock failed: {ex}");
+        }
+        finally
+        {
+            _docking = _transferring = false;
+            StateChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private static async Task<bool> ChangeHostAsync(Page page, bool loading, Func<bool> navigate)
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnChanged(object sender, RoutedEventArgs args) => completion.TrySetResult();
+        if (loading) page.Loaded += OnChanged; else page.Unloaded += OnChanged;
+        try
+        {
+            var needsNotification = loading || page.IsLoaded;
+            if (!navigate()) return false;
+            if (needsNotification) await completion.Task;
+            await page.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+            return true;
+        }
+        finally
+        {
+            if (loading) page.Loaded -= OnChanged; else page.Unloaded -= OnChanged;
+        }
     }
 
     private static void RestoreBounds(Window window)

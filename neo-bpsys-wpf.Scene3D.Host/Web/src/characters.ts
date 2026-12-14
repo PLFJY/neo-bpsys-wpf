@@ -65,13 +65,20 @@ async function updateCharacter(value: Character): Promise<void> {
     if (stopped || generations.get(value.slot) !== generation) return;
     const latest = getCharacter(value.slot);
     if (!latest?.model) return;
-    // Keep the existing normalized character height (1.7 scene units).
-    const bounds = new THREE.Box3().setFromObject(lease.root);
-    const size = bounds.getSize(new THREE.Vector3());
+    // Cloned bones need valid world matrices before measuring the skinned vertices.
+    lease.root.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(lease.root, true);
+    const height = bounds.max.y - bounds.min.y;
+    if (!Number.isFinite(height) || height <= 1e-8)
+      throw new Error('Character model has no measurable height');
+    const center = bounds.getCenter(new THREE.Vector3());
+    const factor = 1.7 / height;
+    // Apply the fit outside the animated hierarchy so clips keep their original transforms.
+    const modelFit = new THREE.Group();
+    modelFit.scale.setScalar(factor);
+    modelFit.position.set(-center.x * factor, -bounds.min.y * factor, -center.z * factor);
+    modelFit.add(lease.root);
     normalizer = new THREE.Group();
-    const factor = size.y > 1e-8 ? 1.7 / size.y : 1;
-    lease.root.scale.multiplyScalar(factor);
-    lease.root.position.add(new THREE.Vector3(-(bounds.min.x + bounds.max.x) / 2, -bounds.min.y, -(bounds.min.z + bounds.max.z) / 2).multiplyScalar(factor));
     const calibrationRoot = new THREE.Group();
     const calibration = latest.model.calibration ?? { modelScaleMultiplier: 1, modelYOffset: 0, modelYawOffset: 0 };
     calibrationRoot.scale.setScalar(calibration.modelScaleMultiplier);
@@ -84,7 +91,7 @@ async function updateCharacter(value: Character): Promise<void> {
     shadow.renderOrder = 1;
     normalizer.add(shadow);
     normalizer.add(calibrationRoot);
-    calibrationRoot.add(lease.root);
+    calibrationRoot.add(modelFit);
     scene.add(normalizer);
     // The model pool shares template materials. Each slot needs its own materials for fading.
     const copies = new Map<THREE.Material, THREE.Material>();
@@ -99,7 +106,15 @@ async function updateCharacter(value: Character): Promise<void> {
           shader.uniforms.uBurnBaseY = original.burn!.baseY;
           shader.uniforms.uBurnHeight = original.burn!.height;
           shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSceneBurnWorldPosition;');
-          shader.vertexShader = shader.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSceneBurnWorldPosition = worldPosition.xyz;');
+          shader.vertexShader = shader.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+            vec4 sceneBurnPosition = vec4(transformed, 1.0);
+            #ifdef USE_BATCHING
+              sceneBurnPosition = batchingMatrix * sceneBurnPosition;
+            #endif
+            #ifdef USE_INSTANCING
+              sceneBurnPosition = instanceMatrix * sceneBurnPosition;
+            #endif
+            vSceneBurnWorldPosition = (modelMatrix * sceneBurnPosition).xyz;`);
           shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
             varying vec3 vSceneBurnWorldPosition;
             uniform float uBurnProgress;
@@ -124,7 +139,7 @@ async function updateCharacter(value: Character): Promise<void> {
           shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
             diffuseColor.rgb *= 1.0 - burnChar * 0.72;`);
         };
-        material.customProgramCacheKey = () => 'scene3d-burn-dissolve-v1';
+        material.customProgramCacheKey = () => 'scene3d-burn-dissolve-v2';
         material.needsUpdate = true;
         materials.set(material, original);
       }

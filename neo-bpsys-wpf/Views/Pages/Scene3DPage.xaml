@@ -579,7 +579,7 @@
                                                 <ComboBox Margin="0,6,0,0" ItemsSource="{Binding DirectorBindings, Mode=OneWay}" SelectedItem="{Binding SelectedDirectorBinding, Mode=TwoWay}" DisplayMemberPath="Label" />
                                                 <CheckBox Margin="0,6,0,0" Content="{lex:Loc Scene3DBindingEnabled}" IsChecked="{Binding SelectedDirectorBinding.Binding.IsEnabled, Mode=TwoWay}" />
                                                 <TextBlock Margin="0,6,0,4" Text="{lex:Loc Scene3DBindingShot}" />
-                                                <ComboBox ItemsSource="{Binding CameraShots, Mode=OneWay}" SelectedValue="{Binding SelectedDirectorBinding.Binding.ShotId, Mode=TwoWay}" SelectedValuePath="Id" DisplayMemberPath="Name" />
+                                                <ComboBox ItemsSource="{Binding CameraShots, Mode=OneWay}" SelectedValue="{Binding SelectedDirectorBinding.Binding.ShotId, Mode=OneWay}" SelectedValuePath="Id" DisplayMemberPath="Name" SelectionChanged="DirectorBindingShot_SelectionChanged" />
                                                 <TextBlock Text="{Binding DirectorBindingStatus, Mode=OneWay}" TextWrapping="Wrap" />
                                                 <TextBlock Margin="0,6,0,4" Text="{lex:Loc Scene3DBindingTransition}" />
                                                 <ComboBox ItemsSource="{Binding DirectorTransitionOptions, Mode=OneWay}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding SelectedDirectorBinding.Binding.Transition, Mode=TwoWay}" />
@@ -589,7 +589,7 @@
                                                 <TextBlock Margin="0,6,0,4" Text="{lex:Loc Scene3DBindingEnd}" />
                                                 <ComboBox ItemsSource="{Binding DirectorEndOptions, Mode=OneWay}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding SelectedDirectorBinding.Binding.EndBehavior, Mode=TwoWay}" />
                                                 <TextBlock Margin="0,6,0,4" Text="{lex:Loc Scene3DBindingReturnShot}" />
-                                                <ComboBox ItemsSource="{Binding CameraShots, Mode=OneWay}" SelectedValuePath="Id" DisplayMemberPath="Name" SelectedValue="{Binding SelectedDirectorBinding.Binding.ReturnShotId, Mode=TwoWay}" />
+                                                <ComboBox ItemsSource="{Binding CameraShots, Mode=OneWay}" SelectedValuePath="Id" DisplayMemberPath="Name" SelectedValue="{Binding SelectedDirectorBinding.Binding.ReturnShotId, Mode=OneWay}" SelectionChanged="DirectorBindingReturnShot_SelectionChanged" />
                                                 <TextBlock Margin="0,6,0,4" Text="{lex:Loc Scene3DBindingHoldDuration}" />
                                                 <TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding SelectedDirectorBinding.Binding.HoldDurationMs, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
                                                 <TextBlock Margin="0,6,0,4" Text="{lex:Loc Scene3DManualRecovery}" />

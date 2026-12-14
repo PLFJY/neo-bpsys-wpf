@@ -73,7 +73,12 @@ public partial class Scene3DPage : Page
     }
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        if (_initialized) { _rehostPending = false; HookPageHost(); return; }
+        if (_initialized)
+        {
+            HookPageHost();
+            await StartWebAsync();
+            return;
+        }
         _vm = DataContext as Scene3DPageViewModel;
         RefreshEntranceControls();
         RefreshSkyOptions();
@@ -102,7 +107,7 @@ public partial class Scene3DPage : Page
     }
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        if (_rehostPending) { _rehostPending = false; return; }
+        if (_rehostPending) return;
         _initialized = false;
         _generation++;
         if (_vm?.SceneContent is { } content) { content.SceneChanged -= OnSceneCatalogChanged; content.ConfigurationReloaded -= OnSceneCatalogChanged; }
@@ -120,8 +125,22 @@ public partial class Scene3DPage : Page
         _webView?.Dispose(); _webView = null; WebViewportHost.Children.Clear();
     }
 
-    internal void PrepareWorkbenchRehost() => _rehostPending = true;
-    internal void CompleteWorkbenchRehost() => _rehostPending = false;
+    internal void PrepareWorkbenchRehost()
+    {
+        _rehostPending = true;
+        _generation++;
+        _webView?.Dispose();
+        _webView = null;
+        WebViewportHost.Children.Clear();
+    }
+    internal async Task CompleteWorkbenchRehostAsync()
+    {
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+        if (!IsLoaded) return;
+        _rehostPending = false;
+        HookPageHost();
+        await NavigatePreviewAsync();
+    }
     private void ToggleWorkbenchWindow_Click(object sender, RoutedEventArgs e) => _workbenchWindow.Toggle();
     private void OnWorkbenchWindowStateChanged(object? sender, EventArgs e) => RefreshWorkbenchWindowButton();
     private void RefreshWorkbenchWindowButton()
@@ -143,6 +162,16 @@ public partial class Scene3DPage : Page
         else { _generation++; _webView?.Dispose(); _webView = null; WebViewportHost.Children.Clear(); await _host.StopAsync(); ShowStatus(SceneText("Scene3DWebDisabled")); }
     }
     private void BeginSceneDraft_Click(object sender, RoutedEventArgs e) { SceneDraftError.Text = ""; _webState.BeginDraft(); WorkbenchTabs.SelectedIndex = 2; }
+    private void DirectorBindingShot_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (e.AddedItems.Count == 1 && e.AddedItems[0] is CameraShot shot)
+            _vm?.SelectDirectorBindingShot(shot.Id, false);
+    }
+    private void DirectorBindingReturnShot_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (e.AddedItems.Count == 1 && e.AddedItems[0] is CameraShot shot)
+            _vm?.SelectDirectorBindingShot(shot.Id, true);
+    }
     private async void ApplySceneDraft_Click(object sender, RoutedEventArgs e)
     {
         var view = _webView;
@@ -416,6 +445,8 @@ public partial class Scene3DPage : Page
         if (!IsLoaded || _host.PreviewUrl is not { } url) return;
         if (_webView != null) return;
         var view = new WebView2CompositionControl();
+        // WebView2 已转发鼠标输入；阻止外层 Frame/ScrollViewer 再处理同一次按下并夺走焦点。
+        view.AddHandler(Mouse.MouseDownEvent, new MouseButtonEventHandler((_, e) => e.Handled = true), true);
         _webView = view; WebViewportHost.Children.Add(view);
         try
         {

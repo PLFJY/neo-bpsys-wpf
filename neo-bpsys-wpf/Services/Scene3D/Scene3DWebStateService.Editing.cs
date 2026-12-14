@@ -258,7 +258,8 @@ public sealed partial class Scene3DWebStateService
     {
         if (IsEditing || command["revision"]?.GetValue<string>() is not { Length: >= 16 and <= 128 } revision ||
             command["anchors"] is not JsonObject anchors) return;
-        var sceneId = _content.CurrentSceneId ?? "default";
+        var currentSceneId = _content.CurrentSceneId;
+        var sceneId = currentSceneId ?? "default";
         var key = sceneId + "|" + revision;
         if (_appliedSceneAnchorRevisions.Contains(key)) return;
         var shouldRefreshDefaultShots = HasUnmodifiedBuiltInDirector(_characters.Slots);
@@ -318,7 +319,7 @@ public sealed partial class Scene3DWebStateService
             });
         }
 
-        if (!_content.HasConfiguration("character_calibration.json"))
+        if (!File.Exists(_content.Configurations.PathFor("character_calibration.json")))
         {
             var slots = new[] { "_SURVIVOR_1", "_SURVIVOR_2", "_SURVIVOR_3", "_SURVIVOR_4", "_HUNTER" };
             for (var index = 0; index < slots.Length; index++)
@@ -326,11 +327,14 @@ public sealed partial class Scene3DWebStateService
                 if (anchors[slots[index]] is not JsonObject anchor || ReadVector(anchor, "position") is not { Length: 3 } rawPosition ||
                     rawPosition.Any(value => Math.Abs(value) > 100000) ||
                     !ReadQuaternion(anchor, out var x, out var y, out var z, out var w)) continue;
+                var slot = (Scene3DCharacterSlot)index;
+                if (currentSceneId == null && slot != Scene3DCharacterSlot.Hunter)
+                    rawPosition[1] = Scene3DCharacterService.DefaultSurvivorY;
                 var position = TransformPosition(rawPosition);
                 var forward = ApplyRotation(Rotate(new Vector3D(0, 0, -1), x, y, z, w));
                 var yaw = Math.Atan2(-forward.X, -forward.Z) * 180 / Math.PI;
-                _characters.SetTransform((Scene3DCharacterSlot)index, position[0], position[1], position[2], yaw,
-                    _characters.GetSlot((Scene3DCharacterSlot)index).Scale);
+                _characters.SetTransform(slot, position[0], position[1], position[2], yaw,
+                    _characters.GetSlot(slot).Scale);
             }
         }
         if (shouldRefreshDefaultShots && _camera.DirectorPlan is { } defaultPlan)

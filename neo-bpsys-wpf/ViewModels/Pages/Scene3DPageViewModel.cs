@@ -452,8 +452,10 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
         if (_webState?.IsEditing == true)
         {
             var slot = _selectedSlot.Slot;
-            _webState.SetDraft(slot, new Scene3DWebStateService.DraftTransform(slot == Scene3DCharacterSlot.Hunter ? 6 : -3 + (int)slot * 2,
-                0, 0, 0, slot == Scene3DCharacterSlot.Hunter ? 1.35 : 1));
+            if (_characters == null) return;
+            var defaults = _characters.CreateDefault(slot);
+            _webState.SetDraft(slot, new Scene3DWebStateService.DraftTransform(defaults.OffsetX,
+                defaults.OffsetY, defaults.OffsetZ, defaults.Yaw, defaults.Scale));
         }
         else _selectedSlot.ResetTransform();
         RaiseTransformProperties();
@@ -506,14 +508,15 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
     /// <param name="property">X、Y、Z、Yaw 或 Scale。</param>
     public void ResetCharacterProperty(string property)
     {
-        if (_selectedSlot == null) return;
+        if (_selectedSlot == null || _characters == null) return;
+        var defaults = _characters.CreateDefault(_selectedSlot.Slot);
         switch (property)
         {
-            case "X": ApplySlotTransform(x: _selectedSlot.Slot == Scene3DCharacterSlot.Hunter ? 6 : -3 + (int)_selectedSlot.Slot * 2); break;
-            case "Y": ApplySlotTransform(y: 0); break;
-            case "Z": ApplySlotTransform(z: 0); break;
-            case "Yaw": ApplySlotTransform(yaw: 0); break;
-            case "Scale": ApplySlotTransform(scale: _selectedSlot.Slot == Scene3DCharacterSlot.Hunter ? 1.35 : 1); break;
+            case "X": ApplySlotTransform(x: defaults.OffsetX); break;
+            case "Y": ApplySlotTransform(y: defaults.OffsetY); break;
+            case "Z": ApplySlotTransform(z: defaults.OffsetZ); break;
+            case "Yaw": ApplySlotTransform(yaw: defaults.Yaw); break;
+            case "Scale": ApplySlotTransform(scale: defaults.Scale); break;
         }
     }
 
@@ -1063,6 +1066,7 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
                              ?? CameraShots.FirstOrDefault();
         if (frameId != null) SelectedShotKeyframe = ShotKeyframes.FirstOrDefault(frame => frame.Id == frameId) ?? ShotKeyframes.FirstOrDefault();
         if (effectId != null) SelectedShotEffect = ShotEffects.FirstOrDefault(effect => effect.Id == effectId) ?? ShotEffects.FirstOrDefault();
+        OnPropertyChanged(nameof(SelectedDirectorBinding));
         OnPropertyChanged(nameof(DirectorBindingStatus));
     }
 

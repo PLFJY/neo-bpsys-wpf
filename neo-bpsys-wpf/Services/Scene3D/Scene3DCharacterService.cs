@@ -975,17 +975,21 @@ public sealed class Scene3DCharacterService : IDisposable
         RunOnUi(() => BpCharacterPicked?.Invoke(this, slot));
     }
 
-    /// <summary>
-    /// 需要额外翻转 180° 的角色目录：这些模型导出时原生面朝 +Z，
-    /// 与默认「模型面朝 -Z + 槽位 Yaw 180°」的约定相反，直接摆放会背对机位。
-    /// </summary>
-    private static Scene3DCharacterSlotState CreateDefault(Scene3DCharacterSlot slot)
+    /// <summary>求生者槽位的默认脚底高度。</summary>
+    internal const double DefaultSurvivorY = 0.5;
+
+    /// <summary>按当前场景创建角色的默认站位。</summary>
+    internal Scene3DCharacterSlotState CreateDefault(Scene3DCharacterSlot slot)
     {
         var label = slot == Scene3DCharacterSlot.Hunter
             ? I18nHelper.GetLocalizedString(AppI18nDictionaries.Scene3D, "Scene3DHunterSlot")
             : string.Format(I18nHelper.GetLocalizedString(AppI18nDictionaries.Scene3D, "Scene3DSurvivorSlot"), (int)slot + 1);
+        if (string.IsNullOrEmpty(_settings.Settings.Scene3DSceneFile))
+            return slot == Scene3DCharacterSlot.Hunter
+                ? new(slot, label, 6.12, 1.06, 0.22, 12, 1.35)
+                : new(slot, label, -3.45 + (int)slot * 2.3, DefaultSurvivorY, -0.55, 0, 1);
         return new(slot, label, slot == Scene3DCharacterSlot.Hunter ? 6 : -3 + (int)slot * 2,
-            0, 0, 0, slot == Scene3DCharacterSlot.Hunter ? 1.35 : 1);
+            slot == Scene3DCharacterSlot.Hunter ? 0 : DefaultSurvivorY, 0, 0, slot == Scene3DCharacterSlot.Hunter ? 1.35 : 1);
     }
 
     private void RaiseModelChanged(Scene3DCharacterSlot slot) =>

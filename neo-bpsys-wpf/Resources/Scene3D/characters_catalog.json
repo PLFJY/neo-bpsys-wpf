@@ -2,42 +2,10 @@
   "formatVersion": 1,
   "calibrationReferenceHeight": 2.5,
   "calibrations": {
-    "小女孩.png": { "modelScaleMultiplier": 0.73 },
-    "弓箭手.png": { "modelScaleMultiplier": 1.46 },
-    "记者.png": { "modelScaleMultiplier": 1.54 },
-    "野人.png": { "modelScaleMultiplier": 1.1 },
-    "哭泣小丑.png": { "modelScaleMultiplier": 0.85 },
-    "骑士.png": { "modelScaleMultiplier": 0.85 },
-    "守夜人.png": { "modelScaleMultiplier": 2.42 },
-    "使徒.png": { "modelScaleMultiplier": 1.17 },
-    "博士.png": { "modelScaleMultiplier": 1.58 },
-    "喧嚣.png": { "modelScaleMultiplier": 1.17, "modelYOffset": 0.5 },
-    "噩梦.png": { "modelScaleMultiplier": 1.38 },
-    "女王蜂.png": { "modelScaleMultiplier": 1.26, "modelYOffset": 0.1 },
-    "牙医.png": { "modelScaleMultiplier": 1.35 },
-    "斗牛士.png": { "modelScaleMultiplier": 1.35, "modelYawOffset": 180 },
-    "默剧艺人.png": { "modelScaleMultiplier": 0.95, "modelYawOffset": 180 },
-    "孽蜥.png": { "modelScaleMultiplier": 1.24 },
-    "宿伞之魂.png": { "modelScaleMultiplier": 1.2 },
-    "小提琴家.png": { "modelScaleMultiplier": 1.18 },
-    "愚人金.png": { "modelScaleMultiplier": 1.38 },
-    "摄影师.png": { "modelScaleMultiplier": 1.05 },
-    "时空之影.png": { "modelScaleMultiplier": 1.2 },
-    "杰克.png": { "modelScaleMultiplier": 1.44 },
-    "梦之女巫.png": { "modelScaleMultiplier": 1.17 },
-    "歌剧演员.png": { "modelScaleMultiplier": 1.26 },
-    "渔女.png": { "modelScaleMultiplier": 1.17 },
-    "爱哭鬼.png": { "modelScaleMultiplier": 0.8 },
-    "疯眼.png": { "modelScaleMultiplier": 1.17 },
-    "破轮.png": { "modelScaleMultiplier": 1.06 },
-    "红夫人.png": { "modelScaleMultiplier": 1.07 },
-    "红蝶.png": { "modelScaleMultiplier": 1.09 },
-    "蜡像师.png": { "modelScaleMultiplier": 1.1 },
-    "记录员.png": { "modelScaleMultiplier": 1.1 },
-    "跛脚羊.png": { "modelScaleMultiplier": 1.28 },
-    "隐士.png": { "modelScaleMultiplier": 1.3 },
-    "鹿头.png": { "modelScaleMultiplier": 1.3 },
-    "黄衣之主.png": { "modelScaleMultiplier": 1.35 }
+    "喧嚣.png": { "modelYOffset": 0.5 },
+    "女王蜂.png": { "modelYOffset": 0.1 },
+    "斗牛士.png": { "modelYawOffset": 180 },
+    "默剧艺人.png": { "modelYawOffset": 180 }
   },
   "characters": [
     {
@@ -548,6 +516,18 @@
       "characterId": "幻灯师.png",
       "camp": "Sur",
       "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/huandengshi/hds_idle.gltf",
+      "revision": "1"
+    },
+    {
+      "characterId": "斗牛士.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/dns/dns1.gltf",
+      "revision": "1"
+    },
+    {
+      "characterId": "默剧艺人.png",
+      "camp": "Sur",
+      "modelUrl": "https://id5.res.netease.com/pc/gw/20220408094220/data/role/mjyr/mjyr1.gltf",
       "revision": "1"
     }
   ]

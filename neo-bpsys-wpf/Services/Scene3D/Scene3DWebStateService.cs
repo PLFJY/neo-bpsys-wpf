@@ -277,7 +277,12 @@ public sealed partial class Scene3DWebStateService : IDisposable
                         return (stamp.Length, stamp.LastWriteTimeUtc.Ticks);
                     });
                     var asset = new JsonObject { ["url"] = "/scene-assets/" + token, ["revision"] = token, ["format"] = format, ["resources"] = resources };
-                    if (calibration != null) asset["calibration"] = Node(calibration);
+                    if (calibration != null) asset["calibration"] = Node(new
+                    {
+                        modelScaleMultiplier = calibration.ModelScaleMultiplier,
+                        modelYOffset = calibration.ModelYOffset,
+                        modelYawOffset = calibration.ModelYawOffset
+                    });
                     cached = (asset, files, stamps);
                     _assetCache[key] = cached;
                 }

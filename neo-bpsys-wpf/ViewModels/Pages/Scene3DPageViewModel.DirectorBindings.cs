@@ -102,4 +102,15 @@ public partial class Scene3DPageViewModel
     /// <summary>保存独立编辑的事件方案。</summary>
     /// <returns>保存成功时返回 true。</returns>
     public bool SaveDirectorBindings() => _webState?.IsEditing != true && _directorPlanEditor != null && _camera?.SaveDirectorPlan(_directorPlanEditor) == true;
+
+    /// <summary>将有效的镜头选择写入当前事件绑定；列表刷新造成的空选中不清除已有引用。</summary>
+    /// <param name="shotId">已列出的镜头稳定 ID。</param>
+    /// <param name="returnShot">是否更新结束后返回镜头。</param>
+    public void SelectDirectorBindingShot(string shotId, bool returnShot)
+    {
+        if (SelectedDirectorBinding is not { } item || !CameraShots.Any(shot => shot.Id == shotId)) return;
+        if (returnShot) item.Binding.ReturnShotId = shotId;
+        else item.Binding.ShotId = shotId;
+        OnPropertyChanged(nameof(DirectorBindingStatus));
+    }
 }
