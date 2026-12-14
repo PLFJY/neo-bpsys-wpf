@@ -26,9 +26,9 @@
                     <TextBlock Margin="0,5,0,0" Text="{lex:Loc Scene3DDirectorColumns}" />
                     <ComboBox x:Name="ColumnsBox" SelectionChanged="ColumnsChanged"><ComboBoxItem Content="2" /><ComboBoxItem Content="3" /><ComboBoxItem Content="4" /><ComboBoxItem Content="5" /></ComboBox>
                     <WrapPanel Margin="0,5,0,0">
-                        <ui:Button Margin="0,0,4,4" Content="{lex:Loc Scene3DDirectorNewLayout}" Icon="{ui:SymbolIcon Symbol=Add24}" Click="NewLayout_Click" />
-                        <ui:Button Margin="0,0,4,4" Content="{lex:Loc Scene3DDirectorCopyLayout}" Icon="{ui:SymbolIcon Symbol=Copy24}" Click="CopyLayout_Click" />
-                        <ui:Button Margin="0,0,4,4" Content="{lex:Loc Scene3DDirectorDeleteLayout}" Icon="{ui:SymbolIcon Symbol=Delete24}" Click="DeleteLayout_Click" />
+                        <ui:Button Margin="0,0,8,8" Content="{lex:Loc Scene3DDirectorNewLayout}" Icon="{ui:SymbolIcon Symbol=Add24}" Click="NewLayout_Click" />
+                        <ui:Button Margin="0,0,8,8" Content="{lex:Loc Scene3DDirectorCopyLayout}" Icon="{ui:SymbolIcon Symbol=Copy24}" Click="CopyLayout_Click" />
+                        <ui:Button Margin="0,0,8,8" Content="{lex:Loc Scene3DDirectorDeleteLayout}" Icon="{ui:SymbolIcon Symbol=Delete24}" Click="DeleteLayout_Click" />
                     </WrapPanel>
                     <Separator Margin="0,5" />
                     <TextBlock Text="{lex:Loc Scene3DDirectorButtonName}" /><TextBox x:Name="ButtonNameBox" />
@@ -44,8 +44,8 @@
                     <TextBlock Margin="0,5,0,0" Text="{lex:Loc Scene3DDirectorColor}" />
                     <ComboBox x:Name="ColorBox" DisplayMemberPath="Label" SelectedValuePath="Value" />
                     <WrapPanel Margin="0,5,0,0">
-                        <ui:Button Margin="0,0,4,4" Content="{lex:Loc Scene3DDirectorCopyButton}" Icon="{ui:SymbolIcon Symbol=Copy24}" Click="CopyButton_Click" />
-                        <ui:Button Margin="0,0,4,4" Content="{lex:Loc Scene3DDirectorDeleteButton}" Icon="{ui:SymbolIcon Symbol=Delete24}" Click="DeleteButton_Click" />
+                        <ui:Button Margin="0,0,8,8" Content="{lex:Loc Scene3DDirectorCopyButton}" Icon="{ui:SymbolIcon Symbol=Copy24}" Click="CopyButton_Click" />
+                        <ui:Button Margin="0,0,8,8" Content="{lex:Loc Scene3DDirectorDeleteButton}" Icon="{ui:SymbolIcon Symbol=Delete24}" Click="DeleteButton_Click" />
                     </WrapPanel>
                 </StackPanel>
             </StackPanel>
@@ -53,11 +53,11 @@
         <Grid Grid.Row="3" Margin="8,4,8,8">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <WrapPanel>
-                <ui:Button x:Name="StopButton" Margin="0,0,4,4" Content="{lex:Loc Scene3DDirectorStop}" Icon="{ui:SymbolIcon Symbol=Stop24}" Click="Stop_Click" />
-                <ui:Button x:Name="ResumeButton" Margin="0,0,4,4" Content="{lex:Loc Scene3DResumeAutomatic}" Icon="{ui:SymbolIcon Symbol=Play24}" Click="Resume_Click" />
-                <ui:Button x:Name="SaveButton" Margin="0,0,4,4" Visibility="Collapsed" Content="{lex:Loc Scene3DDirectorSave}" Icon="{ui:SymbolIcon Symbol=Save24}" Click="Save_Click" />
-                <ui:Button x:Name="CancelButton" Margin="0,0,4,4" Visibility="Collapsed" Content="{lex:Loc Scene3DDirectorCancel}" Icon="{ui:SymbolIcon Symbol=Dismiss24}" Click="Cancel_Click" />
-                <ui:Button x:Name="ResetButton" Margin="0,0,4,4" Visibility="Collapsed" Content="{lex:Loc Scene3DDirectorReset}" Icon="{ui:SymbolIcon Symbol=ArrowReset24}" Click="Reset_Click" />
+                <ui:Button x:Name="StopButton" Margin="0,0,8,8" Content="{lex:Loc Scene3DDirectorStop}" Icon="{ui:SymbolIcon Symbol=Stop24}" Click="Stop_Click" />
+                <ui:Button x:Name="ResumeButton" Margin="0,0,8,8" Content="{lex:Loc Scene3DResumeAutomatic}" Icon="{ui:SymbolIcon Symbol=Play24}" Click="Resume_Click" />
+                <ui:Button x:Name="SaveButton" Margin="0,0,8,8" Visibility="Collapsed" Content="{lex:Loc Scene3DDirectorSave}" Icon="{ui:SymbolIcon Symbol=Save24}" Click="Save_Click" />
+                <ui:Button x:Name="CancelButton" Margin="0,0,8,8" Visibility="Collapsed" Content="{lex:Loc Scene3DDirectorCancel}" Icon="{ui:SymbolIcon Symbol=Dismiss24}" Click="Cancel_Click" />
+                <ui:Button x:Name="ResetButton" Margin="0,0,8,8" Visibility="Collapsed" Content="{lex:Loc Scene3DDirectorReset}" Icon="{ui:SymbolIcon Symbol=ArrowReset24}" Click="Reset_Click" />
             </WrapPanel>
             <ui:Button x:Name="EditButton" Grid.Column="1" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="0,0,4,4" Content="{lex:Loc Scene3DDirectorEdit}" Icon="{ui:SymbolIcon Symbol=Edit24}" Click="Edit_Click" />
         </Grid>

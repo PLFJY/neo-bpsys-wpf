@@ -77,19 +77,19 @@
                 <TextBlock VerticalAlignment="Center" Margin="0,0,12,0" FontWeight="SemiBold" MaxWidth="200" TextTrimming="CharacterEllipsis" Text="{Binding CurrentSceneName, Mode=OneWay}" />
                 <TextBlock VerticalAlignment="Center" Margin="0,0,6,0" Text="{Binding WorkbenchModeLabel, Mode=OneWay}" />
                 <WrapPanel Margin="6,0,0,0" lex:ResxLocalizationProvider.DefaultDictionary="neo_bpsys_wpf.Locales.Scene3D">
-                    <ui:Button x:Name="BeginSceneDraftButton" IsEnabled="{Binding IsScene3DEnabled, Mode=OneWay}" Content="{lex:Loc Scene3DBeginSceneDraft}" Icon="{ui:SymbolIcon Symbol=Edit24}" Click="BeginSceneDraft_Click" Margin="0,0,0,6" />
-                    <ui:Button x:Name="ApplySceneDraftButton" Margin="0,0,6,6" Content="{lex:Loc Scene3DApplySceneDraft}" Icon="{ui:SymbolIcon Symbol=Checkmark24}" Click="ApplySceneDraft_Click" Visibility="Collapsed" />
-                    <ui:Button x:Name="CancelSceneDraftButton" Content="{lex:Loc Scene3DCancelSceneDraft}" Icon="{ui:SymbolIcon Symbol=Dismiss24}" Click="CancelSceneDraft_Click" Visibility="Collapsed" Margin="0,0,0,6" />
+                    <ui:Button x:Name="BeginSceneDraftButton" IsEnabled="{Binding IsScene3DEnabled, Mode=OneWay}" Content="{lex:Loc Scene3DBeginSceneDraft}" Icon="{ui:SymbolIcon Symbol=Edit24}" Click="BeginSceneDraft_Click" Margin="0,0,8,8" />
+                    <ui:Button x:Name="ApplySceneDraftButton" Margin="0,0,8,8" Content="{lex:Loc Scene3DApplySceneDraft}" Icon="{ui:SymbolIcon Symbol=Checkmark24}" Click="ApplySceneDraft_Click" Visibility="Collapsed" />
+                    <ui:Button x:Name="CancelSceneDraftButton" Content="{lex:Loc Scene3DCancelSceneDraft}" Icon="{ui:SymbolIcon Symbol=Dismiss24}" Click="CancelSceneDraft_Click" Visibility="Collapsed" Margin="0,0,8,8" />
                 </WrapPanel>
-                <ui:Button Margin="6,0,0,6" Content="{lex:Loc neo-bpsys-wpf:neo_bpsys_wpf.Locales.Scene3D:Scene3DDirectorOpen}"
+                <ui:Button Margin="0,0,8,8" Content="{lex:Loc neo-bpsys-wpf:neo_bpsys_wpf.Locales.Scene3D:Scene3DDirectorOpen}"
                     Icon="{ui:SymbolIcon Symbol=Camera24}" Click="OpenDirectorConsole_Click" />
                 <ui:Button
                     x:Name="OutputWindowButton" IsEnabled="False"
-                    Margin="6,0,0,6"
+                    Margin="0,0,8,8"
                     lex:ResxLocalizationProvider.DefaultDictionary="neo_bpsys_wpf.Locales.Scene3D" Content="{lex:Loc Scene3DWebOpen}"
                     Icon="{ui:SymbolIcon Symbol=Video24}"
                     Click="ToggleOutputWindow_Click" />
-                <ui:Button x:Name="CopyOutputButton" IsEnabled="False" Margin="6,0,0,6" lex:ResxLocalizationProvider.DefaultDictionary="neo_bpsys_wpf.Locales.Scene3D" Content="{lex:Loc Scene3DWebCopy}" Icon="{ui:SymbolIcon Symbol=Copy24}" Click="CopyOutput_Click" />
+                <ui:Button x:Name="CopyOutputButton" IsEnabled="False" Margin="0,0,8,8" lex:ResxLocalizationProvider.DefaultDictionary="neo_bpsys_wpf.Locales.Scene3D" Content="{lex:Loc Scene3DWebCopy}" Icon="{ui:SymbolIcon Symbol=Copy24}" Click="CopyOutput_Click" />
                 <TextBlock x:Name="OutputStatusText" Margin="12,0,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxWidth="190" VerticalAlignment="Center" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}, Mode=OneWay}" />
             </WrapPanel>
             <TextBlock x:Name="SceneDraftError" Margin="0,4,0,0" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" />
@@ -108,15 +108,15 @@
                         <TextBlock x:Name="WebStatusText" TextWrapping="Wrap" />
                         <ProgressBar x:Name="RuntimeProgress" Margin="0,10" Height="5" Maximum="100" Visibility="Collapsed" />
                         <WrapPanel Margin="0,10,0,0">
-                            <ui:Button Content="{lex:Loc Scene3DWebRetry}" Icon="{ui:SymbolIcon Symbol=ArrowClockwise24}" Click="RetryWeb_Click" Margin="0,0,0,6" />
-                            <ui:Button x:Name="InstallRuntimeButton" Margin="6,0,6,6" Content="{lex:Loc Scene3DWebInstallRuntime}" Icon="{ui:SymbolIcon Symbol=ArrowDownload24}" Click="InstallRuntime_Click" />
-                            <ui:Button Content="{lex:Loc Scene3DWebRuntimePage}" Icon="{ui:SymbolIcon Symbol=Open24}" Click="RuntimePage_Click" Margin="0,0,0,6" />
-                            <ui:Button Margin="6,0,6,6" Content="WebView2 Runtime" Icon="{ui:SymbolIcon Symbol=Open24}" Click="WebViewRuntimePage_Click" />
+                            <ui:Button Content="{lex:Loc Scene3DWebRetry}" Icon="{ui:SymbolIcon Symbol=ArrowClockwise24}" Click="RetryWeb_Click" Margin="0,0,8,8" />
+                            <ui:Button x:Name="InstallRuntimeButton" Margin="0,0,8,8" Content="{lex:Loc Scene3DWebInstallRuntime}" Icon="{ui:SymbolIcon Symbol=ArrowDownload24}" Click="InstallRuntime_Click" />
+                            <ui:Button Content="{lex:Loc Scene3DWebRuntimePage}" Icon="{ui:SymbolIcon Symbol=Open24}" Click="RuntimePage_Click" Margin="0,0,8,8" />
+                            <ui:Button Margin="0,0,8,8" Content="WebView2 Runtime" Icon="{ui:SymbolIcon Symbol=Open24}" Click="WebViewRuntimePage_Click" />
                         </WrapPanel>
                         <WrapPanel Margin="0,8,0,0">
-                            <ui:Button Content="{lex:Loc Scene3DWebPause}" Click="PauseRuntime_Click" Margin="0,0,0,6" />
-                            <ui:Button Margin="6,0,6,6" Content="{lex:Loc Scene3DWebResume}" Click="ResumeRuntime_Click" />
-                            <ui:Button Content="{lex:Loc Scene3DCancelDownload}" Click="CancelRuntime_Click" Margin="0,0,0,6" />
+                            <ui:Button Content="{lex:Loc Scene3DWebPause}" Click="PauseRuntime_Click" Margin="0,0,8,8" />
+                            <ui:Button Margin="0,0,8,8" Content="{lex:Loc Scene3DWebResume}" Click="ResumeRuntime_Click" />
+                            <ui:Button Content="{lex:Loc Scene3DCancelDownload}" Click="CancelRuntime_Click" Margin="0,0,8,8" />
                         </WrapPanel>
                     </StackPanel>
                 </Border>
@@ -380,8 +380,8 @@
                                                     <TextBlock Text="{Binding ShotPreviewError, Mode=OneWay}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" />
                                                     <Slider Margin="0,6,0,4" Minimum="0" Maximum="{Binding ShotPreviewDuration, Mode=OneWay}" Value="{Binding ShotPreviewTime, Mode=TwoWay}" IsMoveToPointEnabled="True" />
                                                     <WrapPanel>
-                                                        <ui:Button Content="{Binding ShotPreviewPlayLabel, Mode=OneWay}" Icon="{ui:SymbolIcon Symbol=Play24}" Click="PlayShotPreview_Click" Margin="0,0,0,6" />
-                                                        <ui:Button Margin="4,0,0,6" Content="{lex:Loc Scene3DPreviewStop}" Icon="{ui:SymbolIcon Symbol=Stop24}" Click="StopShotPreview_Click" />
+                                                        <ui:Button Content="{Binding ShotPreviewPlayLabel, Mode=OneWay}" Icon="{ui:SymbolIcon Symbol=Play24}" Click="PlayShotPreview_Click" Margin="0,0,8,8" />
+                                                        <ui:Button Margin="0,0,8,8" Content="{lex:Loc Scene3DPreviewStop}" Icon="{ui:SymbolIcon Symbol=Stop24}" Click="StopShotPreview_Click" />
                                                         <CheckBox Margin="8,0,0,0" Content="{lex:Loc Scene3DPreviewLoop}" IsChecked="{Binding ShotPreviewLoop, Mode=TwoWay}" />
                                                     </WrapPanel>
                                                 </StackPanel>
@@ -439,11 +439,11 @@
                                                         <ui:Button Grid.Column="2" Appearance="Secondary" Content="{lex:Loc neo-bpsys-wpf:neo_bpsys_wpf.Locales.Scene3D:Scene3DWorkbenchDelete}" Icon="{ui:SymbolIcon Symbol=Delete24}" Click="RemoveShotKeyframe_Click" IsEnabled="{Binding HasSelectedShotKeyframe, Mode=OneWay}" Margin="0,0,0,6" />
                                                     </Grid>
                                                     <WrapPanel Margin="0,0,0,4" IsEnabled="{Binding HasSelectedShotKeyframe, Mode=OneWay}">
-                                                        <ui:Button Margin="0,0,4,6" Content="{lex:Loc neo-bpsys-wpf:neo_bpsys_wpf.Locales.Scene3D:Scene3DKeyframeInsert}" Icon="{ui:SymbolIcon Symbol=Add24}" Click="InsertShotKeyframe_Click" />
-                                                        <ui:Button Margin="0,0,4,6" Content="{lex:Loc neo-bpsys-wpf:neo_bpsys_wpf.Locales.Scene3D:Scene3DKeyframeCopy}" Icon="{ui:SymbolIcon Symbol=Copy24}" Click="DuplicateShotKeyframe_Click" />
-                                                        <ui:Button Margin="0,0,4,6" Content="{lex:Loc neo-bpsys-wpf:neo_bpsys_wpf.Locales.Scene3D:Scene3DKeyframeUp}" Icon="{ui:SymbolIcon Symbol=ArrowUp24}" Click="MoveShotKeyframeUp_Click" />
-                                                        <ui:Button Margin="0,0,4,6" Content="{lex:Loc neo-bpsys-wpf:neo_bpsys_wpf.Locales.Scene3D:Scene3DKeyframeDown}" Icon="{ui:SymbolIcon Symbol=ArrowDown24}" Click="MoveShotKeyframeDown_Click" />
-                                                        <ui:Button Margin="0,0,4,6" Content="{lex:Loc neo-bpsys-wpf:neo_bpsys_wpf.Locales.Scene3D:Scene3DKeyframeJump}" Icon="{ui:SymbolIcon Symbol=Camera24}" Click="JumpShotKeyframe_Click" />
+                                                        <ui:Button Margin="0,0,8,8" Content="{lex:Loc neo-bpsys-wpf:neo_bpsys_wpf.Locales.Scene3D:Scene3DKeyframeInsert}" Icon="{ui:SymbolIcon Symbol=Add24}" Click="InsertShotKeyframe_Click" />
+                                                        <ui:Button Margin="0,0,8,8" Content="{lex:Loc neo-bpsys-wpf:neo_bpsys_wpf.Locales.Scene3D:Scene3DKeyframeCopy}" Icon="{ui:SymbolIcon Symbol=Copy24}" Click="DuplicateShotKeyframe_Click" />
+                                                        <ui:Button Margin="0,0,8,8" Content="{lex:Loc neo-bpsys-wpf:neo_bpsys_wpf.Locales.Scene3D:Scene3DKeyframeUp}" Icon="{ui:SymbolIcon Symbol=ArrowUp24}" Click="MoveShotKeyframeUp_Click" />
+                                                        <ui:Button Margin="0,0,8,8" Content="{lex:Loc neo-bpsys-wpf:neo_bpsys_wpf.Locales.Scene3D:Scene3DKeyframeDown}" Icon="{ui:SymbolIcon Symbol=ArrowDown24}" Click="MoveShotKeyframeDown_Click" />
+                                                        <ui:Button Margin="0,0,8,8" Content="{lex:Loc neo-bpsys-wpf:neo_bpsys_wpf.Locales.Scene3D:Scene3DKeyframeJump}" Icon="{ui:SymbolIcon Symbol=Camera24}" Click="JumpShotKeyframe_Click" />
                                                     </WrapPanel>
                                                     <StackPanel IsEnabled="{Binding HasSelectedShotKeyframe, Mode=OneWay}">
                                                         <ui:Button Margin="0,0,0,8" Content="{lex:Loc neo-bpsys-wpf:neo_bpsys_wpf.Locales.Scene3D:Scene3DEditFrameInViewport}" Icon="{ui:SymbolIcon Symbol=Edit24}" Tag="frame" Click="EditShotInViewport_Click" />
@@ -562,8 +562,8 @@
                                             <TextBlock Text="{lex:Loc Scene3DDirectorBindings}" FontWeight="SemiBold" />
                                             <TextBlock Text="{Binding DirectorPlanModeLabel, Mode=OneWay}" TextWrapping="Wrap" Margin="0,4,0,6" />
                                             <WrapPanel>
-                                                <ui:Button Content="{lex:Loc Scene3DEnableDirectorPlan}" Icon="{ui:SymbolIcon Symbol=Link24}" Click="EnableDirectorPlan_Click" IsEnabled="{Binding UsesLegacyDirector, Mode=OneWay}" Margin="0,0,0,6" />
-                                                <ui:Button Margin="6,0,0,6" Content="{lex:Loc Scene3DRestoreDirectorPlan}" Icon="{ui:SymbolIcon Symbol=ArrowReset24}" Click="RestoreDirectorPlan_Click" />
+                                                <ui:Button Content="{lex:Loc Scene3DEnableDirectorPlan}" Icon="{ui:SymbolIcon Symbol=Link24}" Click="EnableDirectorPlan_Click" IsEnabled="{Binding UsesLegacyDirector, Mode=OneWay}" Margin="0,0,8,8" />
+                                                <ui:Button Margin="0,0,8,8" Content="{lex:Loc Scene3DRestoreDirectorPlan}" Icon="{ui:SymbolIcon Symbol=ArrowReset24}" Click="RestoreDirectorPlan_Click" />
                                             </WrapPanel>
                                             <StackPanel IsEnabled="{Binding HasDirectorPlan, Mode=OneWay}">
                                                 <ComboBox Margin="0,6,0,0" ItemsSource="{Binding DirectorBindings, Mode=OneWay}" SelectedItem="{Binding SelectedDirectorBinding, Mode=TwoWay}" DisplayMemberPath="Label" />
@@ -1192,8 +1192,8 @@
                                                 </StackPanel>
                                             </UniformGrid>
                                             <WrapPanel>
-                                                <ui:Button Content="{lex:Loc Scene3DObserveInitial}" Icon="{ui:SymbolIcon Symbol=Camera24}" Click="RestoreInitialCamera_Click" Margin="0,0,0,6" />
-                                                <ui:Button Margin="6,0,0,6" Content="{lex:Loc Scene3DResetInitial}" Icon="{ui:SymbolIcon Symbol=ArrowReset24}" Click="ResetInitialCameraDraft_Click" />
+                                                <ui:Button Content="{lex:Loc Scene3DObserveInitial}" Icon="{ui:SymbolIcon Symbol=Camera24}" Click="RestoreInitialCamera_Click" Margin="0,0,8,8" />
+                                                <ui:Button Margin="0,0,8,8" Content="{lex:Loc Scene3DResetInitial}" Icon="{ui:SymbolIcon Symbol=ArrowReset24}" Click="ResetInitialCameraDraft_Click" />
                                             </WrapPanel>
                                         </StackPanel>
                                     </Expander>
@@ -1233,9 +1233,9 @@
                                     <StackPanel Margin="0,8,0,0">
                                         <ContentControl Margin="0,8,0,16" Content="{Binding Mode=OneWay}" ContentTemplate="{StaticResource Scene3DModelDownloadsTemplate}" />
                                         <WrapPanel>
-                                            <ui:Button Margin="0,4,4,6" Content="{lex:Loc Scene3DWebRuntimePage}" Icon="{ui:SymbolIcon Symbol=Open24}" Click="RuntimePage_Click" />
-                                            <ui:Button Margin="0,4,4,6" Content="WebView2 Runtime" Icon="{ui:SymbolIcon Symbol=Open24}" Click="WebViewRuntimePage_Click" />
-                                            <ui:Button Margin="0,4,0,6" Content="{lex:Loc Scene3DWebRetry}" Icon="{ui:SymbolIcon Symbol=ArrowClockwise24}" Click="RetryWeb_Click" />
+                                            <ui:Button Margin="0,0,8,8" Content="{lex:Loc Scene3DWebRuntimePage}" Icon="{ui:SymbolIcon Symbol=Open24}" Click="RuntimePage_Click" />
+                                            <ui:Button Margin="0,0,8,8" Content="WebView2 Runtime" Icon="{ui:SymbolIcon Symbol=Open24}" Click="WebViewRuntimePage_Click" />
+                                            <ui:Button Margin="0,0,8,8" Content="{lex:Loc Scene3DWebRetry}" Icon="{ui:SymbolIcon Symbol=ArrowClockwise24}" Click="RetryWeb_Click" />
                                         </WrapPanel>
                                         <Expander lex:ResxLocalizationProvider.DefaultDictionary="neo_bpsys_wpf.Locales.Scene3D" Header="{lex:Loc Scene3DWebSettings}">
                                             <StackPanel Margin="0,8">
@@ -1295,11 +1295,11 @@
                                     <TextBlock Margin="0,6,0,0" Text="{lex:Loc Scene3DWeatherFog}" />
                                     <TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" x:Name="WeatherFogBox" />
                                     <WrapPanel Margin="0,8,0,0">
-                                        <ui:Button Margin="0,0,4,6" Content="{Binding WeatherApplyLabel, Mode=OneWay}" Icon="{ui:SymbolIcon Symbol=Checkmark24}" Click="WeatherApply_Click" />
-                                        <ui:Button Margin="0,0,4,6" Content="{lex:Loc Scene3DWeatherSave}" Icon="{ui:SymbolIcon Symbol=Save24}" Click="WeatherSave_Click" />
-                                        <ui:Button Margin="0,0,4,6" Content="{lex:Loc Scene3DWeatherCopy}" Icon="{ui:SymbolIcon Symbol=Copy24}" Click="WeatherCopy_Click" />
-                                        <ui:Button Margin="0,0,4,6" Content="{lex:Loc Scene3DWeatherDelete}" Icon="{ui:SymbolIcon Symbol=Delete24}" Click="WeatherDelete_Click" />
-                                        <ui:Button Margin="0,0,4,6" Content="{lex:Loc Scene3DWeatherReset}" Icon="{ui:SymbolIcon Symbol=ArrowReset24}" Click="WeatherReset_Click" />
+                                        <ui:Button Margin="0,0,8,8" Content="{Binding WeatherApplyLabel, Mode=OneWay}" Icon="{ui:SymbolIcon Symbol=Checkmark24}" Click="WeatherApply_Click" />
+                                        <ui:Button Margin="0,0,8,8" Content="{lex:Loc Scene3DWeatherSave}" Icon="{ui:SymbolIcon Symbol=Save24}" Click="WeatherSave_Click" />
+                                        <ui:Button Margin="0,0,8,8" Content="{lex:Loc Scene3DWeatherCopy}" Icon="{ui:SymbolIcon Symbol=Copy24}" Click="WeatherCopy_Click" />
+                                        <ui:Button Margin="0,0,8,8" Content="{lex:Loc Scene3DWeatherDelete}" Icon="{ui:SymbolIcon Symbol=Delete24}" Click="WeatherDelete_Click" />
+                                        <ui:Button Margin="0,0,8,8" Content="{lex:Loc Scene3DWeatherReset}" Icon="{ui:SymbolIcon Symbol=ArrowReset24}" Click="WeatherReset_Click" />
                                     </WrapPanel>
                                 </StackPanel>
                                 <Expander Header="{lex:Loc Scene3DLightingOptions}" Margin="0,8,0,8" >
@@ -1433,8 +1433,8 @@
                                             </ComboBox>
                                             <TextBlock x:Name="SkyHdrName" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" />
                                             <WrapPanel Margin="0,6,0,0">
-                                                <ui:Button Content="{lex:Loc Scene3DHdrImport}" Icon="{ui:SymbolIcon Symbol=FolderOpen24}" Click="PickHdr_Click" Margin="0,0,0,6" />
-                                                <ui:Button Margin="6,0,0,6" Content="{lex:Loc Scene3DWorkbenchClear}" Icon="{ui:SymbolIcon Symbol=Delete24}" Click="ClearHdr_Click" />
+                                                <ui:Button Content="{lex:Loc Scene3DHdrImport}" Icon="{ui:SymbolIcon Symbol=FolderOpen24}" Click="PickHdr_Click" Margin="0,0,8,8" />
+                                                <ui:Button Margin="0,0,8,8" Content="{lex:Loc Scene3DWorkbenchClear}" Icon="{ui:SymbolIcon Symbol=Delete24}" Click="ClearHdr_Click" />
                                             </WrapPanel>
                                             <TextBlock Margin="0,8,0,4" Text="{lex:Loc Scene3DCubeHelp}" TextWrapping="Wrap" />
                                             <UniformGrid Columns="3" Rows="2">
@@ -1477,8 +1477,8 @@
                                             </UniformGrid>
                                             <TextBlock x:Name="CubeStatus" Margin="0,4,0,0" />
                                             <WrapPanel Margin="0,6,0,0">
-                                                <ui:Button Content="{lex:Loc Scene3DCubeImportAll}" Icon="{ui:SymbolIcon Symbol=FolderOpen24}" Click="ImportCubeFolder_Click" Margin="0,0,0,6" />
-                                                <ui:Button Margin="6,0,0,6" Content="{lex:Loc Scene3DWorkbenchClear}" Icon="{ui:SymbolIcon Symbol=Delete24}" Click="ClearCube_Click" />
+                                                <ui:Button Content="{lex:Loc Scene3DCubeImportAll}" Icon="{ui:SymbolIcon Symbol=FolderOpen24}" Click="ImportCubeFolder_Click" Margin="0,0,8,8" />
+                                                <ui:Button Margin="0,0,8,8" Content="{lex:Loc Scene3DWorkbenchClear}" Icon="{ui:SymbolIcon Symbol=Delete24}" Click="ClearCube_Click" />
                                             </WrapPanel>
                                             <Grid Margin="0,6,0,0">
                                                 <Grid.ColumnDefinitions>
