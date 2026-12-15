@@ -21,7 +21,7 @@ internal enum FrontedWindowPresentationMode
 /// 前台窗口渲染策略：解析 A8 硬件透明窗口的开关与前置条件。
 /// </summary>
 /// <remarks>
-/// 由设置页「启用 WPF-A8 优化」控制，默认关闭；环境变量 <c>BPSYS_FRONTED_HARDWARE_ALPHA=0/1</c>
+/// 由前台管理页「前台窗口」页签底部的「启用 WPF-A8 优化」控制，默认开启；环境变量 <c>BPSYS_FRONTED_HARDWARE_ALPHA=0/1</c>
 /// 可强制关闭/开启，便于支持与排查。运行期一旦出现无法升级的窗口，会通过
 /// <see cref="DisableHardwareAlphaForSession"/> 在本次进程内整体回退，避免每个窗口重复失败。
 /// </remarks>
@@ -56,7 +56,7 @@ internal static class FrontedRenderPolicy
     /// </summary>
     internal static bool IsHardwareAlphaEnabled =>
         !_disabledForSession
-        && (EnvironmentOverride ?? (_settingProvider?.Invoke() ?? false));
+        && (EnvironmentOverride ?? (_settingProvider?.Invoke() ?? true));
 
     /// <summary>
     /// 在本次进程内禁用 A8 硬件透明窗口，后续窗口回退到 <c>AllowsTransparency=true</c>。

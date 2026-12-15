@@ -114,7 +114,11 @@ public class FrontedWindowServiceTransparencyRestartTest
             Assert.True(service.FrontedWindows.TryGetValue(registration.Id, out var newWindow));
             Assert.NotSame(oldWindow, newWindow);
             Assert.True(newWindow.IsVisible);
-            Assert.True(newWindow.AllowsTransparency);
+            // A8 硬件透明窗口默认开启且具备硬件渲染条件时，透明请求由 A8 宿主实现，
+            // 窗口自身的 AllowsTransparency 保持 false；仅在回退路径上才为 true。
+            Assert.True(
+                newWindow.AllowsTransparency
+                || newWindow is FrontedWindowBase { UsesHardwareAlphaPresentation: true });
             eventBus.Verify(
                 x => x.Publish(It.Is<FrontedBehaviorEvent>(e => e.EventType == "WindowHidden")),
                 Times.Once);

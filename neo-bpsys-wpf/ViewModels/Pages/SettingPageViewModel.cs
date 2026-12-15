@@ -48,7 +48,6 @@ public partial class SettingPageViewModel : ViewModelBase
     private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<SettingPageViewModel> _logger;
     private readonly IGlobalRestartService _globalRestartService;
-    private readonly IFrontedWindowService _frontedWindowService;
     private FrontedBehaviorEventDebuggerWindow? _behaviorEventDebuggerWindow;
 
     /// <summary>
@@ -83,7 +82,6 @@ public partial class SettingPageViewModel : ViewModelBase
     /// <param name="serviceProvider">服务Provider</param>
     /// <param name="logger">日志记录器</param>
     /// <param name="globalRestartService">全局重启状态服务</param>
-    /// <param name="frontedWindowService">前台窗口服务</param>
     public SettingPageViewModel(
         IUpdaterService updaterService,
         ISettingsHostService settingsHostService,
@@ -95,8 +93,7 @@ public partial class SettingPageViewModel : ViewModelBase
         IOnboardingCoordinator onboardingCoordinator,
         IServiceProvider serviceProvider,
         ILogger<SettingPageViewModel> logger,
-        IGlobalRestartService globalRestartService,
-        IFrontedWindowService frontedWindowService)
+        IGlobalRestartService globalRestartService)
     {
         AppVersion = AppConstants.AppVersion;
         UpdaterService = updaterService;
@@ -109,7 +106,6 @@ public partial class SettingPageViewModel : ViewModelBase
         _serviceProvider = serviceProvider;
         _logger = logger;
         _globalRestartService = globalRestartService;
-        _frontedWindowService = frontedWindowService;
 
         UpdaterService.DownloadStateChanged += UpdaterService_DownloadStateChanged;
         UpdaterService.NewVersionInfoChanged += (_, _) => RefreshAvailableAppUpdate();
@@ -368,41 +364,6 @@ public partial class SettingPageViewModel : ViewModelBase
             App.SyncProductTourDebugState(_settingsHostService.Settings);
             OnPropertyChanged();
             _ = _settingsHostService.SaveConfigAsync();
-        }
-    }
-
-    /// <summary>
-    /// 获取或设置是否启用 WPF-A8 硬件透明窗口优化。
-    /// 切换后立即作用于之后打开的前台窗口，并自动重建已打开的前台窗口。
-    /// </summary>
-    public bool IsHardwareAlphaFrontedEnabled
-    {
-        get => _settingsHostService.Settings.IsHardwareAlphaFrontedEnabled;
-        set
-        {
-            if (_settingsHostService.Settings.IsHardwareAlphaFrontedEnabled == value)
-            {
-                return;
-            }
-
-            _settingsHostService.Settings.IsHardwareAlphaFrontedEnabled = value;
-            // 用户主动切换时允许重新尝试；此前失败过的窗口可能只是驱动/时序抖动。
-            Core.Rendering.FrontedRenderPolicy.ResetHardwareAlphaForSession();
-            OnPropertyChanged();
-            _ = _settingsHostService.SaveConfigAsync();
-            _ = RestartOpenFrontedWindowsAsync();
-        }
-    }
-
-    private async Task RestartOpenFrontedWindowsAsync()
-    {
-        try
-        {
-            await _frontedWindowService.RestartOpenWindowsForPresentationChangeAsync();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "重建前台窗口以应用 WPF-A8 优化设置失败。");
         }
     }
 
