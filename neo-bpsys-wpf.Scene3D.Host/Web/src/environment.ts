@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import type { State } from './protocol';
 
-export type EnvironmentState = Pick<State, 'lighting' | 'background' | 'weather'>;
+export type EffectiveRendering = State['rendering'] & { shadowLightLimit: number; pointShadowAllowed: boolean };
+export type EnvironmentState = Omit<Pick<State, 'lighting' | 'rendering' | 'background' | 'weather'>, 'rendering'> & { rendering: EffectiveRendering };
 
 /** Owns sky assets and lighting independently of public or private state selection. */
 export function createEnvironmentRenderer(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
@@ -21,6 +22,14 @@ rimLight.position.set(1.5, -3.2, 9.2);
 const stageLight = new THREE.PointLight(0xffbd81, 20, 30);
 stageLight.position.set(0, 9, -6);
 scene.add(fillLight, rimLight, stageLight);
+const customLights = new Map<string, THREE.Light>();
+let shadowsEnabled = false;
+let fogKey = '';
+function isEditorHelper(object: THREE.Object3D): boolean {
+  for (let current: THREE.Object3D | null = object; current; current = current.parent)
+    if (current.userData.editorHelper === true) return true;
+  return false;
+}
 let backgroundGeneration = 0;
 let backgroundKey = '';
 let backgroundTexture: THREE.Texture | null = null;
@@ -50,6 +59,82 @@ function retryEnvironmentLoad(): void {
 }
 function applyEnvironment(value: EnvironmentState): void {
   selected = value;
+  const settings = value.rendering;
+  const nativeVisible = settings.lightingMode !== 'Custom';
+  const legacyVisible = settings.lightingMode !== 'Native' && settings.lights.length === 0;
+  ambient.visible = legacyVisible; keyLight.visible = legacyVisible; fillLight.visible = legacyVisible; rimLight.visible = legacyVisible; stageLight.visible = legacyVisible;
+  renderer.shadowMap.enabled = settings.shadowsEnabled;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  if (shadowsEnabled !== settings.shadowsEnabled) {
+    shadowsEnabled = settings.shadowsEnabled;
+    scene.traverse(object => {
+      if (!(object instanceof THREE.Mesh)) return;
+      const excluded = isEditorHelper(object);
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      object.castShadow = settings.shadowsEnabled && !excluded && materials.some(material => !material.transparent && material.opacity >= 0.999);
+      object.receiveShadow = settings.shadowsEnabled && !excluded;
+    });
+  }
+  const shadowSize = Math.min(settings.shadowMapSize, renderer.capabilities.maxTextureSize);
+  keyLight.castShadow = settings.shadowsEnabled;
+  keyLight.shadow.mapSize.set(shadowSize, shadowSize);
+  keyLight.shadow.bias = settings.shadowBias;
+  keyLight.shadow.normalBias = settings.shadowNormalBias;
+  keyLight.shadow.radius = settings.shadowRadius;
+  keyLight.shadow.intensity = settings.shadowIntensity;
+  keyLight.shadow.camera.left = -settings.shadowCoverage / 2;
+  keyLight.shadow.camera.right = settings.shadowCoverage / 2;
+  keyLight.shadow.camera.top = settings.shadowCoverage / 2;
+  keyLight.shadow.camera.bottom = -settings.shadowCoverage / 2;
+  keyLight.shadow.camera.updateProjectionMatrix();
+  keyLight.shadow.camera.near = 0.1;
+  keyLight.shadow.camera.far = 500;
+  const desired = new Set<string>();
+  let shadowCount = 0;
+  for (const spec of settings.lights) {
+    if (!spec.enabled || settings.lightingMode === 'Native') continue;
+    desired.add(spec.id);
+    let light = customLights.get(spec.id);
+    if (!light) {
+      switch (spec.type) {
+        case 'Ambient': light = new THREE.AmbientLight(); break;
+        case 'Hemisphere': light = new THREE.HemisphereLight(); break;
+        case 'Point': light = new THREE.PointLight(); break;
+        case 'Spot': light = new THREE.SpotLight(); break;
+        default: light = new THREE.DirectionalLight(); break;
+      }
+      light.name = spec.name; scene.add(light); customLights.set(spec.id, light);
+      if (light instanceof THREE.DirectionalLight || light instanceof THREE.SpotLight) scene.add(light.target);
+    }
+    light.visible = true; light.name = spec.name; light.color.set(spec.color); light.intensity = spec.intensity;
+    if (light instanceof THREE.HemisphereLight) light.groundColor.set(spec.groundColor);
+    if ('position' in light) light.position.fromArray(spec.position);
+    if (light instanceof THREE.PointLight || light instanceof THREE.SpotLight) { light.distance = spec.distance; light.decay = spec.decay; }
+    if (light instanceof THREE.SpotLight) { light.angle = THREE.MathUtils.degToRad(spec.angle); light.penumbra = spec.penumbra; light.target.position.fromArray(spec.target); }
+    if (light instanceof THREE.DirectionalLight) light.target.position.fromArray(spec.target);
+    if (light instanceof THREE.DirectionalLight || light instanceof THREE.SpotLight || light instanceof THREE.PointLight) {
+      const pointLight = light instanceof THREE.PointLight;
+      light.castShadow = settings.shadowsEnabled && spec.castShadow && shadowCount < settings.shadowLightLimit && (!pointLight || settings.pointShadowAllowed);
+      if (light.castShadow) shadowCount++;
+      light.shadow.mapSize.set(shadowSize, shadowSize); light.shadow.bias = settings.shadowBias;
+      light.shadow.normalBias = settings.shadowNormalBias; light.shadow.radius = settings.shadowRadius; light.shadow.intensity = settings.shadowIntensity;
+      light.shadow.camera.near = settings.shadowNear; light.shadow.camera.far = settings.shadowFar;
+      if (light instanceof THREE.DirectionalLight) {
+        light.shadow.camera.left = -settings.shadowCoverage / 2; light.shadow.camera.right = settings.shadowCoverage / 2;
+        light.shadow.camera.top = settings.shadowCoverage / 2; light.shadow.camera.bottom = -settings.shadowCoverage / 2;
+        light.shadow.camera.updateProjectionMatrix();
+      }
+    }
+  }
+  for (const [id, light] of customLights) {
+    if (desired.has(id)) continue;
+    scene.remove(light);
+    if (light instanceof THREE.DirectionalLight || light instanceof THREE.SpotLight) scene.remove(light.target);
+    light.dispose?.(); customLights.delete(id);
+  }
+  renderer.toneMapping = ({ None: THREE.NoToneMapping, Linear: THREE.LinearToneMapping, Reinhard: THREE.ReinhardToneMapping,
+    Cineon: THREE.CineonToneMapping, ACESFilmic: THREE.ACESFilmicToneMapping, AgX: THREE.AgXToneMapping, Neutral: THREE.NeutralToneMapping } as const)[settings.toneMapping];
+  renderer.toneMappingExposure = settings.exposure;
   const assets = JSON.stringify([value.background.image, value.background.hdr, value.background.cube]);
   if (assets !== environmentDesiredAssets) { environmentDesiredAssets = assets; environmentRetryCount = 0; }
 
@@ -137,9 +222,19 @@ function applyEnvironment(value: EnvironmentState): void {
  }
 
 
-function update(value: EnvironmentState, weatherAmbient: number): void {
+function update(value: EnvironmentState, weather: { ambient: number; fogDensity: number }): void {
     const background = value.background;
-    ambient.intensity = value.lighting.ambient * 0.35 * weatherAmbient;
+    ambient.intensity = value.lighting.ambient * 0.35 * weather.ambient;
+    const settings = value.rendering;
+    const fogDensity = Math.max(0, weather.fogDensity);
+    const fogKeyNext = JSON.stringify([settings.fogMode, settings.fogColor, settings.fogNear, settings.fogFar, settings.fogDensity, fogDensity]);
+    if (fogKeyNext !== fogKey) {
+      fogKey = fogKeyNext;
+      if (settings.fogMode === 'Linear') scene.fog = new THREE.Fog(settings.fogColor,
+        settings.fogNear, Math.max(settings.fogNear + 0.01, settings.fogFar / (1 + fogDensity * 100)));
+      else if (settings.fogMode === 'Exponential') scene.fog = new THREE.FogExp2(settings.fogColor, settings.fogDensity + fogDensity);
+      else scene.fog = fogDensity > 0.000001 ? new THREE.FogExp2(settings.fogColor, fogDensity) : null;
+    }
     if (background.useEnvironment && !background.useHdrEnvironment && !background.useCubeEnvironment &&
         (background.kind != null || background.panorama) && backgroundTexture && !panoramaEnvironment)
       panoramaEnvironment = pmrem.fromEquirectangular(backgroundTexture);
@@ -170,5 +265,5 @@ function dispose(): void {
   backgroundTexture?.dispose(); panoramaEnvironment?.dispose(); hdrTexture?.dispose(); hdrEnvironment?.dispose(); cubeTexture?.dispose(); pmrem.dispose();
   scene.remove(ambient, keyLight, fillLight, rimLight, stageLight);
 }
-return { apply: applyEnvironment, update, resetFailures, dispose };
+return { apply: applyEnvironment, update, resetFailures, getLight: (id: string) => customLights.get(id) ?? null, dispose };
 }

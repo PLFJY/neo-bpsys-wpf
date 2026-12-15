@@ -112,21 +112,25 @@ public class Scene3DSkyService
     internal void ImportImage(string path, SkySettings? draft)
     {
         var full = Path.GetFullPath(path);
+        ValidateImage(full);
         var extension = Path.GetExtension(full).ToLowerInvariant();
-        if (extension is not (".png" or ".jpg" or ".jpeg" or ".bmp")) throw new InvalidDataException("Unsupported image format.");
-        GltfResourceManifest.ValidateLocalFile(full);
-        using (var stream = File.OpenRead(full))
-        {
-            var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
-            var frame = decoder.Frames[0];
-            if (frame.PixelWidth <= 0 || frame.PixelHeight <= 0 || frame.PixelWidth > 16384 || frame.PixelHeight > 8192 ||
-                (long)frame.PixelWidth * frame.PixelHeight > 67108864) throw new InvalidDataException("Image dimensions exceed the supported limit.");
-        }
         var directory = Path.Combine(AppConstants.AppDataPath, "Scene3D", "SkyAssets");
         Directory.CreateDirectory(directory);
         var managed = Path.Combine(directory, Guid.NewGuid().ToString("N") + extension);
         File.Copy(full, managed);
         SetImage(managed, draft);
+    }
+
+    internal static void ValidateImage(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var extension = Path.GetExtension(full).ToLowerInvariant();
+        if (extension is not (".png" or ".jpg" or ".jpeg" or ".bmp")) throw new InvalidDataException("Unsupported image format.");
+        GltfResourceManifest.ValidateLocalFile(full);
+        using var stream = File.OpenRead(full);
+        var frame = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0];
+        if (frame.PixelWidth <= 0 || frame.PixelHeight <= 0 || frame.PixelWidth > 16384 || frame.PixelHeight > 8192 ||
+            (long)frame.PixelWidth * frame.PixelHeight > 67108864) throw new InvalidDataException("Image dimensions exceed the supported limit.");
     }
 
     /// <summary>校验并导入 Radiance HDR 环境贴图。</summary>

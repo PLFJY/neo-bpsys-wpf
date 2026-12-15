@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neo-bpsys-wpf.local/schemas/scene3d-environment-presets-v1.schema.json",
+  "title": "Scene3D Saved Environment Presets v1",
+  "type": "array",
+  "maxItems": 32,
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["id", "name", "rendering", "lighting"],
+    "properties": {
+      "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+      "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+      "rendering": { "$ref": "rendering-settings-v1.schema.json" },
+      "lighting": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "ambient": { "type": "number", "minimum": 0, "maximum": 100 },
+          "key": { "type": "number", "minimum": 0, "maximum": 100 },
+          "fill": { "type": "number", "minimum": 0, "maximum": 100 },
+          "rim": { "type": "number", "minimum": 0, "maximum": 100 },
+          "spot": { "type": "number", "minimum": 0, "maximum": 100 },
+          "warmth": { "type": "number", "minimum": -1, "maximum": 1 }
+        },
+        "required": ["ambient", "key", "fill", "rim", "spot", "warmth"]
+      }
+    }
+  }
+}

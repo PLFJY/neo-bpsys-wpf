@@ -28,6 +28,7 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
     private readonly CharacterModelCatalog? _catalog;
     private readonly Scene3DCharacterService? _characters;
     private readonly Scene3DLightingService? _lighting;
+    private readonly Scene3DRenderSettingsService? _renderSettings;
     private readonly Scene3DSkyService? _sky;
     private readonly Scene3DGuideCameraService? _guide;
     private readonly Scene3DWebStateService? _webState;
@@ -104,6 +105,7 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
         CharacterModelCatalog catalog,
         Scene3DCharacterService characters,
         Scene3DLightingService lighting,
+        Scene3DRenderSettingsService renderSettings,
         Scene3DSkyService sky,
         Scene3DGuideCameraService guide,
         Scene3DCharacterDownloadService modelDownloader,
@@ -121,11 +123,19 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
         _modelDownloader = modelDownloader;
         _characters = characters;
         _lighting = lighting;
+        _renderSettings = renderSettings;
+        renderSettings.Changed += OnRenderingSettingsChanged;
+        renderSettings.PresetsChanged += OnEnvironmentPresetsChanged;
+        RefreshEnvironmentPresets();
+        RefreshLightList();
         _sky = sky;
         _guide = guide;
         _webState = webState;
         InitializeShotPreview();
         webState.DraftChanged += OnDraftChanged;
+        webState.NativeLightInfoChanged += OnNativeLightInfoChanged;
+        webState.RendererStatusChanged += OnRendererStatusChanged;
+        RefreshNativeLightList();
         webState.CameraDraftEdited += OnCameraDraftEdited;
         _playbackSpeed = camera.CurrentSpeed;
         _isLooping = camera.Timeline.Loop;
@@ -530,8 +540,11 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
         if (!Nullable.Equals(_lastInitialPose, CurrentInitialPose))
         { _lastInitialPose = CurrentInitialPose; RefreshInitialCameraProperties(); }
         var editing = _webState?.IsEditing == true;
+        RefreshNativeLightList();
+        RefreshRenderingEditor();
         if (_showingShotDraft == editing) return;
         _showingShotDraft = editing;
+        RefreshLightList();
         RefreshLightingEditor();
         OnPropertyChanged(nameof(EnvironmentModeLabel)); OnPropertyChanged(nameof(WeatherApplyLabel)); OnPropertyChanged(nameof(SkyApplyLabel));
         OnPropertyChanged(nameof(WorkbenchModeLabel)); OnPropertyChanged(nameof(CanControlLiveCamera)); OnPropertyChanged(nameof(CanEditLegacyCamera));
@@ -613,7 +626,8 @@ public partial class Scene3DPageViewModel : INotifyPropertyChanged, IDisposable
         _disposed = true;
         if (_settings != null) _settings.LanguageSettingChanged -= OnSceneLanguageChanged;
         if (_sceneContent != null) { _sceneContent.SceneChanged -= OnSceneSelectionChanged; _sceneContent.ConfigurationReloaded -= OnSceneSelectionChanged; _sceneContent.ConfigurationStatusChanged -= OnConfigurationStatusChanged; }
-        if (_webState != null) { _webState.DraftChanged -= OnDraftChanged; _webState.CameraDraftEdited -= OnCameraDraftEdited; }
+        if (_webState != null) { _webState.DraftChanged -= OnDraftChanged; _webState.CameraDraftEdited -= OnCameraDraftEdited; _webState.NativeLightInfoChanged -= OnNativeLightInfoChanged; _webState.RendererStatusChanged -= OnRendererStatusChanged; }
+        if (_renderSettings != null) { _renderSettings.Changed -= OnRenderingSettingsChanged; _renderSettings.PresetsChanged -= OnEnvironmentPresetsChanged; }
         _modelDownloadCancellation?.Cancel();
         if (_camera != null)
         {

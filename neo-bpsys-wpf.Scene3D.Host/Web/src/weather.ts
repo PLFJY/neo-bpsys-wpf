@@ -13,7 +13,6 @@ export class WeatherRenderer {
   private readonly snowMaterial = new THREE.PointsMaterial({ color: 0xf0f6ff, size: 0.12, sizeAttenuation: true, transparent: true, opacity: 0.8, depthWrite: false });
   private readonly rain: THREE.LineSegments;
   private readonly snow: THREE.Points;
-  private readonly fog = new THREE.FogExp2(0xa9b7c3, 0);
   private seed = -1;
 
   constructor(private readonly scene: THREE.Scene, preview: boolean) {
@@ -40,7 +39,7 @@ export class WeatherRenderer {
   }
 
   /** Applies the weather influence and updates particles; returns the ambient light multiplier. */
-  update(weather: Weather, now: number, particleQuality: number): number {
+  update(weather: Weather, now: number, particleQuality: number): { ambient: number; fogDensity: number } {
     this.setSeed(weather.seed);
     const raw = THREE.MathUtils.clamp((now - weather.startedAt) / Math.max(1, weather.duration), 0, 1);
     const t = raw * raw * (3 - 2 * raw);
@@ -76,16 +75,12 @@ export class WeatherRenderer {
     this.rain.visible = rainCount > 0; this.snow.visible = snowCount > 0;
     if (rainCount) this.rainGeometry.attributes.position.needsUpdate = true;
     if (snowCount) this.snowGeometry.attributes.position.needsUpdate = true;
-    const density = mix('fogDensity');
-    this.fog.density = density;
-    this.scene.fog = density > 0.000001 ? this.fog : null;
-    return mix('ambientMultiplier');
+    return { ambient: mix('ambientMultiplier'), fogDensity: mix('fogDensity') };
   }
 
   /** Releases GPU resources. */
   dispose(): void {
     this.scene.remove(this.rain, this.snow);
-    if (this.scene.fog === this.fog) this.scene.fog = null;
     this.rainGeometry.dispose(); this.snowGeometry.dispose();
     this.rainMaterial.dispose(); this.snowMaterial.dispose();
   }

@@ -2,6 +2,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
+using neo_bpsys_wpf.Core.Models.Scene3D;
 using neo_bpsys_wpf.Services.Scene3D;
 using SysMessageBox = System.Windows.MessageBox;
 
@@ -16,6 +17,72 @@ public partial class Scene3DPage
     private Scene3DWeatherPreset CurrentWeather => _webState.IsEditing ? _webState.WeatherDraft! : _weather.Current;
     private IReadOnlyList<Scene3DWeatherPreset> CurrentWeatherPresets => _webState.IsEditing ? _webState.WeatherDraftPresets : _weather.Presets;
     private Scene3DSkyService.SkySettings? CurrentSky => _webState.IsEditing ? _webState.SkyDraft : _vm?.Sky?.CaptureSettings();
+
+    private void ApplyNativeLights_Click(object sender, RoutedEventArgs e) => _vm?.ApplyNativeLightOverrides();
+    private void RestoreNativeLights_Click(object sender, RoutedEventArgs e) => _vm?.RestoreNativeLights();
+    private void RestoreSelectedNativeLight_Click(object sender, RoutedEventArgs e) => _vm?.RestoreSelectedNativeLight();
+
+    private void ExportEnvironmentPackage_Click(object sender, RoutedEventArgs e)
+    {
+        if (_vm == null) return;
+        var dialog = new SaveFileDialog { Filter = SceneText("Scene3DEnvironmentPackageFilter"), DefaultExt = ".json", AddExtension = true,
+            FileName = "environment.json", Title = SceneText("Scene3DEnvironmentExport") };
+        if (dialog.ShowDialog() != true) return;
+        try { _vm.ExportEnvironmentPackage(dialog.FileName); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
+        { SysMessageBox.Show(SceneText("Scene3DEnvironmentPackageError") + Environment.NewLine + ex.Message, SceneText("Scene3DEnvironmentExport"), MessageBoxButton.OK, MessageBoxImage.Error); }
+    }
+
+    private void ImportEnvironmentPackage_Click(object sender, RoutedEventArgs e)
+    {
+        if (_vm == null) return;
+        var dialog = new OpenFileDialog { Filter = SceneText("Scene3DEnvironmentPackageFilter"), CheckFileExists = true,
+            Multiselect = false, Title = SceneText("Scene3DEnvironmentImport") };
+        if (dialog.ShowDialog() != true) return;
+        try { _vm.ImportEnvironmentPackage(dialog.FileName); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or ArgumentException or NotSupportedException or System.Text.Json.JsonException)
+        { SysMessageBox.Show(SceneText("Scene3DEnvironmentPackageError") + Environment.NewLine + ex.Message, SceneText("Scene3DEnvironmentImport"), MessageBoxButton.OK, MessageBoxImage.Error); }
+    }
+
+    private void ApplySiblingEnvironmentPackage(string scenePath)
+    {
+        var path = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(scenePath))!, "environment.json");
+        if (!File.Exists(path)) return;
+        if (SysMessageBox.Show(SceneText("Scene3DEnvironmentSidecarPrompt"), SceneText("Scene3DEnvironmentImport"),
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        try { _vm?.ImportEnvironmentPackage(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or ArgumentException or NotSupportedException or System.Text.Json.JsonException)
+        { SysMessageBox.Show(SceneText("Scene3DEnvironmentPackageError") + Environment.NewLine + ex.Message, SceneText("Scene3DEnvironmentImport"), MessageBoxButton.OK, MessageBoxImage.Error); }
+    }
+
+    private bool ConfirmSceneImportDuringDraft()
+    {
+        if (!_webState.IsEditing) return true;
+        if (SysMessageBox.Show(SceneText("Scene3DImportSceneDraftPrompt"), SceneText("Scene3DImportScene"),
+                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return false;
+        _webState.FinishDraft(false);
+        return true;
+    }
+
+    private void SaveEnvironmentPreset_Click(object sender, RoutedEventArgs e)
+    {
+        if (_vm?.SaveEnvironmentPreset(SceneEnvironmentPresetName.Text) != true)
+            SysMessageBox.Show(SceneText("Scene3DEnvironmentPresetSaveError"), SceneText("Scene3DSavedEnvironmentPresets"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        else SceneEnvironmentPresetName.Clear();
+    }
+
+    private void ApplySavedEnvironmentPreset_Click(object sender, RoutedEventArgs e)
+    {
+        if (SceneSavedEnvironmentPreset.SelectedItem is Scene3DEnvironmentPreset preset && _vm?.ApplySavedEnvironmentPreset(preset) != true)
+            SysMessageBox.Show(SceneText("Scene3DEnvironmentPresetApplyError"), SceneText("Scene3DSavedEnvironmentPresets"), MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    private void DeleteEnvironmentPreset_Click(object sender, RoutedEventArgs e)
+    {
+        if (SceneSavedEnvironmentPreset.SelectedItem is not Scene3DEnvironmentPreset preset) return;
+        _vm?.DeleteEnvironmentPreset(preset.Id);
+    }
+
     private void RefreshWeatherControls()
     {
         _updatingWeather = true;

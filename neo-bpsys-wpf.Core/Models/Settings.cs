@@ -55,11 +55,21 @@ public partial class Settings : ObservableObjectBase
     /// <summary>OBS 输出目标帧率。</summary>
     public int Scene3DOutputFps { get; set; } = 60;
 
+    /// <summary>工作台预览渲染质量档位；Custom 保持单独的帧率与像素倍率配置。</summary>
+    public string Scene3DPreviewQualityPreset { get; set; } = "Balanced";
+
+    /// <summary>OBS 输出渲染质量档位；Custom 保持单独的帧率与像素倍率配置。</summary>
+    public string Scene3DOutputQualityPreset { get; set; } = "Balanced";
+
     /// <summary>预览渲染像素倍率上限（0.25 至 2）。</summary>
     public double Scene3DPreviewPixelRatio { get; set; } = 1;
 
     /// <summary>输出渲染像素倍率上限（0.25 至 2）。</summary>
     public double Scene3DOutputPixelRatio { get; set; } = 2;
+    /// <summary>工作台自定义渲染质量参数。</summary>
+    public Scene3DCustomRenderQuality Scene3DPreviewCustomQuality { get; set; } = new();
+    /// <summary>OBS 输出自定义渲染质量参数。</summary>
+    public Scene3DCustomRenderQuality Scene3DOutputCustomQuality { get; set; } = new() { ShadowMapSize = 2048, ShadowLightLimit = 2, PostProcessingScale = 0.85 };
 
     /// <summary>当前托管 GLB 场景文件名；空值表示程序化默认场景。</summary>
     public string? Scene3DSceneFile { get; set; }
@@ -203,4 +213,25 @@ public partial class Settings : ObservableObjectBase
         get => _cultureInfo;
         private set => SetProperty(ref _cultureInfo, value);
     }
+}
+
+/// <summary>设备端 Custom 渲染质量上限；场景美术设置与此参数独立。</summary>
+public sealed class Scene3DCustomRenderQuality
+{
+    /// <summary>阴影贴图边长，须为支持的 2 次幂大小。</summary>
+    public int ShadowMapSize { get; set; } = 1024;
+    /// <summary>允许同时产生阴影的光源数量。</summary>
+    public int ShadowLightLimit { get; set; } = 1;
+    /// <summary>GTAO 主采样数。</summary>
+    public int AoSamples { get; set; } = 8;
+    /// <summary>GTAO 降噪采样数。</summary>
+    public int AoDenoiseSamples { get; set; } = 8;
+    /// <summary>后处理内部渲染比例，基础场景仍按输出像素比绘制。</summary>
+    public double PostProcessingScale { get; set; } = 0.75;
+    /// <summary>允许 Bloom 效果生效。</summary>
+    public bool BloomAllowed { get; set; } = true;
+    /// <summary>允许景深效果生效。</summary>
+    public bool DofAllowed { get; set; } = true;
+    /// <summary>允许点光源阴影。</summary>
+    public bool PointShadowAllowed { get; set; }
 }

@@ -317,6 +317,7 @@ public partial class App
         services.AddSingleton<Scene3DCameraService>();
         services.AddSingleton<Scene3DCharacterService>();
         services.AddSingleton<Scene3DLightingService>();
+        services.AddSingleton<Scene3DRenderSettingsService>();
         services.AddSingleton<Scene3DSkyService>();
         services.AddSingleton<Scene3DWeatherService>();
         services.AddSingleton<Scene3DGuideCameraService>();

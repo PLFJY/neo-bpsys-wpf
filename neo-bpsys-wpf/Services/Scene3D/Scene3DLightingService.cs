@@ -26,8 +26,7 @@ public class Scene3DLightingService
         configurations.RegisterValidator("lighting.json", json =>
         {
             var value = JsonSerializer.Deserialize<Scene3DLightingSettings>(json) ?? throw new InvalidDataException("Invalid lighting configuration.");
-            if (new[] { value.Ambient, value.Key, value.Fill, value.Rim, value.Spot }.Any(v => !double.IsFinite(v) || v < 0) ||
-                !double.IsFinite(value.Warmth) || value.Warmth is < -1 or > 1) throw new InvalidDataException("Invalid lighting values.");
+            ValidateSettings(value);
         });
         _settings = Load();
         configurations.Flushing += (_, _) => { _saveTimer?.Stop(); Save(); };
@@ -47,9 +46,18 @@ public class Scene3DLightingService
     /// <param name="settings">新的设置值。</param>
     public void Update(Scene3DLightingSettings settings)
     {
+        ValidateSettings(settings);
         lock (_gate) _settings = settings.Clone();
         ScheduleSave();
         RunOnUi(() => Changed?.Invoke(this, EventArgs.Empty));
+    }
+
+    internal static void ValidateSettings(Scene3DLightingSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (new[] { settings.Ambient, settings.Key, settings.Fill, settings.Rim, settings.Spot }.Any(value => !double.IsFinite(value) || value < 0 || value > 100) ||
+            !double.IsFinite(settings.Warmth) || settings.Warmth is < -1 or > 1)
+            throw new InvalidDataException("Invalid lighting values.");
     }
 
     internal void ApplyDraftMemory(Scene3DLightingSettings settings)

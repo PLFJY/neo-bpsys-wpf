@@ -582,4 +582,154 @@
   <data name="Scene3DInvalidCamera" xml:space="preserve"><value>请输入有限坐标、非零朝向和 0–180° 之间的视场角。</value></data>
   <data name="Scene3DCharacterLineup" xml:space="preserve"><value>角色阵容（4 求生者 + 1 监管者）</value></data>
   <data name="Scene3DAutoFollowBp" xml:space="preserve"><value>跟随 BP 自动显示角色</value></data>
+  <data name="Scene3DRenderingOptions" xml:space="preserve"><value>渲染画质</value></data>
+  <data name="Scene3DShadowsEnabled" xml:space="preserve"><value>实时阴影</value></data>
+  <data name="Scene3DExposure" xml:space="preserve"><value>曝光</value></data>
+  <data name="Scene3DBloom" xml:space="preserve"><value>高亮泛光</value></data>
+  <data name="Scene3DAO" xml:space="preserve"><value>GTAO 环境遮蔽</value></data>
+  <data name="Scene3DDepthOfField" xml:space="preserve"><value>景深</value></data>
+  <data name="Scene3DColorGrading" xml:space="preserve"><value>色彩分级</value></data>
+  <data name="Scene3DToneMapping" xml:space="preserve"><value>色调映射</value></data>
+  <data name="Scene3DResetRenderSettings" xml:space="preserve"><value>恢复全部渲染默认值</value></data>
+  <data name="Scene3DCustomQualityHint" xml:space="preserve"><value>自定义质量参数（仅 Custom 档生效）</value></data>
+  <data name="Scene3DShadowMapSize" xml:space="preserve"><value>阴影贴图边长</value></data>
+  <data name="Scene3DShadowLightLimit" xml:space="preserve"><value>阴影光源上限</value></data>
+  <data name="Scene3DAOSamples" xml:space="preserve"><value>GTAO 采样</value></data>
+  <data name="Scene3DAODenoiseSamples" xml:space="preserve"><value>GTAO 降噪采样</value></data>
+  <data name="Scene3DPostProcessingScale" xml:space="preserve"><value>后处理分辨率比例</value></data>
+  <data name="Scene3DCustomBloomAllowed" xml:space="preserve"><value>允许 Bloom</value></data>
+  <data name="Scene3DCustomDofAllowed" xml:space="preserve"><value>允许景深</value></data>
+  <data name="Scene3DCustomPointShadowAllowed" xml:space="preserve"><value>允许点光源阴影</value></data>
+  <data name="Scene3DAutoFocus" xml:space="preserve"><value>跟随角色自动对焦</value></data>
+  <data name="Scene3DDofFocusManual" xml:space="preserve"><value>手动距离</value></data>
+  <data name="Scene3DDofFocusShot" xml:space="preserve"><value>当前镜头目标</value></data>
+  <data name="Scene3DDofFocusSurvivors" xml:space="preserve"><value>求生者阵容中心</value></data>
+  <data name="Scene3DDofFocusLineup" xml:space="preserve"><value>全部阵容中心</value></data>
+  <data name="Scene3DDofFocusSlot" xml:space="preserve"><value>指定角色槽位</value></data>
+  <data name="Scene3DDofFocusPoint" xml:space="preserve"><value>自定义空间点</value></data>
+  <data name="Scene3DShotDof" xml:space="preserve"><value>此镜头的景深</value></data>
+  <data name="Scene3DShotDofInherit" xml:space="preserve"><value>继承场景</value></data>
+  <data name="Scene3DShotDofOff" xml:space="preserve"><value>关闭</value></data>
+  <data name="Scene3DShotDofAuto" xml:space="preserve"><value>自动对焦到镜头目标</value></data>
+  <data name="Scene3DShotDofManual" xml:space="preserve"><value>手动焦点距离</value></data>
+  <data name="Scene3DFocusDistance" xml:space="preserve"><value>焦点距离</value></data>
+  <data name="Scene3DFocusSurvivor1" xml:space="preserve"><value>求生者 1</value></data>
+  <data name="Scene3DFocusSurvivor2" xml:space="preserve"><value>求生者 2</value></data>
+  <data name="Scene3DFocusSurvivor3" xml:space="preserve"><value>求生者 3</value></data>
+  <data name="Scene3DFocusSurvivor4" xml:space="preserve"><value>求生者 4</value></data>
+  <data name="Scene3DFocusHunter" xml:space="preserve"><value>监管者</value></data>
+  <data name="Scene3DAOIntensity" xml:space="preserve"><value>遮蔽强度</value></data>
+  <data name="Scene3DEnvironmentImport" xml:space="preserve"><value>导入环境配置</value></data>
+  <data name="Scene3DEnvironmentExport" xml:space="preserve"><value>导出环境配置</value></data>
+  <data name="Scene3DEnvironmentPackageFilter" xml:space="preserve"><value>Scene3D 环境配置|environment.json;*.json</value></data>
+  <data name="Scene3DEnvironmentPackageError" xml:space="preserve"><value>环境配置或其资源无法读取，请检查文件和相对资源目录。</value></data>
+  <data name="Scene3DEnvironmentSidecarPrompt" xml:space="preserve"><value>在场景文件所在目录发现 environment.json。要将它应用到当前场景吗？</value></data>
+  <data name="Scene3DImportSceneDraftPrompt" xml:space="preserve"><value>导入或更新场景会取消当前未提交的工作台草稿。是否继续？</value></data>
+  <data name="Scene3DNativeLights" xml:space="preserve"><value>场景原生灯光</value></data>
+  <data name="Scene3DNativeLightApply" xml:space="preserve"><value>应用原生灯光覆盖</value></data>
+  <data name="Scene3DNativeLightRestore" xml:space="preserve"><value>恢复全部原生参数</value></data>
+  <data name="Scene3DNativeLightRestoreSelected" xml:space="preserve"><value>恢复选中灯光</value></data>
+  <data name="Scene3DAORadius" xml:space="preserve"><value>采样半径</value></data>
+  <data name="Scene3DBloomThreshold" xml:space="preserve"><value>泛光阈值</value></data>
+  <data name="Scene3DBloomRadius" xml:space="preserve"><value>泛光半径</value></data>
+  <data name="Scene3DDofAperture" xml:space="preserve"><value>光圈</value></data>
+  <data name="Scene3DDofBlur" xml:space="preserve"><value>模糊上限</value></data>
+  <data name="Scene3DVignette" xml:space="preserve"><value>暗角</value></data>
+  <data name="Scene3DContrast" xml:space="preserve"><value>对比度</value></data>
+  <data name="Scene3DSaturation" xml:space="preserve"><value>饱和度</value></data>
+  <data name="Scene3DToneMappingNone" xml:space="preserve"><value>无色调映射</value></data>
+  <data name="Scene3DToneMappingLinear" xml:space="preserve"><value>线性</value></data>
+  <data name="Scene3DToneMappingReinhard" xml:space="preserve"><value>Reinhard</value></data>
+  <data name="Scene3DToneMappingCineon" xml:space="preserve"><value>Cineon</value></data>
+  <data name="Scene3DToneMappingACES" xml:space="preserve"><value>ACES Filmic</value></data>
+  <data name="Scene3DToneMappingAgX" xml:space="preserve"><value>AgX</value></data>
+  <data name="Scene3DToneMappingNeutral" xml:space="preserve"><value>Neutral</value></data>
+  <data name="Scene3DPreviewQuality" xml:space="preserve"><value>工作台质量</value></data>
+  <data name="Scene3DOutputQuality" xml:space="preserve"><value>OBS 输出质量</value></data>
+  <data name="Scene3DQualityPerformance" xml:space="preserve"><value>性能优先</value></data>
+  <data name="Scene3DQualityBalanced" xml:space="preserve"><value>均衡</value></data>
+  <data name="Scene3DQualityStatusWaiting" xml:space="preserve"><value>等待工作台预览端报告实际渲染状态。</value></data>
+  <data name="Scene3DQualityStatusFormat" xml:space="preserve"><value>预览实际档位：{0}；渲染比例 {1:F2}，阴影贴图 {2}，GPU 最大纹理 {3}。{4} {5}</value></data>
+  <data name="Scene3DEffectStatus" xml:space="preserve"><value>{0}：{1}</value></data>
+  <data name="Scene3DEffectLimitedByQuality" xml:space="preserve"><value>{0}（当前画质限制，暂未启用）</value></data>
+  <data name="Scene3DEffectOn" xml:space="preserve"><value>已启用</value></data>
+  <data name="Scene3DEffectOff" xml:space="preserve"><value>未启用</value></data>
+  <data name="Scene3DPostProcessingReady" xml:space="preserve"><value>后处理可用。</value></data>
+  <data name="Scene3DPostProcessingUnavailable" xml:space="preserve"><value>设备不支持 HDR 后处理，已回退到基础渲染。</value></data>
+  <data name="Scene3DQualityHigh" xml:space="preserve"><value>高画质</value></data>
+  <data name="Scene3DQualityExtreme" xml:space="preserve"><value>极致</value></data>
+  <data name="Scene3DQualityCustom" xml:space="preserve"><value>自定义</value></data>
+  <data name="Scene3DShadowResolution" xml:space="preserve"><value>阴影分辨率</value></data>
+  <data name="Scene3DShadowNormalBias" xml:space="preserve"><value>法线偏移</value></data>
+  <data name="Scene3DShadowBias" xml:space="preserve"><value>阴影偏移</value></data>
+  <data name="Scene3DShadowRadius" xml:space="preserve"><value>软阴影半径</value></data>
+  <data name="Scene3DShadowIntensity" xml:space="preserve"><value>阴影强度</value></data>
+  <data name="Scene3DShadowCoverage" xml:space="preserve"><value>阴影覆盖范围</value></data>
+  <data name="Scene3DShadowAdvanced" xml:space="preserve"><value>阴影范围高级设置</value></data>
+  <data name="Scene3DShadowCenterMode" xml:space="preserve"><value>阴影中心模式</value></data>
+  <data name="Scene3DShadowCenterAuto" xml:space="preserve"><value>自动跟随角色阵容</value></data>
+  <data name="Scene3DShadowCenterManual" xml:space="preserve"><value>手动指定中心</value></data>
+  <data name="Scene3DShadowNear" xml:space="preserve"><value>阴影近裁剪距离</value></data>
+  <data name="Scene3DShadowFar" xml:space="preserve"><value>阴影远裁剪距离</value></data>
+  <data name="Scene3DBloomStrength" xml:space="preserve"><value>泛光强度</value></data>
+  <data name="Scene3DVignetteStrength" xml:space="preserve"><value>暗角强度</value></data>
+  <data name="Scene3DVignetteRadius" xml:space="preserve"><value>暗角范围</value></data>
+  <data name="Scene3DVignetteSoftness" xml:space="preserve"><value>暗角柔和度</value></data>
+  <data name="Scene3DColorTemperature" xml:space="preserve"><value>色温</value></data>
+  <data name="Scene3DHueShift" xml:space="preserve"><value>色调偏移</value></data>
+  <data name="Scene3DFogOptions" xml:space="preserve"><value>场景雾效</value></data>
+  <data name="Scene3DFogMode" xml:space="preserve"><value>雾效类型</value></data>
+  <data name="Scene3DFogNone" xml:space="preserve"><value>无</value></data>
+  <data name="Scene3DFogLinear" xml:space="preserve"><value>线性雾</value></data>
+  <data name="Scene3DFogExponential" xml:space="preserve"><value>指数雾</value></data>
+  <data name="Scene3DFogColor" xml:space="preserve"><value>雾颜色（#RRGGBB）</value></data>
+  <data name="Scene3DFogNear" xml:space="preserve"><value>雾起始距离</value></data>
+  <data name="Scene3DFogFar" xml:space="preserve"><value>雾结束距离</value></data>
+  <data name="Scene3DFogDensity" xml:space="preserve"><value>雾密度</value></data>
+  <data name="Scene3DLightingMode" xml:space="preserve"><value>光照来源</value></data>
+  <data name="Scene3DNativeLightingMissing" xml:space="preserve"><value>当前场景尚未提供原生灯光。</value></data>
+  <data name="Scene3DNativeLightingDisabled" xml:space="preserve"><value>当前场景的原生灯光均已禁用。</value></data>
+  <data name="Scene3DEnableDefaultLighting" xml:space="preserve"><value>启用标准赛事布光</value></data>
+  <data name="Scene3DLightingCustom" xml:space="preserve"><value>软件自定义</value></data>
+  <data name="Scene3DLightingAuto" xml:space="preserve"><value>按场景自动选择</value></data>
+  <data name="Scene3DLightingNative" xml:space="preserve"><value>场景原生</value></data>
+  <data name="Scene3DLightingMixed" xml:space="preserve"><value>混合</value></data>
+  <data name="Scene3DLightEnabled" xml:space="preserve"><value>开</value></data>
+  <data name="Scene3DLightName" xml:space="preserve"><value>名称</value></data>
+  <data name="Scene3DLightType" xml:space="preserve"><value>类型</value></data>
+  <data name="Scene3DLightColor" xml:space="preserve"><value>颜色</value></data>
+  <data name="Scene3DLightGroundColor" xml:space="preserve"><value>地面颜色</value></data>
+  <data name="Scene3DLightIntensity" xml:space="preserve"><value>强度</value></data>
+  <data name="Scene3DLightAdd" xml:space="preserve"><value>添加光源</value></data>
+  <data name="Scene3DLightCopy" xml:space="preserve"><value>复制选中光源</value></data>
+  <data name="Scene3DLightRemove" xml:space="preserve"><value>删除选中</value></data>
+  <data name="Scene3DLightApply" xml:space="preserve"><value>应用光源</value></data>
+  <data name="Scene3DInvalidLights" xml:space="preserve"><value>请检查灯光名称、类型、颜色、强度和坐标。</value></data>
+  <data name="Scene3DLightDistance" xml:space="preserve"><value>距离</value></data>
+  <data name="Scene3DLightAngle" xml:space="preserve"><value>角度</value></data>
+  <data name="Scene3DLightTargetX" xml:space="preserve"><value>目标 X</value></data>
+  <data name="Scene3DLightTargetY" xml:space="preserve"><value>目标 Y</value></data>
+  <data name="Scene3DLightTargetZ" xml:space="preserve"><value>目标 Z</value></data>
+  <data name="Scene3DLightingPreset" xml:space="preserve"><value>布光预设</value></data>
+  <data name="Scene3DEnvironmentPreset" xml:space="preserve"><value>整体环境预设</value></data>
+  <data name="Scene3DEnvironmentPresetStage" xml:space="preserve"><value>标准赛事舞台</value></data>
+  <data name="Scene3DEnvironmentPresetWarm" xml:space="preserve"><value>电影感暖色</value></data>
+  <data name="Scene3DEnvironmentPresetNight" xml:space="preserve"><value>冷色夜景</value></data>
+  <data name="Scene3DEnvironmentPresetStudio" xml:space="preserve"><value>柔和摄影棚</value></data>
+  <data name="Scene3DEnvironmentPresetSunset" xml:space="preserve"><value>户外日落</value></data>
+  <data name="Scene3DEnvironmentPresetNatural" xml:space="preserve"><value>清晰自然</value></data>
+  <data name="Scene3DSavedEnvironmentPresets" xml:space="preserve"><value>已保存的环境预设</value></data>
+  <data name="Scene3DEnvironmentPresetName" xml:space="preserve"><value>预设名称</value></data>
+  <data name="Scene3DEnvironmentPresetSave" xml:space="preserve"><value>保存当前环境</value></data>
+  <data name="Scene3DEnvironmentPresetApply" xml:space="preserve"><value>应用选中预设</value></data>
+  <data name="Scene3DEnvironmentPresetDelete" xml:space="preserve"><value>删除选中预设</value></data>
+  <data name="Scene3DEnvironmentPresetSaveError" xml:space="preserve"><value>请填写不超过 80 个字符的名称，并确保当前环境设置有效。每个场景最多保存 32 个预设。</value></data>
+  <data name="Scene3DEnvironmentPresetApplyError" xml:space="preserve"><value>此环境预设包含无效或不支持的参数。</value></data>
+  <data name="Scene3DLightingPresetStage" xml:space="preserve"><value>标准赛事舞台</value></data>
+  <data name="Scene3DLightingPresetStudio" xml:space="preserve"><value>柔和摄影棚</value></data>
+  <data name="Scene3DLightingPresetSunset" xml:space="preserve"><value>暖色夕阳</value></data>
+  <data name="Scene3DLightingPresetNight" xml:space="preserve"><value>冷色夜景</value></data>
+  <data name="Scene3DLightingPresetDrama" xml:space="preserve"><value>戏剧高对比</value></data>
+  <data name="Scene3DLightDecay" xml:space="preserve"><value>衰减</value></data>
+  <data name="Scene3DLightPenumbra" xml:space="preserve"><value>边缘过渡</value></data>
 </root>

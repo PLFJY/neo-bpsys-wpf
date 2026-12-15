@@ -151,7 +151,7 @@ public sealed partial class Scene3DWebStateService
     internal JsonObject PreviewDraft() => new()
     {
         ["type"] = "sceneDraft", ["editing"] = IsEditing, ["epoch"] = _editEpoch, ["revision"] = _draftRevision, ["clientSequence"] = _draftClientSequence,
-        ["environment"] = _projectedDraftEnvironment?.DeepClone(), ["sceneVisible"] = _draftSceneVisible,
+        ["environment"] = _projectedDraftEnvironment?.DeepClone(), ["sceneVisible"] = _draftSceneVisible, ["selectedLightId"] = _selectedLightIdDraft,
         ["characterAnimations"] = PreviewCharacterAnimations(), ["entranceSettings"] = PreviewEntranceSettings(), ["entranceReplay"] = PreviewEntranceReplay(),
         ["cameraTarget"] = PreviewCameraTarget(), ["cameraEditSequence"] = _cameraEditSequence, ["cameraEditAccepted"] = _cameraEditAccepted,
         ["characters"] = new JsonArray((_draft ?? new()).Select(item => (JsonNode)new JsonObject
@@ -189,12 +189,39 @@ public sealed partial class Scene3DWebStateService
         if (values.Any(value => !double.IsFinite(value) || Math.Abs(value) > 100000)) throw new InvalidDataException("Invalid vector range.");
         return values;
     }
+    private void EditDraftLight(JsonObject command)
+    {
+        if (!IsEditing || _draftRendering == null || command["lightId"]?.GetValue<string>() is not { Length: > 0 and <= 128 } id ||
+            command["clientSequence"]?.GetValue<long>() is not { } sequence || sequence <= _draftClientSequence ||
+            command["expectedRevision"]?.GetValue<long>() != _draftRevision) return;
+        var light = _draftRendering.Lights.FirstOrDefault(item => item.Id == id);
+        if (light == null)
+        {
+            light = _draftRendering.NativeLightOverrides.FirstOrDefault(item => item.Id == id);
+            if (light == null)
+            {
+                var source = _nativeLightInfo.FirstOrDefault(item => item.Id == id);
+                if (source == null) return;
+                light = JsonSerializer.Deserialize<Scene3DLightSettings>(JsonSerializer.Serialize(source))!;
+                _draftRendering.NativeLightOverrides.Add(light);
+            }
+        }
+        var position = ReadVector(command, "position");
+        var target = ReadVector(command, "target");
+        if (position.Concat(target).Any(value => Math.Abs(value) > 10000)) return;
+        _draftClientSequence = sequence;
+        light.Position = position; light.Target = target;
+        Scene3DRenderSettingsService.ValidateDraft(_draftRendering);
+        NotifyEnvironmentDraftChanged();
+    }
     private void Edit(object? sender, JsonObject command)
     {
         if (!_enabled || !_settings.Settings.IsScene3DEnabled) return;
         try
         {
             var type = command["type"]?.GetValue<string>();
+            if (type == "nativeLights") { ReceiveNativeLightInfo(command); return; }
+            if (type == "rendererStatus") { ReceiveRendererStatus(command); return; }
             if (type == "sceneAnchors") { ApplySceneAnchors(command); return; }
             if (type == "modelRenderStatus")
             {
@@ -210,11 +237,12 @@ public sealed partial class Scene3DWebStateService
                 return;
             }
             // 选择也属于当前预览会话；切换或取消草稿后，排队的旧点击不应改变当前选中槽位。
-            if (type is "camera" or "transform" or "select" or "cameraDraft")
+            if (type is "camera" or "transform" or "select" or "cameraDraft" or "lightTransformDraft")
             {
                 if (command["editEpoch"]?.GetValue<long>() != _editEpoch) return;
             }
             if (type == "cameraDraft") { EditDraftCamera(command); return; }
+            if (type == "lightTransformDraft") { EditDraftLight(command); return; }
             if (type == "camera")
             {
                 if (IsEditing) return;

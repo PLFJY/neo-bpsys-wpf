@@ -28,6 +28,17 @@ public partial class Scene3DPageViewModel
     }
     /// <summary>选中的目标是否为指定坐标。</summary>
     public bool HasPointTarget => _selectedCameraShot?.Target == CameraShotTarget.Point;
+    /// <summary>选中镜头的景深覆盖索引：继承、关闭、自动对焦或手动焦点。</summary>
+    public int ShotDofModeIndex
+    {
+        get => _selectedCameraShot?.DofMode switch { CameraShotDofMode.Off => 1, CameraShotDofMode.Auto => 2, CameraShotDofMode.Manual => 3, _ => 0 };
+        set
+        {
+            if (_selectedCameraShot == null || (uint)value > 3) return;
+            _selectedCameraShot.DofMode = value == 0 ? null : (CameraShotDofMode)(value - 1);
+            OnPropertyChanged(); SaveSelectedCameraShot();
+        }
+    }
     /// <summary>是否在运镜中持续跟踪目标。</summary>
     public bool ShotTrackTarget
     {
@@ -317,6 +328,7 @@ public partial class Scene3DPageViewModel
 
     private void RefreshCameraEditorProperties()
     {
+        OnPropertyChanged(nameof(ShotDofModeIndex));
         OnPropertyChanged(nameof(ShotPlaybackStatus)); OnPropertyChanged(nameof(HasShotPlayback)); OnPropertyChanged(nameof(ShotPlayback));
         OnPropertyChanged(nameof(ShotTarget)); OnPropertyChanged(nameof(HasPointTarget)); OnPropertyChanged(nameof(ShotTrackTarget));
         OnPropertyChanged(nameof(ShotTargetX)); OnPropertyChanged(nameof(ShotTargetY)); OnPropertyChanged(nameof(ShotTargetZ));

@@ -16,6 +16,10 @@ export class CameraPoseHelper {
   get object(): THREE.Object3D { return this.body; }
 
   constructor(private readonly scene: THREE.Scene, color = 0xffd36e) {
+    this.frustum.userData.editorHelper = true;
+    this.body.userData.editorHelper = true;
+    this.frustum.layers.set(1);
+    this.body.layers.set(1);
     this.body.material.color.setHex(color);
     this.frustum.visible = this.body.visible = false;
     for (const material of Array.isArray(this.frustum.material) ? this.frustum.material : [this.frustum.material]) {

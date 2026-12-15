@@ -155,7 +155,7 @@ public partial class Scene3DPage : Page
         if (_webState.IsEditing && e.PropertyName is (nameof(Scene3DPageViewModel.SelectedCameraShot) or nameof(Scene3DPageViewModel.SelectedShotKeyframe))) OnDraftChanged(null, EventArgs.Empty);
         if (e.PropertyName == nameof(Scene3DPageViewModel.SelectedSlot)) { RefreshAnimationClips(); OnDraftChanged(null, EventArgs.Empty); }
         if (e.PropertyName == nameof(Scene3DPageViewModel.MovementSpeed) && _vm != null) _webState.SetMovementSpeed(_vm.MovementSpeed);
-        if (!_syncingOutputOptions && e.PropertyName is (nameof(Scene3DPageViewModel.TransparentOutput) or nameof(Scene3DPageViewModel.PreviewFps) or nameof(Scene3DPageViewModel.OutputFps) or nameof(Scene3DPageViewModel.PreviewPixelRatio) or nameof(Scene3DPageViewModel.OutputPixelRatio)))
+        if (!_syncingOutputOptions && e.PropertyName is (nameof(Scene3DPageViewModel.TransparentOutput) or nameof(Scene3DPageViewModel.PreviewFps) or nameof(Scene3DPageViewModel.OutputFps) or nameof(Scene3DPageViewModel.PreviewPixelRatio) or nameof(Scene3DPageViewModel.OutputPixelRatio) or nameof(Scene3DPageViewModel.PreviewQualityPresetIndex) or nameof(Scene3DPageViewModel.OutputQualityPresetIndex)))
             _webState.RefreshOutputSettings();
         if (e.PropertyName != nameof(Scene3DPageViewModel.IsScene3DEnabled)) return;
         if (_vm?.IsScene3DEnabled == true) await StartWebAsync();
@@ -631,6 +631,12 @@ public partial class Scene3DPage : Page
         else _vm?.JumpToShotKeyframe();
     }
     private void ResetLighting_Click(object sender, RoutedEventArgs e) => _vm?.ResetLighting();
+    private void EnableDefaultLighting_Click(object sender, RoutedEventArgs e) => _vm?.EnableDefaultLighting();
+    private void ResetRenderingEffect_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string effect }) _vm?.ResetRenderingEffect(effect);
+    }
+    private void ResetRenderingDefaults_Click(object sender, RoutedEventArgs e) => _vm?.ResetRenderingDefaults();
 
     // ========= 天空贴图 =========
 
@@ -761,7 +767,8 @@ public partial class Scene3DPage : Page
             if (folder.ShowDialog() != true) return;
             directory = folder.FolderName;
         }
-        try { await content.UpdateCurrentAsync(dialog.FileName, directory); }
+        if (!ConfirmSceneImportDuringDraft()) return;
+        try { await content.UpdateCurrentAsync(dialog.FileName, directory); ApplySiblingEnvironmentPackage(dialog.FileName); }
         catch (Exception ex) { SysMessageBox.Show(string.Format(SceneText("Scene3DSceneImportError"), ex.Message), SceneText("Scene3DUpdateScene"), System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error); }
     }
     private async void ImportSceneButton_Click(object sender, RoutedEventArgs e)
@@ -786,7 +793,9 @@ public partial class Scene3DPage : Page
         {
             Mouse.OverrideCursor = Cursors.Wait;
 
+            if (!ConfirmSceneImportDuringDraft()) return;
             await _vm.SceneContent.ImportAsync(dlg.FileName, resourceDirectory);
+            ApplySiblingEnvironmentPackage(dlg.FileName);
         }
         catch (Exception ex)
         {
@@ -860,6 +869,54 @@ public partial class Scene3DPage : Page
     private void FinishCalibrationButton_Click(object sender, RoutedEventArgs e)
     {
         _vm?.FinishCharacterCalibration();
+    }
+
+    private void AddSceneLight_Click(object sender, RoutedEventArgs e) => _vm?.AddCustomLight();
+    private void SceneLightGrid_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateLightColumns(SceneLightGrid, SceneLightGrid.SelectedItem is neo_bpsys_wpf.Core.Models.Scene3D.Scene3DLightSettings light ? light.Type : null, false);
+    private void SceneNativeLightGrid_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateLightColumns(SceneNativeLightGrid, SceneNativeLightGrid.SelectedItem is neo_bpsys_wpf.Core.Models.Scene3D.Scene3DLightSettings light ? light.Type : null, true);
+    private static void UpdateLightColumns(System.Windows.Controls.DataGrid grid, string? type, bool native)
+    {
+        var ambient = type == "Ambient" || type == "Hemisphere";
+        var pointOrSpot = type is "Point" or "Spot";
+        var spot = type == "Spot";
+        var directionalOrSpot = type is "Directional" or "Spot";
+        var hasPosition = !ambient;
+        var visible = new[] { true, true, true, true, type == "Hemisphere", true, hasPosition, hasPosition, hasPosition,
+            pointOrSpot, native ? pointOrSpot : spot, native ? spot : pointOrSpot, spot,
+            directionalOrSpot, directionalOrSpot, directionalOrSpot, directionalOrSpot };
+        for (var index = 0; index < grid.Columns.Count && index < visible.Length; index++)
+            grid.Columns[index].Visibility = visible[index] ? Visibility.Visible : Visibility.Collapsed;
+    }
+    private void CopySceneLight_Click(object sender, RoutedEventArgs e) => _vm?.CopyCustomLight();
+    private void RemoveSceneLight_Click(object sender, RoutedEventArgs e) => _vm?.RemoveCustomLight();
+    private void ApplySceneLights_Click(object sender, RoutedEventArgs e)
+    {
+        SceneLightGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+        SceneLightGrid.CommitEdit(DataGridEditingUnit.Row, true);
+        if (_vm?.ApplyCustomLights() == false)
+            SysMessageBox.Show(SceneText("Scene3DInvalidLights"), SceneText("Scene3DErrorTitle"), System.Windows.MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+    private bool _syncingLightingPreset;
+    private void SceneLightingPreset_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingLightingPreset || SceneLightingPreset.SelectedIndex < 0) return;
+        var index = SceneLightingPreset.SelectedIndex;
+        if (_vm?.ApplyLightingPreset(index) == false)
+            SysMessageBox.Show(SceneText("Scene3DInvalidLights"), SceneText("Scene3DErrorTitle"), System.Windows.MessageBoxButton.OK, MessageBoxImage.Warning);
+        _syncingLightingPreset = true;
+        SceneLightingPreset.SelectedIndex = -1;
+        _syncingLightingPreset = false;
+    }
+    private bool _syncingEnvironmentPreset;
+    private void SceneEnvironmentPreset_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingEnvironmentPreset || SceneEnvironmentPreset.SelectedIndex < 0) return;
+        var index = SceneEnvironmentPreset.SelectedIndex;
+        if (_vm?.ApplyEnvironmentPreset(index) == false)
+            SysMessageBox.Show(SceneText("Scene3DInvalidLights"), SceneText("Scene3DErrorTitle"), System.Windows.MessageBoxButton.OK, MessageBoxImage.Warning);
+        _syncingEnvironmentPreset = true;
+        SceneEnvironmentPreset.SelectedIndex = -1;
+        _syncingEnvironmentPreset = false;
     }
 }
 

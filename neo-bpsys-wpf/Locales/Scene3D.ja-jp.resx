@@ -582,4 +582,154 @@
   <data name="Scene3DInvalidCamera" xml:space="preserve"><value>有限の座標、ゼロ以外の向き、0°～180°の視野角を入力してください。</value></data>
   <data name="Scene3DCharacterLineup" xml:space="preserve"><value>キャラ編成（生存者4＋ハンター1）</value></data>
   <data name="Scene3DAutoFollowBp" xml:space="preserve"><value>BP に自動追従</value></data>
+  <data name="Scene3DRenderingOptions" xml:space="preserve"><value>レンダリング品質</value></data>
+  <data name="Scene3DShadowsEnabled" xml:space="preserve"><value>リアルタイムシャドウ</value></data>
+  <data name="Scene3DExposure" xml:space="preserve"><value>露出</value></data>
+  <data name="Scene3DBloom" xml:space="preserve"><value>ブルーム</value></data>
+  <data name="Scene3DAO" xml:space="preserve"><value>GTAO アンビエントオクルージョン</value></data>
+  <data name="Scene3DDepthOfField" xml:space="preserve"><value>被写界深度</value></data>
+  <data name="Scene3DColorGrading" xml:space="preserve"><value>カラーグレーディング</value></data>
+  <data name="Scene3DToneMapping" xml:space="preserve"><value>トーンマッピング</value></data>
+  <data name="Scene3DResetRenderSettings" xml:space="preserve"><value>レンダリング設定を初期化</value></data>
+  <data name="Scene3DCustomQualityHint" xml:space="preserve"><value>カスタム画質（Custom 設定時のみ適用）</value></data>
+  <data name="Scene3DShadowMapSize" xml:space="preserve"><value>シャドウマップサイズ</value></data>
+  <data name="Scene3DShadowLightLimit" xml:space="preserve"><value>影を落とすライト数</value></data>
+  <data name="Scene3DAOSamples" xml:space="preserve"><value>GTAO サンプル数</value></data>
+  <data name="Scene3DAODenoiseSamples" xml:space="preserve"><value>GTAO ノイズ除去サンプル数</value></data>
+  <data name="Scene3DPostProcessingScale" xml:space="preserve"><value>後処理解像度比</value></data>
+  <data name="Scene3DCustomBloomAllowed" xml:space="preserve"><value>Bloom を許可</value></data>
+  <data name="Scene3DCustomDofAllowed" xml:space="preserve"><value>被写界深度を許可</value></data>
+  <data name="Scene3DCustomPointShadowAllowed" xml:space="preserve"><value>点光源の影を許可</value></data>
+  <data name="Scene3DAutoFocus" xml:space="preserve"><value>キャラクターに自動フォーカス</value></data>
+  <data name="Scene3DDofFocusManual" xml:space="preserve"><value>手動距離</value></data>
+  <data name="Scene3DDofFocusShot" xml:space="preserve"><value>現在のカメラ目標</value></data>
+  <data name="Scene3DDofFocusSurvivors" xml:space="preserve"><value>サバイバー編成の中心</value></data>
+  <data name="Scene3DDofFocusLineup" xml:space="preserve"><value>全編成の中心</value></data>
+  <data name="Scene3DDofFocusSlot" xml:space="preserve"><value>キャラクタースロット</value></data>
+  <data name="Scene3DDofFocusPoint" xml:space="preserve"><value>カスタム座標</value></data>
+  <data name="Scene3DShotDof" xml:space="preserve"><value>このカメラの被写界深度</value></data>
+  <data name="Scene3DShotDofInherit" xml:space="preserve"><value>シーン設定を継承</value></data>
+  <data name="Scene3DShotDofOff" xml:space="preserve"><value>オフ</value></data>
+  <data name="Scene3DShotDofAuto" xml:space="preserve"><value>カメラ目標に自動フォーカス</value></data>
+  <data name="Scene3DShotDofManual" xml:space="preserve"><value>手動フォーカス距離</value></data>
+  <data name="Scene3DFocusDistance" xml:space="preserve"><value>焦点距離</value></data>
+  <data name="Scene3DFocusSurvivor1" xml:space="preserve"><value>サバイバー 1</value></data>
+  <data name="Scene3DFocusSurvivor2" xml:space="preserve"><value>サバイバー 2</value></data>
+  <data name="Scene3DFocusSurvivor3" xml:space="preserve"><value>サバイバー 3</value></data>
+  <data name="Scene3DFocusSurvivor4" xml:space="preserve"><value>サバイバー 4</value></data>
+  <data name="Scene3DFocusHunter" xml:space="preserve"><value>ハンター</value></data>
+  <data name="Scene3DAOIntensity" xml:space="preserve"><value>遮蔽強度</value></data>
+  <data name="Scene3DEnvironmentImport" xml:space="preserve"><value>環境設定をインポート</value></data>
+  <data name="Scene3DEnvironmentExport" xml:space="preserve"><value>環境設定をエクスポート</value></data>
+  <data name="Scene3DEnvironmentPackageFilter" xml:space="preserve"><value>Scene3D 環境設定|*.json</value></data>
+  <data name="Scene3DEnvironmentPackageError" xml:space="preserve"><value>環境ファイルまたは相対リソースを読み込めません。JSON とリソースフォルダーを確認してください。</value></data>
+  <data name="Scene3DEnvironmentSidecarPrompt" xml:space="preserve"><value>シーンと同じフォルダーに environment.json が見つかりました。現在のシーンに適用しますか？</value></data>
+  <data name="Scene3DImportSceneDraftPrompt" xml:space="preserve"><value>シーンをインポートまたは更新すると、未適用のワークベンチ編集が取り消されます。続行しますか？</value></data>
+  <data name="Scene3DNativeLights" xml:space="preserve"><value>シーン内蔵ライト</value></data>
+  <data name="Scene3DNativeLightApply" xml:space="preserve"><value>内蔵ライトの設定を適用</value></data>
+  <data name="Scene3DNativeLightRestore" xml:space="preserve"><value>すべての元の値に戻す</value></data>
+  <data name="Scene3DNativeLightRestoreSelected" xml:space="preserve"><value>選択したライトを戻す</value></data>
+  <data name="Scene3DAORadius" xml:space="preserve"><value>サンプル半径</value></data>
+  <data name="Scene3DBloomThreshold" xml:space="preserve"><value>ブルームしきい値</value></data>
+  <data name="Scene3DBloomRadius" xml:space="preserve"><value>ブルーム半径</value></data>
+  <data name="Scene3DDofAperture" xml:space="preserve"><value>絞り</value></data>
+  <data name="Scene3DDofBlur" xml:space="preserve"><value>最大ぼかし</value></data>
+  <data name="Scene3DVignette" xml:space="preserve"><value>ビネット</value></data>
+  <data name="Scene3DContrast" xml:space="preserve"><value>コントラスト</value></data>
+  <data name="Scene3DSaturation" xml:space="preserve"><value>彩度</value></data>
+  <data name="Scene3DToneMappingNone" xml:space="preserve"><value>なし</value></data>
+  <data name="Scene3DToneMappingLinear" xml:space="preserve"><value>リニア</value></data>
+  <data name="Scene3DToneMappingReinhard" xml:space="preserve"><value>Reinhard</value></data>
+  <data name="Scene3DToneMappingCineon" xml:space="preserve"><value>Cineon</value></data>
+  <data name="Scene3DToneMappingACES" xml:space="preserve"><value>ACES Filmic</value></data>
+  <data name="Scene3DToneMappingAgX" xml:space="preserve"><value>AgX</value></data>
+  <data name="Scene3DToneMappingNeutral" xml:space="preserve"><value>Neutral</value></data>
+  <data name="Scene3DPreviewQuality" xml:space="preserve"><value>ワークベンチ品質</value></data>
+  <data name="Scene3DOutputQuality" xml:space="preserve"><value>OBS 出力品質</value></data>
+  <data name="Scene3DQualityPerformance" xml:space="preserve"><value>パフォーマンス優先</value></data>
+  <data name="Scene3DQualityBalanced" xml:space="preserve"><value>バランス</value></data>
+  <data name="Scene3DQualityStatusWaiting" xml:space="preserve"><value>ワークベンチのプレビューから有効なレンダリング状態を待っています。</value></data>
+  <data name="Scene3DQualityStatusFormat" xml:space="preserve"><value>プレビュー実効品質：{0}、ピクセル比 {1:F2}、シャドウマップ {2}、GPU 最大テクスチャ {3}。{4}{5}</value></data>
+  <data name="Scene3DEffectStatus" xml:space="preserve"><value>{0}：{1}</value></data>
+  <data name="Scene3DEffectLimitedByQuality" xml:space="preserve"><value>{0}（品質制限により一時的に無効）</value></data>
+  <data name="Scene3DEffectOn" xml:space="preserve"><value>有効</value></data>
+  <data name="Scene3DEffectOff" xml:space="preserve"><value>無効</value></data>
+  <data name="Scene3DPostProcessingReady" xml:space="preserve"><value>ポストプロセスを利用できます。</value></data>
+  <data name="Scene3DPostProcessingUnavailable" xml:space="preserve"><value>HDR ポストプロセス非対応のため、基本レンダリングに切り替えました。</value></data>
+  <data name="Scene3DQualityHigh" xml:space="preserve"><value>高画質</value></data>
+  <data name="Scene3DQualityExtreme" xml:space="preserve"><value>最高画質</value></data>
+  <data name="Scene3DQualityCustom" xml:space="preserve"><value>カスタム</value></data>
+  <data name="Scene3DShadowResolution" xml:space="preserve"><value>シャドウ解像度</value></data>
+  <data name="Scene3DShadowNormalBias" xml:space="preserve"><value>法線バイアス</value></data>
+  <data name="Scene3DShadowBias" xml:space="preserve"><value>シャドウバイアス</value></data>
+  <data name="Scene3DShadowRadius" xml:space="preserve"><value>ソフトシャドウ半径</value></data>
+  <data name="Scene3DShadowIntensity" xml:space="preserve"><value>シャドウ強度</value></data>
+  <data name="Scene3DShadowCoverage" xml:space="preserve"><value>シャドウ範囲</value></data>
+  <data name="Scene3DShadowAdvanced" xml:space="preserve"><value>シャドウ範囲の詳細設定</value></data>
+  <data name="Scene3DShadowCenterMode" xml:space="preserve"><value>シャドウ中心モード</value></data>
+  <data name="Scene3DShadowCenterAuto" xml:space="preserve"><value>キャラクター配置に追従</value></data>
+  <data name="Scene3DShadowCenterManual" xml:space="preserve"><value>中心を手動指定</value></data>
+  <data name="Scene3DShadowNear" xml:space="preserve"><value>シャドウ近クリップ距離</value></data>
+  <data name="Scene3DShadowFar" xml:space="preserve"><value>シャドウ遠クリップ距離</value></data>
+  <data name="Scene3DBloomStrength" xml:space="preserve"><value>ブルーム強度</value></data>
+  <data name="Scene3DVignetteStrength" xml:space="preserve"><value>ビネット強度</value></data>
+  <data name="Scene3DVignetteRadius" xml:space="preserve"><value>ビネット範囲</value></data>
+  <data name="Scene3DVignetteSoftness" xml:space="preserve"><value>ビネットの柔らかさ</value></data>
+  <data name="Scene3DColorTemperature" xml:space="preserve"><value>色温度</value></data>
+  <data name="Scene3DHueShift" xml:space="preserve"><value>色相シフト</value></data>
+  <data name="Scene3DFogOptions" xml:space="preserve"><value>シーンのフォグ</value></data>
+  <data name="Scene3DFogMode" xml:space="preserve"><value>フォグの種類</value></data>
+  <data name="Scene3DFogNone" xml:space="preserve"><value>なし</value></data>
+  <data name="Scene3DFogLinear" xml:space="preserve"><value>リニアフォグ</value></data>
+  <data name="Scene3DFogExponential" xml:space="preserve"><value>指数フォグ</value></data>
+  <data name="Scene3DFogColor" xml:space="preserve"><value>フォグ色（#RRGGBB）</value></data>
+  <data name="Scene3DFogNear" xml:space="preserve"><value>フォグ開始距離</value></data>
+  <data name="Scene3DFogFar" xml:space="preserve"><value>フォグ終了距離</value></data>
+  <data name="Scene3DFogDensity" xml:space="preserve"><value>フォグ密度</value></data>
+  <data name="Scene3DLightingMode" xml:space="preserve"><value>照明ソース</value></data>
+  <data name="Scene3DNativeLightingMissing" xml:space="preserve"><value>このシーンにはシーン内蔵ライトがありません。</value></data>
+  <data name="Scene3DNativeLightingDisabled" xml:space="preserve"><value>このシーンのシーン内蔵ライトはすべて無効です。</value></data>
+  <data name="Scene3DEnableDefaultLighting" xml:space="preserve"><value>標準ステージ照明を有効化</value></data>
+  <data name="Scene3DLightingCustom" xml:space="preserve"><value>ソフトウェアカスタム</value></data>
+  <data name="Scene3DLightingAuto" xml:space="preserve"><value>シーンに合わせて自動選択</value></data>
+  <data name="Scene3DLightingNative" xml:space="preserve"><value>シーン内蔵</value></data>
+  <data name="Scene3DLightingMixed" xml:space="preserve"><value>ミックス</value></data>
+  <data name="Scene3DLightEnabled" xml:space="preserve"><value>有効</value></data>
+  <data name="Scene3DLightName" xml:space="preserve"><value>名前</value></data>
+  <data name="Scene3DLightType" xml:space="preserve"><value>種類</value></data>
+  <data name="Scene3DLightColor" xml:space="preserve"><value>色</value></data>
+  <data name="Scene3DLightGroundColor" xml:space="preserve"><value>地面色</value></data>
+  <data name="Scene3DLightIntensity" xml:space="preserve"><value>強度</value></data>
+  <data name="Scene3DLightAdd" xml:space="preserve"><value>ライトを追加</value></data>
+  <data name="Scene3DLightCopy" xml:space="preserve"><value>選択したライトを複製</value></data>
+  <data name="Scene3DLightRemove" xml:space="preserve"><value>選択項目を削除</value></data>
+  <data name="Scene3DLightApply" xml:space="preserve"><value>ライトを適用</value></data>
+  <data name="Scene3DInvalidLights" xml:space="preserve"><value>ライト名、種類、色、強度、座標を確認してください。</value></data>
+  <data name="Scene3DLightDistance" xml:space="preserve"><value>距離</value></data>
+  <data name="Scene3DLightAngle" xml:space="preserve"><value>角度</value></data>
+  <data name="Scene3DLightTargetX" xml:space="preserve"><value>ターゲット X</value></data>
+  <data name="Scene3DLightTargetY" xml:space="preserve"><value>ターゲット Y</value></data>
+  <data name="Scene3DLightTargetZ" xml:space="preserve"><value>ターゲット Z</value></data>
+  <data name="Scene3DLightingPreset" xml:space="preserve"><value>照明プリセット</value></data>
+  <data name="Scene3DEnvironmentPreset" xml:space="preserve"><value>環境プリセット</value></data>
+  <data name="Scene3DEnvironmentPresetStage" xml:space="preserve"><value>標準ステージ</value></data>
+  <data name="Scene3DEnvironmentPresetWarm" xml:space="preserve"><value>映画風ウォーム</value></data>
+  <data name="Scene3DEnvironmentPresetNight" xml:space="preserve"><value>クールナイト</value></data>
+  <data name="Scene3DEnvironmentPresetStudio" xml:space="preserve"><value>ソフトスタジオ</value></data>
+  <data name="Scene3DEnvironmentPresetSunset" xml:space="preserve"><value>屋外サンセット</value></data>
+  <data name="Scene3DEnvironmentPresetNatural" xml:space="preserve"><value>クリアナチュラル</value></data>
+  <data name="Scene3DSavedEnvironmentPresets" xml:space="preserve"><value>保存済み環境プリセット</value></data>
+  <data name="Scene3DEnvironmentPresetName" xml:space="preserve"><value>プリセット名</value></data>
+  <data name="Scene3DEnvironmentPresetSave" xml:space="preserve"><value>現在の環境を保存</value></data>
+  <data name="Scene3DEnvironmentPresetApply" xml:space="preserve"><value>選択したプリセットを適用</value></data>
+  <data name="Scene3DEnvironmentPresetDelete" xml:space="preserve"><value>選択したプリセットを削除</value></data>
+  <data name="Scene3DEnvironmentPresetSaveError" xml:space="preserve"><value>80 文字以内の名前を入力し、環境設定が有効であることを確認してください。各シーンには最大 32 件まで保存できます。</value></data>
+  <data name="Scene3DEnvironmentPresetApplyError" xml:space="preserve"><value>この環境プリセットには無効または未対応の値が含まれています。</value></data>
+  <data name="Scene3DLightingPresetStage" xml:space="preserve"><value>標準ステージ</value></data>
+  <data name="Scene3DLightingPresetStudio" xml:space="preserve"><value>ソフトスタジオ</value></data>
+  <data name="Scene3DLightingPresetSunset" xml:space="preserve"><value>暖かな夕焼け</value></data>
+  <data name="Scene3DLightingPresetNight" xml:space="preserve"><value>涼しい夜景</value></data>
+  <data name="Scene3DLightingPresetDrama" xml:space="preserve"><value>ドラマチックなコントラスト</value></data>
+  <data name="Scene3DLightDecay" xml:space="preserve"><value>減衰</value></data>
+  <data name="Scene3DLightPenumbra" xml:space="preserve"><value>半影</value></data>
 </root>

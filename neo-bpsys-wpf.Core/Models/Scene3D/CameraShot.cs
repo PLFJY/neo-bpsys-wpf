@@ -214,6 +214,19 @@ public enum CameraShotTarget
     Point
 }
 
+/// <summary>镜头对景深设置的覆盖模式；空值表示继承场景设置。</summary>
+public enum CameraShotDofMode
+{
+    /// <summary>沿用场景景深设置。</summary>
+    Inherit,
+    /// <summary>此镜头关闭景深。</summary>
+    Off,
+    /// <summary>启用景深并跟随镜头目标对焦。</summary>
+    Auto,
+    /// <summary>启用景深并沿用场景手动焦点距离。</summary>
+    Manual
+}
+
 /// <summary>镜头直接播放时的显式默认行为；事件绑定可以独立指定自己的行为。</summary>
 public sealed class CameraShotPlayback : System.ComponentModel.INotifyPropertyChanged
 {
@@ -295,6 +308,8 @@ public class CameraShot : System.ComponentModel.INotifyPropertyChanged
     public Point3D TargetPoint { get; set; }
     /// <summary>运镜时持续朝向目标；关闭后仅将目标作为显式环绕中心。</summary>
     public bool TrackTarget { get; set; }
+    /// <summary>镜头景深覆盖；空值保留旧配置的场景继承行为。</summary>
+    public CameraShotDofMode? DofMode { get; set; }
 
     /// <summary>叠加的运镜效果列表（可同时启用多个）。</summary>
     public List<CameraShotEffect> Effects { get; set; } = [];

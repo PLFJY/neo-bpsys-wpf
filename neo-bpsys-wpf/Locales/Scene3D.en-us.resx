@@ -582,4 +582,154 @@ Simplify meshes for better performance? The target is approximately 200,000 tria
   <data name="Scene3DInvalidCamera" xml:space="preserve"><value>Enter finite coordinates, a non-zero look direction, and a FOV between 0° and 180°.</value></data>
   <data name="Scene3DCharacterLineup" xml:space="preserve"><value>Lineup (4 Survivors + 1 Hunter)</value></data>
   <data name="Scene3DAutoFollowBp" xml:space="preserve"><value>Follow BP automatically</value></data>
+  <data name="Scene3DRenderingOptions" xml:space="preserve"><value>Render quality</value></data>
+  <data name="Scene3DShadowsEnabled" xml:space="preserve"><value>Real-time shadows</value></data>
+  <data name="Scene3DExposure" xml:space="preserve"><value>Exposure</value></data>
+  <data name="Scene3DBloom" xml:space="preserve"><value>Bloom</value></data>
+  <data name="Scene3DAO" xml:space="preserve"><value>GTAO ambient occlusion</value></data>
+  <data name="Scene3DDepthOfField" xml:space="preserve"><value>Depth of field</value></data>
+  <data name="Scene3DColorGrading" xml:space="preserve"><value>Color grading</value></data>
+  <data name="Scene3DToneMapping" xml:space="preserve"><value>Tone mapping</value></data>
+  <data name="Scene3DResetRenderSettings" xml:space="preserve"><value>Restore rendering defaults</value></data>
+  <data name="Scene3DCustomQualityHint" xml:space="preserve"><value>Custom quality (used only by the Custom preset)</value></data>
+  <data name="Scene3DShadowMapSize" xml:space="preserve"><value>Shadow map size</value></data>
+  <data name="Scene3DShadowLightLimit" xml:space="preserve"><value>Shadow light limit</value></data>
+  <data name="Scene3DAOSamples" xml:space="preserve"><value>GTAO samples</value></data>
+  <data name="Scene3DAODenoiseSamples" xml:space="preserve"><value>GTAO denoise samples</value></data>
+  <data name="Scene3DPostProcessingScale" xml:space="preserve"><value>Post-processing scale</value></data>
+  <data name="Scene3DCustomBloomAllowed" xml:space="preserve"><value>Allow Bloom</value></data>
+  <data name="Scene3DCustomDofAllowed" xml:space="preserve"><value>Allow depth of field</value></data>
+  <data name="Scene3DCustomPointShadowAllowed" xml:space="preserve"><value>Allow point-light shadows</value></data>
+  <data name="Scene3DAutoFocus" xml:space="preserve"><value>Autofocus on character</value></data>
+  <data name="Scene3DDofFocusManual" xml:space="preserve"><value>Manual distance</value></data>
+  <data name="Scene3DDofFocusShot" xml:space="preserve"><value>Current shot target</value></data>
+  <data name="Scene3DDofFocusSurvivors" xml:space="preserve"><value>Survivor lineup center</value></data>
+  <data name="Scene3DDofFocusLineup" xml:space="preserve"><value>Full lineup center</value></data>
+  <data name="Scene3DDofFocusSlot" xml:space="preserve"><value>Selected character slot</value></data>
+  <data name="Scene3DDofFocusPoint" xml:space="preserve"><value>Custom world point</value></data>
+  <data name="Scene3DShotDof" xml:space="preserve"><value>Shot depth of field</value></data>
+  <data name="Scene3DShotDofInherit" xml:space="preserve"><value>Inherit scene</value></data>
+  <data name="Scene3DShotDofOff" xml:space="preserve"><value>Off</value></data>
+  <data name="Scene3DShotDofAuto" xml:space="preserve"><value>Autofocus on shot target</value></data>
+  <data name="Scene3DShotDofManual" xml:space="preserve"><value>Manual focus distance</value></data>
+  <data name="Scene3DFocusDistance" xml:space="preserve"><value>Focus distance</value></data>
+  <data name="Scene3DFocusSurvivor1" xml:space="preserve"><value>Survivor 1</value></data>
+  <data name="Scene3DFocusSurvivor2" xml:space="preserve"><value>Survivor 2</value></data>
+  <data name="Scene3DFocusSurvivor3" xml:space="preserve"><value>Survivor 3</value></data>
+  <data name="Scene3DFocusSurvivor4" xml:space="preserve"><value>Survivor 4</value></data>
+  <data name="Scene3DFocusHunter" xml:space="preserve"><value>Hunter</value></data>
+  <data name="Scene3DAOIntensity" xml:space="preserve"><value>Occlusion strength</value></data>
+  <data name="Scene3DEnvironmentImport" xml:space="preserve"><value>Import environment</value></data>
+  <data name="Scene3DEnvironmentExport" xml:space="preserve"><value>Export environment</value></data>
+  <data name="Scene3DEnvironmentPackageFilter" xml:space="preserve"><value>Scene3D environment configuration|*.json</value></data>
+  <data name="Scene3DEnvironmentPackageError" xml:space="preserve"><value>The environment file or one of its relative resources could not be read. Check the JSON and resource folder.</value></data>
+  <data name="Scene3DEnvironmentSidecarPrompt" xml:space="preserve"><value>An environment.json file was found beside the scene. Apply it to the current scene?</value></data>
+  <data name="Scene3DImportSceneDraftPrompt" xml:space="preserve"><value>Importing or updating the scene will cancel the uncommitted workbench draft. Continue?</value></data>
+  <data name="Scene3DNativeLights" xml:space="preserve"><value>Scene native lights</value></data>
+  <data name="Scene3DNativeLightApply" xml:space="preserve"><value>Apply native light overrides</value></data>
+  <data name="Scene3DNativeLightRestore" xml:space="preserve"><value>Restore all original values</value></data>
+  <data name="Scene3DNativeLightRestoreSelected" xml:space="preserve"><value>Restore selected light</value></data>
+  <data name="Scene3DAORadius" xml:space="preserve"><value>Sample radius</value></data>
+  <data name="Scene3DBloomThreshold" xml:space="preserve"><value>Bloom threshold</value></data>
+  <data name="Scene3DBloomRadius" xml:space="preserve"><value>Bloom radius</value></data>
+  <data name="Scene3DDofAperture" xml:space="preserve"><value>Aperture</value></data>
+  <data name="Scene3DDofBlur" xml:space="preserve"><value>Maximum blur</value></data>
+  <data name="Scene3DVignette" xml:space="preserve"><value>Vignette</value></data>
+  <data name="Scene3DContrast" xml:space="preserve"><value>Contrast</value></data>
+  <data name="Scene3DSaturation" xml:space="preserve"><value>Saturation</value></data>
+  <data name="Scene3DToneMappingNone" xml:space="preserve"><value>None</value></data>
+  <data name="Scene3DToneMappingLinear" xml:space="preserve"><value>Linear</value></data>
+  <data name="Scene3DToneMappingReinhard" xml:space="preserve"><value>Reinhard</value></data>
+  <data name="Scene3DToneMappingCineon" xml:space="preserve"><value>Cineon</value></data>
+  <data name="Scene3DToneMappingACES" xml:space="preserve"><value>ACES Filmic</value></data>
+  <data name="Scene3DToneMappingAgX" xml:space="preserve"><value>AgX</value></data>
+  <data name="Scene3DToneMappingNeutral" xml:space="preserve"><value>Neutral</value></data>
+  <data name="Scene3DPreviewQuality" xml:space="preserve"><value>Workbench quality</value></data>
+  <data name="Scene3DOutputQuality" xml:space="preserve"><value>OBS output quality</value></data>
+  <data name="Scene3DQualityPerformance" xml:space="preserve"><value>Performance</value></data>
+  <data name="Scene3DQualityBalanced" xml:space="preserve"><value>Balanced</value></data>
+  <data name="Scene3DQualityStatusWaiting" xml:space="preserve"><value>Waiting for the workbench preview to report its active render settings.</value></data>
+  <data name="Scene3DQualityStatusFormat" xml:space="preserve"><value>Effective preview tier: {0}; pixel ratio {1:F2}, shadow map {2}, GPU max texture {3}. {4} {5}</value></data>
+  <data name="Scene3DEffectStatus" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Scene3DEffectLimitedByQuality" xml:space="preserve"><value>{0} (temporarily disabled by the quality limit)</value></data>
+  <data name="Scene3DEffectOn" xml:space="preserve"><value>on</value></data>
+  <data name="Scene3DEffectOff" xml:space="preserve"><value>off</value></data>
+  <data name="Scene3DPostProcessingReady" xml:space="preserve"><value>Post-processing is available.</value></data>
+  <data name="Scene3DPostProcessingUnavailable" xml:space="preserve"><value>HDR post-processing is unsupported; using direct rendering.</value></data>
+  <data name="Scene3DQualityHigh" xml:space="preserve"><value>High quality</value></data>
+  <data name="Scene3DQualityExtreme" xml:space="preserve"><value>Extreme</value></data>
+  <data name="Scene3DQualityCustom" xml:space="preserve"><value>Custom</value></data>
+  <data name="Scene3DShadowResolution" xml:space="preserve"><value>Shadow resolution</value></data>
+  <data name="Scene3DShadowNormalBias" xml:space="preserve"><value>Normal bias</value></data>
+  <data name="Scene3DShadowBias" xml:space="preserve"><value>Shadow bias</value></data>
+  <data name="Scene3DShadowRadius" xml:space="preserve"><value>Soft shadow radius</value></data>
+  <data name="Scene3DShadowIntensity" xml:space="preserve"><value>Shadow intensity</value></data>
+  <data name="Scene3DShadowCoverage" xml:space="preserve"><value>Shadow coverage</value></data>
+  <data name="Scene3DShadowAdvanced" xml:space="preserve"><value>Advanced shadow bounds</value></data>
+  <data name="Scene3DShadowCenterMode" xml:space="preserve"><value>Shadow center mode</value></data>
+  <data name="Scene3DShadowCenterAuto" xml:space="preserve"><value>Follow character lineup</value></data>
+  <data name="Scene3DShadowCenterManual" xml:space="preserve"><value>Set center manually</value></data>
+  <data name="Scene3DShadowNear" xml:space="preserve"><value>Shadow near plane</value></data>
+  <data name="Scene3DShadowFar" xml:space="preserve"><value>Shadow far plane</value></data>
+  <data name="Scene3DBloomStrength" xml:space="preserve"><value>Bloom strength</value></data>
+  <data name="Scene3DVignetteStrength" xml:space="preserve"><value>Vignette strength</value></data>
+  <data name="Scene3DVignetteRadius" xml:space="preserve"><value>Vignette range</value></data>
+  <data name="Scene3DVignetteSoftness" xml:space="preserve"><value>Vignette softness</value></data>
+  <data name="Scene3DColorTemperature" xml:space="preserve"><value>Color temperature</value></data>
+  <data name="Scene3DHueShift" xml:space="preserve"><value>Hue shift</value></data>
+  <data name="Scene3DFogOptions" xml:space="preserve"><value>Scene fog</value></data>
+  <data name="Scene3DFogMode" xml:space="preserve"><value>Fog type</value></data>
+  <data name="Scene3DFogNone" xml:space="preserve"><value>None</value></data>
+  <data name="Scene3DFogLinear" xml:space="preserve"><value>Linear fog</value></data>
+  <data name="Scene3DFogExponential" xml:space="preserve"><value>Exponential fog</value></data>
+  <data name="Scene3DFogColor" xml:space="preserve"><value>Fog color (#RRGGBB)</value></data>
+  <data name="Scene3DFogNear" xml:space="preserve"><value>Fog start distance</value></data>
+  <data name="Scene3DFogFar" xml:space="preserve"><value>Fog end distance</value></data>
+  <data name="Scene3DFogDensity" xml:space="preserve"><value>Fog density</value></data>
+  <data name="Scene3DLightingMode" xml:space="preserve"><value>Lighting source</value></data>
+  <data name="Scene3DNativeLightingMissing" xml:space="preserve"><value>This scene has no native lights.</value></data>
+  <data name="Scene3DNativeLightingDisabled" xml:space="preserve"><value>All native lights in this scene are disabled.</value></data>
+  <data name="Scene3DEnableDefaultLighting" xml:space="preserve"><value>Enable standard stage lighting</value></data>
+  <data name="Scene3DLightingCustom" xml:space="preserve"><value>Software custom</value></data>
+  <data name="Scene3DLightingAuto" xml:space="preserve"><value>Automatic by scene</value></data>
+  <data name="Scene3DLightingNative" xml:space="preserve"><value>Scene native</value></data>
+  <data name="Scene3DLightingMixed" xml:space="preserve"><value>Mixed</value></data>
+  <data name="Scene3DLightEnabled" xml:space="preserve"><value>On</value></data>
+  <data name="Scene3DLightName" xml:space="preserve"><value>Name</value></data>
+  <data name="Scene3DLightType" xml:space="preserve"><value>Type</value></data>
+  <data name="Scene3DLightColor" xml:space="preserve"><value>Color</value></data>
+  <data name="Scene3DLightGroundColor" xml:space="preserve"><value>Ground color</value></data>
+  <data name="Scene3DLightIntensity" xml:space="preserve"><value>Intensity</value></data>
+  <data name="Scene3DLightAdd" xml:space="preserve"><value>Add light</value></data>
+  <data name="Scene3DLightCopy" xml:space="preserve"><value>Copy selected light</value></data>
+  <data name="Scene3DLightRemove" xml:space="preserve"><value>Remove selected</value></data>
+  <data name="Scene3DLightApply" xml:space="preserve"><value>Apply lights</value></data>
+  <data name="Scene3DInvalidLights" xml:space="preserve"><value>Check the light names, types, colors, intensities, and coordinates.</value></data>
+  <data name="Scene3DLightDistance" xml:space="preserve"><value>Distance</value></data>
+  <data name="Scene3DLightAngle" xml:space="preserve"><value>Angle</value></data>
+  <data name="Scene3DLightTargetX" xml:space="preserve"><value>Target X</value></data>
+  <data name="Scene3DLightTargetY" xml:space="preserve"><value>Target Y</value></data>
+  <data name="Scene3DLightTargetZ" xml:space="preserve"><value>Target Z</value></data>
+  <data name="Scene3DLightingPreset" xml:space="preserve"><value>Lighting preset</value></data>
+  <data name="Scene3DEnvironmentPreset" xml:space="preserve"><value>Environment presets</value></data>
+  <data name="Scene3DEnvironmentPresetStage" xml:space="preserve"><value>Standard stage</value></data>
+  <data name="Scene3DEnvironmentPresetWarm" xml:space="preserve"><value>Cinematic warm</value></data>
+  <data name="Scene3DEnvironmentPresetNight" xml:space="preserve"><value>Cool night</value></data>
+  <data name="Scene3DEnvironmentPresetStudio" xml:space="preserve"><value>Soft studio</value></data>
+  <data name="Scene3DEnvironmentPresetSunset" xml:space="preserve"><value>Outdoor sunset</value></data>
+  <data name="Scene3DEnvironmentPresetNatural" xml:space="preserve"><value>Clear natural</value></data>
+  <data name="Scene3DSavedEnvironmentPresets" xml:space="preserve"><value>Saved environment presets</value></data>
+  <data name="Scene3DEnvironmentPresetName" xml:space="preserve"><value>Preset name</value></data>
+  <data name="Scene3DEnvironmentPresetSave" xml:space="preserve"><value>Save current environment</value></data>
+  <data name="Scene3DEnvironmentPresetApply" xml:space="preserve"><value>Apply selected preset</value></data>
+  <data name="Scene3DEnvironmentPresetDelete" xml:space="preserve"><value>Delete selected preset</value></data>
+  <data name="Scene3DEnvironmentPresetSaveError" xml:space="preserve"><value>Enter a name of up to 80 characters and ensure the current environment is valid. Each scene supports up to 32 presets.</value></data>
+  <data name="Scene3DEnvironmentPresetApplyError" xml:space="preserve"><value>This environment preset contains invalid or unsupported values.</value></data>
+  <data name="Scene3DLightingPresetStage" xml:space="preserve"><value>Standard stage</value></data>
+  <data name="Scene3DLightingPresetStudio" xml:space="preserve"><value>Soft studio</value></data>
+  <data name="Scene3DLightingPresetSunset" xml:space="preserve"><value>Warm sunset</value></data>
+  <data name="Scene3DLightingPresetNight" xml:space="preserve"><value>Cool night</value></data>
+  <data name="Scene3DLightingPresetDrama" xml:space="preserve"><value>Dramatic contrast</value></data>
+  <data name="Scene3DLightDecay" xml:space="preserve"><value>Decay</value></data>
+  <data name="Scene3DLightPenumbra" xml:space="preserve"><value>Penumbra</value></data>
 </root>

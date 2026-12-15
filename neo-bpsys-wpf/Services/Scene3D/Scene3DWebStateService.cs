@@ -19,6 +19,7 @@ public sealed partial class Scene3DWebStateService : IDisposable
     private readonly CharacterModelCatalog _catalog;
     private readonly Scene3DContentService _content;
     private readonly Scene3DLightingService _lighting;
+    private readonly Scene3DRenderSettingsService _renderSettings;
     private readonly Scene3DSceneTransformService _sceneTransform;
     private readonly Scene3DSkyService _sky;
     private readonly Scene3DWeatherService _weather;
@@ -34,9 +35,11 @@ public sealed partial class Scene3DWebStateService : IDisposable
     private long _projectionRevision;
     private bool _disposed;
     private bool _enabled;
+    private string? _publishedSceneAssetRevision;
     private bool _sceneVisible = true;
     private long _cameraSampledAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
     private double _movementSpeed = 3;
+    private Scene3DRendererStatus? _rendererStatus;
     /// <summary>同步工作台现有的自由移动速度选项。</summary>
     /// <param name="speed">每秒移动距离。</param>
     public void SetMovementSpeed(double speed)
@@ -68,29 +71,36 @@ public sealed partial class Scene3DWebStateService : IDisposable
     /// <param name="characters">BP 角色与校准。</param>
     /// <param name="content">场景管理。</param>
     /// <param name="lighting">灯光状态。</param>
+    /// <param name="configurations">场景级配置存储。</param>
+    /// <param name="renderSettings">场景渲染设置。</param>
     /// <param name="sceneTransform">按场景保存的整体变换。</param>
     /// <param name="sky">天空状态。</param>
     /// <param name="weather">天气状态。</param>
     /// <param name="settings">配置。</param>
     /// <param name="logger">状态投影错误日志。</param>
     public Scene3DWebStateService(Scene3DHostService host, Scene3DCameraService camera,
-        Scene3DCharacterService characters, CharacterModelCatalog catalog, Scene3DContentService content, Scene3DLightingService lighting,
+        Scene3DCharacterService characters, CharacterModelCatalog catalog, Scene3DContentService content, Scene3DLightingService lighting, Scene3DRenderSettingsService renderSettings,
         Scene3DSceneTransformService sceneTransform, Scene3DSkyService sky, Scene3DWeatherService weather, ISettingsHostService settings,
         ILogger<Scene3DWebStateService> logger)
     {
         _host = host; _camera = camera; _characters = characters; _catalog = catalog; _content = content;
-        _lighting = lighting; _sceneTransform = sceneTransform; _sky = sky; _weather = weather; _settings = settings; _logger = logger;
+        _lighting = lighting; _renderSettings = renderSettings; _sceneTransform = sceneTransform; _sky = sky; _weather = weather; _settings = settings; _logger = logger;
         camera.CameraStateChanged += CameraChanged;
         camera.TransitionChanged += Changed;
         characters.SlotModelChanged += ModelChanged;
         characters.SlotTransformsChanged += Changed;
         content.ConfigurationReloaded += SceneChanged;
-        content.SceneChanged += SceneChanged; lighting.Changed += Changed; sceneTransform.Changed += Changed; sky.Changed += Changed; weather.Changed += Changed;
+        content.SceneChanged += SceneChanged; lighting.Changed += Changed; _renderSettings.Changed += Changed; sceneTransform.Changed += Changed; sky.Changed += Changed; weather.Changed += Changed;
         host.EditRequested += Edit;
     }
 
     /// <summary>预览点击角色后的槽位选择通知。</summary>
     public event EventHandler<Scene3DCharacterSlot>? SlotSelected;
+
+    /// <summary>工作台预览端报告的实际渲染能力与效果状态。</summary>
+    internal Scene3DRendererStatus? RendererStatus => _rendererStatus;
+    /// <summary>工作台预览端渲染能力或生效效果状态变化。</summary>
+    internal event EventHandler? RendererStatusChanged;
 
     /// <summary>以共同时间基准重播五个角色的入场动作。</summary>
     public void ReplayEntrance()
@@ -160,6 +170,36 @@ public sealed partial class Scene3DWebStateService : IDisposable
     public event EventHandler? ResourceWarningChanged;
 
     private static JsonNode Node(object value) => JsonSerializer.SerializeToNode(value)!;
+    private static object CustomQualityNode(neo_bpsys_wpf.Core.Models.Scene3DCustomRenderQuality value) => new
+    {
+        shadowMapSize = value.ShadowMapSize, shadowLightLimit = value.ShadowLightLimit, aoSamples = value.AoSamples,
+        aoDenoiseSamples = value.AoDenoiseSamples, postProcessingScale = value.PostProcessingScale,
+        bloomAllowed = value.BloomAllowed, dofAllowed = value.DofAllowed, pointShadowAllowed = value.PointShadowAllowed
+    };
+
+    private JsonNode RenderSettingsNode()
+    {
+        var value = _renderSettings.Settings;
+        return Node(new { lightingMode = value.LightingMode, lights = value.Lights.Select(light => new { id = light.Id, name = light.Name,
+            type = light.Type, enabled = light.Enabled, color = light.Color, groundColor = light.GroundColor, intensity = light.Intensity, position = light.Position,
+            target = light.Target, distance = light.Distance, decay = light.Decay, angle = light.Angle, penumbra = light.Penumbra, castShadow = light.CastShadow }),
+            nativeLightOverrides = value.NativeLightOverrides.Select(light => new { id = light.Id, name = light.Name,
+                type = light.Type, enabled = light.Enabled, color = light.Color, groundColor = light.GroundColor, intensity = light.Intensity, position = light.Position,
+                target = light.Target, distance = light.Distance, decay = light.Decay, angle = light.Angle, penumbra = light.Penumbra, castShadow = light.CastShadow }),
+            nativeLights = _nativeLightInfo.Select(light => new { id = light.Id, name = light.Name,
+                type = light.Type, enabled = light.Enabled, color = light.Color, groundColor = light.GroundColor, intensity = light.Intensity, position = light.Position,
+                target = light.Target, distance = light.Distance, decay = light.Decay, angle = light.Angle, penumbra = light.Penumbra, castShadow = light.CastShadow }),
+            shadowsEnabled = value.ShadowsEnabled, shadowMapSize = value.ShadowMapSize, shadowBias = value.ShadowBias,
+            shadowNormalBias = value.ShadowNormalBias, shadowRadius = value.ShadowRadius, shadowIntensity = value.ShadowIntensity, shadowCoverage = value.ShadowCoverage,
+            shadowCenterMode = value.ShadowCenterMode, shadowCenter = value.ShadowCenter, shadowNear = value.ShadowNear, shadowFar = value.ShadowFar,
+            fogMode = value.FogMode, fogColor = value.FogColor, fogNear = value.FogNear, fogFar = value.FogFar, fogDensity = value.FogDensity,
+            toneMapping = value.ToneMapping, exposure = value.Exposure, contrast = value.Contrast, saturation = value.Saturation, colorTemperature = value.ColorTemperature, hueShift = value.HueShift,
+            vignetteEnabled = value.VignetteEnabled, vignetteStrength = value.VignetteStrength, vignetteRadius = value.VignetteRadius, vignetteSoftness = value.VignetteSoftness, bloomEnabled = value.BloomEnabled, bloomStrength = value.BloomStrength,
+            bloomThreshold = value.BloomThreshold, bloomRadius = value.BloomRadius, aoEnabled = value.AoEnabled, aoIntensity = value.AoIntensity, aoRadius = value.AoRadius,
+            dofEnabled = value.DofEnabled, dofFocusDistance = value.DofFocusDistance, dofAperture = value.DofAperture, dofMaxBlur = value.DofMaxBlur,
+            dofAutoFocus = value.DofAutoFocus, dofFocusMode = value.DofFocusMode, dofFocusSlot = value.DofFocusSlot,
+            dofFocusPoint = value.DofFocusPoint });
+    }
     private static double[] Vector(Vector3D value) => [value.X, value.Y, value.Z];
     private static double[] Point(Point3D value) => [value.X, value.Y, value.Z];
     private static object WeatherLayer(Scene3DWeatherLayer value) => new
@@ -379,15 +419,20 @@ public sealed partial class Scene3DWebStateService : IDisposable
                 ["sceneUnavailable"] = sceneUnavailable, ["sceneVisible"] = visible, ["characters"] = characters,
                 ["cameraCut"] = cameraCut,
                 ["cameraFade"] = fade == null ? null : Node(new { startedAt = fade.StartedAt, duration = fade.DurationMs, easing = fade.Easing.ToString(), samples = fade.Samples }),
-                ["camera"] = Node(new { sampledAt = sampledAt, position = Point(camera.Position), lookDirection = Vector(camera.LookDirection), upDirection = Vector(camera.UpDirection), horizontalFov = camera.FieldOfView }),
+                ["camera"] = Node(new { sampledAt = sampledAt, position = Point(camera.Position), lookDirection = Vector(camera.LookDirection), upDirection = Vector(camera.UpDirection), horizontalFov = camera.FieldOfView,
+                    shotDofMode = _camera.ActiveShot?.DofMode?.ToString(), shotTarget = _camera.ActiveShot?.Target?.ToString(),
+                    shotFocusPoint = _camera.ActiveShot?.Target == CameraShotTarget.Point ? Point(_camera.ActiveShot.TargetPoint) : null }),
                 ["lighting"] = Node(new { ambient = light.Ambient, key = light.Key, fill = light.Fill, rim = light.Rim, spot = light.Spot, warmth = light.Warmth }),
+                ["rendering"] = RenderSettingsNode(),
                 ["weather"] = Node(new { from = WeatherLayer(weather.From), to = WeatherLayer(weather.To), startedAt = weather.StartedAt, duration = weather.DurationMs, seed = weather.Seed, phaseX = weather.PhaseX, phaseY = weather.PhaseY, phaseZ = weather.PhaseZ }),
                 ["background"] = new JsonObject { ["kind"] = skyBackground.BackgroundKind, ["color"] = skyBackground.Color, ["transparent"] = transparent, ["image"] = backgroundAsset,
                     ["panorama"] = skyPanorama, ["useEnvironment"] = skyEnvironment, ["rotation"] = skyRotation,
                     ["brightness"] = skyBrightness, ["environmentIntensity"] = skyEnvironmentIntensity,
                     ["hdr"] = hdrAsset, ["useHdrEnvironment"] = useHdrEnvironment, ["showHdrBackground"] = showHdrBackground,
                     ["cube"] = cubeAssets, ["useCubeEnvironment"] = useCubeEnvironment, ["showCubeBackground"] = showCubeBackground },
-                ["quality"] = Node(new { previewFps = previewFps, outputFps = outputFps, previewPixelRatio = previewRatio, outputPixelRatio = outputRatio }),
+                ["quality"] = Node(new { previewFps = previewFps, outputFps = outputFps, previewPixelRatio = previewRatio, outputPixelRatio = outputRatio,
+                    previewPreset = _settings.Settings.Scene3DPreviewQualityPreset, outputPreset = _settings.Settings.Scene3DOutputQualityPreset,
+                    previewCustom = CustomQualityNode(_settings.Settings.Scene3DPreviewCustomQuality), outputCustom = CustomQualityNode(_settings.Settings.Scene3DOutputCustomQuality) }),
                 ["interaction"] = Node(new { movementSpeed })
             };
             JsonObject? previewEnvironment = null; string? previewEnvironmentError = null;
@@ -400,6 +445,12 @@ public sealed partial class Scene3DWebStateService : IDisposable
         });
         if (!_disposed && revision == _projectionRevision && _settings.Settings.IsScene3DEnabled)
         {
+            var sceneAssetRevision = result.State["scene"]?["revision"]?.GetValue<string>();
+            if (_publishedSceneAssetRevision != sceneAssetRevision)
+            {
+                _publishedSceneAssetRevision = sceneAssetRevision;
+                if (_nativeLightInfo.Count > 0) { _nativeLightInfo = []; NotifyNativeLightInfoChanged(); }
+            }
             Error = null;
             foreach (var item in result.CharacterErrors)
                 _characters.SetProjectionError(item.Slot, item.Generation, item.Error);
@@ -425,7 +476,7 @@ public sealed partial class Scene3DWebStateService : IDisposable
         _characters.SlotModelChanged -= ModelChanged; _characters.SlotTransformsChanged -= Changed;
         _camera.TransitionChanged -= Changed;
         _content.ConfigurationReloaded -= SceneChanged;
-        _content.SceneChanged -= SceneChanged; _lighting.Changed -= Changed; _sceneTransform.Changed -= Changed;
+        _content.SceneChanged -= SceneChanged; _lighting.Changed -= Changed; _renderSettings.Changed -= Changed; _sceneTransform.Changed -= Changed;
         _sky.Changed -= Changed; _weather.Changed -= Changed; _host.EditRequested -= Edit;
     }
 }

@@ -4,7 +4,7 @@ import type { Character } from './protocol';
 import { renderCharacter } from './character-animation';
 
 export interface CharacterInstance {
-  lease: ModelLease; mixer: THREE.AnimationMixer; state: Character; animationKey: string; transformRoot: THREE.Group;
+  lease: ModelLease; mixer: THREE.AnimationMixer; state: Character; animationKey: string; transformRoot: THREE.Group; shadowMaterials: Set<THREE.Material>;
   materials: Map<THREE.Material, { opacity: number; transparent: boolean; depthWrite: boolean; burn?: { progress: { value: number }; baseY: { value: number }; height: { value: number } } }>;
 }
 const shadowSize = 64;
@@ -39,6 +39,7 @@ function removeCharacter(slot: number): void {
   instance.mixer.stopAllAction();
   instance.mixer.uncacheRoot(instance.lease.root);
   for (const material of instance.materials.keys()) material.dispose();
+  for (const material of instance.shadowMaterials) material.dispose();
   instance.lease.release();
   characters.delete(slot);
 }
@@ -60,6 +61,7 @@ async function updateCharacter(value: Character): Promise<void> {
   let lease: ModelLease | null = null;
   let normalizer: THREE.Group | null = null;
   const materials = new Map<THREE.Material, { opacity: number; transparent: boolean; depthWrite: boolean; burn?: { progress: { value: number }; baseY: { value: number }; height: { value: number } } }>();
+  const shadowMaterials = new Set<THREE.Material>();
   try {
     lease = await pool.acquire(value.model);
     if (stopped || generations.get(value.slot) !== generation) return;
@@ -145,15 +147,65 @@ async function updateCharacter(value: Character): Promise<void> {
       }
       return material;
     };
+    const createDissolveShadowMaterial = (source: THREE.Material, burn: NonNullable<ReturnType<typeof materials.get>>['burn'], distance: boolean): THREE.Material => {
+      const sourceWithAlpha = source as THREE.Material & { map?: THREE.Texture | null; alphaMap?: THREE.Texture | null; alphaTest?: number };
+      const depth = distance ? new THREE.MeshDistanceMaterial() : new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+      const depthWithAlpha = depth as THREE.Material & { map?: THREE.Texture | null; alphaMap?: THREE.Texture | null; alphaTest?: number };
+      depthWithAlpha.map = sourceWithAlpha.map ?? null;
+      depthWithAlpha.alphaMap = sourceWithAlpha.alphaMap ?? null;
+      depthWithAlpha.alphaTest = sourceWithAlpha.alphaTest ?? 0;
+      depth.side = source.side;
+      depth.onBeforeCompile = shader => {
+        shader.uniforms.uBurnProgress = burn!.progress;
+        shader.uniforms.uBurnBaseY = burn!.baseY;
+        shader.uniforms.uBurnHeight = burn!.height;
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSceneBurnWorldPosition;');
+        shader.vertexShader = shader.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+          vec4 sceneBurnPosition = vec4(transformed, 1.0);
+          #ifdef USE_BATCHING
+            sceneBurnPosition = batchingMatrix * sceneBurnPosition;
+          #endif
+          #ifdef USE_INSTANCING
+            sceneBurnPosition = instanceMatrix * sceneBurnPosition;
+          #endif
+          vSceneBurnWorldPosition = (modelMatrix * sceneBurnPosition).xyz;`);
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+          varying vec3 vSceneBurnWorldPosition;
+          uniform float uBurnProgress;
+          uniform float uBurnBaseY;
+          uniform float uBurnHeight;
+          float sceneBurnHash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+          float sceneBurnNoise(vec3 p) {
+            vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(mix(sceneBurnHash(i), sceneBurnHash(i + vec3(1,0,0)), f.x), mix(sceneBurnHash(i + vec3(0,1,0)), sceneBurnHash(i + vec3(1,1,0)), f.x), f.y),
+              mix(mix(sceneBurnHash(i + vec3(0,0,1)), sceneBurnHash(i + vec3(1,0,1)), f.x), mix(sceneBurnHash(i + vec3(0,1,1)), sceneBurnHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+          }`);
+        shader.fragmentShader = shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+          float burnNoise = sceneBurnNoise(vSceneBurnWorldPosition * 3.2) * 0.70 + sceneBurnNoise(vSceneBurnWorldPosition * 12.0) * 0.30;
+          float burnEdge = uBurnBaseY - 0.10 + uBurnHeight * uBurnProgress + (burnNoise - 0.5) * 0.18;
+          if (uBurnProgress < 0.999 && vSceneBurnWorldPosition.y > burnEdge) discard;`);
+      };
+      depth.customProgramCacheKey = () => `scene3d-burn-depth-v1-${distance ? 'point' : 'camera'}`;
+      depth.needsUpdate = true;
+      shadowMaterials.add(depth);
+      return depth;
+    };
     lease.root.traverse(node => {
       if (!(node instanceof THREE.Mesh)) return;
-      node.material = Array.isArray(node.material) ? node.material.map(copyMaterial) : copyMaterial(node.material);
+      const originals = Array.isArray(node.material) ? node.material : [node.material];
+      const copied = originals.map(copyMaterial);
+      node.material = Array.isArray(node.material) ? copied : copied[0];
+      const burn = materials.get(copied[0])?.burn;
+      if (burn) {
+        if (!node.customDepthMaterial) node.customDepthMaterial = createDissolveShadowMaterial(originals[0], burn, false);
+        if (!node.customDistanceMaterial) node.customDistanceMaterial = createDissolveShadowMaterial(originals[0], burn, true);
+      }
     });
     const originalRelease = lease.release;
     const attachedRoot = normalizer;
     lease.release = () => { attachedRoot.removeFromParent(); originalRelease(); };
     normalizer.userData.slot = value.slot;
-    characters.set(value.slot, { lease, mixer: new THREE.AnimationMixer(lease.root), state: project(latest), animationKey: '', materials, transformRoot: normalizer });
+    characters.set(value.slot, { lease, mixer: new THREE.AnimationMixer(lease.root), state: project(latest), animationKey: '', materials, transformRoot: normalizer, shadowMaterials });
     onReady(latest, true);
     lease = null;
   } catch (error) {
@@ -163,6 +215,7 @@ async function updateCharacter(value: Character): Promise<void> {
     if (lease) {
       normalizer?.removeFromParent();
       for (const material of materials.keys()) material.dispose();
+      for (const material of shadowMaterials) material.dispose();
       lease.release();
     }
   }

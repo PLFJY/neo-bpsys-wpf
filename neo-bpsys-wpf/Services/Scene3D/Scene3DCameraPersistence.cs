@@ -121,6 +121,9 @@ internal sealed class ShotDto
     public Vec3Dto TargetPoint { get; set; } = new();
     /// <summary>是否持续跟踪。</summary>
     public bool TrackTarget { get; set; }
+    /// <summary>显式镜头景深覆盖；缺省时继承场景设置。</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CameraShotDofMode? DofMode { get; set; }
     /// <summary>运镜类型名。</summary>
     public string Motion { get; set; } = nameof(CameraShotMotion.None);
     /// <summary>时长（毫秒）。</summary>
@@ -150,7 +153,7 @@ internal sealed class ShotDto
     public static ShotDto From(CameraShot shot) => new()
     {
         Id = shot.Id,
-        Playback = shot.Playback?.Clone(), Target = shot.Target, TrackTarget = shot.TrackTarget, TargetPoint = new(shot.TargetPoint.X, shot.TargetPoint.Y, shot.TargetPoint.Z),
+        Playback = shot.Playback?.Clone(), Target = shot.Target, TrackTarget = shot.TrackTarget, TargetPoint = new(shot.TargetPoint.X, shot.TargetPoint.Y, shot.TargetPoint.Z), DofMode = shot.DofMode,
         Name = shot.Name,
         TriggerAction = shot.TriggerAction,
         Pos = new Vec3Dto(shot.Position.X, shot.Position.Y, shot.Position.Z),
@@ -173,6 +176,7 @@ internal sealed class ShotDto
     public CameraShot ToShot()
     {
         Scene3DCameraService.ValidateShotPlayback(Playback);
+        if (DofMode.HasValue && !Enum.IsDefined(DofMode.Value)) throw new InvalidDataException("Invalid camera depth-of-field mode.");
         if (Target.HasValue && (!Enum.IsDefined(Target.Value) || TargetPoint == null ||
             !double.IsFinite(TargetPoint.X) || !double.IsFinite(TargetPoint.Y) || !double.IsFinite(TargetPoint.Z)))
             throw new InvalidDataException("Invalid camera target.");
@@ -181,7 +185,7 @@ internal sealed class ShotDto
             Id = string.IsNullOrWhiteSpace(Id) ? Guid.NewGuid().ToString("N") : Id,
             Name = Name ?? string.Empty,
             TriggerAction = TriggerAction,
-            Playback = Playback?.Clone(), Target = Target, TrackTarget = TrackTarget, TargetPoint = TargetPoint.ToPoint3D(),
+            Playback = Playback?.Clone(), Target = Target, TrackTarget = TrackTarget, TargetPoint = TargetPoint.ToPoint3D(), DofMode = DofMode,
             Position = Pos.ToPoint3D(),
             LookDirection = Look.ToVector3D(),
             UpDirection = Up.ToVector3D(),

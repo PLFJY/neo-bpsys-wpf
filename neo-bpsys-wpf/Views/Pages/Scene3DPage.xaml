@@ -378,6 +378,10 @@
                                                     <TextBlock Text="{lex:Loc Scene3DShotTarget}" />
                                                     <ComboBox Margin="0,4,0,4" ItemsSource="{Binding ShotTargetOptions, Mode=OneWay}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding ShotTarget, Mode=TwoWay}" />
                                                     <CheckBox Content="{lex:Loc Scene3DTrackTarget}" IsChecked="{Binding ShotTrackTarget, Mode=TwoWay}" />
+                                                    <TextBlock Margin="0,6,0,0" Text="{lex:Loc Scene3DShotDof}" />
+                                                    <ComboBox SelectedIndex="{Binding ShotDofModeIndex, Mode=TwoWay}" Margin="0,4,0,0">
+                                                        <ComboBoxItem Content="{lex:Loc Scene3DShotDofInherit}"/><ComboBoxItem Content="{lex:Loc Scene3DShotDofOff}"/><ComboBoxItem Content="{lex:Loc Scene3DShotDofAuto}"/><ComboBoxItem Content="{lex:Loc Scene3DShotDofManual}"/>
+                                                    </ComboBox>
                                                     <UniformGrid Columns="3" Visibility="{Binding HasPointTarget, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}">
                                                         <StackPanel Margin="2,4"><TextBlock Text="X" /><TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding ShotTargetX, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" /></StackPanel>
                                                         <StackPanel Margin="2,4"><TextBlock Text="Y" /><TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding ShotTargetY, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" /></StackPanel>
@@ -1270,16 +1274,51 @@
                                         <Expander lex:ResxLocalizationProvider.DefaultDictionary="neo_bpsys_wpf.Locales.Scene3D" Header="{lex:Loc Scene3DWebSettings}">
                                             <StackPanel Margin="0,8">
                                                 <CheckBox Content="{lex:Loc Scene3DWebTransparent}" IsChecked="{Binding TransparentOutput, Mode=TwoWay}" />
+                                                <TextBlock Margin="0,8,0,4" Text="{lex:Loc Scene3DPreviewQuality}" />
+                                                <ComboBox SelectedIndex="{Binding PreviewQualityPresetIndex, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
+                                                    <ComboBoxItem Content="{lex:Loc Scene3DQualityPerformance}"/><ComboBoxItem Content="{lex:Loc Scene3DQualityBalanced}"/><ComboBoxItem Content="{lex:Loc Scene3DQualityHigh}"/><ComboBoxItem Content="{lex:Loc Scene3DQualityExtreme}"/><ComboBoxItem Content="{lex:Loc Scene3DQualityCustom}"/>
+                                                </ComboBox>
                                                 <TextBlock Margin="0,8,0,4" Text="{lex:Loc Scene3DWebPort}" />
                                                 <TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding WebOutputPort, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
                                                 <TextBlock Margin="0,8,0,4" Text="{lex:Loc Scene3DWebPreviewFps}" />
                                                 <TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding PreviewFps, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
                                                 <TextBlock Margin="0,8,0,4" Text="{lex:Loc Scene3DWebOutputFps}" />
                                                 <TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding OutputFps, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                <TextBlock Margin="0,8,0,4" Text="{lex:Loc Scene3DOutputQuality}" />
+                                                <ComboBox SelectedIndex="{Binding OutputQualityPresetIndex, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
+                                                    <ComboBoxItem Content="{lex:Loc Scene3DQualityPerformance}"/><ComboBoxItem Content="{lex:Loc Scene3DQualityBalanced}"/><ComboBoxItem Content="{lex:Loc Scene3DQualityHigh}"/><ComboBoxItem Content="{lex:Loc Scene3DQualityExtreme}"/><ComboBoxItem Content="{lex:Loc Scene3DQualityCustom}"/>
+                                                </ComboBox>
+                                                <TextBlock Margin="0,8,0,4" Text="{Binding RendererQualityStatusText, Mode=OneWay}" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                                 <TextBlock Margin="0,8,0,4" Text="{lex:Loc Scene3DWebPreviewRatio}" />
                                                 <TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding PreviewPixelRatio, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
                                                 <TextBlock Margin="0,8,0,4" Text="{lex:Loc Scene3DWebOutputRatio}" />
                                                 <TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding OutputPixelRatio, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                <Expander Margin="0,8,0,4" Header="{lex:Loc Scene3DCustomQualityHint}" lex:ResxLocalizationProvider.DefaultDictionary="neo-bpsys_wpf.Locales.Scene3D">
+                                                    <StackPanel Margin="0,6">
+                                                        <TextBlock FontWeight="SemiBold" Text="{lex:Loc Scene3DPreviewQuality}" />
+                                                        <UniformGrid Columns="2" Margin="0,4,0,8">
+                                                            <TextBlock VerticalAlignment="Center" Text="{lex:Loc Scene3DShadowMapSize}" /><TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding PreviewCustomShadowMapSize, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                            <TextBlock VerticalAlignment="Center" Text="{lex:Loc Scene3DShadowLightLimit}" /><TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding PreviewCustomShadowLightLimit, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                            <TextBlock VerticalAlignment="Center" Text="{lex:Loc Scene3DAOSamples}" /><TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding PreviewCustomAoSamples, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                            <TextBlock VerticalAlignment="Center" Text="{lex:Loc Scene3DAODenoiseSamples}" /><TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding PreviewCustomAoDenoiseSamples, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                            <TextBlock VerticalAlignment="Center" Text="{lex:Loc Scene3DPostProcessingScale}" /><TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding PreviewCustomPostProcessingScale, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                        </UniformGrid>
+                                                        <CheckBox Content="{lex:Loc Scene3DCustomBloomAllowed}" IsChecked="{Binding PreviewCustomBloomAllowed, Mode=TwoWay}" />
+                                                        <CheckBox Content="{lex:Loc Scene3DCustomDofAllowed}" IsChecked="{Binding PreviewCustomDofAllowed, Mode=TwoWay}" />
+                                                        <CheckBox Content="{lex:Loc Scene3DCustomPointShadowAllowed}" IsChecked="{Binding PreviewCustomPointShadowAllowed, Mode=TwoWay}" />
+                                                        <TextBlock Margin="0,10,0,0" FontWeight="SemiBold" Text="{lex:Loc Scene3DOutputQuality}" />
+                                                        <UniformGrid Columns="2" Margin="0,4,0,8">
+                                                            <TextBlock VerticalAlignment="Center" Text="{lex:Loc Scene3DShadowMapSize}" /><TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding OutputCustomShadowMapSize, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                            <TextBlock VerticalAlignment="Center" Text="{lex:Loc Scene3DShadowLightLimit}" /><TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding OutputCustomShadowLightLimit, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                            <TextBlock VerticalAlignment="Center" Text="{lex:Loc Scene3DAOSamples}" /><TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding OutputCustomAoSamples, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                            <TextBlock VerticalAlignment="Center" Text="{lex:Loc Scene3DAODenoiseSamples}" /><TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding OutputCustomAoDenoiseSamples, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                            <TextBlock VerticalAlignment="Center" Text="{lex:Loc Scene3DPostProcessingScale}" /><TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding OutputCustomPostProcessingScale, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                                        </UniformGrid>
+                                                        <CheckBox Content="{lex:Loc Scene3DCustomBloomAllowed}" IsChecked="{Binding OutputCustomBloomAllowed, Mode=TwoWay}" />
+                                                        <CheckBox Content="{lex:Loc Scene3DCustomDofAllowed}" IsChecked="{Binding OutputCustomDofAllowed, Mode=TwoWay}" />
+                                                        <CheckBox Content="{lex:Loc Scene3DCustomPointShadowAllowed}" IsChecked="{Binding OutputCustomPointShadowAllowed, Mode=TwoWay}" />
+                                                    </StackPanel>
+                                                </Expander>
                                                 <ui:Button Margin="0,8,0,8" Content="{lex:Loc Scene3DWebRestartHost}" Icon="{ui:SymbolIcon Symbol=ArrowClockwise24}" Click="RetryWeb_Click" />
                                             </StackPanel>
                                         </Expander>
@@ -1332,8 +1371,102 @@
                                         <ui:Button Margin="0,0,8,8" Content="{lex:Loc Scene3DWeatherReset}" Icon="{ui:SymbolIcon Symbol=ArrowReset24}" Click="WeatherReset_Click" />
                                     </WrapPanel>
                                 </StackPanel>
+                                <Expander Header="{lex:Loc Scene3DFogOptions}" Margin="0,8,0,8">
+                                    <StackPanel Margin="0,8,0,0">
+                                        <TextBlock Margin="0,0,0,4" Text="{lex:Loc Scene3DFogMode}" />
+                                        <ComboBox SelectedIndex="{Binding FogModeIndex, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8">
+                                            <ComboBoxItem Content="{lex:Loc Scene3DFogNone}"/><ComboBoxItem Content="{lex:Loc Scene3DFogLinear}"/><ComboBoxItem Content="{lex:Loc Scene3DFogExponential}"/>
+                                        </ComboBox>
+                                        <TextBlock Margin="0,0,0,4" Text="{lex:Loc Scene3DFogColor}" />
+                                        <TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding FogColor, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                        <TextBlock Margin="0,8,0,4" Text="{lex:Loc Scene3DFogNear}" />
+                                        <TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding FogNear, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                        <TextBlock Margin="0,8,0,4" Text="{lex:Loc Scene3DFogFar}" />
+                                        <TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding FogFar, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                        <TextBlock Margin="0,8,0,4" Text="{lex:Loc Scene3DFogDensity}" />
+                                        <TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding FogDensity, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                    </StackPanel>
+                                </Expander>
                                 <Expander Header="{lex:Loc Scene3DLightingOptions}" Margin="0,8,0,8" >
                                     <StackPanel Margin="0,8,0,0">
+                                        <TextBlock Margin="0,0,0,4" Text="{lex:Loc Scene3DLightingMode}" />
+                                        <ComboBox SelectedIndex="{Binding LightingModeIndex, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8">
+                                            <ComboBoxItem Content="{lex:Loc Scene3DLightingAuto}"/>
+                                            <ComboBoxItem Content="{lex:Loc Scene3DLightingCustom}"/><ComboBoxItem Content="{lex:Loc Scene3DLightingNative}"/><ComboBoxItem Content="{lex:Loc Scene3DLightingMixed}"/>
+                                        </ComboBox>
+                                        <TextBlock Margin="0,0,0,6" Foreground="{DynamicResource SystemFillColorCautionBrush}" Text="{Binding NativeLightingStatusText, Mode=OneWay}" TextWrapping="Wrap" />
+                                        <ui:Button HorizontalAlignment="Stretch" Appearance="Secondary" Content="{lex:Loc Scene3DEnableDefaultLighting}" Icon="{ui:SymbolIcon Symbol=Lightbulb24}" Click="EnableDefaultLighting_Click" Margin="0,0,0,8" />
+                                        <TextBlock Margin="0,0,0,4" Text="{lex:Loc Scene3DLightingPreset}" />
+                                        <ComboBox x:Name="SceneLightingPreset" SelectedIndex="-1" SelectionChanged="SceneLightingPreset_SelectionChanged" Margin="0,0,0,8">
+                                            <ComboBoxItem Content="{lex:Loc Scene3DLightingPresetStage}"/><ComboBoxItem Content="{lex:Loc Scene3DLightingPresetStudio}"/><ComboBoxItem Content="{lex:Loc Scene3DLightingPresetSunset}"/><ComboBoxItem Content="{lex:Loc Scene3DLightingPresetNight}"/><ComboBoxItem Content="{lex:Loc Scene3DLightingPresetDrama}"/>
+                                        </ComboBox>
+                                          <TextBlock Margin="0,0,0,4" Text="{lex:Loc Scene3DEnvironmentPreset}" />
+                                          <ComboBox x:Name="SceneEnvironmentPreset" SelectedIndex="-1" SelectionChanged="SceneEnvironmentPreset_SelectionChanged" Margin="0,0,0,8">
+                                              <ComboBoxItem Content="{lex:Loc Scene3DEnvironmentPresetStage}"/><ComboBoxItem Content="{lex:Loc Scene3DEnvironmentPresetWarm}"/><ComboBoxItem Content="{lex:Loc Scene3DEnvironmentPresetNight}"/><ComboBoxItem Content="{lex:Loc Scene3DEnvironmentPresetStudio}"/><ComboBoxItem Content="{lex:Loc Scene3DEnvironmentPresetSunset}"/><ComboBoxItem Content="{lex:Loc Scene3DEnvironmentPresetNatural}"/>
+                                          </ComboBox>
+                                          <TextBlock Margin="0,0,0,4" Text="{lex:Loc Scene3DSavedEnvironmentPresets}" />
+                                          <ComboBox x:Name="SceneSavedEnvironmentPreset" ItemsSource="{Binding EnvironmentPresets, Mode=OneWay}" DisplayMemberPath="Name" Margin="0,0,0,6" />
+                                          <TextBox x:Name="SceneEnvironmentPresetName" Margin="0,0,0,6" ToolTip="{lex:Loc Scene3DEnvironmentPresetName}" />
+                                          <WrapPanel Margin="0,0,0,8">
+                                              <ui:Button Margin="0,0,6,0" Content="{lex:Loc Scene3DEnvironmentPresetSave}" Icon="{ui:SymbolIcon Symbol=Save24}" Click="SaveEnvironmentPreset_Click" />
+                                              <ui:Button Margin="0,0,6,0" Content="{lex:Loc Scene3DEnvironmentPresetApply}" Icon="{ui:SymbolIcon Symbol=Checkmark24}" Click="ApplySavedEnvironmentPreset_Click" />
+                                              <ui:Button Content="{lex:Loc Scene3DEnvironmentPresetDelete}" Icon="{ui:SymbolIcon Symbol=Delete24}" Click="DeleteEnvironmentPreset_Click" />
+                                          </WrapPanel>
+                                        <DataGrid x:Name="SceneLightGrid" ItemsSource="{Binding EditableLights, Mode=OneWay}" SelectedIndex="{Binding SelectedLightIndex, Mode=TwoWay}" SelectionChanged="SceneLightGrid_SelectionChanged" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column" MinHeight="90" MaxHeight="220" Margin="0,0,0,6">
+                                            <DataGrid.Columns>
+                                                <DataGridCheckBoxColumn Header="{lex:Loc Scene3DLightEnabled}" Binding="{Binding Enabled, Mode=TwoWay}" Width="42" />
+                                                <DataGridTextColumn Header="{lex:Loc Scene3DLightName}" Binding="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Width="*" />
+                                                <DataGridTextColumn Header="{lex:Loc Scene3DLightType}" Binding="{Binding Type, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Width="75" />
+                                                <DataGridTextColumn Header="{lex:Loc Scene3DLightColor}" Binding="{Binding Color, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Width="76" />
+                                                <DataGridTextColumn Header="{lex:Loc Scene3DLightGroundColor}" Binding="{Binding GroundColor, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Width="76" />
+                                                <DataGridTextColumn Header="{lex:Loc Scene3DLightIntensity}" Binding="{Binding Intensity, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=F1}" Width="60" />
+                                                <DataGridTextColumn Header="X" Binding="{Binding Position[0], Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=F1}" Width="48" />
+                                                <DataGridTextColumn Header="Y" Binding="{Binding Position[1], Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=F1}" Width="48" />
+                                                <DataGridTextColumn Header="Z" Binding="{Binding Position[2], Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=F1}" Width="48" />
+                                                <DataGridTextColumn Header="{lex:Loc Scene3DLightDistance}" Binding="{Binding Distance, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=F1}" Width="58" />
+                                                <DataGridTextColumn Header="{lex:Loc Scene3DLightAngle}" Binding="{Binding Angle, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=F1}" Width="54" />
+                                                <DataGridTextColumn Header="{lex:Loc Scene3DLightDecay}" Binding="{Binding Decay, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=F1}" Width="54" />
+                                                <DataGridTextColumn Header="{lex:Loc Scene3DLightPenumbra}" Binding="{Binding Penumbra, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=F2}" Width="60" />
+                                                <DataGridTextColumn Header="{lex:Loc Scene3DLightTargetX}" Binding="{Binding Target[0], Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=F1}" Width="52" />
+                                                <DataGridTextColumn Header="{lex:Loc Scene3DLightTargetY}" Binding="{Binding Target[1], Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=F1}" Width="52" />
+                                                <DataGridTextColumn Header="{lex:Loc Scene3DLightTargetZ}" Binding="{Binding Target[2], Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=F1}" Width="52" />
+                                                <DataGridCheckBoxColumn Header="{lex:Loc Scene3DShadowsEnabled}" Binding="{Binding CastShadow, Mode=TwoWay}" Width="56" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                        <WrapPanel Margin="0,0,0,8">
+                                            <ui:Button Margin="0,0,6,0" Content="{lex:Loc Scene3DLightAdd}" Icon="{ui:SymbolIcon Symbol=Add24}" Click="AddSceneLight_Click" />
+                                            <ui:Button Margin="0,0,6,0" Content="{lex:Loc Scene3DLightCopy}" Icon="{ui:SymbolIcon Symbol=Copy24}" Click="CopySceneLight_Click" />
+                                            <ui:Button Margin="0,0,6,0" Content="{lex:Loc Scene3DLightRemove}" Icon="{ui:SymbolIcon Symbol=Delete24}" Click="RemoveSceneLight_Click" />
+                                            <ui:Button Content="{lex:Loc Scene3DLightApply}" Icon="{ui:SymbolIcon Symbol=Checkmark24}" Click="ApplySceneLights_Click" />
+                                        </WrapPanel>
+                                        <TextBlock Margin="0,2,0,4" FontWeight="SemiBold" Text="{lex:Loc Scene3DNativeLights}" />
+                                          <DataGrid x:Name="SceneNativeLightGrid" ItemsSource="{Binding EditableNativeLights, Mode=OneWay}" SelectedIndex="{Binding SelectedNativeLightIndex, Mode=TwoWay}" SelectionChanged="SceneNativeLightGrid_SelectionChanged" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column" MinHeight="60" MaxHeight="190" Margin="0,0,0,6">
+                                            <DataGrid.Columns>
+                                                <DataGridCheckBoxColumn Header="{lex:Loc Scene3DLightEnabled}" Binding="{Binding Enabled, Mode=TwoWay}" Width="42" />
+                                                <DataGridTextColumn Header="{lex:Loc Scene3DLightName}" Binding="{Binding Name, Mode=OneWay}" Width="*" IsReadOnly="True" />
+                                                <DataGridTextColumn Header="{lex:Loc Scene3DLightType}" Binding="{Binding Type, Mode=OneWay}" Width="75" IsReadOnly="True" />
+                                                <DataGridTextColumn Header="{lex:Loc Scene3DLightColor}" Binding="{Binding Color, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Width="72" />
+                                                <DataGridTextColumn Header="{lex:Loc Scene3DLightGroundColor}" Binding="{Binding GroundColor, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Width="72" />
+                                                <DataGridTextColumn Header="{lex:Loc Scene3DLightIntensity}" Binding="{Binding Intensity, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=F2}" Width="62" />
+                                                <DataGridTextColumn Header="X" Binding="{Binding Position[0], Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=F1}" Width="48" />
+                                                <DataGridTextColumn Header="Y" Binding="{Binding Position[1], Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=F1}" Width="48" />
+                                                  <DataGridTextColumn Header="Z" Binding="{Binding Position[2], Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=F1}" Width="48" />
+                                                <DataGridTextColumn Header="Z" Binding="{Binding Position[2], Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=F1}" Width="48" />
+                                                <DataGridTextColumn Header="{lex:Loc Scene3DLightDistance}" Binding="{Binding Distance, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=F1}" Width="54" />
+                                                <DataGridTextColumn Header="{lex:Loc Scene3DLightDecay}" Binding="{Binding Decay, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=F1}" Width="50" />
+                                                <DataGridTextColumn Header="{lex:Loc Scene3DLightAngle}" Binding="{Binding Angle, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=F1}" Width="50" />
+                                                <DataGridTextColumn Header="{lex:Loc Scene3DLightPenumbra}" Binding="{Binding Penumbra, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=F2}" Width="58" />
+                                                <DataGridTextColumn Header="{lex:Loc Scene3DLightTargetX}" Binding="{Binding Target[0], Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=F1}" Width="48" />
+                                                <DataGridTextColumn Header="{lex:Loc Scene3DLightTargetY}" Binding="{Binding Target[1], Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=F1}" Width="48" />
+                                                <DataGridTextColumn Header="{lex:Loc Scene3DLightTargetZ}" Binding="{Binding Target[2], Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat=F1}" Width="48" />
+                                                <DataGridCheckBoxColumn Header="{lex:Loc Scene3DShadowsEnabled}" Binding="{Binding CastShadow, Mode=TwoWay}" Width="52" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                        <WrapPanel Margin="0,0,0,8">
+                                            <ui:Button Margin="0,0,6,0" Content="{lex:Loc Scene3DNativeLightApply}" Icon="{ui:SymbolIcon Symbol=Checkmark24}" Click="ApplyNativeLights_Click" />
+                                              <ui:Button Margin="0,0,6,0" Content="{lex:Loc Scene3DNativeLightRestoreSelected}" Icon="{ui:SymbolIcon Symbol=ArrowReset24}" Click="RestoreSelectedNativeLight_Click" />
+                                            <ui:Button Content="{lex:Loc Scene3DNativeLightRestore}" Icon="{ui:SymbolIcon Symbol=ArrowReset24}" Click="RestoreNativeLights_Click" />
+                                        </WrapPanel>
                                         <TextBlock
                                             Margin="0,6,0,8"
                                             FontSize="11"
@@ -1400,6 +1533,168 @@
                                             <TextBlock Grid.Column="2" VerticalAlignment="Center" FontSize="10" Text="{Binding LightWarmth, Mode=OneWay, StringFormat='{}{0:F1}'}" />
                                         </Grid>
                                         <ui:Button HorizontalAlignment="Stretch" Appearance="Secondary" Content="{lex:Loc neo-bpsys-wpf:neo_bpsys_wpf.Locales.Scene3D:Scene3DWorkbenchResetLighting}" Icon="{ui:SymbolIcon Symbol=ArrowReset24}" Click="ResetLighting_Click" Margin="0,0,0,6" />
+                                    </StackPanel>
+                                </Expander>
+                                <Expander Header="{lex:Loc Scene3DRenderingOptions}" Margin="0,8,0,8">
+                                    <StackPanel Margin="0,8,0,0">
+                                        <WrapPanel Margin="0,0,0,8">
+                                            <ui:Button Margin="0,0,6,0" Content="{lex:Loc Scene3DEnvironmentImport}" Icon="{ui:SymbolIcon Symbol=ArrowDownload24}" Click="ImportEnvironmentPackage_Click" />
+                                            <ui:Button Content="{lex:Loc Scene3DEnvironmentExport}" Icon="{ui:SymbolIcon Symbol=ArrowUpload24}" Click="ExportEnvironmentPackage_Click" />
+                                            <ui:Button Margin="8,0,0,0" Content="{lex:Loc Scene3DResetRenderSettings}" Icon="{ui:SymbolIcon Symbol=ArrowReset24}" Click="ResetRenderingDefaults_Click" />
+                                        </WrapPanel>
+                                        <WrapPanel Margin="0,0,0,6">
+                                            <ui:Button Margin="0,0,4,4" Padding="4" Icon="{ui:SymbolIcon Symbol=ArrowReset24}" ToolTip="{lex:Loc Scene3DShadowsEnabled}" Tag="Shadow" Click="ResetRenderingEffect_Click" />
+                                            <ui:Button Margin="0,0,4,4" Padding="4" Icon="{ui:SymbolIcon Symbol=ArrowReset24}" ToolTip="{lex:Loc Scene3DBloom}" Tag="Bloom" Click="ResetRenderingEffect_Click" />
+                                            <ui:Button Margin="0,0,4,4" Padding="4" Icon="{ui:SymbolIcon Symbol=ArrowReset24}" ToolTip="{lex:Loc Scene3DAO}" Tag="AO" Click="ResetRenderingEffect_Click" />
+                                            <ui:Button Margin="0,0,4,4" Padding="4" Icon="{ui:SymbolIcon Symbol=ArrowReset24}" ToolTip="{lex:Loc Scene3DDepthOfField}" Tag="DOF" Click="ResetRenderingEffect_Click" />
+                                            <ui:Button Margin="0,0,4,4" Padding="4" Icon="{ui:SymbolIcon Symbol=ArrowReset24}" ToolTip="{lex:Loc Scene3DVignette}" Tag="Vignette" Click="ResetRenderingEffect_Click" />
+                                            <ui:Button Margin="0,0,4,4" Padding="4" Icon="{ui:SymbolIcon Symbol=ArrowReset24}" ToolTip="{lex:Loc Scene3DColorGrading}" Tag="Color" Click="ResetRenderingEffect_Click" />
+                                            <ui:Button Margin="0,0,4,4" Padding="4" Icon="{ui:SymbolIcon Symbol=ArrowReset24}" ToolTip="{lex:Loc Scene3DToneMapping}" Tag="Tone" Click="ResetRenderingEffect_Click" />
+                                        </WrapPanel>
+                                        <CheckBox Content="{lex:Loc Scene3DShadowsEnabled}" IsChecked="{Binding ShadowsEnabled, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,8" />
+                                        <CheckBox Content="{lex:Loc Scene3DBloom}" IsChecked="{Binding BloomEnabled, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,4" />
+                                        <CheckBox Content="{lex:Loc Scene3DAO}" IsChecked="{Binding AoEnabled, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,4" />
+                                        <CheckBox Content="{lex:Loc Scene3DDepthOfField}" IsChecked="{Binding DofEnabled, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,4" />
+                                        <ComboBox SelectedIndex="{Binding DofFocusModeIndex, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding DofEnabled, Mode=OneWay}" Margin="0,2,0,4">
+                                            <ComboBoxItem Content="{lex:Loc Scene3DDofFocusManual}"/><ComboBoxItem Content="{lex:Loc Scene3DDofFocusShot}"/><ComboBoxItem Content="{lex:Loc Scene3DDofFocusSurvivors}"/><ComboBoxItem Content="{lex:Loc Scene3DDofFocusLineup}"/><ComboBoxItem Content="{lex:Loc Scene3DDofFocusSlot}"/><ComboBoxItem Content="{lex:Loc Scene3DDofFocusPoint}"/>
+                                        </ComboBox>
+                                        <ComboBox SelectedIndex="{Binding DofFocusSlotIndex, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding DofAutoFocus, Mode=OneWay}" Margin="0,0,0,6">
+                                            <ComboBoxItem Content="{lex:Loc Scene3DFocusSurvivor1}"/><ComboBoxItem Content="{lex:Loc Scene3DFocusSurvivor2}"/><ComboBoxItem Content="{lex:Loc Scene3DFocusSurvivor3}"/><ComboBoxItem Content="{lex:Loc Scene3DFocusSurvivor4}"/><ComboBoxItem Content="{lex:Loc Scene3DFocusHunter}"/>
+                                        </ComboBox>
+                                        <UniformGrid Columns="3" Visibility="{Binding IsDofCustomPoint, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}" Margin="0,2,0,6">
+                                            <StackPanel Margin="2,0"><TextBlock Text="X"/><TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding DofFocusX, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"/></StackPanel>
+                                            <StackPanel Margin="2,0"><TextBlock Text="Y"/><TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding DofFocusY, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"/></StackPanel>
+                                            <StackPanel Margin="2,0"><TextBlock Text="Z"/><TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding DofFocusZ, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"/></StackPanel>
+                                        </UniformGrid>
+                                        <Grid Margin="0,2,0,4" IsEnabled="{Binding DofEnabled, Mode=OneWay}">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="90"/><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="{lex:Loc Scene3DFocusDistance}" />
+                                            <Slider Grid.Column="1" Margin="8,0" Minimum="0.1" Maximum="100" Value="{Binding DofFocusDistance, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            <TextBox Grid.Column="2" Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding DofFocusDistance, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F1}}" />
+                                        </Grid>
+                                        <Grid Margin="0,2,0,4" IsEnabled="{Binding AoEnabled, Mode=OneWay}">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="90"/><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="{lex:Loc Scene3DAOIntensity}" />
+                                            <Slider Grid.Column="1" Margin="8,0" Minimum="0" Maximum="3" Value="{Binding AoIntensity, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            <TextBox Grid.Column="2" Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding AoIntensity, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F2}}" />
+                                        </Grid>
+                                        <Grid Margin="0,2,0,4" IsEnabled="{Binding AoEnabled, Mode=OneWay}">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="90"/><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="{lex:Loc Scene3DAORadius}" />
+                                            <Slider Grid.Column="1" Margin="8,0" Minimum="0.01" Maximum="5" Value="{Binding AoRadius, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            <TextBox Grid.Column="2" Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding AoRadius, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F2}}" />
+                                        </Grid>
+                                        <Grid Margin="0,2,0,4" IsEnabled="{Binding DofEnabled, Mode=OneWay}">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="90"/><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="{lex:Loc Scene3DDofAperture}" />
+                                            <Slider Grid.Column="1" Margin="8,0" Minimum="0" Maximum="0.01" Value="{Binding DofAperture, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            <TextBox Grid.Column="2" Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding DofAperture, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F4}}" />
+                                        </Grid>
+                                        <Grid Margin="0,2,0,4" IsEnabled="{Binding DofEnabled, Mode=OneWay}">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="90"/><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="{lex:Loc Scene3DDofBlur}" />
+                                            <Slider Grid.Column="1" Margin="8,0" Minimum="0" Maximum="0.1" Value="{Binding DofMaxBlur, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            <TextBox Grid.Column="2" Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding DofMaxBlur, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F3}}" />
+                                        </Grid>
+                                        <CheckBox Content="{lex:Loc Scene3DVignette}" IsChecked="{Binding VignetteEnabled, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,8" />
+                                        <ComboBox SelectedIndex="{Binding ToneMappingIndex, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8">
+                                            <ComboBoxItem Content="{lex:Loc Scene3DToneMappingNone}"/><ComboBoxItem Content="{lex:Loc Scene3DToneMappingLinear}"/>
+                                            <ComboBoxItem Content="{lex:Loc Scene3DToneMappingReinhard}"/><ComboBoxItem Content="{lex:Loc Scene3DToneMappingCineon}"/>
+                                            <ComboBoxItem Content="{lex:Loc Scene3DToneMappingACES}"/><ComboBoxItem Content="{lex:Loc Scene3DToneMappingAgX}"/>
+                                            <ComboBoxItem Content="{lex:Loc Scene3DToneMappingNeutral}"/>
+                                        </ComboBox>
+                                        <TextBlock Margin="0,0,0,4" Text="{lex:Loc Scene3DShadowResolution}" />
+                                        <ComboBox SelectedIndex="{Binding ShadowMapSizeIndex, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8">
+                                            <ComboBoxItem Content="512"/><ComboBoxItem Content="1024"/><ComboBoxItem Content="2048"/><ComboBoxItem Content="4096"/>
+                                        </ComboBox>
+                                        <Grid Margin="0,2,0,4"><Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions><TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="{lex:Loc Scene3DShadowBias}"/><Slider Grid.Column="1" Margin="8,0" Minimum="-0.01" Maximum="0.01" Value="{Binding ShadowBias, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/><TextBox Grid.Column="2" Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding ShadowBias, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F4}}"/></Grid>
+                                        <Grid Margin="0,2,0,4"><Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions><TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="{lex:Loc Scene3DShadowNormalBias}"/><Slider Grid.Column="1" Margin="8,0" Minimum="0" Maximum="0.2" Value="{Binding ShadowNormalBias, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/><TextBox Grid.Column="2" Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding ShadowNormalBias, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F3}}"/></Grid>
+                                        <Grid Margin="0,2,0,4"><Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions><TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="{lex:Loc Scene3DShadowRadius}"/><Slider Grid.Column="1" Margin="8,0" Minimum="0" Maximum="12" Value="{Binding ShadowRadius, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/><TextBox Grid.Column="2" Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding ShadowRadius, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F1}}"/></Grid>
+                                        <Grid Margin="0,2,0,4"><Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions><TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="{lex:Loc Scene3DShadowIntensity}"/><Slider Grid.Column="1" Margin="8,0" Minimum="0" Maximum="1" Value="{Binding ShadowIntensity, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/><TextBox Grid.Column="2" Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding ShadowIntensity, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F2}}"/></Grid>
+                                        <Grid Margin="0,2,0,4"><Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions><TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="{lex:Loc Scene3DShadowCoverage}"/><Slider Grid.Column="1" Margin="8,0" Minimum="2" Maximum="100" Value="{Binding ShadowCoverage, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/><TextBox Grid.Column="2" Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding ShadowCoverage, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F1}}"/></Grid>
+                                        <Expander Header="{lex:Loc Scene3DShadowAdvanced}" Margin="0,4,0,6">
+                                            <StackPanel Margin="8,4,8,4">
+                                                <TextBlock Margin="0,2,0,4" Text="{lex:Loc Scene3DShadowCenterMode}" />
+                                                <ComboBox SelectedIndex="{Binding ShadowCenterModeIndex, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
+                                                    <ComboBoxItem Content="{lex:Loc Scene3DShadowCenterAuto}"/><ComboBoxItem Content="{lex:Loc Scene3DShadowCenterManual}"/>
+                                                </ComboBox>
+                                                <UniformGrid Columns="3" Margin="0,6,0,4" IsEnabled="{Binding IsShadowCenterManual, Mode=OneWay}">
+                                                    <TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding ShadowCenterX, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F1}}" />
+                                                    <TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding ShadowCenterY, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F1}}" />
+                                                    <TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding ShadowCenterZ, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F1}}" />
+                                                </UniformGrid>
+                                                <TextBlock Margin="0,4,0,2" Text="{lex:Loc Scene3DShadowNear}" />
+                                                <TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding ShadowNear, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F2}}" />
+                                                <TextBlock Margin="0,4,0,2" Text="{lex:Loc Scene3DShadowFar}" />
+                                                <TextBox Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding ShadowFar, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F1}}" />
+                                            </StackPanel>
+                                        </Expander>
+                                        <Grid Margin="0,2,0,4">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="{lex:Loc Scene3DExposure}" />
+                                            <Slider Grid.Column="1" Margin="8,0" Minimum="0.1" Maximum="3" Value="{Binding RenderExposure, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            <TextBox Grid.Column="2" Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding RenderExposure, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F2}}" />
+                                        </Grid>
+                                        <Grid Margin="0,2,0,4" IsEnabled="{Binding BloomEnabled, Mode=OneWay}">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="{lex:Loc Scene3DBloomStrength}" />
+                                            <Slider Grid.Column="1" Margin="8,0" Minimum="0" Maximum="3" Value="{Binding BloomStrength, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            <TextBox Grid.Column="2" Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding BloomStrength, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F2}}" />
+                                        </Grid>
+                                        <Grid Margin="0,2,0,4" IsEnabled="{Binding BloomEnabled, Mode=OneWay}">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="{lex:Loc Scene3DBloomThreshold}" />
+                                            <Slider Grid.Column="1" Margin="8,0" Minimum="0" Maximum="5" Value="{Binding BloomThreshold, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            <TextBox Grid.Column="2" Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding BloomThreshold, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F2}}" />
+                                        </Grid>
+                                        <Grid Margin="0,2,0,4" IsEnabled="{Binding BloomEnabled, Mode=OneWay}">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="{lex:Loc Scene3DBloomRadius}" />
+                                            <Slider Grid.Column="1" Margin="8,0" Minimum="0" Maximum="1" Value="{Binding BloomRadius, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            <TextBox Grid.Column="2" Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding BloomRadius, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F2}}" />
+                                        </Grid>
+                                        <Grid Margin="0,2,0,4" IsEnabled="{Binding VignetteEnabled, Mode=OneWay}">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="{lex:Loc Scene3DVignetteStrength}" />
+                                            <Slider Grid.Column="1" Margin="8,0" Minimum="0" Maximum="1" Value="{Binding VignetteStrength, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            <TextBox Grid.Column="2" Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding VignetteStrength, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F2}}" />
+                                        </Grid>
+                                        <Grid Margin="0,2,0,4" IsEnabled="{Binding VignetteEnabled, Mode=OneWay}">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="{lex:Loc Scene3DVignetteRadius}" />
+                                            <Slider Grid.Column="1" Margin="8,0" Minimum="0.1" Maximum="1.4" Value="{Binding VignetteRadius, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            <TextBox Grid.Column="2" Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding VignetteRadius, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F2}}" />
+                                        </Grid>
+                                        <Grid Margin="0,2,0,4" IsEnabled="{Binding VignetteEnabled, Mode=OneWay}">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="{lex:Loc Scene3DVignetteSoftness}" />
+                                            <Slider Grid.Column="1" Margin="8,0" Minimum="0.05" Maximum="1" Value="{Binding VignetteSoftness, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            <TextBox Grid.Column="2" Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding VignetteSoftness, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F2}}" />
+                                        </Grid>
+                                        <Grid Margin="0,2,0,4">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="{lex:Loc Scene3DContrast}" />
+                                            <Slider Grid.Column="1" Margin="8,0" Minimum="0" Maximum="3" Value="{Binding RenderContrast, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            <TextBox Grid.Column="2" Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding RenderContrast, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F2}}" />
+                                        </Grid>
+                                        <Grid Margin="0,2,0,4">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="{lex:Loc Scene3DSaturation}" />
+                                            <Slider Grid.Column="1" Margin="8,0" Minimum="0" Maximum="3" Value="{Binding RenderSaturation, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            <TextBox Grid.Column="2" Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding RenderSaturation, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F2}}" />
+                                        </Grid>
+                                        <Grid Margin="0,2,0,4">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="{lex:Loc Scene3DColorTemperature}" />
+                                            <Slider Grid.Column="1" Margin="8,0" Minimum="-1" Maximum="1" Value="{Binding RenderColorTemperature, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            <TextBox Grid.Column="2" Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding RenderColorTemperature, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F2}}" />
+                                        </Grid>
+                                        <Grid Margin="0,2,0,4">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" VerticalAlignment="Center" FontSize="11" Text="{lex:Loc Scene3DHueShift}" />
+                                            <Slider Grid.Column="1" Margin="8,0" Minimum="-0.5" Maximum="0.5" Value="{Binding RenderHueShift, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            <TextBox Grid.Column="2" Style="{StaticResource Scene3DCommitTextBoxStyle}" Text="{Binding RenderHueShift, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:F2}}" />
+                                        </Grid>
                                     </StackPanel>
                                 </Expander>
                                 <Expander Header="{lex:Loc Scene3DSkyOptions}" Margin="0,8,0,8" >

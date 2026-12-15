@@ -9,7 +9,7 @@ namespace neo_bpsys_wpf.Services.Scene3D;
 public sealed partial class Scene3DSceneConfigurations
 {
     private static readonly string[] Files = ["character_calibration.json", "camera_shots.json", "guide_camera.json",
-        "lighting.json", "sky.json", "weather.json", "entrance.json", "character_animations.json", "editor.json", "scene_transform.json"];
+        "lighting.json", "rendering.json", "environment_presets.json", "sky.json", "weather.json", "entrance.json", "character_animations.json", "editor.json", "scene_transform.json"];
     private readonly ISettingsHostService _settings;
     private readonly Dictionary<string, Action<string>> _validators = new(StringComparer.Ordinal);
     internal void RegisterValidator(string file, Action<string> validate) => _validators.Add(file, validate);
@@ -243,7 +243,8 @@ public sealed partial class Scene3DSceneConfigurations
         if (new FileInfo(path).Length > 16 * 1024 * 1024) throw new InvalidDataException("Scene configuration is too large.");
         var json = File.ReadAllText(path);
         using var document = JsonDocument.Parse(json);
-        if (document.RootElement.ValueKind != JsonValueKind.Object) throw new InvalidDataException($"Invalid scene configuration: {file}");
+        var expectedKind = file == "environment_presets.json" ? JsonValueKind.Array : JsonValueKind.Object;
+        if (document.RootElement.ValueKind != expectedKind) throw new InvalidDataException($"Invalid scene configuration: {file}");
         if (_validators.TryGetValue(file, out var validate)) validate(json);
     }
 

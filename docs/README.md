@@ -38,7 +38,7 @@
 
 ## 3D 资源
 
-用户操作见 [3D 场景导入教程](user/scene3d-import.md)，维护与下载契约见 [更新与下载](build/updater-and-downloads.md#3d-角色模型与场景资源)。
+用户操作见 [3D 场景导入教程](user/scene3d-import.md)，渲染环境配置契约见 [Scene3D 渲染环境](scene3d/rendering.md)，维护与下载契约见 [更新与下载](build/updater-and-downloads.md#3d-角色模型与场景资源)。
 
 ## 后台、插件与资源
 
