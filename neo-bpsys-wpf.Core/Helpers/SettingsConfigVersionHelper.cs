@@ -23,7 +23,7 @@ public static class SettingsConfigVersionHelper
     /// <summary>
     /// 当前主设置配置版本
     /// </summary>
-    public const int CurrentSettingsVersion = 3;
+    public const int CurrentSettingsVersion = 4;
 
     /// <summary>
     /// 检测设置配置 JSON 字符串中的版本信息

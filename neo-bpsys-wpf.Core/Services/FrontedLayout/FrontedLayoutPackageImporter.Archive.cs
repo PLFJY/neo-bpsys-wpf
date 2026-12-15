@@ -55,19 +55,7 @@ public sealed partial class FrontedLayoutPackageImporter
         foreach (var entry in archive.Entries)
         {
             var entryName = entry.FullName.Replace('\\', '/');
-            if (string.IsNullOrWhiteSpace(entryName)
-                || Path.IsPathRooted(entryName)
-                || entryName.Split('/', StringSplitOptions.RemoveEmptyEntries).Any(segment => segment is "." or ".."))
-            {
-                throw new InvalidDataException($"Unsafe zip entry: {entry.FullName}");
-            }
-
-            // Windows 会忽略文件名结尾的点和空格，并保留冒号后的数据流语义；
-            // 含这些段的条目名可能让扩展名/目录黑名单被绕过（如 "evil.dll " 实际落成 "evil.dll"）。
-            if (HasAmbiguousWindowsPathSegment(entryName))
-            {
-                throw new InvalidDataException($"Zip entry name is not portable to Windows: {entry.FullName}");
-            }
+            FrontedLayoutPackageEntryPathGuard.ThrowIfUnsafe(entryName);
 
             var maxEntryBytes = allowImageCompression && IsImageResource(entryName)
                 ? FrontedLayoutLimits.MaxCompressiblePackageImageSourceBytes
@@ -103,22 +91,6 @@ public sealed partial class FrontedLayoutPackageImporter
             Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
             entry.ExtractToFile(destinationPath, overwrite: false);
         }
-    }
-
-    /// <summary>
-    /// 判断条目名是否包含 Windows 会额外归一化的路径段（结尾点/空格或冒号）。
-    /// </summary>
-    /// <param name="entryName">ZIP 条目名（已统一使用 <c>/</c> 分隔）。</param>
-    /// <returns>包含歧义路径段时返回 <see langword="true"/>。</returns>
-    private static bool HasAmbiguousWindowsPathSegment(string entryName)
-    {
-        foreach (var segment in entryName.Split('/', StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (segment.Contains(':') || segment.EndsWith('.') || segment.EndsWith(' '))
-                return true;
-        }
-
-        return false;
     }
 
     private static bool IsForbiddenPluginPayloadEntry(string entryName)

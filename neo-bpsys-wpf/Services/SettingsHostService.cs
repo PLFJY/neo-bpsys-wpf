@@ -166,9 +166,19 @@ public class SettingsHostService : ISettingsHostService
             {
                 var migrateReleaseMirror = settings.ReleaseAssetGhProxyMirror is null;
                 settings.ReleaseAssetGhProxyMirror ??= settings.GhProxyMirror;
+                // v4：WPF-A8 优化由默认关闭改为默认开启。旧版配置里的 false 无法区分默认值与
+                // 用户显式关闭，统一按新的默认值开启；用户可在前台管理页重新关闭。
+                var migrateHardwareAlphaDefault =
+                    settings.Version is < SettingsConfigVersionHelper.CurrentSettingsVersion;
+                if (migrateHardwareAlphaDefault)
+                {
+                    settings.IsHardwareAlphaFrontedEnabled = true;
+                    settings.Version = SettingsConfigVersionHelper.CurrentSettingsVersion;
+                }
+
                 Settings = settings;
                 Settings.Version ??= SettingsConfigVersionHelper.CurrentSettingsVersion;
-                if (migrateReleaseMirror)
+                if (migrateReleaseMirror || migrateHardwareAlphaDefault)
                     await SaveConfigAsync();
             }
             else

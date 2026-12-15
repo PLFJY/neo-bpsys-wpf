@@ -69,4 +69,45 @@ public class SettingsHostServiceTest
             Directory.Delete(root, recursive: true);
         }
     }
+
+    /// <summary>旧版配置升级时按默认开启 A8 优化并写回新版本；新版配置中的显式关闭保持不变。</summary>
+    /// <returns>验证完成的任务。</returns>
+    [Fact]
+    public async Task LoadConfigMigratesHardwareAlphaDefaultOnlyForOlderVersions()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "settings-migrate-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var configPath = Path.Combine(root, "Config.json");
+            var migration = new Mock<ILegacyV2StartupMigrationService>(MockBehavior.Strict);
+            var service = new SettingsHostService(NullLogger<SettingsHostService>.Instance, migration.Object, configPath);
+            await File.WriteAllTextAsync(
+                configPath,
+                "{\"Version\":3,\"IsHardwareAlphaFrontedEnabled\":false}");
+
+            await service.LoadConfig();
+
+            Assert.True(service.Settings.IsHardwareAlphaFrontedEnabled);
+            Assert.Equal(4, service.Settings.Version);
+            var migrated = System.Text.Json.JsonSerializer.Deserialize<Settings>(
+                await File.ReadAllTextAsync(configPath));
+            Assert.NotNull(migrated);
+            Assert.True(migrated.IsHardwareAlphaFrontedEnabled);
+            Assert.Equal(4, migrated.Version);
+
+            await File.WriteAllTextAsync(
+                configPath,
+                "{\"Version\":4,\"IsHardwareAlphaFrontedEnabled\":false}");
+
+            await service.LoadConfig();
+
+            Assert.False(service.Settings.IsHardwareAlphaFrontedEnabled);
+            migration.VerifyNoOtherCalls();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }

@@ -279,16 +279,15 @@ public sealed partial class FrontedLayoutPackageImporter
                     return Fail($"Layout validation failed: {layout.Path}; {error.Message}");
                 }
 
-                if (layoutState.IsCustom)
+                var behaviorError = await ValidateBehaviorAsync(
+                    stagingRoot,
+                    layout.Window,
+                    manifest.PackageId,
+                    layoutState.IsCustom,
+                    cancellationToken);
+                if (!string.IsNullOrWhiteSpace(behaviorError))
                 {
-                    var behaviorError = await ValidateCustomBehaviorAsync(
-                        stagingRoot,
-                        layout.Window,
-                        cancellationToken);
-                    if (!string.IsNullOrWhiteSpace(behaviorError))
-                    {
-                        return Fail(behaviorError);
-                    }
+                    return Fail(behaviorError);
                 }
             }
             catch (Exception ex)
@@ -431,9 +430,11 @@ public sealed partial class FrontedLayoutPackageImporter
             : null;
     }
 
-    private async Task<string?> ValidateCustomBehaviorAsync(
+    private async Task<string?> ValidateBehaviorAsync(
         string stagingRoot,
         string canonicalWindowId,
+        string packageId,
+        bool enforceCustomIdentity,
         CancellationToken cancellationToken)
     {
         var layoutRelativePath = FrontedV3LayoutWindowPathHelper.GetLayoutRelativePath(canonicalWindowId);
@@ -455,18 +456,34 @@ public sealed partial class FrontedLayoutPackageImporter
 
         try
         {
+            var behaviorJson = await File.ReadAllTextAsync(behaviorPath, cancellationToken);
             var document = JsonSerializer.Deserialize<FrontedBehaviorDocument>(
-                await File.ReadAllTextAsync(behaviorPath, cancellationToken),
+                behaviorJson,
                 _jsonSerializerOptions);
-            if (document is null
-                || document.Version != 1
-                || !string.Equals(document.WindowType, canonicalWindowId, StringComparison.Ordinal)
-                || !string.Equals(
-                    document.CanvasName,
-                    FrontedLayoutConstants.BaseCanvasName,
-                    StringComparison.Ordinal))
+            if (document is null || document.Version != 1)
+            {
+                return $"Behavior JSON is invalid: {behaviorRelativePath.Replace('\\', '/')}";
+            }
+
+            if (enforceCustomIdentity
+                && (!string.Equals(document.WindowType, canonicalWindowId, StringComparison.Ordinal)
+                    || !string.Equals(
+                        document.CanvasName,
+                        FrontedLayoutConstants.BaseCanvasName,
+                        StringComparison.Ordinal)))
             {
                 return $"Custom behavior identity is invalid: {behaviorRelativePath.Replace('\\', '/')}";
+            }
+
+            // 行为文档与布局同属不可信包内容：其 ImagePath 等资源引用同样必须满足包内自包含，
+            // 否则渲染期会经 FrontedResourceResolver 的 rooted 分支读取包外绝对路径。
+            if (JsonNode.Parse(behaviorJson) is { } behaviorNode)
+            {
+                var resourceError = ValidateLayoutResourceReferences(behaviorNode, stagingRoot, packageId);
+                if (!string.IsNullOrWhiteSpace(resourceError))
+                {
+                    return $"Behavior resource validation failed: {behaviorRelativePath.Replace('\\', '/')}; {resourceError}";
+                }
             }
         }
         catch (Exception ex)

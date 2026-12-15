@@ -345,10 +345,22 @@ public sealed partial class SmartBpModuleManager
         var targetExists = Directory.Exists(targetRoot);
         if (targetExists && Directory.EnumerateFileSystemEntries(targetRoot).Any())
         {
-            if (!HasSmartBpComponentIdentity(targetRoot))
+            if (!HasSmartBpModuleMarker(targetRoot) && !HasSmartBpComponentIdentity(targetRoot))
                 throw new InvalidOperationException(
                     "Target directory is not empty and does not contain a SmartBP component manifest.");
         }
+    }
+
+    /// <summary>
+    /// 判断目录是否带有本模块的安装标记；标记存在即视为可修复的模块目录，即使清单已损坏。
+    /// </summary>
+    /// <param name="moduleRoot">候选模块目录。</param>
+    /// <returns>存在模块标记时返回 <see langword="true"/>。</returns>
+    private static bool HasSmartBpModuleMarker(string moduleRoot)
+    {
+        return File.Exists(Path.Combine(moduleRoot, "component.json"))
+               || File.Exists(Path.Combine(moduleRoot, "module-version.txt"))
+               || File.Exists(Path.Combine(moduleRoot, SmartBpModuleConstants.EntryAssemblyName));
     }
 
     private void TryRecoverPendingModuleMigration(SmartBpModuleMovePendingState pending)

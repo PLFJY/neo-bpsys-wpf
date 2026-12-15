@@ -1,4 +1,5 @@
 using neo_bpsys_wpf.Core.Abstractions.Services;
+using neo_bpsys_wpf.Core.Models.FrontedLayout;
 using neo_bpsys_wpf.Core.Models.FrontedLayout.Behaviors;
 
 namespace neo_bpsys_wpf.Core.Services.FrontedLayout;
@@ -82,6 +83,7 @@ internal sealed class FrontedBehaviorEventPublisher<TPlugin> : IFrontedBehaviorE
             EventType = registration.EventType,
             WindowId = windowId,
             WindowType = windowType,
+            CanvasName = FrontedLayoutConstants.BaseCanvasName,
             Source = $"Plugin:{_packageId}",
             Timestamp = DateTimeOffset.UtcNow,
             Payload = normalized

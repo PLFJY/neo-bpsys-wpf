@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Threading;
 
@@ -69,7 +70,15 @@ internal static class FrontedRenderScheduler
                 PendingActions.Remove(owner);
             }
 
-            action();
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                Rendering.FrontedRenderDiagnostics.RecordEvent("renderActionFailed", 0);
+                Debug.WriteLine($"[FrontedRenderScheduler] 渲染动作执行失败（无 Dispatcher 回退路径）: {ex}");
+            }
         }
     }
 
@@ -97,7 +106,17 @@ internal static class FrontedRenderScheduler
 
         foreach (var action in actions)
         {
-            action();
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                // 单个窗口的渲染失败不应中断同一帧内其他窗口的更新，也不能让异常逃逸到
+                // Dispatcher 回调（那会终止消息泵）。
+                Rendering.FrontedRenderDiagnostics.RecordEvent("renderActionFailed", 0);
+                Debug.WriteLine($"[FrontedRenderScheduler] 渲染动作执行失败: {ex}");
+            }
         }
     }
 }

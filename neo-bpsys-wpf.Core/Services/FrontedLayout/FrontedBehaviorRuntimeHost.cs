@@ -81,6 +81,24 @@ internal sealed class FrontedBehaviorRuntimeHost : IDisposable
     /// </summary>
     private Task OnEventAsync(FrontedBehaviorEvent behaviorEvent)
     {
+        // 事件可能由后台线程发布（OCR、自动导播或共享数据在 Task.Run 后继更新），
+        // 而行为节点图会直接操作 WPF 元素，必须先编组回窗口所在 UI 线程。
+        var dispatcher = _context.RootCanvas?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+        {
+            Rendering.FrontedRenderDiagnostics.RecordEvent("behaviorEventMarshaled", 0);
+            dispatcher.BeginInvoke(
+                DispatcherPriority.DataBind,
+                new Action(() => _ = OnEventAsyncCore(behaviorEvent)));
+            return Task.CompletedTask;
+        }
+
+        return OnEventAsyncCore(behaviorEvent);
+    }
+
+    private Task OnEventAsyncCore(FrontedBehaviorEvent behaviorEvent)
+    {
+        Rendering.FrontedRenderDiagnostics.AssertUiThread("FrontedBehaviorRuntimeHost.OnEventAsync");
         if (_disposed || _document is null)
         {
             return Task.CompletedTask;

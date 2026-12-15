@@ -3,8 +3,11 @@
 using neo_bpsys_wpf.Core.Services.Runtime;
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 using neo_bpsys_wpf.WebRenderer.Services;
@@ -12,6 +15,7 @@ using Xunit;
 using AddressPolicy = host::neo_bpsys_wpf.WebRenderer.Host.RemoteAssetAddressPolicy;
 using RemoteAssetException = host::neo_bpsys_wpf.WebRenderer.Host.RemoteAssetException;
 using WebSocketOriginPolicy = host::WebSocketOriginPolicy;
+using HostPolicy = host::SidecarRequestHostPolicy;
 
 namespace neo_bpsys_wpf.Tests.Services;
 
@@ -31,12 +35,26 @@ public sealed class WebRendererSecurityPolicyTest
     [InlineData("http://127.0.0.1:1234", "127.0.0.1", 19527, false)]
     [InlineData("null", "127.0.0.1", 19527, false)]
     [InlineData("file:///C:/page.html", "127.0.0.1", 19527, false)]
-    [InlineData("http://192.168.1.5:19527", "0.0.0.0", 19527, true)]
     [InlineData("http://192.168.1.5:19527", "192.168.1.5", 19527, true)]
     [InlineData("http://192.168.1.6:19527", "192.168.1.5", 19527, false)]
     public void WebSocketOriginPolicyMatchesListenEndpoint(string? origin, string listenAddress, int port, bool expected)
     {
         Assert.Equal(expected, WebSocketOriginPolicy.IsAllowed(origin, IPAddress.Parse(listenAddress), port));
+    }
+
+    /// <summary>通配监听时只接受指向本机地址的 Origin，跨站主机仍被拒绝。</summary>
+    [Fact]
+    public void WebSocketOriginPolicyAcceptsLocalAddressWhenListeningOnWildcard()
+    {
+        var local = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+            .Where(item => item.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up)
+            .SelectMany(item => item.GetIPProperties().UnicastAddresses)
+            .Select(item => item.Address)
+            .FirstOrDefault(item => item.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !System.Net.IPAddress.IsLoopback(item));
+
+        Assert.NotNull(local);
+        Assert.True(WebSocketOriginPolicy.IsAllowed($"http://{local}:19527", System.Net.IPAddress.Any, 19527));
+        Assert.False(WebSocketOriginPolicy.IsAllowed("http://192.0.2.1:19527", System.Net.IPAddress.Any, 19527));
     }
 
     /// <summary>远端版本号只能包含安全字符，且不得形成路径穿越。</summary>
@@ -113,5 +131,144 @@ public sealed class WebRendererSecurityPolicyTest
     {
         Assert.Throws<RemoteAssetException>(() =>
             AddressPolicy.ValidateUri(new Uri(value)));
+    }
+
+    /// <summary>
+    /// VPN 或双网卡场景：通配监听时每个本机单播地址都应放行，否则 OBS 用新地址访问会被拒。
+    /// </summary>
+    [Fact]
+    public void HostPolicyAcceptsEveryLocalAddressWhenListeningOnWildcard()
+    {
+        var localAddresses = EnumerateLocalUnicastAddresses();
+        if (localAddresses.Count == 0)
+        {
+            Assert.Skip("当前环境没有可用网卡地址");
+        }
+
+        HostPolicy.InvalidateLocalAddressCache();
+        foreach (var address in localAddresses)
+        {
+            var literal = address.AddressFamily == AddressFamily.InterNetworkV6 ? $"[{address}]" : address.ToString();
+            Assert.True(HostPolicy.IsAllowed(literal, IPAddress.Any), $"{address} 应被识别为本机地址");
+            Assert.True(HostPolicy.IsAllowed(literal, IPAddress.IPv6Any), $"{address} 应被识别为本机地址（IPv6 通配）");
+        }
+    }
+
+    /// <summary>TTL 未到期时命中缓存，到期后必须重新枚举网卡（覆盖 VPN/DHCP 变化）。</summary>
+    [Fact]
+    public void HostPolicyReloadsLocalAddressesAfterTtlExpires()
+    {
+        var originalClock = HostPolicy.Clock;
+        try
+        {
+            var clock = new ManualTimeProvider(DateTimeOffset.UtcNow);
+            HostPolicy.Clock = clock;
+            HostPolicy.InvalidateLocalAddressCache();
+
+            _ = HostPolicy.SnapshotLocalAddresses();
+            var generation = HostPolicy.LocalAddressGeneration;
+            _ = HostPolicy.SnapshotLocalAddresses();
+            Assert.Equal(generation, HostPolicy.LocalAddressGeneration);
+
+            clock.Advance(TimeSpan.FromSeconds(31));
+            _ = HostPolicy.SnapshotLocalAddresses();
+            Assert.True(HostPolicy.LocalAddressGeneration > generation);
+        }
+        finally
+        {
+            HostPolicy.Clock = originalClock;
+            HostPolicy.InvalidateLocalAddressCache();
+        }
+    }
+
+    /// <summary>本机地址缓存失效后会重新枚举，同一台机器仍应放行同一批地址。</summary>
+    [Fact]
+    public void HostPolicyRefreshesLocalAddressCacheAfterInvalidation()
+    {
+        HostPolicy.InvalidateLocalAddressCache();
+        var before = HostPolicy.SnapshotLocalAddresses()
+            .OrderBy(item => item, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (before.Length == 0)
+        {
+            Assert.Skip("当前环境没有可用网卡地址");
+        }
+
+        HostPolicy.InvalidateLocalAddressCache();
+        var after = HostPolicy.SnapshotLocalAddresses()
+            .OrderBy(item => item, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        Assert.Equal(before, after);
+    }
+
+    /// <summary>
+    /// Host 头策略只区分“是否本机”，不区分子网卡：绑定具体地址时其它本机地址仍放行
+    /// （请求实际到不了未绑定的地址，放行不会扩大攻击面）。
+    /// </summary>
+    [Fact]
+    public void HostPolicyAcceptsLocalAddressesRegardlessOfBoundAddress()
+    {
+        var addresses = EnumerateLocalUnicastAddresses();
+        var bound = addresses.FirstOrDefault(item => item.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(item));
+        var other = addresses.FirstOrDefault(item => item.AddressFamily == AddressFamily.InterNetwork && !item.Equals(bound));
+        if (bound is null || other is null)
+        {
+            Assert.Skip("需要至少两个本机 IPv4 地址");
+        }
+
+        HostPolicy.InvalidateLocalAddressCache();
+        Assert.True(HostPolicy.IsAllowed(bound!.ToString(), bound));
+        Assert.True(HostPolicy.IsAllowed(other!.ToString(), bound));
+        Assert.True(HostPolicy.IsAllowed("127.0.0.1", bound));
+        Assert.False(HostPolicy.IsAllowed("198.51.100.7", bound));
+    }
+
+    /// <summary>文档保留地址与外部域名不应被识别为本机。</summary>
+    [Theory]
+    [InlineData("203.0.113.9")]
+    [InlineData("198.51.100.7")]
+    [InlineData("192.0.2.1")]
+    [InlineData("example.com")]
+    [InlineData("")]
+    public void HostPolicyRejectsNonLocalHosts(string host)
+    {
+        Assert.False(HostPolicy.IsAllowed(host, IPAddress.Any));
+    }
+
+    private sealed class ManualTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    {
+        private DateTimeOffset _utcNow = utcNow;
+
+        public override DateTimeOffset GetUtcNow() => _utcNow;
+
+        public void Advance(TimeSpan delta) => _utcNow += delta;
+    }
+
+    private static List<IPAddress> EnumerateLocalUnicastAddresses()
+    {
+        var result = new List<IPAddress> { IPAddress.Loopback, IPAddress.IPv6Loopback };
+        foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (nic.OperationalStatus != OperationalStatus.Up)
+            {
+                continue;
+            }
+
+            foreach (var unicast in nic.GetIPProperties().UnicastAddresses)
+            {
+                var address = unicast.Address;
+                if (address.AddressFamily == AddressFamily.InterNetwork)
+                {
+                    result.Add(address);
+                }
+                else if (address.AddressFamily == AddressFamily.InterNetworkV6 && !address.IsIPv6LinkLocal && !address.IsIPv6Multicast)
+                {
+                    result.Add(address);
+                }
+            }
+        }
+
+        return result.Distinct().ToList();
     }
 }

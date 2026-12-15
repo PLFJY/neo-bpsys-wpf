@@ -67,7 +67,12 @@ internal static class ImageFrontedControlLayoutHelper
         }
     }
 
-    private static int ResolveDecodePixelWidth(ImageFrontedControlConfig config)
+    /// <summary>
+    /// 计算图片控件按显示尺寸解码时应使用的目标像素宽度；0 表示按原始尺寸解码。
+    /// </summary>
+    /// <param name="config">图片控件配置。</param>
+    /// <returns>目标解码宽度；0 表示不缩放。</returns>
+    internal static int ResolveDecodePixelWidth(ImageFrontedControlConfig config)
     {
         // Auto 模式按图片原始尺寸布局，没有可靠的目标尺寸；其余模式使用控件设计尺寸并保留 2 倍超采样。
         if (config.SizingMode == ImageSizingMode.Auto)

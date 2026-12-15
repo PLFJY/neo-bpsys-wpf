@@ -13,6 +13,9 @@ const base64 = (value: string) => btoa(unescape(encodeURIComponent(value))).repl
 const decodeWindow = (encoded: string) => decodeURIComponent(escape(atob(encoded.replaceAll('-', '+').replaceAll('_', '/') + '='.repeat((4 - encoded.length % 4) % 4))))
 export function WebRendererApp() {
   const encoded = location.pathname.startsWith('/render/') ? location.pathname.slice('/render/'.length) : null
+  // 局域网模式启用访问令牌：页面地址里的 token 会附加到所有数据请求与 WebSocket 握手上。
+  const accessToken = new URLSearchParams(location.search).get('token')
+  const withToken = (url: string) => accessToken ? `${url}${url.includes('?') ? '&' : '?'}token=${encodeURIComponent(accessToken)}` : url
   const [bootstrap, setBootstrap] = useState<Bootstrap | null>(null); const [error, setError] = useState<string | null>(null); const [windows, setWindows] = useState<{ fullWindowType: string; displayName: string }[]>([])
   const [runtime, setRuntime] = useState<RuntimeState>(emptyRuntime)
   const [localization, setLocalization] = useState<WebLocalizationSnapshot | null>(null)
@@ -22,14 +25,14 @@ export function WebRendererApp() {
   useEffect(() => store.current.subscribe(() => setRuntime(store.current.state)), [])
   useEffect(() => {
     const load = () => {
-      if (!encoded) return fetch('/api/windows').then(response => response.json()).then(setWindows).catch(() => setError('无法读取窗口列表。'))
-      return fetch(`/api/bootstrap/${encoded}`).then(async response => response.ok ? response.json() : Promise.reject(await response.json())).then((value: Bootstrap) => { if (!value?.Layout) throw new Error('Bootstrap schema is invalid.'); setBootstrap(value); if (isWebLocalizationSnapshot(value.Localization) && localizationStore.current.apply(value.Localization)) setLocalization(localizationStore.current.snapshot); setError(null) }).catch(() => setError('无法加载或验证布局 bootstrap。'))
+      if (!encoded) return fetch(withToken('/api/windows')).then(response => response.json()).then(setWindows).catch(() => setError('无法读取窗口列表。'))
+      return fetch(withToken(`/api/bootstrap/${encoded}`)).then(async response => response.ok ? response.json() : Promise.reject(await response.json())).then((value: Bootstrap) => { if (!value?.Layout) throw new Error('Bootstrap schema is invalid.'); setBootstrap(value); if (isWebLocalizationSnapshot(value.Localization) && localizationStore.current.apply(value.Localization)) setLocalization(localizationStore.current.snapshot); setError(null) }).catch(() => setError('无法加载或验证布局 bootstrap。'))
     }
     void load()
     const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
     let closed = false; let retry: number | undefined
     const connect = () => {
-      const socket = new WebSocket(`${scheme}://${location.host}/ws`)
+      const socket = new WebSocket(withToken(`${scheme}://${location.host}/ws`))
       const acknowledge = (type: string, correlationId: unknown) => { if (typeof correlationId === 'string' && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type, correlationId })) }
       socket.onopen = () => { socket.send(JSON.stringify({ type: 'page.attach', fullWindowType: encoded })); void load() }
       socket.onmessage = event => {
@@ -84,7 +87,7 @@ export function WebRendererApp() {
     return () => { closed = true; behavior.current.dispose(); store.current.reset(); if (retry) clearTimeout(retry); socket.close() }
   }, [encoded])
   useEffect(() => { behavior.current.replace(bootstrap?.BehaviorDocument as BehaviorDocument | undefined) }, [bootstrap])
-  if (!encoded) return <main className="window-index"><h1>Web Renderer</h1>{windows.map(window => <a key={window.fullWindowType} href={`/render/${base64(window.fullWindowType)}`}>{window.displayName}</a>)}</main>
+  if (!encoded) return <main className="window-index"><h1>Web Renderer</h1>{windows.map(window => <a key={window.fullWindowType} href={`/render/${base64(window.fullWindowType)}${accessToken ? `?token=${encodeURIComponent(accessToken)}` : ''}`}>{window.displayName}</a>)}</main>
   if (error || !bootstrap?.Layout) return <main className="error-page"><h1>布局无法渲染</h1><p>{error ?? bootstrap?.Diagnostics.join('\n') ?? 'LayoutMissing'}</p></main>
   const activeLocalization = localization ?? bootstrap.Localization
   if (!activeLocalization || runtime.localizationRevision !== activeLocalization.Revision) return <main data-localization-pending />

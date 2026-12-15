@@ -85,7 +85,9 @@ public sealed class FrontedBehaviorService : IFrontedBehaviorService
                 throw new InvalidDataException("BehaviorJsonTooLarge");
             }
 
-            var json = await File.ReadAllTextAsync(path, cancellationToken);
+            // 行为文档可达数百 KB（BpWindow 322 KB），反序列化与校验必须留在池线程，
+            // 否则会在打开前台窗口时阻塞 UI 线程数百毫秒。
+            var json = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
             var document = JsonSerializer.Deserialize<FrontedBehaviorDocument>(json, _jsonSerializerOptions)
                            ?? CreateEmptyDocument(canonicalWindowId);
             NormalizeDocument(document, canonicalWindowId);

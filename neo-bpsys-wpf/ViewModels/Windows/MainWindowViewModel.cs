@@ -287,7 +287,19 @@ public partial class MainWindowViewModel :
             {
                 _themeChangePending = false;
                 await Task.Delay(60);
+                // 主题实际应用可能来自主题按钮以外的入口（系统主题跟随、快捷键、插件），
+                // 这里再广播一次，保证主窗口遮罩与页面级淡入淡出不会因属性路径缺失而丢失。
+                Helpers.ThemeTransitionBus.NotifyStarted();
+                var themeStopwatch = System.Diagnostics.Stopwatch.StartNew();
                 ApplicationThemeManager.Apply(ApplicationTheme);
+                themeStopwatch.Stop();
+                neo_bpsys_wpf.Core.Rendering.FrontedRenderDiagnostics.RecordEvent(
+                    $"themeApply:{ApplicationTheme}",
+                    themeStopwatch.Elapsed.TotalMilliseconds);
+                _logger.LogInformation(
+                    "Theme switch applied: {Theme}, {ElapsedMs:F1} ms",
+                    ApplicationTheme,
+                    themeStopwatch.Elapsed.TotalMilliseconds);
             }
             while (_themeChangePending);
         }

@@ -12,8 +12,12 @@ public class BackgroundImageTintProcessor
     private const int MaxCacheEntries = 32;
     /// <summary>染色缓存解码后像素字节上限。与 <see cref="MaxCacheEntries"/> 共同限制缓存规模，先触发的先驱逐。</summary>
     private const long MaxCacheBytes = 64L * 1024 * 1024;
-    /// <summary>启用行级并行处理的像素数阈值；普通 1080p 区域保持串行，仅超大区域才并行以避免调度开销。</summary>
-    private const long ParallelPixelThreshold = 2_500_000L;
+    /// <summary>
+    /// 启用行级并行处理的像素数阈值。行之间写入互不相交，并行结果与串行逐字节一致；
+    /// 阈值取 12 万像素（约 200x150），使 1080p 级别的前台窗口背景也能吃到多核，
+    /// 小图仍保持串行以免调度开销。
+    /// </summary>
+    private const long ParallelPixelThreshold = 120_000L;
 
     private readonly FrontedRenderCache<TintCacheKey, BitmapSource> _cache =
         new(MaxCacheEntries, MaxCacheBytes, EstimateBitmapBytes);

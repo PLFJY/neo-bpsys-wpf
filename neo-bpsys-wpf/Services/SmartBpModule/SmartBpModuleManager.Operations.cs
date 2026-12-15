@@ -247,14 +247,22 @@ public sealed partial class SmartBpModuleManager
         if (!File.Exists(componentPath))
             return false;
 
-        using var stream = File.OpenRead(componentPath);
-        if (stream.Length > SmartBpModuleConstants.MaxManifestBytes)
+        try
+        {
+            using var stream = File.OpenRead(componentPath);
+            if (stream.Length > SmartBpModuleConstants.MaxManifestBytes)
+                return false;
+            using var document = JsonDocument.Parse(stream);
+            return document.RootElement.ValueKind == JsonValueKind.Object &&
+                   document.RootElement.TryGetProperty("ComponentId", out var componentId) &&
+                   componentId.ValueKind == JsonValueKind.String &&
+                   string.Equals(componentId.GetString(), SmartBpModuleConstants.ComponentId, StringComparison.Ordinal);
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            // 损坏或不可读的清单不构成身份证明；由调用方按“是否本模块目录”继续判断。
             return false;
-        using var document = JsonDocument.Parse(stream);
-        return document.RootElement.ValueKind == JsonValueKind.Object &&
-               document.RootElement.TryGetProperty("ComponentId", out var componentId) &&
-               componentId.ValueKind == JsonValueKind.String &&
-               string.Equals(componentId.GetString(), SmartBpModuleConstants.ComponentId, StringComparison.Ordinal);
+        }
     }
 
     /// <summary>

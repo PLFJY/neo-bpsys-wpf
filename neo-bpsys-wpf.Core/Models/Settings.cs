@@ -2,6 +2,7 @@
 using neo_bpsys_wpf.Core.Abstractions;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Enums;
+using neo_bpsys_wpf.Core.Helpers;
 using System.Globalization;
 using System.Text.Json.Serialization;
 
@@ -17,7 +18,7 @@ public partial class Settings : ObservableObjectBase
     /// <summary>
     /// 主设置配置版本
     /// </summary>
-    public int? Version { get; set; } = 3;
+    public int? Version { get; set; } = SettingsConfigVersionHelper.CurrentSettingsVersion;
 
     /// <summary>
     /// 是否在更新后显示提示信息。
@@ -181,6 +182,12 @@ public partial class Settings : ObservableObjectBase
 #else
         false;
 #endif
+
+    /// <summary>
+    /// 是否启用 WPF-A8 硬件透明窗口（仅作用于 v3 前台窗口）。默认开启。
+    /// 开关位于前台管理页「前台窗口」页签底部；切换后自动重建已打开的前台窗口使其生效。
+    /// </summary>
+    public bool IsHardwareAlphaFrontedEnabled { get; set; } = true;
 
     private LanguageKey _language = LanguageKey.System;
 

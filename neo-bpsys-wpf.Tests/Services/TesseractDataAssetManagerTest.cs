@@ -154,7 +154,13 @@ public sealed class TesseractDataAssetManagerTest
         var resolver = new Mock<IGitHubDownloadUrlResolver>();
         resolver.Setup(x => x.ResolveAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(server.Url);
-        var manager = new TesseractDataAssetManager(new FakeStorageProvider(directory.Path), new FakeSettingsService(), resolver.Object, CreateDownloadService());
+        var sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+        var manager = new TesseractDataAssetManager(
+            new FakeStorageProvider(directory.Path),
+            new FakeSettingsService(),
+            resolver.Object,
+            CreateDownloadService(),
+            [new TesseractDataAssetManager.TesseractManagedLanguage("eng", "SmartBpTesseractLanguageEnglish", server.Url, sha256)]);
 
         await manager.InstallLanguagesAsync(["eng"]);
 

@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Attributes;
+using neo_bpsys_wpf.Core.Models.FrontedLayout;
 using neo_bpsys_wpf.Core.Models.FrontedLayout.Behaviors;
 using System.Reflection;
 using System.Windows.Threading;
@@ -203,6 +204,7 @@ public sealed class FrontedSharedDataBehaviorEventBridge : IDisposable
         var behaviorEvent = new FrontedBehaviorEvent
         {
             EventType = metadata.EventType,
+            CanvasName = FrontedLayoutConstants.BaseCanvasName,
             Source = sourceName,
             Timestamp = DateTimeOffset.UtcNow,
             IsPreview = false,

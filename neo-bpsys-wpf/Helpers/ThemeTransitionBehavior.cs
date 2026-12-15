@@ -11,16 +11,33 @@ namespace neo_bpsys_wpf.Helpers;
 /// </summary>
 internal static class ThemeTransitionBus
 {
+    /// <summary>两次通知的最小间隔；主题按钮的绑定回写与显式广播可能在同一轮切换中重复触发。</summary>
+    private static readonly TimeSpan DuplicateWindow = TimeSpan.FromMilliseconds(250);
+
+    private static long _lastStartedTicks;
+
     /// <summary>
     /// 主题切换开始事件。
     /// </summary>
     public static event EventHandler? Started;
 
     /// <summary>
-    /// 通知所有订阅者主题切换开始。
+    /// 通知所有订阅者主题切换开始；250 ms 内的重复通知会被忽略，避免重复播放过渡动画。
     /// </summary>
     public static void NotifyStarted()
     {
+        var now = DateTime.UtcNow.Ticks;
+        var previous = Interlocked.Read(ref _lastStartedTicks);
+        if (now - previous < DuplicateWindow.Ticks)
+        {
+            return;
+        }
+
+        if (Interlocked.CompareExchange(ref _lastStartedTicks, now, previous) != previous)
+        {
+            return;
+        }
+
         Started?.Invoke(null, EventArgs.Empty);
     }
 }

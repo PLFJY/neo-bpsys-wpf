@@ -108,11 +108,13 @@ public class UpdaterService : IUpdaterService
         mirror = NormalizeMirror(mirror);
         var asset = NewVersionInfo.Assets.FirstOrDefault(a => a.Name == InstallerFileName);
         var sha256Asset = NewVersionInfo.Assets.FirstOrDefault(a => a.Name == InstallerSha256FileName);
+        // GitHub 在 release JSON 中提供 digest：它由 GitHub 直接生成，优先作为独立可信锚点，
+        // 避免镜像同时提供安装包与 .sha256 时上游可自洽地替换两者。
+        var trustedDigest = TryParseSha256Digest(asset?.Digest);
         if (asset == null
-            || sha256Asset == null
+            || (sha256Asset == null && trustedDigest == null)
             || string.IsNullOrWhiteSpace(NewVersionInfo.TagName)
-            || string.IsNullOrWhiteSpace(asset.BrowserDownloadUrl)
-            || string.IsNullOrWhiteSpace(sha256Asset.BrowserDownloadUrl))
+            || string.IsNullOrWhiteSpace(asset.BrowserDownloadUrl))
         {
             lock (_downloadLock)
             {
@@ -150,7 +152,7 @@ public class UpdaterService : IUpdaterService
 
         try
         {
-            _ = DownloadUpdateFilesAsync(sources, releaseTag, asset.Size, _downloadCts.Token);
+            _ = DownloadUpdateFilesAsync(sources, releaseTag, asset.Size, trustedDigest, _downloadCts.Token);
         }
         catch (Exception ex)
         {
@@ -166,6 +168,7 @@ public class UpdaterService : IUpdaterService
         IReadOnlyList<ReleaseAssetUrlBuilder.AppUpdateAssetSource> sources,
         string releaseTag,
         long expectedSize,
+        string? trustedDigest,
         CancellationToken cancellationToken)
     {
         try
@@ -197,9 +200,21 @@ public class UpdaterService : IUpdaterService
                 string? sourceInstallerPath = null;
                 try
                 {
-                    if (!File.Exists(sourceSha256Path))
-                        await DownloadUpdateFileAsync(source.Sha256Url, sourceSha256Path, cancellationToken);
-                    var expectedHash = ReadExpectedSha256(sourceSha256Path);
+                    string expectedHash;
+                    string? expectedSha256Path;
+                    if (trustedDigest is not null)
+                    {
+                        expectedHash = trustedDigest;
+                        expectedSha256Path = null;
+                    }
+                    else
+                    {
+                        if (!File.Exists(sourceSha256Path))
+                            await DownloadUpdateFileAsync(source.Sha256Url, sourceSha256Path, cancellationToken);
+                        expectedHash = ReadExpectedSha256(sourceSha256Path);
+                        expectedSha256Path = sourceSha256Path;
+                    }
+
                     sourceInstallerPath = Path.Combine(sourceDirectory,
                         $"{InstallerFileName}.{expectedSize}.{expectedHash}");
                     if (!File.Exists(sourceInstallerPath))
@@ -229,7 +244,7 @@ public class UpdaterService : IUpdaterService
 
                     var installerSize = new FileInfo(sourceInstallerPath).Length;
                     verifiedInstallerPath = sourceInstallerPath;
-                    verifiedSha256Path = sourceSha256Path;
+                    verifiedSha256Path = expectedSha256Path;
                     verifiedDigest = new InstallerDigest(installerSize, expectedHash);
                     _logger.LogInformation("Application update assets verified. Tag={Tag}, Source={Source}", releaseTag, source.Label);
                     verified = true;
@@ -260,7 +275,8 @@ public class UpdaterService : IUpdaterService
                 throw new IOException("All available application update sources failed.", lastSourceError);
 
             File.Move(verifiedInstallerPath!, Path.Combine(Path.GetTempPath(), InstallerFileName), overwrite: true);
-            File.Move(verifiedSha256Path!, Path.Combine(Path.GetTempPath(), InstallerSha256FileName), overwrite: true);
+            if (verifiedSha256Path is not null)
+                File.Move(verifiedSha256Path, Path.Combine(Path.GetTempPath(), InstallerSha256FileName), overwrite: true);
             lock (_downloadLock)
             {
                 _verifiedInstallerDigest = verifiedDigest;
@@ -294,6 +310,34 @@ public class UpdaterService : IUpdaterService
                     $"{I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "DownloadFails")}: {ex.Message}");
             });
         }
+    }
+
+    /// <summary>
+    /// 解析 GitHub 附件的 <c>digest</c> 字段（形如 <c>sha256:...</c>）。
+    /// </summary>
+    /// <param name="digest">release JSON 中的 digest 值。</param>
+    /// <returns>小写十六进制 SHA-256；非 SHA-256 或格式非法时返回 <see langword="null"/>。</returns>
+    private static string? TryParseSha256Digest(string? digest)
+    {
+        if (string.IsNullOrWhiteSpace(digest)) return null;
+        var value = digest.Trim();
+        if (value.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
+            value = value["sha256:".Length..];
+        else
+            return null;
+
+        value = value.Trim().Replace("-", string.Empty, StringComparison.Ordinal).ToLowerInvariant();
+        if (value.Length != 64 || value.Any(c => !Uri.IsHexDigit(c)))
+            return null;
+        return value;
+    }
+
+    private static string NormalizeSha256(string value)
+    {
+        var normalized = value.Trim().Replace("-", string.Empty, StringComparison.Ordinal).ToLowerInvariant();
+        if (normalized.Length != 64 || normalized.Any(c => !Uri.IsHexDigit(c)))
+            throw new InvalidOperationException(I18nHelper.GetLocalizedString(AppI18nDictionaries.Settings, "AppUpdateInvalidHashFile"));
+        return normalized;
     }
 
     private static string ReadExpectedSha256(string sha256FilePath)

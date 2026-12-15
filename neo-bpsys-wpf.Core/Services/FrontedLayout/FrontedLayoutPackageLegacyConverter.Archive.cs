@@ -105,12 +105,7 @@ public sealed partial class FrontedLayoutPackageLegacyConverter
                 throw new InvalidDataException("PackageExtractedTooLarge");
             }
 
-            if (string.IsNullOrWhiteSpace(entryName)
-                || Path.IsPathRooted(entryName)
-                || entryName.Split('/', StringSplitOptions.RemoveEmptyEntries).Any(segment => segment is "." or ".."))
-            {
-                throw new InvalidDataException($"Unsafe zip entry: {entry.FullName}");
-            }
+            FrontedLayoutPackageEntryPathGuard.ThrowIfUnsafe(entryName);
 
             var destinationPath = Path.GetFullPath(Path.Combine(stagingRoot, entryName.Replace('/', Path.DirectorySeparatorChar)));
             if (!destinationPath.StartsWith(fullStagingRoot, StringComparison.OrdinalIgnoreCase))

@@ -129,6 +129,12 @@ public sealed class FileDownloadRequest
     public string DestinationFilePath { get; }
 
     /// <summary>
+    /// 获取或设置是否优先使用连接级地址固定的 HTTP 客户端。
+    /// 启用后（且系统未配置代理）在建立连接前重新解析并校验目标地址，避免 DNS 重绑定把下载带到内网。
+    /// </summary>
+    public bool PreferPinnedConnections { get; init; }
+
+    /// <summary>
     /// 获取或设置单次请求超时。默认为 15 分钟。
     /// </summary>
     public TimeSpan RequestTimeout { get; init; } = TimeSpan.FromMinutes(15);

@@ -367,12 +367,13 @@ public sealed class PaddleRuntimeComponentService : IPaddleRuntimeComponentServi
             var actualHash = ComputeSha256(downloadPath);
             if (string.IsNullOrEmpty(package.PackageHashSha256))
             {
-                _logger.LogWarning(
-                    "PackageHashSha256 is empty, skipping hash verification. PackageId={PackageId}. " +
-                    "This is a temporary behavior before the real hash is filled in.",
-                    package.PackageId);
+                // 失败关闭：缺少期望哈希时拒绝安装，避免未经校验的原生库进入 LoadLibraryExW 加载路径。
+                throw new InvalidDataException(
+                    $"PackageHashSha256 is missing for package {package.PackageId}; " +
+                    "refusing to install an unverified native runtime.");
             }
-            else if (!string.Equals(actualHash, package.PackageHashSha256, StringComparison.OrdinalIgnoreCase))
+
+            if (!string.Equals(actualHash, package.PackageHashSha256, StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidDataException(
                     $"SHA-256 hash mismatch for package {package.PackageId}. " +
