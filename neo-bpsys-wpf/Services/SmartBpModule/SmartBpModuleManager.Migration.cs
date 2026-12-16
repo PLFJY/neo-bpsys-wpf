@@ -338,14 +338,14 @@ public sealed partial class SmartBpModuleManager
         await Task.Run(() => ReplaceModuleRootPreservingManagedAssets(sourceRoot, targetRoot, relocateRuntime: true));
     }
 
-    private void EnsureMigrationTargetIsModuleOrEmpty(string targetRoot)
+    private void EnsureMigrationTargetIsModuleOrEmpty(string targetRoot, bool allowKnownManagedTarget = false)
     {
         if (File.Exists(targetRoot))
             throw new InvalidOperationException("Target module path is a file, not a directory.");
         var targetExists = Directory.Exists(targetRoot);
         if (targetExists && Directory.EnumerateFileSystemEntries(targetRoot).Any())
         {
-            if (!HasSmartBpModuleMarker(targetRoot) && !HasSmartBpComponentIdentity(targetRoot))
+            if (!allowKnownManagedTarget && !HasSmartBpModuleMarker(targetRoot) && !HasSmartBpComponentIdentity(targetRoot))
                 throw new InvalidOperationException(
                     "Target directory is not empty and does not contain a SmartBP component manifest.");
         }

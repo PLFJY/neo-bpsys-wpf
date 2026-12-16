@@ -115,11 +115,13 @@ public sealed partial class SmartBpModuleManager
         {
             LastFailureMessage = error;
             IsModuleRepairRequired = Directory.Exists(moduleRoot);
+            _repairModuleRoot = IsModuleRepairRequired ? Path.GetFullPath(moduleRoot) : null;
             _logger.LogWarning("SmartBP module validation failed: {Error}", error);
             ModuleStateChanged?.Invoke(this, EventArgs.Empty);
             return false;
         }
         IsModuleRepairRequired = false;
+        _repairModuleRoot = null;
 
         // 远程版本检查不再阻塞加载流程：ABI 兼容性已由 ValidateModuleDirectory 硬性校验，
         // 本地模块版本是否过时只作为更新提示，在加载成功后异步通知。

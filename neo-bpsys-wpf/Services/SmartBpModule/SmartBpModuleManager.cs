@@ -24,6 +24,7 @@ public sealed partial class SmartBpModuleManager : IDisposable
 {
     private readonly SemaphoreSlim _moduleLoadGate = new(1, 1);
     private volatile bool _hasRuntimeLoadStarted;
+    private string? _repairModuleRoot;
     private int _disposed;
 
     /// <summary>在宿主退出时释放模块拥有的容器和订阅，不卸载程序集或正在使用的原生 DLL。</summary>
