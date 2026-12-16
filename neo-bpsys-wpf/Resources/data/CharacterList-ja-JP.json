@@ -10,7 +10,7 @@
     "Camp": "Sur",
     "ImageFileName": "医生.png",
     "BookOrderIndex": 10,
-    "Abbrev": "sh",
+    "Abbrev": "ish",
     "FullSpell": "ishi"
   },
   "弁護士": {
@@ -73,7 +73,7 @@
     "Camp": "Sur",
     "ImageFileName": "前锋.png",
     "BookOrderIndex": 100,
-    "Abbrev": "fns",
+    "Abbrev": "ofns",
     "FullSpell": "ofensu"
   },
   "心眼": {
@@ -108,14 +108,14 @@
     "Camp": "Sur",
     "ImageFileName": "舞女.png",
     "BookOrderIndex": 150,
-    "Abbrev": "drk",
+    "Abbrev": "odrk",
     "FullSpell": "odoriko"
   },
   "占い師": {
     "Camp": "Sur",
     "ImageFileName": "先知.png",
     "BookOrderIndex": 160,
-    "Abbrev": "rnsh",
+    "Abbrev": "urnsh",
     "FullSpell": "uranaishi"
   },
   "納棺師": {
@@ -136,7 +136,7 @@
     "Camp": "Sur",
     "ImageFileName": "咒术师.png",
     "BookOrderIndex": 190,
-    "Abbrev": "jjtsh",
+    "Abbrev": "jjtssh",
     "FullSpell": "jujutsushi"
   },
   "野人": {
@@ -150,14 +150,14 @@
     "Camp": "Sur",
     "ImageFileName": "杂技演员.png",
     "BookOrderIndex": 210,
-    "Abbrev": "kkgsh",
+    "Abbrev": "kykgsh",
     "FullSpell": "kyokugeishi"
   },
   "一等航海士": {
     "Camp": "Sur",
     "ImageFileName": "大副.png",
     "BookOrderIndex": 220,
-    "Abbrev": "ttkksh",
+    "Abbrev": "ittkksh",
     "FullSpell": "ittoukoukaishi"
   },
   "バーメイド": {
@@ -227,7 +227,7 @@
     "Camp": "Sur",
     "ImageFileName": "心理学家.png",
     "BookOrderIndex": 320,
-    "Abbrev": "shrgksh",
+    "Abbrev": "shnrgksh",
     "FullSpell": "shinrigakusha"
   },
   "小説家": {
@@ -283,14 +283,14 @@
     "Camp": "Sur",
     "ImageFileName": "飞行家.png",
     "BookOrderIndex": 400,
-    "Abbrev": "kknzn",
-    "FullSpell": "koukuuenzinia"
+    "Abbrev": "kknjn",
+    "FullSpell": "koukuuenjinia"
   },
   "応援団": {
     "Camp": "Sur",
     "ImageFileName": "拉拉队员.png",
     "BookOrderIndex": 410,
-    "Abbrev": "ndn",
+    "Abbrev": "ondn",
     "FullSpell": "ouendan"
   },
   "人形師": {
@@ -304,7 +304,7 @@
     "Camp": "Sur",
     "ImageFileName": "火灾调查员.png",
     "BookOrderIndex": 430,
-    "Abbrev": "kshchsn",
+    "Abbrev": "kschsn",
     "FullSpell": "kasaichousain"
   },
   "「レディ・ファウロ」": {
@@ -332,14 +332,14 @@
     "Camp": "Sur",
     "ImageFileName": "弓箭手.png",
     "BookOrderIndex": 470,
-    "Abbrev": "ymtsh",
+    "Abbrev": "ymtsk",
     "FullSpell": "yumitsukai"
   },
   "「脱出マスター」": {
     "Camp": "Sur",
     "ImageFileName": "逃脱大师.png",
     "BookOrderIndex": 480,
-    "Abbrev": "dsstmst",
+    "Abbrev": "dsshtsmst",
     "FullSpell": "dasshutsumasutaa"
   },
   "幻灯師": {
@@ -353,28 +353,28 @@
     "Camp": "Sur",
     "ImageFileName": "斗牛士.png",
     "BookOrderIndex": 500,
-    "Abbrev": "tgnsh",
+    "Abbrev": "tgysh",
     "FullSpell": "tougyuushi"
   },
   "マイムアーティスト": {
     "Camp": "Sur",
     "ImageFileName": "默剧艺人.png",
     "BookOrderIndex": 510,
-    "Abbrev": "mimaatst",
+    "Abbrev": "mmtst",
     "FullSpell": "maimuaatisuto"
   },
   "「神童」": {
     "Camp": "Sur",
     "ImageFileName": "神童.png",
     "BookOrderIndex": 520,
-    "Abbrev": "snd",
+    "Abbrev": "shnd",
     "FullSpell": "shindou"
   },
   "出版編集者": {
     "Camp": "Sur",
     "ImageFileName": "出版编辑.png",
     "BookOrderIndex": 530,
-    "Abbrev": "shs",
+    "Abbrev": "shppnhnshsh",
     "FullSpell": "shuppanhenshuusha"
   },
   "復讐者": {
@@ -409,7 +409,7 @@
     "Camp": "Hun",
     "ImageFileName": "蜘蛛.png",
     "BookOrderIndex": 50,
-    "Abbrev": "kknsh",
+    "Abbrev": "kkknsh",
     "FullSpell": "kekkonsha"
   },
   "芸者": {
@@ -424,7 +424,7 @@
     "ImageFileName": "黄衣之主.png",
     "BookOrderIndex": 70,
     "Abbrev": "kn",
-    "FullSpell": "kouinou"
+    "FullSpell": "kouinoou"
   },
   "白黒無常": {
     "Camp": "Hun",
@@ -465,7 +465,7 @@
     "Camp": "Hun",
     "ImageFileName": "孽蜥.png",
     "BookOrderIndex": 130,
-    "Abbrev": "mtkgh",
+    "Abbrev": "mtkg",
     "FullSpell": "matokage"
   },
   "血の女王": {
@@ -479,7 +479,7 @@
     "Camp": "Hun",
     "ImageFileName": "26号守卫.png",
     "BookOrderIndex": 150,
-    "Abbrev": "gdnbnjrk",
+    "Abbrev": "gdnnbnjrk",
     "FullSpell": "gaadonanbaanijuuroku"
   },
   "「使徒」": {
@@ -493,8 +493,8 @@
     "Camp": "Hun",
     "ImageFileName": "小提琴家.png",
     "BookOrderIndex": 170,
-    "Abbrev": "vrst",
-    "FullSpell": "vaiorisuto"
+    "Abbrev": "vrnst",
+    "FullSpell": "vaiorinisuto"
   },
   "彫刻師": {
     "Camp": "Hun",
@@ -507,7 +507,7 @@
     "Camp": "Hun",
     "ImageFileName": "博士.png",
     "BookOrderIndex": 190,
-    "Abbrev": "ndd",
+    "Abbrev": "anddd",
     "FullSpell": "andeddo"
   },
   "破輪": {
@@ -535,7 +535,7 @@
     "Camp": "Hun",
     "ImageFileName": "噩梦.png",
     "BookOrderIndex": 230,
-    "Abbrev": "km",
+    "Abbrev": "akm",
     "FullSpell": "akumu"
   },
   "書記官": {
@@ -549,28 +549,28 @@
     "Camp": "Hun",
     "ImageFileName": "隐士.png",
     "BookOrderIndex": 250,
-    "Abbrev": "nj",
+    "Abbrev": "inj",
     "FullSpell": "inja"
   },
   "夜の番人": {
     "Camp": "Hun",
     "ImageFileName": "守夜人.png",
     "BookOrderIndex": 260,
-    "Abbrev": "yrnbnn",
+    "Abbrev": "yrnbnnn",
     "FullSpell": "yorunobannin"
   },
   "オペラ歌手": {
     "Camp": "Hun",
     "ImageFileName": "歌剧演员.png",
     "BookOrderIndex": 270,
-    "Abbrev": "prksh",
+    "Abbrev": "oprksh",
     "FullSpell": "operakashu"
   },
   "「フールズ・ゴールド」": {
     "Camp": "Hun",
     "ImageFileName": "愚人金.png",
     "BookOrderIndex": 280,
-    "Abbrev": "frzgld",
+    "Abbrev": "frzgrd",
     "FullSpell": "fuuruzugoorudo"
   },
   "時空の影": {
@@ -584,7 +584,7 @@
     "Camp": "Hun",
     "ImageFileName": "跛脚羊.png",
     "BookOrderIndex": 300,
-    "Abbrev": "shnhtsj",
+    "Abbrev": "ashnnhtsj",
     "FullSpell": "ashinaenohitsuji"
   },
   "「フラバルー」": {
@@ -605,7 +605,7 @@
     "Camp": "Hun",
     "ImageFileName": "台球手.png",
     "BookOrderIndex": 330,
-    "Abbrev": "brydpr",
+    "Abbrev": "brydpry",
     "FullSpell": "biriyaadopureiyaa"
   },
   "「女王蜂」": {
@@ -619,12 +619,14 @@
     "Camp": "Hun",
     "ImageFileName": "牙医.png",
     "BookOrderIndex": 350,
-    "Abbrev": "his",
-    "FullSpell": "haisia"
+    "Abbrev": "hsh",
+    "FullSpell": "haisha"
   },
   "「心の獣」": {
     "Camp": "Hun",
     "ImageFileName": "心兽.png",
-    "BookOrderIndex": 360
+    "BookOrderIndex": 360,
+    "Abbrev": "kkrnkmn",
+    "FullSpell": "kokoronokemono"
   }
 }
