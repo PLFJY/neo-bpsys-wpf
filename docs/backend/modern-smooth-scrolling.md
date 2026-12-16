@@ -1,15 +1,15 @@
-# Modern smooth scrolling
+﻿# Modern smooth scrolling
 
 本文负责项目本地的平滑滚动基础设施，不全局替换现有 `ScrollViewer`，也不引入 iNKORE NuGet 依赖。
 
 ## 组件
 
-- `ModernScrollViewer`：继承 WPF `ScrollViewer`，为普通滚轮和精密触控板的小粒度滚轮提供有界平滑滚动，并默认启用原生纵向触摸平移。它不会接管 `Ctrl+Wheel`、`Shift+Wheel`，也不改变滚动条拖拽行为。
+- `ModernScrollViewer`：继承 WPF `ScrollViewer`，为普通滚轮和精密触控板的小粒度滚轮提供有界平滑滚动，并默认启用原生纵向触摸平移。默认保留 `Ctrl+Wheel`、`Shift+Wheel` 和滚动条拖拽行为；横向 Shift+Wheel 平滑滚动可按控件显式启用。
 - `SmoothScrollBehavior`：附加行为，通过 `SmoothScrollBehavior.IsEnabled="True"` 让已有 `ScrollViewer` 选择性启用平滑滚轮滚动。
 - `NestedSmoothScrollBehavior`：附加到显式 self-scroll 的 `ListBox`、`ListView`、`DataGrid`、`TreeView`、`ScrollViewer` 或包含内部 `ScrollViewer` 的控件，使该控件自己的滚动宿主保持平滑滚动。
 - `ComboBoxDropdownSmoothScrollBehavior`：附加到 `ComboBox`，在下拉 `Popup` 创建后本地接管下拉内部滚轮，使下拉列表平滑滚动，并阻止页面背景跟随滚动。
 - `ModernScroll.Ownership`：显式声明滚动归属，`Auto`/`Frame` 表示页面内容默认由 frame/page 滚动，`Self` 表示该区域拥有自己的滚动语义。
-- `ScrollAnimationHelper`：提供 `SmoothScrollToVerticalOffset`，复用同一动画逻辑执行程序化纵向滚动。
+- `ScrollAnimationHelper`：提供 `SmoothScrollToVerticalOffset` 与 `SmoothScrollToHorizontalOffset`，按轴独立维护目标、动画和取消状态。水平动画默认只由调用方显式启动；`ModernScrollViewer` 的 Shift+Wheel 接管仍需单独 opt-in，不处理 Ctrl+Wheel 或编辑器输入。
 - `ScrollViewerSearchHelper`：安全查找最近且可滚动的祖先 `ScrollViewer`，只依赖 WPF 视觉树/逻辑树，不依赖 WPF-UI 或 iNKORE 内部结构。
 - `WheelScrollEventGuard`：集中判断滚轮事件是否属于下拉框、弹出层或显式 self-scroll 区域，避免外层页面滚动宿主抢走明确归属给子控件的滚轮。
 
@@ -36,6 +36,20 @@
 ## 三类输入
 
 触摸屏使用 WPF 原生 manipulation/panning，不转换成滚轮事件。`ModernScrollViewer` 通过依赖属性元数据将 `PanningMode` 默认设为 `VerticalOnly`，允许 XAML 覆盖。现有宿主启用上述附加滚动行为后，在未配置 panning 的位置补上纵向平移；显式样式或局部设置优先。沿用 WPF 默认惯性与减速，不自定义 `TouchMove`，不标记触摸 manipulation 已处理。开始触摸平移会取消旧滚轮动画，避免两种输入争夺偏移。
+
+横向程序化滚动可在明确拥有横向 viewport 的控件中调用 `ScrollAnimationHelper.SmoothScrollToHorizontalOffset`。它独立限制 `ScrollableWidth` 并可单独取消，不改变水平滚轮、Shift+Wheel 或编辑器缩放的输入归属。`ModernScrollViewer.IsShiftWheelHorizontalScrollingEnabled` 默认关闭；仅显式开启时，Shift+Wheel 才由该控件以独立的水平输入序列和动画处理。Ctrl+Wheel 始终让给调用方。
+
+```xml
+<scrolling:ModernScrollViewer
+    HorizontalScrollBarVisibility="Auto"
+    IsShiftWheelHorizontalScrollingEnabled="True">
+    <!-- 具有有限宽度约束并可横向滚动的内容 -->
+</scrolling:ModernScrollViewer>
+```
+
+`ModernScrollViewer` 使用 overlay 滚动条模板；指示条覆盖内容边缘，不改变 viewport 宽高，也不因显示状态触发布局尺寸变化。滚动位置改变或指针进入宿主后显示指示条，停止活动 2 秒后以 83 ms 淡出至不可命中。轨道保持 12 DIP，静止指示条 2 DIP，悬停或拖拽时为 6 DIP；尺寸与淡出时间依据 WinUI `CommonStyles/ScrollBar_themeresources.xaml`，WPF Thumb 状态触发器适配其紧凑/展开视觉。WPF `ScrollBarVisibility` 仍决定滚动方向是否可用，Track 与 ScrollBar 命令继续负责页进/退和拖拽。模板颜色使用动态主题资源。
+
+自动隐藏默认读取当前用户 `Control Panel\Accessibility\DynamicScrollbars` 设置，缺失时按 WinUI 默认启用自动隐藏；收到 `WM_SETTINGCHANGE` 的 `Accessibility` 通知后立即刷新，始终显示偏好会保持 overlay 指示条可见且可交互。上游对应 `ScrollViewLightup.cpp` 的 `UISettings.AutoHideScrollBars` 与 `RegUtil.cpp` 的旧系统注册表回退。高对比度颜色、触摸时系统滚动指示器状态和真实触控设备仍待人工核验。
 
 精密/高分辨率滚轮保留 `Delta / 120.0` 的小数距离。只有非整轮增量启动连续模式，后续整轮增量可延续该模式，超过 120ms 停顿后退出；事件间隔本身不用于识别设备，快速转动普通鼠标仍保留默认 220ms 缓出。触屏继续使用原生 Panning，开始触摸操作时取消滚轮动画。`WheelScrollPolicy` 把动画目标相对实际可见偏移的领先距离限制为连续模式一档、离散模式最多三档，并考虑视口和内容边界。反向输入直接从可见偏移计算，丢弃原方向待完成距离。连续动画最长 60ms，同一目标、时长和缓动不会重复启动动画；动画计时使用单调时钟。停止输入后只需完成有限剩余距离，而不会追赶累积到远处的目标。
 

@@ -6,12 +6,14 @@ using Microsoft.Extensions.Logging;
 using neo_bpsys_wpf.Core;
 using neo_bpsys_wpf.Core.Abstractions;
 using neo_bpsys_wpf.Core.Abstractions.Services;
+using neo_bpsys_wpf.Core.Attributes;
 using neo_bpsys_wpf.Core.Enums;
 using neo_bpsys_wpf.Core.Events;
 using neo_bpsys_wpf.Core.Helpers;
 using neo_bpsys_wpf.Core.Messages;
 using neo_bpsys_wpf.Core.Services.Registry;
 using neo_bpsys_wpf.Helpers;
+using neo_bpsys_wpf.Controls.Modern.Navigation;
 using neo_bpsys_wpf.ProductTour;
 using neo_bpsys_wpf.Tutorial;
 using neo_bpsys_wpf.Views.Pages;
@@ -239,19 +241,19 @@ public partial class MainWindowViewModel :
 
     private void BuildNavigationMenuItems()
     {
-        foreach (var info in BackendPagesRegistryService.Registered)
+        foreach (var info in BackendPagesRegistryService.BuildTree().Children)
         {
-            if (info.PageType == null) continue;
+            if (info.ContentType == null) continue;
             switch (info.Category)
             {
                 case BackendPageCategory.Internal:
-                    MenuItems.Add(new NavigationViewItem(info.Name, info.Icon, info.PageType));
+                    MenuItems.Add(CreateModernNavigationItem(info));
                     break;
                 case BackendPageCategory.External:
-                    var item = new NavigationViewItem(info.Name, info.Icon, info.PageType);
-                    if (info.PageType == typeof(PluginPage))
+                    var item = CreateModernNavigationItem(info);
+                    if (info.ContentType == typeof(PluginPage))
                         item.InfoBadge = CreateUpdateBadge(nameof(PluginUpdateCount), nameof(HasPluginUpdates));
-                    if (info.PageType == typeof(SettingPage))
+                    if (info.ContentType == typeof(SettingPage))
                         item.InfoBadge = CreateUpdateBadge(nameof(AppUpdateCount), nameof(HasAppUpdate));
                     FooterMenuItems.Insert(0, item);
                     break;
@@ -260,6 +262,14 @@ public partial class MainWindowViewModel :
             }
         }
     }
+
+    private static ModernNavigationViewItem CreateModernNavigationItem(BackendNavigationNode info) => new()
+    {
+        Content = info.Name,
+        Icon = info.Icon,
+        TargetPageType = info.ContentType,
+        TargetPageTag = info.Id
+    };
 
     private InfoBadge CreateUpdateBadge(string countProperty, string visibilityProperty)
     {
@@ -645,7 +655,7 @@ public partial class MainWindowViewModel :
         { GameProgress.Game3OvertimeSecondHalf, "Game3OvertimeSecondHalf" }
     };
 
-    public ObservableCollection<NavigationViewItem> MenuItems { get; } = [];
+    public ObservableCollection<ModernNavigationViewItem> MenuItems { get; } = [];
 
-    public ObservableCollection<NavigationViewItem> FooterMenuItems { get; } = [];
+    public ObservableCollection<ModernNavigationViewItem> FooterMenuItems { get; } = [];
 }

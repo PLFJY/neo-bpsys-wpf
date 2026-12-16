@@ -26,12 +26,10 @@ public static class BackendPagesRegistryExtensions
             throw new ArgumentException($"无法注册设置页面 {type.FullName}，因为设置页面没有注册信息。");
         }
 
-        if (BackendPagesRegistryService.Registered.FirstOrDefault(x => x.Id == info.Id) != null)
-        {
-            throw new ArgumentException($"此设置页面id {info.Id} 已经被占用。");
-        }
+        BackendPagesRegistryService.ValidateNewId(info.Id);
 
         info.PageType = type;
+        info.RegistrationOrder = BackendPagesRegistryService.NextRegistrationOrder();
         BackendPagesRegistryService.Registered.Add(info);
 
         services.AddSingleton<TViewModel>();
@@ -41,5 +39,21 @@ public static class BackendPagesRegistryExtensions
             view.DataContext = sp.GetRequiredService<TViewModel>();
             return view;
         });
+    }
+
+    /// <summary>读取导航节点元数据并以 singleton 注册宿主控件。</summary>
+    /// <typeparam name="TView">包含局部 NavigationView 和 Frame 的嵌入控件类型。</typeparam>
+    /// <param name="services">服务容器。</param>
+    /// <exception cref="ArgumentException">缺少特性或 ID 已注册。</exception>
+    public static void AddBackendNavigation<TView>(this IServiceCollection services) where TView : UserControl
+    {
+        var type = typeof(TView);
+        var info = type.GetCustomAttributes(false).OfType<BackendNavigationInfo>().SingleOrDefault()
+            ?? throw new ArgumentException($"导航宿主 {type.FullName} 没有注册信息。");
+        BackendPagesRegistryService.ValidateNewId(info.Id);
+        info.HostType = type;
+        info.RegistrationOrder = BackendPagesRegistryService.NextRegistrationOrder();
+        BackendPagesRegistryService.Navigations.Add(info);
+        services.AddSingleton<TView>();
     }
 }

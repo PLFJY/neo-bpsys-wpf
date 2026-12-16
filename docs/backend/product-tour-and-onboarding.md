@@ -113,7 +113,7 @@ Guide Character 通过 `ITutorialAvatarProvider` 注入。ProductTour 库只定�
 | `TargetKind` | 解析方式 |
 | --- | --- |
 | `Name` | 使用 `TargetName`，优先 `owner.FindName(...)`，再递归 VisualTree |
-| `NavigationItem` | 使用 `TargetKey`，在真实 `ModernNavigationView` / `NavigationViewItem` 生成的 VisualTree 中匹配 `TargetPageType.FullName`、`Tag`、`TargetPageTag`、`Id`，最后才 fallback 到显示文本 |
+| `NavigationItem` | 使用 `TargetKey`，导航宿主可通过 `ITutorialNavigationTargetHost` 先展开目标祖先、打开 Minimal Pane 或 Top Overflow；随后在生成的 VisualTree 中匹配 `TargetPageType.FullName`、`Tag`、`TargetPageTag`、`Id`，最后才 fallback 到显示文本 |
 | `DescendantType` | 可选先用 `TargetName` 找 host，再在 host 下查找第一个 `GetType().FullName == TargetKey` 的 `FrameworkElement` |
 | `ElementTag` | 使用 `TargetKey` 匹配 `FrameworkElement.Tag` 字符串，适合 DataTemplate 内无法稳定命名但有稳定业务 ID 的按钮 |
 

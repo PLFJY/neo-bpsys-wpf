@@ -271,4 +271,8 @@
   <data name="Scene3DAutoFollowBp" xml:space="preserve"><value>BP に自動追従</value></data>
   <data name="Scene3DImportCharacter" xml:space="preserve"><value>選択スロットへ glTF/GLB をインポート</value></data>
   <data name="Scene3DClearSlot" xml:space="preserve"><value>クリア</value></data>
+  <data name="NavigationMoreLabel" xml:space="preserve"><value>その他</value></data>
+  <data name="NavigationNotCompleted" xml:space="preserve"><value>画面の切り替えが完了しませんでした。もう一度お試しください。</value></data>
+  <data name="NavigationOpenPane" xml:space="preserve"><value>ナビゲーション ペインを開く</value></data>
+  <data name="NavigationClosePane" xml:space="preserve"><value>ナビゲーション ペインを閉じる</value></data>
 </root>

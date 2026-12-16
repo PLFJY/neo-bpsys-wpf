@@ -279,4 +279,8 @@
   <data name="Scene3DAutoFollowBp" xml:space="preserve"><value>跟随 BP 自动显示角色</value></data>
   <data name="Scene3DImportCharacter" xml:space="preserve"><value>导入 glTF/GLB 到选中槽位</value></data>
   <data name="Scene3DClearSlot" xml:space="preserve"><value>清空</value></data>
+  <data name="NavigationMoreLabel" xml:space="preserve"><value>更多</value></data>
+  <data name="NavigationNotCompleted" xml:space="preserve"><value>导航未完成，请重试。</value></data>
+  <data name="NavigationOpenPane" xml:space="preserve"><value>打开导航窗格</value></data>
+  <data name="NavigationClosePane" xml:space="preserve"><value>关闭导航窗格</value></data>
 </root>

@@ -40,6 +40,11 @@
     <!-- Built-in plugins (list) -->
 
     <ItemGroup>
+        <Content Include="..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md"
+                 CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+
+    <ItemGroup>
         <Content Include="Resources\Scene3D\DefaultStage\scene.glb" Condition="Exists('Resources\Scene3D\DefaultStage\scene.glb')">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
             <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>

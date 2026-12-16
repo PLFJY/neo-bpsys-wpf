@@ -15,7 +15,6 @@ using neo_bpsys_wpf.Views.Windows;
 using System.IO;
 using System.IO.Pipes;
 using System.Windows;
-using Wpf.Ui;
 
 namespace neo_bpsys_wpf.Services;
 
@@ -31,7 +30,7 @@ public sealed class BpuiFileActivationService : IBpuiFileActivationService
     private readonly IFrontedWindowService _frontedWindowService;
     private readonly FrontedCustomWindowRegistrySynchronizer _customWindowSynchronizer;
     private readonly IFrontedBehaviorRuntime? _behaviorRuntime;
-    private readonly INavigationService _navigationService;
+    private readonly IBackendNavigationService _navigationService;
     private readonly IInfoBarService _infoBarService;
     private readonly ILogger<BpuiFileActivationService> _logger;
     private readonly BpuiPackageImportState _packageImportState;
@@ -56,7 +55,7 @@ public sealed class BpuiFileActivationService : IBpuiFileActivationService
         IFrontedWindowService frontedWindowService,
         FrontedCustomWindowRegistrySynchronizer customWindowSynchronizer,
         IFrontedBehaviorRuntime? behaviorRuntime,
-        INavigationService navigationService,
+        IBackendNavigationService navigationService,
         IInfoBarService infoBarService,
         ILogger<BpuiFileActivationService> logger,
         BpuiPackageImportState packageImportState)

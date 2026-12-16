@@ -4,6 +4,8 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
+using System.Windows.Media;
+using System.Windows.Shapes;
 using Wpf.Ui.Controls;
 
 namespace neo_bpsys_wpf.Controls.Modern.Navigation;
@@ -14,7 +16,7 @@ namespace neo_bpsys_wpf.Controls.Modern.Navigation;
 public sealed class ModernNavigationIconConverter : IValueConverter
 {
     /// <inheritdoc />
-    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
         return CreateIcon(value);
     }
@@ -28,26 +30,24 @@ public sealed class ModernNavigationIconConverter : IValueConverter
     /// </summary>
     /// <param name="icon">图标对象，可以是 <see cref="SymbolRegular"/>、<see cref="SymbolIcon"/>、<see cref="IconElement"/> 或 <see cref="FrameworkElement"/>。</param>
     /// <returns>创建的图标元素。</returns>
-    public static FrameworkElement CreateIcon(object? icon)
+    public static FrameworkElement? CreateIcon(object? icon)
     {
         switch (icon)
         {
             case null:
-                return CreateFallbackIcon();
+                return null;
             case SymbolRegular symbol:
                 return CreateSymbolIcon(symbol);
             case SymbolIcon symbolIcon:
                 return CreateSymbolIcon(symbolIcon.Symbol, symbolIcon.FontSize, symbolIcon.Filled);
             case IconElement iconElement:
-                return TryCloneIconElement(iconElement) ?? CreateUnsupportedIcon(icon.GetType());
-            case FrameworkElement frameworkElement when frameworkElement.Parent is null:
-                return frameworkElement;
+                return TryCloneIconElement(iconElement) ?? new Rectangle { Width = 16, Height = 16, Fill = new VisualBrush(iconElement) { Stretch = Stretch.Uniform } };
             case FrameworkElement frameworkElement:
-                Debug.WriteLine($"ModernNavigationView unsupported already-parented icon: {frameworkElement.GetType().FullName}");
-                return CreateFallbackIcon();
+                // Icons are decorative. A VisualBrush preserves arbitrary WPF icon content without
+                // assigning the same UIElement to both a measurement probe and a visible container.
+                return new Rectangle { Width = 16, Height = 16, Fill = new VisualBrush(frameworkElement) { Stretch = Stretch.Uniform } };
             default:
-                Debug.WriteLine($"ModernNavigationView unsupported icon type: {icon.GetType().FullName}");
-                return CreateFallbackIcon();
+                throw new ArgumentException($"Unsupported navigation icon type '{icon.GetType().FullName}'.", nameof(icon));
         }
     }
 
@@ -63,13 +63,13 @@ public sealed class ModernNavigationIconConverter : IValueConverter
 
     private static SymbolIcon CreateSymbolIcon(
         SymbolRegular symbol,
-        double fontSize = 20D,
+        double fontSize = 16D,
         bool filled = false)
     {
-        var icon = new SymbolIcon(symbol, fontSize <= 0 ? 20D : fontSize, filled)
+        var icon = new SymbolIcon(symbol, fontSize <= 0 ? 16D : fontSize, filled)
         {
-            Width = 22,
-            Height = 22,
+            Width = 16,
+            Height = 16,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         };
@@ -77,12 +77,4 @@ public sealed class ModernNavigationIconConverter : IValueConverter
         return icon;
     }
 
-    private static FrameworkElement CreateUnsupportedIcon(Type iconType)
-    {
-        Debug.WriteLine($"ModernNavigationView falling back for unsupported icon type: {iconType.FullName}");
-        return CreateFallbackIcon();
-    }
-
-    private static FrameworkElement CreateFallbackIcon() =>
-        CreateSymbolIcon(SymbolRegular.Document24);
 }

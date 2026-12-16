@@ -265,4 +265,8 @@
   <data name="Scene3DAutoFollowBp" xml:space="preserve"><value>Follow BP automatically</value></data>
   <data name="Scene3DImportCharacter" xml:space="preserve"><value>Import glTF/GLB into selected slot</value></data>
   <data name="Scene3DClearSlot" xml:space="preserve"><value>Clear</value></data>
+  <data name="NavigationMoreLabel" xml:space="preserve"><value>More</value></data>
+  <data name="NavigationNotCompleted" xml:space="preserve"><value>Navigation did not complete. Please try again.</value></data>
+  <data name="NavigationOpenPane" xml:space="preserve"><value>Open navigation pane</value></data>
+  <data name="NavigationClosePane" xml:space="preserve"><value>Close navigation pane</value></data>
 </root>

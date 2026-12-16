@@ -9,14 +9,14 @@ using Microsoft.Extensions.DependencyInjection;
 using neo_bpsys_wpf.Core;
 using neo_bpsys_wpf.Views.Pages;
 using neo_bpsys_wpf.Views.Windows;
-using Wpf.Ui;
+using neo_bpsys_wpf.Services;
 
 namespace neo_bpsys_wpf.Services.Scene3D;
 
 /// <summary>在主导航与独立窗口间转移唯一的 3D 工作台页面实例。</summary>
 public sealed class Scene3DWorkbenchWindowService
 {
-    private readonly INavigationService _navigation;
+    private readonly IBackendNavigationService _navigation;
     private readonly IServiceProvider _services;
     private Scene3DWorkbenchWindow? _window;
     private Scene3DPage? _page;
@@ -26,7 +26,7 @@ public sealed class Scene3DWorkbenchWindowService
     /// <summary>创建工作台窗口协调器。</summary>
     /// <param name="navigation">后台主窗口导航服务。</param>
     /// <param name="services">用于获取单例工作台页面和新窗口的服务容器。</param>
-    public Scene3DWorkbenchWindowService(INavigationService navigation, IServiceProvider services)
+    public Scene3DWorkbenchWindowService(IBackendNavigationService navigation, IServiceProvider services)
     { _navigation = navigation; _services = services; }
 
     /// <summary>窗口是否正在将工作台重新停靠。</summary>

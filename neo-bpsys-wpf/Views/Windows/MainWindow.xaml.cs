@@ -14,7 +14,6 @@ using System.Windows.Media.Animation;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Wpf.Ui;
-using Wpf.Ui.Abstractions;
 using Wpf.Ui.Controls;
 using neo_bpsys_wpf.Helpers;
 using neo_bpsys_wpf.ViewModels.Windows;
@@ -28,19 +27,20 @@ namespace neo_bpsys_wpf.Views.Windows;
 /// <summary>
 /// MainWindow.xaml 的交互逻辑
 /// </summary>
-public partial class MainWindow : FluentWindow, INavigationWindow
+public partial class MainWindow : FluentWindow
 {
     private readonly ILogger<MainWindow> _logger;
     private readonly IOnboardingCoordinator _onboardingCoordinator;
     private readonly ITutorialRunner _tutorialRunner;
     private readonly ISettingsHostService _settingsHostService;
+    private readonly IBackendNavigationService _navigationService;
     private bool _firstRunWelcomeAttempted;
     private Storyboard? _themeStoryboard;
 
     internal bool ForceCloseForTest { get; set; }
 
     public MainWindow(
-        INavigationService navigationService,
+        IBackendNavigationService navigationService,
         IInfoBarService infoBarService,
         ISnackbarService snackbarService,
         IContentDialogService contentDialogService,
@@ -54,27 +54,29 @@ public partial class MainWindow : FluentWindow, INavigationWindow
         _onboardingCoordinator = onboardingCoordinator;
         _tutorialRunner = tutorialRunner;
         _settingsHostService = settingsHostService;
+        _navigationService = navigationService;
         InitializeComponent();
         Loaded += (_, _) =>
         {
+            navigationService.PageChanged -= OnNavigationPageChanged;
+            navigationService.PageChanged += OnNavigationPageChanged;
             ThemeTransitionBus.Started += OnThemeTransition;
             SystemParameters.StaticPropertyChanged += OnAnimationPreferenceChanged;
             SetThemeMask(animate: false);
         };
         Unloaded += (_, _) =>
         {
+            navigationService.PageChanged -= OnNavigationPageChanged;
             ThemeTransitionBus.Started -= OnThemeTransition;
             SystemParameters.StaticPropertyChanged -= OnAnimationPreferenceChanged;
             _themeStoryboard?.Remove(this);
             _themeStoryboard = null;
         };
-        navigationService.SetNavigationControl(RootNavigation);
-        if (navigationService is neo_bpsys_wpf.Services.NavigationService neoNavigationService)
-        {
-            neoNavigationService.PageChanged += OnNavigationPageChanged;
-        }
+        navigationService.AttachNavigationHost(RootNavigation, RootFrame);
+        navigationService.PageChanged += OnNavigationPageChanged;
 
         RootNavigation.IsAnimationEnabled = _settingsHostService.Settings.IsPageTransitionAnimationEnabled;
+        RootFrame.IsAnimationEnabled = _settingsHostService.Settings.IsPageTransitionAnimationEnabled;
 
         infoBarService.SetInfoBarControl(InfoBar);
         snackbarService.SetSnackbarPresenter(SnbPre);
@@ -254,25 +256,12 @@ public partial class MainWindow : FluentWindow, INavigationWindow
         }
     }
 
-    public INavigationView GetNavigation() => RootNavigation;
-
-    public void CloseWindow() => Close();
-
-    public void ShowWindow() => Show();
-
+    /// <summary>通过应用导航服务打开指定后台页面。</summary>
+    /// <param name="pageType">目标页面类型。</param>
+    /// <returns>导航请求是否被接受。</returns>
     public bool Navigate(Type pageType)
     {
-        return RootNavigation.Navigate(pageType);
-    }
-
-    public void SetPageService(INavigationViewPageProvider navigationViewPageProvider) =>
-        RootNavigation.SetPageProviderService(navigationViewPageProvider);
-
-    INavigationView INavigationWindow.GetNavigation() => RootNavigation;
-
-    public void SetServiceProvider(IServiceProvider serviceProvider)
-    {
-        RootNavigation.SetServiceProvider(serviceProvider);
+        return _navigationService.Navigate(pageType);
     }
 
     private void OnNavigationPageChanged(object? sender, NavigationPageChangedEventArgs e)

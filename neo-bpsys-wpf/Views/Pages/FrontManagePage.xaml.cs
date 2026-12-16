@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Extensions.DependencyInjection;
 using neo_bpsys_wpf.Core.Attributes;
+using neo_bpsys_wpf.Controls.Modern.Navigation;
 using neo_bpsys_wpf.Core.Enums;
 using neo_bpsys_wpf.Messages;
 using neo_bpsys_wpf.ProductTour;
@@ -22,6 +23,7 @@ namespace neo_bpsys_wpf.Views.Pages;
     BackendPageCategory.External)]
 public partial class FrontManagePage : Page, IRecipient<FrontManageTabNavigationMessage>
 {
+    private readonly Helpers.LocalTabNavigation _tabs;
     private readonly ITutorialRunner? _tutorialRunner;
     private readonly global::neo_bpsys_wpf.Services.NavigationService? _navigationService;
     private CancellationTokenSource _tutorialLifetime = new();
@@ -38,23 +40,24 @@ public partial class FrontManagePage : Page, IRecipient<FrontManageTabNavigation
         _tutorialRunner = tutorialRunner;
         _navigationService = navigationService;
         InitializeComponent();
+        _tabs = new Helpers.LocalTabNavigation(FrontManageTabs, LocalFrame);
         Helpers.BackendPresentation.Attach(this, () =>
         {
             if (DataContext is ViewModels.Pages.FrontManagePageViewModel viewModel) viewModel.EnsurePackagesLoaded();
         });
 
-        FrontManageTabs.MenuItems.Add(new NavigationViewItem(
-            "FrontendWindows",
-            SymbolRegular.ShareScreenStart24,
-            typeof(FrontedWindowsView))
+        FrontManageTabs.MenuItems.Add(new ModernNavigationViewItem
         {
+            Content = "FrontendWindows",
+            Icon = SymbolRegular.ShareScreenStart24,
+            TargetPageType = typeof(FrontedWindowsView),
             Name = "FrontedWindowsTab"
         });
-        FrontManageTabs.MenuItems.Add(new NavigationViewItem(
-            "LayoutPackages",
-            SymbolRegular.AppsList24,
-            typeof(FrontedLayoutPackagesView))
+        FrontManageTabs.MenuItems.Add(new ModernNavigationViewItem
         {
+            Content = "LayoutPackages",
+            Icon = SymbolRegular.AppsList24,
+            TargetPageType = typeof(FrontedLayoutPackagesView),
             Name = "LayoutPackagesTab"
         });
 
@@ -86,7 +89,7 @@ public partial class FrontManagePage : Page, IRecipient<FrontManageTabNavigation
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        FrontManageTabs.SelectFirstItemIfNoneSelected();
+        _tabs.SelectFirstItemIfNoneSelected();
     }
 
     /// <inheritdoc/>
@@ -94,7 +97,7 @@ public partial class FrontManagePage : Page, IRecipient<FrontManageTabNavigation
     {
         if (message.TabKey == FrontManageTabNavigationMessage.LayoutPackagesTabKey)
         {
-            FrontManageTabs.Navigate(typeof(FrontedLayoutPackagesView));
+            _tabs.Navigate(typeof(FrontedLayoutPackagesView));
         }
     }
 

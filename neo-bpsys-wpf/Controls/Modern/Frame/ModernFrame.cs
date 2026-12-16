@@ -3,9 +3,11 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
@@ -28,6 +30,17 @@ public class ModernFrame : Control
     private const string NewContentPresenterPartName = "PART_NewContentPresenter";
     private const string DirectContentPresenterPartName = "PART_DirectContentPresenter";
     private const string ContentScrollHostPartName = "PART_ContentScrollHost";
+    private const int DefaultCacheSize = 10;
+    private static readonly object PageHostOwnersLock = new();
+    private static readonly ConditionalWeakTable<Page, PageHostOwner> PageHostOwners = new();
+
+    /// <summary>Identifies the attached page cache mode property.</summary>
+    public static readonly DependencyProperty NavigationCacheModeProperty = DependencyProperty.RegisterAttached(
+        "NavigationCacheMode", typeof(ModernNavigationCacheMode?), typeof(ModernFrame), new FrameworkPropertyMetadata(null));
+
+    /// <summary>Identifies the transient navigation cache size property.</summary>
+    public static readonly DependencyProperty CacheSizeProperty = DependencyProperty.Register(
+        nameof(CacheSize), typeof(int), typeof(ModernFrame), new PropertyMetadata(DefaultCacheSize, OnCacheSizeChanged), IsValidCacheSize);
 
     /// <summary>
     /// <see cref="DefaultTransitionInfo"/> 依赖属性的标识符。
@@ -109,11 +122,37 @@ public class ModernFrame : Control
             typeof(ModernFrame),
             new PropertyMetadata(false));
 
+    /// <summary><see cref="CanGoForward"/> 依赖属性的标识符。</summary>
+    public static readonly DependencyProperty CanGoForwardProperty = DependencyProperty.Register(
+        nameof(CanGoForward), typeof(bool), typeof(ModernFrame), new PropertyMetadata(false));
+
+    private static readonly DependencyPropertyKey BackStackDepthPropertyKey = DependencyProperty.RegisterReadOnly(
+        nameof(BackStackDepth), typeof(int), typeof(ModernFrame), new PropertyMetadata(0));
+
+    /// <summary><see cref="BackStackDepth"/> 依赖属性的标识符。</summary>
+    public static readonly DependencyProperty BackStackDepthProperty = BackStackDepthPropertyKey.DependencyProperty;
+
+    /// <summary><see cref="IsNavigationStackEnabled"/> 依赖属性的标识符。</summary>
+    public static readonly DependencyProperty IsNavigationStackEnabledProperty = DependencyProperty.Register(
+        nameof(IsNavigationStackEnabled), typeof(bool), typeof(ModernFrame), new PropertyMetadata(true, OnIsNavigationStackEnabledChanged));
+
+    /// <summary>Identifies the horizontal scroll bar visibility property.</summary>
+    public static readonly DependencyProperty HorizontalScrollBarVisibilityProperty = DependencyProperty.Register(
+        nameof(HorizontalScrollBarVisibility), typeof(ScrollBarVisibility), typeof(ModernFrame),
+        new PropertyMetadata(ScrollBarVisibility.Disabled, OnHorizontalScrollBarVisibilityChanged));
+
     private readonly List<ModernFrameJournalEntry> _backStack = new();
+    private readonly List<ModernFrameJournalEntry> _forwardStack = new();
+    private readonly Dictionary<Type, FrameworkElement> _transientPageCache = new();
+    private readonly LinkedList<Type> _transientPageCacheMru = new();
+    private readonly Dictionary<Type, FrameworkElement> _requiredPageCache = new();
     private Storyboard? _activeExitStoryboard;
     private Storyboard? _activeEnterStoryboard;
     private DispatcherOperation? _pendingTransitionOperation;
     private FrameworkElement? _activeContent;
+    private Type? _currentPageType;
+    private object? _currentParameter;
+    private ModernNavigationTransitionInfo? _currentTransitionInfo;
     private Grid? _root;
     private ContentPresenter? _oldContentPresenter;
     private ContentPresenter? _newContentPresenter;
@@ -127,6 +166,10 @@ public class ModernFrame : Control
     private EventHandler? _exitCompleted;
     private EventHandler? _enterCompleted;
     private ModernFrameNavigationEventArgs? _pendingNavigation;
+    private ModernFrameJournalEntry? _pendingRestoreEntry;
+    private int _requestVersion;
+
+    internal object? CurrentNavigationParameter => _currentParameter;
     private long _navigationStartedAt;
 
     internal bool IsNavigationPending => _pendingNavigation is not null;
@@ -216,10 +259,65 @@ public class ModernFrame : Control
         private set => SetValue(CanGoBackProperty, value);
     }
 
+    /// <summary>获取一个值，指示是否可以前进。</summary>
+    public bool CanGoForward
+    {
+        get => (bool)GetValue(CanGoForwardProperty);
+        private set => SetValue(CanGoForwardProperty, value);
+    }
+
+    /// <summary>获取后退历史中的条目数。</summary>
+    public int BackStackDepth => (int)GetValue(BackStackDepthProperty);
+
+    /// <summary>获取或设置是否记录导航历史。</summary>
+    public bool IsNavigationStackEnabled
+    {
+        get => (bool)GetValue(IsNavigationStackEnabledProperty);
+        set => SetValue(IsNavigationStackEnabledProperty, value);
+    }
+
+    /// <summary>
+    /// Gets or sets the visibility mode of the frame content host's horizontal scroll bar.
+    /// </summary>
+    public ScrollBarVisibility HorizontalScrollBarVisibility
+    {
+        get => (ScrollBarVisibility)GetValue(HorizontalScrollBarVisibilityProperty);
+        set => SetValue(HorizontalScrollBarVisibilityProperty, value);
+    }
+
+    /// <summary>Gets or sets the maximum number of least-recently-used pages retained in the transient cache.</summary>
+    public int CacheSize
+    {
+        get => (int)GetValue(CacheSizeProperty);
+        set => SetValue(CacheSizeProperty, value);
+    }
+
+    /// <summary>Gets a page's explicit cache mode. A <see langword="null"/> value preserves legacy journal instance behavior.</summary>
+    /// <param name="element">The page or content element.</param>
+    /// <returns>The explicitly configured mode, or <see langword="null"/> when no mode was set.</returns>
+    public static ModernNavigationCacheMode? GetNavigationCacheMode(DependencyObject element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return (ModernNavigationCacheMode?)element.GetValue(NavigationCacheModeProperty);
+    }
+
+    /// <summary>Sets a page's explicit cache mode.</summary>
+    /// <param name="element">The page or content element.</param>
+    /// <param name="value">The cache mode to apply.</param>
+    public static void SetNavigationCacheMode(DependencyObject element, ModernNavigationCacheMode? value)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.SetValue(NavigationCacheModeProperty, value);
+    }
+
     /// <summary>
     /// 获取或设置用于依赖注入的服务Provider。
     /// </summary>
     public IServiceProvider? ServiceProvider { get; set; }
+
+    /// <summary>获取或设置按页面类型创建导航内容的应用工厂；提供时优先于 <see cref="ServiceProvider"/>。</summary>
+    /// <remarks>工厂收到本次导航参数，因此未缓存页面在回退或前进时也能用原参数重新创建。</remarks>
+    public Func<Type, object?, FrameworkElement>? NavigationContentFactory { get; set; }
 
     /// <summary>
     /// 获取内部的内容滚动宿主控件。
@@ -245,6 +343,12 @@ public class ModernFrame : Control
 
     /// <summary>在目标内容加载且转场完成后引发；被新导航或卸载取消的导航不引发此事件。</summary>
     public event EventHandler<ModernFrameNavigationEventArgs>? NavigationCompleted;
+
+    /// <summary>在目标内容加载或转场完成前，当前导航被后续导航、卸载或模板重应用中止时引发。</summary>
+    public event EventHandler<ModernFrameNavigationEventArgs>? NavigationStopped;
+
+    /// <summary>创建目标内容失败时引发。处理程序可将事件参数的 <see cref="ModernFrameNavigationFailedEventArgs.Handled"/> 设为 <see langword="true"/> 以处理异常。</summary>
+    public event EventHandler<ModernFrameNavigationFailedEventArgs>? NavigationFailed;
 
     /// <summary>
     /// 导航到指定页面类型。
@@ -278,7 +382,31 @@ public class ModernFrame : Control
     {
         ArgumentNullException.ThrowIfNull(pageType);
         EnsureTemplateParts();
-        return NavigateCore(() => CreateContentFromType(pageType), parameter, transitionInfo, addCurrentToBackStack: true, ModernFrameNavigationMode.New);
+        return NavigateCore(() => GetPageContent(pageType, parameter), parameter, transitionInfo, addCurrentToBackStack: true, ModernFrameNavigationMode.New, pageType);
+    }
+
+    // Application routes own their journal, but frame lifecycle callbacks still carry the route's direction.
+    internal bool NavigateForRoute(FrameworkElement content, object? parameter, ModernNavigationTransitionInfo? transitionInfo,
+        ModernFrameNavigationMode navigationMode) => NavigateCore(content, parameter, transitionInfo, false, navigationMode);
+
+    // A parent frame can unload this entire region without calling Navigate on this frame.
+    // Allow the active descendant to veto that departure before the parent changes its visual tree.
+    internal bool RequestRouteDeparture(ModernFrameNavigationEventArgs target)
+    {
+        var args = new ModernFrameNavigatingEventArgs(target.Content, target.Parameter, target.NavigationMode, target.TransitionInfo);
+        if (_activeContent is IModernFrameNavigationAware page) page.OnNavigatingFrom(args);
+        Navigating?.Invoke(this, args);
+        return !args.Cancel;
+    }
+
+    internal void CompleteRouteDeparture(ModernFrameNavigationEventArgs target)
+    {
+        if (_activeContent is IModernFrameNavigationAware page) page.OnNavigatedFrom(target);
+    }
+
+    internal void CompleteRouteArrival(ModernFrameNavigationEventArgs target)
+    {
+        if (_activeContent is IModernFrameNavigationAware page) page.OnNavigatedTo(target);
     }
 
     /// <summary>
@@ -368,17 +496,49 @@ public class ModernFrame : Control
     {
         EnsureTemplateParts();
 
-        if (_backStack.Count == 0)
+        if (!IsNavigationStackEnabled || _backStack.Count == 0)
         {
             return false;
         }
 
-        var entryIndex = _backStack.Count - 1;
-        var entry = _backStack[entryIndex];
-        _backStack.RemoveAt(entryIndex);
-        UpdateCanGoBack();
+        var entry = _backStack[^1];
+        var oldContent = _activeContent;
+        var oldParameter = _currentParameter;
+        var oldTransitionInfo = _currentTransitionInfo;
+        var oldPageType = _currentPageType;
+        var outgoingEntry = oldContent is null ? null : CreateJournalEntry(oldContent, oldPageType, oldParameter, oldTransitionInfo);
+        if (!NavigateCore(entry.CreateContent, entry.Parameter, entry.TransitionInfo, addCurrentToBackStack: false, ModernFrameNavigationMode.Back, entry.PageType, entry))
+            return false;
 
-        return NavigateCore(entry.CreateContent(), entry.Parameter, entry.TransitionInfo, addCurrentToBackStack: false, ModernFrameNavigationMode.Back);
+        _backStack.RemoveAt(_backStack.Count - 1);
+        if (outgoingEntry is not null)
+            _forwardStack.Add(outgoingEntry);
+        UpdateCanGoBack();
+        return true;
+    }
+
+    /// <summary>前进到下一个页面。</summary>
+    /// <returns>成功导航时为 <see langword="true"/>。</returns>
+    public bool GoForward()
+    {
+        EnsureTemplateParts();
+        if (!IsNavigationStackEnabled || _forwardStack.Count == 0)
+            return false;
+
+        var entry = _forwardStack[^1];
+        var oldContent = _activeContent;
+        var oldParameter = _currentParameter;
+        var oldTransitionInfo = _currentTransitionInfo;
+        var oldPageType = _currentPageType;
+        var outgoingEntry = oldContent is null ? null : CreateJournalEntry(oldContent, oldPageType, oldParameter, oldTransitionInfo);
+        if (!NavigateCore(entry.CreateContent, entry.Parameter, entry.TransitionInfo, addCurrentToBackStack: false, ModernFrameNavigationMode.Forward, entry.PageType, entry))
+            return false;
+
+        _forwardStack.RemoveAt(_forwardStack.Count - 1);
+        if (outgoingEntry is not null)
+            _backStack.Add(outgoingEntry);
+        UpdateCanGoBack();
+        return true;
     }
 
     /// <summary>
@@ -387,6 +547,7 @@ public class ModernFrame : Control
     public void ClearJournal()
     {
         _backStack.Clear();
+        _forwardStack.Clear();
         UpdateCanGoBack();
     }
 
@@ -412,6 +573,7 @@ public class ModernFrame : Control
             ?? throw new InvalidOperationException($"ModernFrame template must contain a {nameof(ContentPresenter)} named {DirectContentPresenterPartName}.");
         _contentScrollHost = GetTemplateChild(ContentScrollHostPartName) as ModernScrollViewer
             ?? throw new InvalidOperationException($"ModernFrame template must contain a {nameof(ModernScrollViewer)} named {ContentScrollHostPartName}.");
+        _contentScrollHost.SetCurrentValue(ScrollViewer.HorizontalScrollBarVisibilityProperty, HorizontalScrollBarVisibility);
 
         if (!ReferenceEquals(_contentScrollHost.Content, _newContentPresenter))
         {
@@ -429,9 +591,35 @@ public class ModernFrame : Control
         ((ModernFrame)d).UpdateActiveHost();
     }
 
+    private static void OnHorizontalScrollBarVisibilityChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var frame = (ModernFrame)d;
+        frame._contentScrollHost?.SetCurrentValue(ScrollViewer.HorizontalScrollBarVisibilityProperty, e.NewValue);
+    }
+
     private static void OnContentScrollHostModeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         ((ModernFrame)d).UpdateActiveHost();
+    }
+
+    private static void OnIsNavigationStackEnabledChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var frame = (ModernFrame)d;
+        if ((bool)e.NewValue)
+            return;
+
+        frame._backStack.Clear();
+        frame._forwardStack.Clear();
+        frame.UpdateCanGoBack();
+    }
+
+    private static bool IsValidCacheSize(object value) => value is int cacheSize && cacheSize >= 0;
+
+    private static void OnCacheSizeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var frame = (ModernFrame)d;
+        while (frame._transientPageCacheMru.Count > frame.CacheSize)
+            frame.RemoveLeastRecentlyUsedPage();
     }
 
     private bool NavigateCore(
@@ -439,9 +627,29 @@ public class ModernFrame : Control
         object? parameter,
         ModernNavigationTransitionInfo? transitionInfo,
         bool addCurrentToBackStack,
-        ModernFrameNavigationMode navigationMode)
+        ModernFrameNavigationMode navigationMode,
+        Type? pageType = null,
+        ModernFrameJournalEntry? restoreEntry = null)
     {
-        return NavigateCore(contentFactory(), parameter, transitionInfo, addCurrentToBackStack, navigationMode);
+        FrameworkElement content;
+        var requestVersion = _requestVersion;
+        try
+        {
+            content = contentFactory();
+            if (content is null)
+                throw new InvalidOperationException("The navigation content factory returned null.");
+        }
+        catch (Exception exception)
+        {
+            var args = new ModernFrameNavigationFailedEventArgs(exception);
+            NavigationFailed?.Invoke(this, args);
+            if (args.Handled)
+                return false;
+            throw;
+        }
+
+        return requestVersion == _requestVersion
+            && NavigateCore(content, parameter, transitionInfo, addCurrentToBackStack, navigationMode, pageType, restoreEntry);
     }
 
     private bool NavigateCore(
@@ -449,32 +657,66 @@ public class ModernFrame : Control
         object? parameter,
         ModernNavigationTransitionInfo? transitionInfo,
         bool addCurrentToBackStack,
-        ModernFrameNavigationMode navigationMode)
+        ModernFrameNavigationMode navigationMode,
+        Type? pageType = null,
+        ModernFrameJournalEntry? restoreEntry = null)
     {
+        var requestVersion = ++_requestVersion;
         EnsureTemplateParts();
 
         var effectiveTransitionInfo = transitionInfo ?? DefaultTransitionInfo;
         var navigatingArgs = new ModernFrameNavigatingEventArgs(newContent, parameter, navigationMode, effectiveTransitionInfo);
+        if (_activeContent is IModernFrameNavigationAware currentPage)
+            currentPage.OnNavigatingFrom(navigatingArgs);
+        if (requestVersion != _requestVersion) return false;
         Navigating?.Invoke(this, navigatingArgs);
 
-        if (navigatingArgs.Cancel)
+        if (navigatingArgs.Cancel || requestVersion != _requestVersion)
         {
             return false;
         }
 
-        StopTransition();
+        if (!TryAcquirePageHost(newContent, out var pageHostException))
+        {
+            var failedArgs = new ModernFrameNavigationFailedEventArgs(pageHostException!);
+            NavigationFailed?.Invoke(this, failedArgs);
+            if (failedArgs.Handled)
+                return false;
+            throw pageHostException!;
+        }
 
         var oldContent = _activeContent;
         var oldHostedContent = _activeHostedContent;
-        if (addCurrentToBackStack && oldContent is not null)
+        var oldPageJournalEntry = addCurrentToBackStack && IsNavigationStackEnabled && oldContent is not null
+            ? CreateJournalEntry(oldContent, _currentPageType, _currentParameter, _currentTransitionInfo)
+            : null;
+
+        StopTransition();
+        if (requestVersion != _requestVersion)
         {
-            _backStack.Add(new ModernFrameJournalEntry(oldContent, null, effectiveTransitionInfo));
+            if (newContent is Page acquiredPage) ReleasePageHost(acquiredPage, this);
+            return false;
+        }
+
+        if (oldPageJournalEntry is not null)
+        {
+            _backStack.Add(oldPageJournalEntry);
             UpdateCanGoBack();
+        }
+        if (navigationMode == ModernFrameNavigationMode.New)
+        {
+            _forwardStack.Clear();
+            UpdateCanGoForward();
         }
 
         _activeContent = newContent;
+        _currentPageType = pageType;
+        _currentParameter = parameter;
+        _currentTransitionInfo = effectiveTransitionInfo;
         CurrentContent = newContent;
-        _pendingNavigation = new ModernFrameNavigationEventArgs(newContent, parameter, navigationMode, effectiveTransitionInfo);
+        _pendingRestoreEntry = restoreEntry;
+        var committedNavigation = new ModernFrameNavigationEventArgs(newContent, parameter, navigationMode, effectiveTransitionInfo);
+        _pendingNavigation = committedNavigation;
         _navigationStartedAt = Stopwatch.GetTimestamp();
 
         BeginContentSwap(
@@ -484,12 +726,20 @@ public class ModernFrame : Control
             effectiveTransitionInfo,
             navigationMode == ModernFrameNavigationMode.Back,
             ResetScrollOnNavigation && navigationMode == ModernFrameNavigationMode.New);
+        if (requestVersion != _requestVersion) return false;
+        if (oldContent is IModernFrameNavigationAware previousPage)
+            previousPage.OnNavigatedFrom(committedNavigation);
+        if (requestVersion != _requestVersion) return false;
         Navigated?.Invoke(this, new ModernFrameNavigationEventArgs(newContent, parameter, navigationMode, effectiveTransitionInfo));
         return true;
     }
 
-    private FrameworkElement CreateContentFromType(Type pageType)
+    private FrameworkElement CreateContentFromType(Type pageType, object? parameter)
     {
+        if (NavigationContentFactory is { } contentFactory)
+            return contentFactory(pageType, parameter)
+                ?? throw new InvalidOperationException("The navigation content factory returned null.");
+
         object? instance = null;
 
         if (ServiceProvider is not null)
@@ -501,6 +751,113 @@ public class ModernFrame : Control
 
         return instance as FrameworkElement
             ?? throw new InvalidOperationException($"ModernFrame page type '{pageType.FullName}' must create a FrameworkElement.");
+    }
+
+    private FrameworkElement GetPageContent(Type pageType, object? parameter)
+    {
+        if (TryGetCachedPage(pageType, out var cachedPage))
+            return cachedPage;
+
+        var page = CreateContentFromType(pageType, parameter);
+        switch (GetNavigationCacheMode(page))
+        {
+            case ModernNavigationCacheMode.Required:
+                _requiredPageCache[pageType] = page;
+                break;
+            case ModernNavigationCacheMode.Enabled when CacheSize > 0:
+                AddTransientPage(pageType, page);
+                break;
+        }
+
+        return page;
+    }
+
+    private ModernFrameJournalEntry CreateJournalEntry(
+        FrameworkElement content,
+        Type? pageType,
+        object? parameter,
+        ModernNavigationTransitionInfo? transitionInfo)
+    {
+        var horizontalOffset = _isUsingContentScrollHostForActiveContent ? _contentScrollHost?.HorizontalOffset ?? 0 : 0;
+        var verticalOffset = _isUsingContentScrollHostForActiveContent ? _contentScrollHost?.VerticalOffset ?? 0 : 0;
+        WeakReference<UIElement>? focusedElement = null;
+        if (Keyboard.FocusedElement is UIElement focused && IsVisualDescendantOf(focused, content))
+            focusedElement = new WeakReference<UIElement>(focused);
+
+        if (pageType is null || GetNavigationCacheMode(content) is null)
+            return new ModernFrameJournalEntry(content, pageType, parameter, transitionInfo, horizontalOffset, verticalOffset, focusedElement);
+
+        return new ModernFrameJournalEntry(() => GetPageContent(pageType, parameter), pageType, parameter, transitionInfo, horizontalOffset, verticalOffset, focusedElement);
+    }
+
+    private bool TryGetCachedPage(Type pageType, out FrameworkElement page)
+    {
+        if (_requiredPageCache.TryGetValue(pageType, out page!))
+        {
+            var cacheMode = GetNavigationCacheMode(page);
+            if (cacheMode == ModernNavigationCacheMode.Required)
+                return true;
+
+            _requiredPageCache.Remove(pageType);
+            if (cacheMode == ModernNavigationCacheMode.Enabled && CacheSize > 0)
+            {
+                AddTransientPage(pageType, page);
+                return true;
+            }
+        }
+
+        if (_transientPageCache.TryGetValue(pageType, out page!))
+        {
+            var cacheMode = GetNavigationCacheMode(page);
+            if (cacheMode == ModernNavigationCacheMode.Enabled && CacheSize > 0)
+            {
+                var node = _transientPageCacheMru.Find(pageType);
+                if (node is not null)
+                {
+                    _transientPageCacheMru.Remove(node);
+                    _transientPageCacheMru.AddLast(node);
+                }
+                return true;
+            }
+
+            if (cacheMode == ModernNavigationCacheMode.Required)
+            {
+                RemoveTransientPage(pageType);
+                _requiredPageCache[pageType] = page;
+                return true;
+            }
+
+            RemoveTransientPage(pageType);
+        }
+
+        page = null!;
+        return false;
+    }
+
+    private void AddTransientPage(Type pageType, FrameworkElement page)
+    {
+        RemoveTransientPage(pageType);
+        _requiredPageCache.Remove(pageType);
+        while (_transientPageCacheMru.Count >= CacheSize)
+            RemoveLeastRecentlyUsedPage();
+
+        _transientPageCache[pageType] = page;
+        _transientPageCacheMru.AddLast(pageType);
+    }
+
+    private void RemoveLeastRecentlyUsedPage()
+    {
+        if (_transientPageCacheMru.First is not { } first)
+            return;
+        RemoveTransientPage(first.Value);
+    }
+
+    private void RemoveTransientPage(Type pageType)
+    {
+        _transientPageCache.Remove(pageType);
+        var node = _transientPageCacheMru.Find(pageType);
+        if (node is not null)
+            _transientPageCacheMru.Remove(node);
     }
 
     private static ControlTemplate CreateDefaultTemplate()
@@ -545,7 +902,7 @@ public class ModernFrame : Control
             _oldContentPresenter.Visibility = Visibility.Collapsed;
             _oldContentPresenter.IsHitTestVisible = false;
 
-            AttachToActiveHost(newContent);
+            AttachToActiveHost(newContent, pageHostAlreadyAcquired: true);
             if (resetScroll)
             {
                 ResetActiveScrollHostToTop();
@@ -562,7 +919,7 @@ public class ModernFrame : Control
         _oldContentPresenter.Opacity = 1;
         _oldContentPresenter.IsHitTestVisible = false;
 
-        AttachToActiveHost(newContent, restoreActiveHostState: false);
+        AttachToActiveHost(newContent, restoreActiveHostState: false, pageHostAlreadyAcquired: true);
         PrepareActiveHostForEnterTransition();
         if (resetScroll)
         {
@@ -577,6 +934,12 @@ public class ModernFrame : Control
         var version = _navigationVersion;
         WhenContentReady(version, () =>
         {
+            RestoreNavigationScrollPosition(_pendingRestoreEntry);
+            if (HasAnimatingAncestorFrame())
+            {
+                CompleteTransition(newContent);
+                return;
+            }
             Trace.WriteLine($"NavigationTransitionStarted: {newContent.GetType().Name}, ready={Stopwatch.GetElapsedTime(_navigationStartedAt).TotalMilliseconds:F1}ms");
             var remaining = (_activeExitStoryboard is null ? 0 : 1) + (_activeEnterStoryboard is null ? 0 : 1);
             if (remaining == 0)
@@ -625,6 +988,14 @@ public class ModernFrame : Control
             && transitionInfo is not SuppressNavigationTransitionInfo;
     }
 
+    private bool HasAnimatingAncestorFrame()
+    {
+        for (var ancestor = VisualTreeHelper.GetParent(this); ancestor is not null; ancestor = VisualTreeHelper.GetParent(ancestor))
+            if (ancestor is ModernFrame frame && (frame._activeEnterStoryboard is not null || frame._activeExitStoryboard is not null))
+                return true;
+        return false;
+    }
+
     private void WhenContentReady(int version, Action action)
     {
         void Queue()
@@ -668,6 +1039,8 @@ public class ModernFrame : Control
         _directContentPresenter.IsHitTestVisible = true;
         NormalizeActiveTransitionElement(_directContentPresenter);
         RestoreActiveHostState();
+        RestoreNavigationContext(_pendingRestoreEntry);
+        _pendingRestoreEntry = null;
 
         if (activeContent is not null)
         {
@@ -675,13 +1048,22 @@ public class ModernFrame : Control
         }
         var completed = _pendingNavigation;
         _pendingNavigation = null;
-        if (completed is not null) NavigationCompleted?.Invoke(this, completed);
+        if (completed is not null)
+        {
+            if (completed.Content is IModernFrameNavigationAware currentPage)
+                currentPage.OnNavigatedTo(completed);
+            NavigationCompleted?.Invoke(this, completed);
+        }
     }
 
     private void StopTransition()
     {
         _navigationVersion++;
+        var stoppedNavigation = _pendingNavigation;
         _pendingNavigation = null;
+        _pendingRestoreEntry = null;
+        if (stoppedNavigation is not null)
+            NavigationStopped?.Invoke(this, stoppedNavigation);
         if (_waitingContent is not null && _contentLoaded is not null)
             _waitingContent.Loaded -= _contentLoaded;
         _waitingContent = null;
@@ -762,9 +1144,15 @@ public class ModernFrame : Control
         AttachToActiveHost(_activeContent);
     }
 
-    private void AttachToActiveHost(FrameworkElement content, bool restoreActiveHostState = true)
+    private void AttachToActiveHost(
+        FrameworkElement content,
+        bool restoreActiveHostState = true,
+        bool pageHostAlreadyAcquired = false)
     {
         EnsureTemplateParts();
+
+        if (!pageHostAlreadyAcquired && !TryAcquirePageHost(content, out var pageHostException))
+            throw pageHostException!;
 
         var hostedContent = CreateHostedContent(content);
         _activeHostedContent = hostedContent;
@@ -831,14 +1219,68 @@ public class ModernFrame : Control
             || ModernScroll.GetOwnership(hostedContent) == ModernScrollOwnership.Self;
     }
 
-    private static FrameworkElement CreateHostedContent(FrameworkElement content)
+    private FrameworkElement CreateHostedContent(FrameworkElement content)
     {
         if (content is not Page page)
         {
             return content;
         }
 
-        return new ModernFramePageHost(page);
+        return new ModernFramePageHost(this, page);
+    }
+
+    private bool TryAcquirePageHost(FrameworkElement content, out Exception? exception)
+    {
+        if (content is not Page page)
+        {
+            exception = null;
+            return true;
+        }
+
+        lock (PageHostOwnersLock)
+        {
+            if (PageHostOwners.TryGetValue(page, out var existingOwner))
+            {
+                if (!ReferenceEquals(existingOwner.Frame, this))
+                {
+                    exception = CreatePageOwnershipException(page);
+                    return false;
+                }
+
+                existingOwner.ReferenceCount++;
+                exception = null;
+                return true;
+            }
+
+            if (page.Parent is not null)
+            {
+                exception = CreatePageOwnershipException(page);
+                return false;
+            }
+
+            PageHostOwners.Add(page, new PageHostOwner(this));
+            exception = null;
+            return true;
+        }
+    }
+
+    private static InvalidOperationException CreatePageOwnershipException(Page page) => new(
+        $"The WPF Page '{page.GetType().FullName}' is already hosted by another frame. Register page views as transient or navigate distinct Page instances in independent frames.");
+
+    private static void ReleasePageHost(Page page, ModernFrame owner)
+    {
+        lock (PageHostOwnersLock)
+        {
+            if (!PageHostOwners.TryGetValue(page, out var currentOwner)
+                || !ReferenceEquals(currentOwner.Frame, owner))
+            {
+                return;
+            }
+
+            currentOwner.ReferenceCount--;
+            if (currentOwner.ReferenceCount <= 0)
+                PageHostOwners.Remove(page);
+        }
     }
 
     private static void ReleaseHostedContent(FrameworkElement? hostedContent)
@@ -863,8 +1305,64 @@ public class ModernFrame : Control
         }
 
         ScrollAnimationHelper.CancelVerticalAnimation(_contentScrollHost!);
+        ScrollAnimationHelper.CancelHorizontalAnimation(_contentScrollHost!);
+        _contentScrollHost!.ScrollToHorizontalOffset(0);
         _contentScrollHost!.ScrollToVerticalOffset(0);
         _contentScrollHost.UpdateLayout();
+    }
+
+    private void RestoreNavigationContext(ModernFrameJournalEntry? entry)
+    {
+        if (entry is null)
+            return;
+
+        RestoreNavigationScrollPosition(entry);
+        if (entry.FocusedElement?.TryGetTarget(out var focusedElement) == true
+            && focusedElement.IsVisible
+            && focusedElement.IsEnabled
+            && focusedElement.Focusable
+            && IsVisualDescendantOf(focusedElement, _activeContent))
+        {
+            focusedElement.Focus();
+        }
+    }
+
+    private void RestoreNavigationScrollPosition(ModernFrameJournalEntry? entry)
+    {
+        if (entry is null || !_isUsingContentScrollHostForActiveContent || _contentScrollHost is null)
+            return;
+
+        ScrollAnimationHelper.CancelVerticalAnimation(_contentScrollHost);
+        ScrollAnimationHelper.CancelHorizontalAnimation(_contentScrollHost);
+        _contentScrollHost.ScrollToHorizontalOffset(entry.HorizontalOffset);
+        _contentScrollHost.ScrollToVerticalOffset(entry.VerticalOffset);
+        _contentScrollHost.UpdateLayout();
+    }
+
+    private static bool IsVisualDescendantOf(DependencyObject? element, DependencyObject? ancestor)
+    {
+        if (element is null || ancestor is null)
+            return false;
+
+        var current = element;
+        while (current is not null)
+        {
+            if (ReferenceEquals(current, ancestor))
+                return true;
+
+            DependencyObject? parent = null;
+            if (current is Visual || current is System.Windows.Media.Media3D.Visual3D)
+            {
+                parent = VisualTreeHelper.GetParent(current);
+            }
+            else
+            {
+                parent = LogicalTreeHelper.GetParent(current);
+            }
+            current = parent;
+        }
+
+        return false;
     }
 
     private void PrepareActiveHostForEnterTransition()
@@ -935,7 +1433,11 @@ public class ModernFrame : Control
     private void UpdateCanGoBack()
     {
         CanGoBack = _backStack.Count > 0;
+        SetValue(BackStackDepthPropertyKey, _backStack.Count);
+        UpdateCanGoForward();
     }
+
+    private void UpdateCanGoForward() => CanGoForward = _forwardStack.Count > 0;
 
     private bool HasTemplateParts =>
         _root is not null
@@ -961,13 +1463,15 @@ public class ModernFrame : Control
 
     private sealed class ModernFramePageHost : System.Windows.Controls.Frame
     {
+        private readonly ModernFrame _owner;
         private readonly Page _page;
         private bool _isPageNavigated;
         private bool _isCleared;
         private DispatcherOperation? _pendingPageNavigation;
 
-        public ModernFramePageHost(Page page)
+        public ModernFramePageHost(ModernFrame owner, Page page)
         {
+            _owner = owner;
             _page = page;
             Focusable = false;
             HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -1000,6 +1504,9 @@ public class ModernFrame : Control
 
         public void ClearPage()
         {
+            if (_isCleared)
+                return;
+
             _pendingPageNavigation?.Abort();
             _pendingPageNavigation = null;
             Loaded -= OnLoaded;
@@ -1012,6 +1519,13 @@ public class ModernFrame : Control
             }
 
             Content = null;
+            ReleasePageHost(_page, _owner);
         }
+    }
+
+    private sealed class PageHostOwner(ModernFrame frame)
+    {
+        public ModernFrame Frame { get; } = frame;
+        public int ReferenceCount { get; set; } = 1;
     }
 }

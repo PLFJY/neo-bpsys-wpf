@@ -99,7 +99,7 @@ public partial class FrontedWindowsView : ITutorialOwner<FrontedWindowsView>
                     .WaitFor(TutorialSignalIds.BpWindowOpened)
                     .PostStepAction((context, _) =>
                     {
-                        ((MainWindow)context.Services.GetRequiredService<INavigationWindow>()).Activate();
+                        context.Services.GetRequiredService<MainWindow>().Activate();
                         return Task.CompletedTask;
                     })
             .Build();

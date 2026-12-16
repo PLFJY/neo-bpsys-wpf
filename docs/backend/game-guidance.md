@@ -1,4 +1,4 @@
-# 引导式 BP
+﻿# 引导式 BP
 
 首次启动导览和页面 Product Tour 见 [product-tour-and-onboarding.md](product-tour-and-onboarding.md)。Product Tour 可以引导用户点击“开启对局引导”并等待相关 signal，但不替代 `GameGuidanceService`，也不重写对局引导的规则推进、计时器、导航和高亮业务逻辑。
 
@@ -11,7 +11,7 @@
 | 依赖 | 用途 |
 | --- | --- |
 | `ISharedDataService` | 读取当前对局、设置 Ban 位数量、启动计时器 |
-| `INavigationService` | 切换后台页面 |
+| `IBackendNavigationService` | 切换后台页面 |
 | `IInfoBarService` | 显示非阻断提示 |
 | `WeakReferenceMessenger` | 发送高亮消息 |
 
@@ -58,9 +58,9 @@
 
 1. 在更新 `_currentStep` 前读取当前步骤，作为步骤变化事件的上一步信息。
 2. 更新 `_currentStep`。
-3. 如果步骤不是 `PickCamp`，按 `_actionToPage` 导航到对应后台页面。
+3. 如果步骤不是 `PickCamp` 且当前后台模式启用导航，按 `_actionToPage` 等待 `NavigateAsync` 完成：目标 Page Loaded、最终 Frame 转场及接收条件就绪后才继续。导航拒绝或失败时恢复原步骤并返回错误，不启动计时器或发布高亮；Classic 模式保留原流程，不调用应用页面导航。
 4. 调用 `_sharedDataService.TimerStart(thisStep.Time)`。
-5. 等待 250ms，让待选框动画/页面状态就位。
+5. 保留既有 250ms 待选框动画等待；这不是等待导航宿主注册的延迟。导航等待、动画等待及事件回调后都核对步骤代次和引导启动状态，停止或后发步骤不会继续发送过期高亮。
 6. 构造包含当前步骤和上一步骤 payload 的 `GameGuidanceStepChangedEventArgs`。
 7. 触发权威步骤事件 `GuidanceStepChanged`，前台行为运行时通过 `Guidance.StepChanged` 消费它。
 8. 触发后台高亮事件 `GuidanceHighlightChanged`。
