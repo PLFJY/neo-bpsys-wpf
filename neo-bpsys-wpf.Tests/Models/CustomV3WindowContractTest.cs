@@ -33,6 +33,8 @@ public sealed class CustomV3WindowContractTest
     [InlineData("v3.0.7+git-hash", "v3.0.7", 0)]
     [InlineData("V3.0.8-preview.1", "v3.0.7", 1)]
     [InlineData("v3.0.6-beta", "3.0.7+git-hash", -1)]
+    [InlineData("beta-v3.46.1.1000.abcdef0", "v3.46.1.1000", 0)]
+    [InlineData("preview-v3.46.1.1001.local", "beta-v3.46.1.1000.1234567", 1)]
     public void CreatedVersionComparisonUsesNumericVersionOnly(
         string left,
         string right,

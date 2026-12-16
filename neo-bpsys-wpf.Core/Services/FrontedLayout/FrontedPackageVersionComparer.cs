@@ -6,7 +6,7 @@ namespace neo_bpsys_wpf.Core.Services.FrontedLayout;
 public static class FrontedPackageVersionComparer
 {
     /// <summary>
-    /// 尝试解析版本，忽略开头的 <c>v</c> 以及预发布和构建元数据后缀。
+    /// 尝试解析版本，忽略已知通道前缀、开头的 <c>v</c> 以及预发布和构建元数据后缀。
     /// </summary>
     /// <param name="value">完整版本文本。</param>
     /// <param name="version">解析出的数字版本。</param>
@@ -20,6 +20,24 @@ public static class FrontedPackageVersionComparer
         }
 
         var normalized = value.Trim();
+        var channelPrefix = normalized.StartsWith("beta-v", StringComparison.OrdinalIgnoreCase) ? "beta-"
+            : normalized.StartsWith("preview-v", StringComparison.OrdinalIgnoreCase) ? "preview-" : null;
+        if (channelPrefix is not null)
+        {
+            normalized = normalized[channelPrefix.Length..];
+            var lastDot = normalized.LastIndexOf('.');
+            if (lastDot < 0 || normalized[..lastDot].Count(c => c == '.') != 3)
+            {
+                return false;
+            }
+
+            var buildMeta = normalized[(lastDot + 1)..];
+            if (buildMeta != "local" && (buildMeta.Length < 7 || !buildMeta.All(Uri.IsHexDigit)))
+            {
+                return false;
+            }
+            normalized = normalized[..lastDot];
+        }
         if (normalized.StartsWith('v') || normalized.StartsWith('V'))
         {
             normalized = normalized[1..];

@@ -137,6 +137,14 @@ $WebRendererProjPath = Join-Path $RepoRoot "Built-inPlugins\neo-bpsys-wpf.WebRen
 $RuntimeIdentifier = "win-x64"
 $SelfContained = "false"
 
+if ($Configuration -in @('Beta', 'Preview')) {
+    $gitHashRaw = & git rev-parse --short=7 HEAD
+    if ($LASTEXITCODE -ne 0 -or -not $gitHashRaw) {
+        throw 'Failed to get git hash. Ensure git is installed and this is a git repository.'
+    }
+    $BuildMeta = $gitHashRaw.Trim()
+}
+
 # Clean build output before packaging.
 $repoFullPath = [System.IO.Path]::GetFullPath($RepoRoot)
 $buildRootFullPath = [System.IO.Path]::GetFullPath($BuildRoot)
@@ -168,7 +176,7 @@ Invoke-External -FilePath "dotnet" -Arguments @(
     "/p:SelfContained=$SelfContained"
 ) -ErrorMessage "Web Renderer plugin restore failed"
 
-Invoke-External -FilePath "dotnet" -Arguments @(
+$publishArguments = @(
     "publish", $ProjPath,
     "-c", $Configuration,
     "-o", $BuildPath,
@@ -178,7 +186,11 @@ Invoke-External -FilePath "dotnet" -Arguments @(
     "/p:RequireWebRenderer=true",
     "/p:WebRendererSkipWebBuild=false",
     "/p:Scene3DSkipWebBuild=false"
-) -ErrorMessage "dotnet publish failed"
+)
+if ($Configuration -in @('Beta', 'Preview')) {
+    $publishArguments += "/p:BuildMeta=$BuildMeta"
+}
+Invoke-External -FilePath "dotnet" -Arguments $publishArguments -ErrorMessage "dotnet publish failed"
 
 # Validate build artifact exists (required by Inno Setup script)
 $MainExe = Join-Path $BuildPath "neo-bpsys-wpf.exe"

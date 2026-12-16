@@ -108,6 +108,15 @@ jobs:
         $file = "${{ env.INSTALLER_OUTPUT }}"
         $version = (Get-Item $file).VersionInfo.ProductVersion.Trim()
         echo "VERSION=$version" >> $env:GITHUB_ENV
+        $channel = "${{ inputs.release_channel }}"
+        $title = if ($channel -eq 'release') { "Release-$version" } else {
+          $prefix = "${{ steps.build_options.outputs.release_name_prefix }}"
+          if (-not $version.StartsWith("$channel-", [StringComparison]::OrdinalIgnoreCase)) {
+            throw "ProductVersion '$version' does not match channel '$channel'."
+          }
+          "$prefix-$($version.Substring($channel.Length + 1))"
+        }
+        echo "RELEASE_TITLE=$title" >> $env:GITHUB_ENV
 
     - name: Upload artifacts
       uses: actions/upload-artifact@v4
@@ -170,6 +179,6 @@ jobs:
           ${{ env.FULL_INSTALLER_SHA256_OUTPUT }}
           ${{ env.SMARTBP_MODULE_OUTPUT }}
           ${{ env.SMARTBP_MODULE_MANIFEST_OUTPUT }}
-        name: ${{ steps.build_options.outputs.release_name_prefix }}-${{ env.VERSION }}
+        name: ${{ env.RELEASE_TITLE }}
         body_path: release_body.md
         prerelease: ${{ steps.build_options.outputs.is_prerelease }}

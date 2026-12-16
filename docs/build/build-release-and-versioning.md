@@ -133,8 +133,8 @@ build/neo-bpsys-wpf_Installer_full.exe
 | 配置 | 行为 |
 | --- | --- |
 | Release | 默认正式构建 |
-| Beta | 定义 `BETA`，版本后缀 `-beta`，`IsFindPreRelease` 默认 true |
-| Preview | 定义 `PREVIEW`，版本后缀 `-preview`，优化关闭、调试符号开启 |
+| Beta | 定义 `BETA`，产品版本使用 `beta-` 前缀和 Git 短提交号，`IsFindPreRelease` 默认 true |
+| Preview | 定义 `PREVIEW`，产品版本使用 `preview-` 前缀和 Git 短提交号，优化关闭、调试符号开启 |
 | Debug | 开发调试 |
 
 `App.xaml.cs` 的启动更新检查条件为 `#if !DEBUG && !PREVIEW`，与项目定义的 `PREVIEW` 一致。Debug 和 Preview 不编译该检查分支。
@@ -158,6 +158,6 @@ build/neo-bpsys-wpf_Installer_full.exe
 | 新赛季 | Season 和 Essence 更新，Feature=1，Patch=0 |
 | 架构代际升级或标志性重大更新 | 由维护者决定是否递增 Major |
 
-每次对外发布的新构建都必须更新版本号；Feature 与 Major 根据更新内容由维护者决定，不按提交数或 Commit 类型自动递增。Git Hash 不属于应用版本号。Release、Beta、Preview 分别使用无后缀、`-beta`、`-preview` 通道标记；发布 tag 取主程序 `ProductVersion`。主程序更新器按 tag 字符串是否相等判断更新，允许通过发布旧 tag 回滚。
+Release 产品版本为 `v3.46.1.1000`；Beta 和 Preview 分别为 `beta-v3.46.1.1000.{Git短提交号}` 和 `preview-v3.46.1.1000.{Git短提交号}`。官方构建脚本通过 `git rev-parse --short=7 HEAD` 注入提交号，普通直接构建未指定 `BuildMeta` 时使用 `local`。数字 FileVersion 不包含通道或提交号。Release 标题分别为 `Release-v...`、`Beta-v...` 和 `Preview-v...`，发布 tag 取主程序 `ProductVersion`。主程序更新器按 tag 字符串是否相等判断更新，允许通过发布旧 tag 回滚。正式版本每次对外发布的新构建都必须更新数字版本；Feature 与 Major 根据更新内容由维护者决定，不按提交数或 Commit 类型自动递增。
 
 v3 起不再发布 PluginSdk NuGet 包，也不再通过 GitHub Actions 推送 PluginSdk nupkg。插件开发应 clone 本仓库并用 `ProjectReference` 引用 `neo-bpsys-wpf.PluginSdk`，必要时固定到具体 git 提交。

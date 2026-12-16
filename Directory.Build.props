@@ -18,10 +18,13 @@
     <FileVersion>$(VersionPrefix)</FileVersion>
     <SmartBpModuleVersion Condition="'$(SmartBpModuleVersion)' == ''">0.0.0</SmartBpModuleVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <BuildMeta Condition="'$(BuildMeta)' == ''">local</BuildMeta>
 
     <VersionSuffix Condition="'$(VersionSuffix)' == '' and '$(Configuration)' == 'Beta'">-beta</VersionSuffix>
     <VersionSuffix Condition="'$(VersionSuffix)' == '' and '$(Configuration)' == 'Preview'">-preview</VersionSuffix>
     <Version Condition="'$(Version)' == ''">$(VersionPrefix)$(VersionSuffix)</Version>
     <InformationalVersion>v$(Version)</InformationalVersion>
+    <InformationalVersion Condition="'$(Configuration)' == 'Beta'">beta-v$(VersionPrefix).$(BuildMeta)</InformationalVersion>
+    <InformationalVersion Condition="'$(Configuration)' == 'Preview'">preview-v$(VersionPrefix).$(BuildMeta)</InformationalVersion>
   </PropertyGroup>
 </Project>
