@@ -30,6 +30,7 @@ public partial class ModernNavigationView
     private readonly ModernTopNavigationLayout _topLayout = new();
     private readonly Dictionary<ModernNavigationEntry, double> _topMeasuredWidths = [];
     private bool _topWidthsInvalid = true;
+    private readonly HashSet<ModernNavigationEntry> _topDirtyWidths = [];
     private double _topPrimaryChromeWidth;
     private void ScheduleTopNavigationLayout()
     {
@@ -79,11 +80,23 @@ public partial class ModernNavigationView
             return;
         }
 
+        foreach (var entry in _topDirtyWidths)
+        {
+            if (!MenuEntries.Contains(entry)) continue;
+            if (PART_TopItemsSelector.ItemContainerGenerator.ContainerFromItem(entry) is not FrameworkElement container)
+            {
+                _topWidthsInvalid = true;
+                break;
+            }
+            container.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            _topMeasuredWidths[entry] = container.DesiredSize.Width;
+        }
+        _topDirtyWidths.Clear();
         if (_topWidthsInvalid || MenuEntries.Any(entry => !_topMeasuredWidths.ContainsKey(entry)))
         {
             // Like the upstream width-cache invalidation, realize the full primary list first.
             // Measuring its actual containers also preserves arbitrary WPF content and inherited resources.
-            if (_topOverflowPopup is not null) _topOverflowPopup.IsOpen = false;
+            StopSelectionIndicatorMotion();
             SetTopNavigationEntries(MenuEntries, []);
             PART_TopItemsSelector.UpdateLayout();
             _topMeasuredWidths.Clear();

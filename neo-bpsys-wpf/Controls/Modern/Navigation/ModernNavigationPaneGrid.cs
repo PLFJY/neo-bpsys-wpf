@@ -1,6 +1,7 @@
-﻿#nullable enable
+#nullable enable
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace neo_bpsys_wpf.Controls.Modern.Navigation;
 
@@ -72,9 +73,19 @@ public sealed class ModernNavigationPaneGrid : Grid
         var extent = scroll?.ExtentHeight ?? 0;
         if (scroll is { ViewportHeight: > 0 } && extent <= scroll.ViewportHeight)
             return list.DesiredSize.Height;
-        if (scroll is { ViewportHeight: > 0, ActualHeight: > 0 })
+        if (scroll is { CanContentScroll: true, ViewportHeight: > 0, ActualHeight: > 0 }
+            && (FindItemsPanel(list) is not VirtualizingStackPanel panel
+                || VirtualizingPanel.GetScrollUnit(panel) == ScrollUnit.Item && VirtualizingPanel.GetScrollUnit(list) == ScrollUnit.Item))
             extent *= scroll.ActualHeight / scroll.ViewportHeight;
         return Math.Max(list.DesiredSize.Height, extent + list.Margin.Top + list.Margin.Bottom);
+    }
+
+    private static Panel? FindItemsPanel(DependencyObject root)
+    {
+        if (root is Panel { IsItemsHost: true } panel) return panel;
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+            if (FindItemsPanel(VisualTreeHelper.GetChild(root, index)) is { } found) return found;
+        return null;
     }
 
     private void SetSeparatorVisible(bool visible)

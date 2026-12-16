@@ -1,6 +1,7 @@
 ﻿<ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:motion="clr-namespace:neo_bpsys_wpf.Controls.Modern.Motion"
     xmlns:navigation="clr-namespace:neo_bpsys_wpf.Controls.Modern.Navigation"
     xmlns:primitives="clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework"
     xmlns:scrolling="clr-namespace:neo_bpsys_wpf.Controls.Modern.Scrolling"
@@ -114,31 +115,17 @@
             </Setter>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsScrollIndicatorVisible, RelativeSource={RelativeSource AncestorType={x:Type scrolling:ModernScrollViewer}}, Mode=OneWay}" Value="True">
-                    <Setter Property="Opacity" Value="1" />
+                    <Setter Property="motion:OpacityTransition.Target" Value="1" />
                     <Setter Property="IsHitTestVisible" Value="True" />
-                    <DataTrigger.EnterActions>
-                        <BeginStoryboard>
-                            <Storyboard>
-                                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.083" FillBehavior="Stop" />
-                            </Storyboard>
-                        </BeginStoryboard>
-                    </DataTrigger.EnterActions>
-                    <DataTrigger.ExitActions>
-                        <BeginStoryboard>
-                            <Storyboard>
-                                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0" Duration="0:0:0.083" FillBehavior="Stop" />
-                            </Storyboard>
-                        </BeginStoryboard>
-                    </DataTrigger.ExitActions>
                 </DataTrigger>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Opacity" Value="1" />
+                    <Setter Property="motion:OpacityTransition.Target" Value="1" />
                 </Trigger>
                 <Trigger Property="IsMouseCaptureWithin" Value="True">
-                    <Setter Property="Opacity" Value="1" />
+                    <Setter Property="motion:OpacityTransition.Target" Value="1" />
                 </Trigger>
                 <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                    <Setter Property="Opacity" Value="1" />
+                    <Setter Property="motion:OpacityTransition.Target" Value="1" />
                 </Trigger>
                 <Trigger Property="Orientation" Value="Horizontal">
                     <Setter Property="Width" Value="Auto" />
@@ -150,7 +137,7 @@
                     <Setter Property="IsHitTestVisible" Value="False" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsScrollIndicatorAutoHideEnabled, RelativeSource={RelativeSource AncestorType={x:Type scrolling:ModernScrollViewer}}, Mode=OneWay}" Value="False">
-                    <Setter Property="Opacity" Value="1" />
+                    <Setter Property="motion:OpacityTransition.Target" Value="1" />
                     <Setter Property="IsHitTestVisible" Value="True" />
                 </DataTrigger>
             </Style.Triggers>

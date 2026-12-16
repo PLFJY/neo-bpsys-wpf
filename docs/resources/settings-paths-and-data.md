@@ -1,4 +1,4 @@
-﻿# 设置、路径与用户数据
+# 设置、路径与用户数据
 
 共享比赛状态见 [shared-data-and-state.md](../architecture/shared-data-and-state.md)。资源、字体、本地化和默认布局文件见 [resources-localization-and-assets.md](resources-localization-and-assets.md)。
 
@@ -106,3 +106,13 @@ Debug 构建下修改 SmartBP 模块目录不复制模块文件，也不写迁�
 当前独立保存站位校准、镜头及显式初始摄像机和事件导演方案、引导运镜、灯光、天空、天气、角色入场及动画片段选择，以及工作台网格和吸附偏好。托管 GLB、天空素材、控制台布局及窗口状态继续使用各自原目录；配置引用这些资源，不复制资源文件。配置复制产生的 `.backup-...` 保留原目标目录，重载失败产生的 `.rejected-...` 保留未采用的配置。操作与运行时边界见 [3D 模块](../handover-3d-scene-and-startup.md)。
 
 `camera_shots.json.DirectorPlan.Version=1` 是事件导演模式契约，缺省保持旧触发语义；启用/迁移由实际使用新方案的操作完成。绑定、镜头与初始机位在同一摄像机文件中保存，格式及调度边界见 [3D 模块](../handover-3d-scene-and-startup.md)。
+
+## 应用 Motion 配置
+
+`Settings.PageTransitionAnimationMode` 持久化三档枚举（JSON 数值：Standard=0、Fast=1、Disabled=2）。设置页以本地化 ComboBox 显示「标准 / 快速 / 关闭」，即时保存、生效，无需重启。标准保留 Windows 原版页面时间线，快速页面使用独立的 400 ms 单阶段入场（纵向 30 DIP、横向 50 DIP，WinUI Decelerate 曲线）；导航选择指示器近距离独立保留约 333 ms，远距离使用 400 ms 的目标附近淡入归位；关闭立即切换页面，并禁用应用自有装饰动画。SplitView、Banner、滚动条等在启用时保留各自时长；输入平滑滚动独立。
+
+加载时以 JSON 实际字段存在性迁移：新枚举优先；只有旧 `IsPageTransitionAnimationEnabled` 时，true → Fast，false → Disabled；两者都不存在时首次读取 Windows 动画偏好，开启 → Fast，关闭 → Disabled。首次结果及迁移结果写回现有配置，只保存新字段。此后系统设置变化不覆盖应用设置，也不在启动、主题切换或宿主重新注册时重新初始化。重置配置视为重新初始化。
+
+`SettingsHostService` 在加载、替换设置及模式属性通知时，将模式同步至应用 Motion 策略（经 UI Dispatcher）。RootNavigation、RootFrame、局部及嵌套导航、插件后台页面和 Workspace 使用相同策略，在启动动画时读取当前值，无需逐宿主注册或手工读 Settings。独立控件继续允许本地 `IsAnimationEnabled=false`，Suppress 与 Classic 原有语义保持不变。运行中的动画按原时间线完成，后续使用新值。第三方内部动画不强行接管。
+
+Frame Profile、时长覆盖和优先级见 [ModernFrame](../backend/modern-frame.md)。

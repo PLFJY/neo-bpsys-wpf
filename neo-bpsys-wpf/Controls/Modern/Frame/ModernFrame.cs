@@ -58,9 +58,9 @@ public class ModernFrame : Control
     public static readonly DependencyProperty TransitionDurationProperty =
         DependencyProperty.Register(
             nameof(TransitionDuration),
-            typeof(TimeSpan),
+            typeof(TimeSpan?),
             typeof(ModernFrame),
-            new PropertyMetadata(TimeSpan.FromMilliseconds(450)));
+            new PropertyMetadata(null));
 
     /// <summary>
     /// <see cref="IsAnimationEnabled"/> 依赖属性的标识符。
@@ -197,11 +197,11 @@ public class ModernFrame : Control
     }
 
     /// <summary>
-    /// 获取或设置导航过渡动画的持续时间。
+    /// 获取或设置实际总时长覆盖；null 使用当前应用档位的默认 Profile，显式值不再缩放。
     /// </summary>
-    public TimeSpan TransitionDuration
+    public TimeSpan? TransitionDuration
     {
-        get => (TimeSpan)GetValue(TransitionDurationProperty);
+        get => (TimeSpan?)GetValue(TransitionDurationProperty);
         set => SetValue(TransitionDurationProperty, value);
     }
 
@@ -731,6 +731,9 @@ public class ModernFrame : Control
             previousPage.OnNavigatedFrom(committedNavigation);
         if (requestVersion != _requestVersion) return false;
         Navigated?.Invoke(this, new ModernFrameNavigationEventArgs(newContent, parameter, navigationMode, effectiveTransitionInfo));
+        if (requestVersion == _requestVersion && ReferenceEquals(_pendingNavigation, committedNavigation)
+            && _activeEnterStoryboard is null && _activeExitStoryboard is null)
+            WhenContentReady(_navigationVersion, () => CompleteTransition(newContent), deferTransition: false);
         return true;
     }
 
@@ -910,7 +913,6 @@ public class ModernFrame : Control
 
             ClearAnimatedState(newContent);
             RestoreActiveHostState();
-            WhenContentReady(_navigationVersion, () => CompleteTransition(newContent));
             return;
         }
 
@@ -928,8 +930,13 @@ public class ModernFrame : Control
 
         var activeHost = GetActiveTransitionElement();
 
-        _activeExitStoryboard = transitionInfo?.CreateExitStoryboard(_oldContentPresenter, movingBackwards, TransitionDuration);
-        _activeEnterStoryboard = transitionInfo?.CreateEnterStoryboard(activeHost, movingBackwards, TransitionDuration);
+        var fast = Motion.ApplicationMotion.Mode == Core.Enums.PageTransitionAnimationMode.Fast
+            && transitionInfo is EntranceNavigationTransitionInfo or FadeNavigationTransitionInfo or SlideNavigationTransitionInfo;
+        var duration = TransitionDuration ?? (fast ? TimeSpan.FromMilliseconds(500) : transitionInfo!.NativeDuration);
+        _activeExitStoryboard = fast ? null : transitionInfo?.CreateExitStoryboard(_oldContentPresenter, movingBackwards, duration);
+        _activeEnterStoryboard = fast
+            ? transitionInfo?.CreateFastEnterStoryboard(activeHost, movingBackwards, duration)
+            : transitionInfo?.CreateEnterStoryboard(activeHost, movingBackwards, duration);
 
         var version = _navigationVersion;
         WhenContentReady(version, () =>
@@ -966,6 +973,13 @@ public class ModernFrame : Control
             }
             try
             {
+                // Fast performs one handoff once the real target is loaded. No exit clock or blank phase.
+                if (fast)
+                {
+                    ClearOldTransitionPresenter();
+                    // Commit the first visible state before the animation clock's first sample.
+                    activeHost.Opacity = transitionInfo is SlideNavigationTransitionInfo ? 1 : 0;
+                }
                 Panel.SetZIndex(activeHost, 2);
                 RestoreActiveHostVisibilityForEnter(activeHost);
                 _activeExitStoryboard?.Begin(_oldContentPresenter, true);
@@ -976,14 +990,14 @@ public class ModernFrame : Control
                 Trace.WriteLine($"Navigation transition failed: {ex}");
                 CompleteTransition(newContent);
             }
-        });
+        }, deferTransition: !fast);
     }
 
     private bool ShouldAnimate(ModernNavigationTransitionInfo? transitionInfo)
     {
         return IsAnimationEnabled
-            && SystemParameters.ClientAreaAnimation
-            && TransitionDuration > TimeSpan.Zero
+            && neo_bpsys_wpf.Controls.Modern.Motion.ApplicationMotion.IsEnabled
+            && (TransitionDuration is null || TransitionDuration > TimeSpan.Zero)
             && transitionInfo is not null
             && transitionInfo is not SuppressNavigationTransitionInfo;
     }
@@ -996,10 +1010,15 @@ public class ModernFrame : Control
         return false;
     }
 
-    private void WhenContentReady(int version, Action action)
+    private void WhenContentReady(int version, Action action, bool deferTransition = true)
     {
         void Queue()
         {
+            if (!deferTransition)
+            {
+                if (version == _navigationVersion) action();
+                return;
+            }
             _pendingTransitionOperation = Dispatcher.BeginInvoke(() =>
             {
                 _pendingTransitionOperation = null;

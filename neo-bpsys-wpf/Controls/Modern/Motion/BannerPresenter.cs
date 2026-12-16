@@ -29,12 +29,10 @@ public sealed class BannerPresenter : Decorator
         IsHitTestVisible = false;
         Loaded += (_, _) =>
         {
-            SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
             TransitionTo(IsOpen);
         };
         Unloaded += (_, _) =>
         {
-            SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged;
             StopAnimations();
             SetValue(RevealProperty, 0d);
             SetCurrentValue(OpacityProperty, 0d);
@@ -78,12 +76,6 @@ public sealed class BannerPresenter : Decorator
         return arrangeSize;
     }
 
-    private void OnSystemParametersChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName != nameof(SystemParameters.ClientAreaAnimation)) return;
-        if (Dispatcher.CheckAccess()) { if (IsLoaded) TransitionTo(IsOpen); }
-        else _ = Dispatcher.BeginInvoke(() => { if (IsLoaded) TransitionTo(IsOpen); });
-    }
 
     private void StopAnimations()
     {
@@ -104,7 +96,7 @@ public sealed class BannerPresenter : Decorator
         // 会在动画时钟移除后失效，使打开状态退回默认的零高度。
         SetValue(RevealProperty, target);
         SetCurrentValue(OpacityProperty, target);
-        if (!SystemParameters.ClientAreaAnimation || Math.Abs(from - target) < 0.001)
+        if (!neo_bpsys_wpf.Controls.Modern.Motion.ApplicationMotion.IsEnabled || Math.Abs(from - target) < 0.001)
         {
             Visibility = open ? Visibility.Visible : Visibility.Collapsed;
             if (!open) Closed?.Invoke(this, EventArgs.Empty);

@@ -1,4 +1,4 @@
-﻿# ModernFrame
+# ModernFrame
 
 `ModernFrame` 是项目本地的现代内容宿主，位于 `neo-bpsys-wpf/Controls/Modern/Frame/`，命名空间为 `neo_bpsys_wpf.Controls.Modern.Frame`。它参考了 iNKORE.UI.WPF.Modern 的 Frame / NavigationTransitionInfo 设计，但不依赖 iNKORE 包，也不导入完整控件库。
 
@@ -71,11 +71,23 @@ WPF `Page` 不能直接作为普通 `ContentPresenter` 的子元素。`ModernFra
 - `SlideNavigationTransitionInfo`
 - `SuppressNavigationTransitionInfo`
 
-`DefaultTransitionInfo` 默认使用 Entrance；单次 `Navigate` 可以传入转场覆盖。`IsAnimationEnabled`、`TransitionDuration`、`SystemParameters.ClientAreaAnimation` 会共同决定是否播放动画。快速连续导航会先停止当前转场并释放旧内容引用，再进入下一次导航。
+`DefaultTransitionInfo` 默认使用 Entrance；单次 `Navigate` 可以传入转场覆盖。应用持久化的三档 Motion 配置决定动画开关和默认速度；`IsAnimationEnabled=false` 或 `SuppressNavigationTransitionInfo` 始终禁用该宿主的转场。Windows 动画偏好只在首次配置初始化时读取。快速连续导航会先停止当前转场并释放旧内容引用，再进入下一次导航。
 
-`ModernFrame.TransitionDuration` 的类型是 `TimeSpan`，XAML 需使用 `0:0:0.333` 这样的明确时长格式；纯数字会被解析为天数。NavigationView 不提供 Frame 转场时长属性。
+`ModernFrame.TransitionDuration` 的类型是 `TimeSpan?`，默认 `null` 表示使用当前应用档位对应的 Transition Profile。显式值始终覆盖实际总时长（包括纵向 Slide 的前进和返回），不再乘应用速度；零或负值禁用转场。XAML 中清除覆盖可使用 `{x:Null}`。其非空值为 `TimeSpan`，XAML 需使用 `0:0:0.333` 这样的明确时长格式；纯数字会被解析为天数。NavigationView 不提供 Frame 转场时长属性。
 
-切换已有内容时，等待目标内容 Loaded 后，在 Loaded dispatcher 阶段同时启动退场和入场 Storyboard，由关键帧表达先退场再入场；不等待 ApplicationIdle。默认 Entrance 总时长为 450 ms（150 ms 退场、300 ms 入场），位移 140 DIP；Fade 使用相同分段，横向 Slide 使用 150/300 ms、退出 150 DIP/进入 200 DIP。纵向 Slide 按参考时间线使用 250 ms 等待、350 ms 入场、200 DIP 和指数缓动，其时间随入口时长同比缩放。软件渲染不主动取消导航动画。
+Standard 切换已有内容时，等待目标内容 Loaded 后，在 Loaded dispatcher 阶段同时启动退场和入场 Storyboard，由关键帧表达先退场再入场；不等待 ApplicationIdle。默认 Entrance 总时长为 450 ms（150 ms 退场、300 ms 入场），位移 140 DIP；Fade 使用相同分段，横向 Slide 使用 150/300 ms、退出 150 DIP/进入 200 DIP。纵向 Slide 按参考时间线使用 250 ms 等待、350 ms 入场、200 DIP 和指数缓动，原生总时长 600 ms。软件渲染不主动取消导航动画。
+
+| Profile | 标准（WinUI 原版） | 快速（独立页面 Profile） |
+| --- | --- | --- |
+| Entrance | 450 ms，150/300 ms 分段，140 DIP | 400 ms，Y 30 → 0 DIP，同时 Opacity 0 → 1 |
+| Fade | 450 ms，150/300 ms 分段 | 400 ms，Opacity 0 → 1，无位移 |
+| 横向 Slide | 450 ms，150/300 ms 分段，退场 150 / 入场 200 DIP | 400 ms，X ±50 → 0 DIP，返回反向，保持不透明 |
+| 纵向 Slide | 600 ms，250 ms 交接、350 ms 后续阶段，200 DIP | 400 ms，Y 30 → 0 DIP，保持不透明 |
+| NavigationView Selection Indicator | 600 ms，200 ms 中间关键帧 | 近距 333.33 ms，111.11 ms 中间关键帧；远距 400 ms 局部重现 |
+
+Fast 页面入场参考 [WPF-UI 4.3.0](https://github.com/lepoco/wpfui/blob/4.3.0/src/Wpf.Ui/Animations/TransitionAnimationProvider.cs) 的位移和单阶段结构，页面默认时长按使用反馈从 200 ms 加倍为 400 ms（播放速度减半），但使用 WinUI Entrance 的 Decelerate Cubic Bezier `(0.1, 0.9, 0.2, 1.0)`，通过 `SplineDoubleKeyFrame` / `KeySpline` 实现，不使用 DecelerationRatio 近似。Fast 不再按 Standard × 5/9 缩放，不创建旧页退场 Storyboard，也没有等待、空白或缩放阶段；真实目标 Loaded 后直接解除旧页承载及引用，并立即启动入场。Standard 的阶段、位移、曲线、透明度和返回语义不变。
+
+显式 `TransitionDuration` 同时覆盖 Standard 与 Fast 的实际总时长，不改变该档的位移和曲线。动画使用启动时的配置快照，切换设置后当前动画自然完成，后续使用新配置。关闭时不创建 Storyboard，不额外调度视觉交换；真实内容 Loaded 和完成生命周期仍保留。应用配置继承与迁移见[设置与数据路径](../resources/settings-paths-and-data.md)。Selection Indicator、SplitView、ScrollBar、平滑滚动、Designer 编辑器和 BPUI 前台动画不采用新页面 Profile。
 
 动画期间新旧内容不可命中，导航本身仍可打断。每次导航以代次隔离待执行调度和完成回调；取消、卸载及模板重建解绑 Loaded/Completed，释放旧 PageHost，并移除其待执行导航。完成后恢复活动宿主的可见性、命中及 identity transform。`SuppressNavigationTransitionInfo` 和关闭动画仍立即交换内容。
 

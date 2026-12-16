@@ -510,11 +510,6 @@ public class ModernFrameTest
     {
         RunSta(() =>
         {
-            if (RenderCapability.Tier == 0 || !SystemParameters.ClientAreaAnimation)
-            {
-                Assert.Skip("Requires WPF rendering acceleration and enabled client-area animations.");
-            }
-
             var frame = new ModernFrame
             {
                 Width = 120,
@@ -731,11 +726,6 @@ public class ModernFrameTest
     {
         RunSta(() =>
         {
-            if (RenderCapability.Tier == 0 || !SystemParameters.ClientAreaAnimation)
-            {
-                Assert.Skip("Requires WPF rendering acceleration and enabled client-area animations.");
-            }
-
             var frame = new ModernFrame
             {
                 Width = 120,
@@ -833,11 +823,6 @@ public class ModernFrameTest
     {
         RunSta(() =>
         {
-            if (RenderCapability.Tier == 0 || !SystemParameters.ClientAreaAnimation)
-            {
-                Assert.Skip("Requires WPF rendering acceleration and enabled client-area animations.");
-            }
-
             var first = new Border();
             var second = new TextBlock();
             var frame = new ModernFrame

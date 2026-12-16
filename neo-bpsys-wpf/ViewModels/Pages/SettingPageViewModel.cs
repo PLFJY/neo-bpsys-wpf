@@ -169,20 +169,19 @@ public partial class SettingPageViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// 获取或设置是否启用后台页面切换过渡动画。关闭后页面切换将立即完成，修改后需要重启生效。
+    /// 获取或设置立即生效的应用页面转场模式。
     /// </summary>
-    public bool IsPageTransitionAnimationEnabled
+    public PageTransitionAnimationMode PageTransitionAnimationMode
     {
-        get => _settingsHostService.Settings.IsPageTransitionAnimationEnabled;
+        get => _settingsHostService.Settings.PageTransitionAnimationMode;
         set
         {
-            if (_settingsHostService.Settings.IsPageTransitionAnimationEnabled == value)
+            if (_settingsHostService.Settings.PageTransitionAnimationMode == value)
             {
                 return;
             }
 
-            _settingsHostService.Settings.IsPageTransitionAnimationEnabled = value;
-            _globalRestartService.IsRestartRequired = true;
+            _settingsHostService.Settings.PageTransitionAnimationMode = value;
             OnPropertyChanged();
             _ = _settingsHostService.SaveConfigAsync();
         }
@@ -228,6 +227,11 @@ public partial class SettingPageViewModel : ViewModelBase
 
     private void Settings_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(Core.Models.Settings.PageTransitionAnimationMode))
+        {
+            OnPropertyChanged(nameof(PageTransitionAnimationMode));
+            return;
+        }
         if (e.PropertyName != nameof(_settingsHostService.Settings.ReleaseAssetGhProxyMirror)
             && e.PropertyName != nameof(_settingsHostService.Settings.PreferredDownloadSource)
             && e.PropertyName != nameof(_settingsHostService.Settings.CultureInfo))
@@ -252,8 +256,7 @@ public partial class SettingPageViewModel : ViewModelBase
             if (_observedSettings is not null)
             {
                 _observedSettings.PropertyChanged -= Settings_PropertyChanged;
-                if (_observedSettings.IsClassicMode != settings.IsClassicMode
-                    || _observedSettings.IsPageTransitionAnimationEnabled != settings.IsPageTransitionAnimationEnabled)
+                if (_observedSettings.IsClassicMode != settings.IsClassicMode)
                 {
                     _globalRestartService.IsRestartRequired = true;
                 }

@@ -23,13 +23,11 @@ public partial class AnnouncementOverlay : UserControl
         Loaded += (_, _) =>
         {
             ObserveViewModel();
-            SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
         };
         Unloaded += (_, _) =>
         {
             if (_viewModel is not null) _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             _viewModel = null;
-            SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged;
             StopAnimations();
         };
         ApplyState(false);
@@ -61,7 +59,7 @@ public partial class AnnouncementOverlay : UserControl
             return;
         }
         var open = _viewModel?.IsOpen == true;
-        if (!IsLoaded || !SystemParameters.ClientAreaAnimation)
+        if (!IsLoaded || !neo_bpsys_wpf.Controls.Modern.Motion.ApplicationMotion.IsEnabled)
         {
             StopAnimations();
             ApplyState(open);
@@ -118,10 +116,6 @@ public partial class AnnouncementOverlay : UserControl
         transforms.Children[1].BeginAnimation(TranslateTransform.YProperty, null);
     }
 
-    private void OnSystemParametersChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(SystemParameters.ClientAreaAnimation)) UpdateVisibility();
-    }
 
     private void MarkdownViewer_OnPreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {

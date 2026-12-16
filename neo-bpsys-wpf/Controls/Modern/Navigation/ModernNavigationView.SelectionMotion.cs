@@ -1,4 +1,4 @@
-﻿// Copyright (c) Microsoft Corporation. All rights reserved.
+// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. Adapted from NavigationView.cpp, PlayIndicatorAnimations.
 #nullable enable
 using System.Windows;
@@ -11,6 +11,7 @@ namespace neo_bpsys_wpf.Controls.Modern.Navigation;
 
 public partial class ModernNavigationView
 {
+    private double _indicatorTimeScale = 1;
     private int _indicatorAnimationVersion;
     private int _indicatorRequestVersion;
     private FrameworkElement? _activeSelectionIndicator;
@@ -42,6 +43,11 @@ public partial class ModernNavigationView
     {
         if (!IsLoaded) return;
         var version = ++_indicatorRequestVersion;
+        if (!IsAnimationEnabled || !Motion.ApplicationMotion.IsEnabled || next is null)
+        {
+            StopSelectionIndicatorMotion();
+            return;
+        }
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
             if (version == _indicatorRequestVersion && IsLoaded) AnimateIndicators(previous, next);
@@ -57,7 +63,7 @@ public partial class ModernNavigationView
         if (newIndicator is not null && ReferenceEquals(newIndicator, _animatedNextSelectionIndicator)) return;
         StopSelectionIndicatorMotion();
         _activeSelectionIndicator = newIndicator;
-        if (newIndicator is null || ReferenceEquals(oldIndicator, newIndicator) || !IsAnimationEnabled || !SystemParameters.ClientAreaAnimation) return;
+        if (newIndicator is null || ReferenceEquals(oldIndicator, newIndicator) || !IsAnimationEnabled || !neo_bpsys_wpf.Controls.Modern.Motion.ApplicationMotion.IsEnabled) return;
         if (oldIndicator is null) return; // Upstream reveals the first selection without a separate appear animation.
         var root = horizontal ? (FrameworkElement?)_topNavigationRoot : _paneContentGrid;
         if (root is null) return;
@@ -71,16 +77,26 @@ public partial class ModernNavigationView
             from = root.PointFromScreen(oldIndicator.PointToScreen(new Point()));
             to = root.PointFromScreen(newIndicator.PointToScreen(new Point()));
         }
+        _indicatorTimeScale = Motion.ApplicationMotion.SelectionIndicatorTimeScale;
         _animatedPreviousSelectionIndicator = oldIndicator;
         _animatedNextSelectionIndicator = newIndicator;
-        // Keep both template-owned indicators visible while their geometry is animated.
-        oldIndicator.BeginAnimation(OpacityProperty, Frames(600, (0, 1, null)));
-        newIndicator.BeginAnimation(OpacityProperty, Frames(600, (0, 1, null)));
         var sameDepth = horizontal ? Math.Abs(from.Y - to.Y) < .5 : Math.Abs(from.X - to.X) < .5;
         if (PresentationSource.FromVisual(oldIndicator) != PresentationSource.FromVisual(newIndicator)) sameDepth = false;
         var offset = horizontal ? to.X - from.X : to.Y - from.Y;
         var oldDimension = Math.Max(1, horizontal ? oldIndicator.ActualWidth : oldIndicator.ActualHeight);
         var newDimension = Math.Max(1, horizontal ? newIndicator.ActualWidth : newIndicator.ActualHeight);
+        var oldContainer = oldIndicator.TemplatedParent as FrameworkElement;
+        var newContainer = newIndicator.TemplatedParent as FrameworkElement;
+        var itemSpan = Math.Max(horizontal ? oldContainer?.ActualWidth ?? oldDimension : oldContainer?.ActualHeight ?? oldDimension,
+            horizontal ? newContainer?.ActualWidth ?? newDimension : newContainer?.ActualHeight ?? newDimension);
+        if (sameDepth && Math.Abs(offset) > 2 * itemSpan)
+        {
+            PlayDistantSelectionIndicatorMotion(oldIndicator, newIndicator, horizontal, offset);
+            return;
+        }
+        // Nearby selections retain WinUI's stretch / contract timeline.
+        oldIndicator.BeginAnimation(OpacityProperty, Frames(600, (0, 1, null)));
+        newIndicator.BeginAnimation(OpacityProperty, Frames(600, (0, 1, null)));
         Play(oldIndicator, 0, offset, oldDimension, newDimension, true);
         Play(newIndicator, -offset, 0, oldDimension, newDimension, false);
 
@@ -113,9 +129,9 @@ public partial class ModernNavigationView
             {
                 if (indicatorHorizontal) scale.CenterX = dimension / 2;
                 else scale.CenterY = (outgoing ? from.Y >= to.Y : from.Y < to.Y) ? 0 : dimension;
-                scaleAnimation = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(600), FillBehavior = FillBehavior.HoldEnd };
+                scaleAnimation = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(600 * _indicatorTimeScale), FillBehavior = FillBehavior.HoldEnd };
                 scaleAnimation.KeyFrames.Add(new LinearDoubleKeyFrame(outgoing ? 1 : 0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-                scaleAnimation.KeyFrames.Add(new LinearDoubleKeyFrame(outgoing ? 0 : 1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(600))));
+                scaleAnimation.KeyFrames.Add(new LinearDoubleKeyFrame(outgoing ? 0 : 1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(600 * _indicatorTimeScale))));
             }
             if (!outgoing)
             {
@@ -126,13 +142,44 @@ public partial class ModernNavigationView
         }
     }
 
-    private static DoubleAnimationUsingKeyFrames Frames(int duration, params (int Time, double Value, KeySpline? Spline)[] frames)
+    private void PlayDistantSelectionIndicatorMotion(FrameworkElement previous, FrameworkElement next, bool horizontal, double distance)
     {
-        var animation = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(duration), FillBehavior = FillBehavior.HoldEnd };
+        // Application adaptation: a remote selection must not stretch a line across the whole pane.
+        // Keep WinUI's destination easing, but reveal locally on the side facing the previous item.
+        var duration = TimeSpan.FromMilliseconds(Motion.ApplicationMotion.Mode == Core.Enums.PageTransitionAnimationMode.Fast ? 400 : 600);
+        var generation = _indicatorAnimationVersion;
+        EnsureMutableIndicatorTransform(next);
+        var translation = ((TransformGroup)next.RenderTransform).Children.OfType<TranslateTransform>().First();
+        var offset = -Math.Sign(distance) * 24d;
+        next.RenderTransformOrigin = new Point();
+        if (horizontal) translation.X = offset;
+        else translation.Y = offset;
+        var motion = Animate(offset, 0);
+        motion.Completed += (_, _) => { if (generation == _indicatorAnimationVersion) StopSelectionIndicatorMotion(); };
+        // Temporary clocks leave final opacity owned by the current template selection triggers.
+        previous.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 0, duration) { FillBehavior = FillBehavior.HoldEnd });
+        next.BeginAnimation(OpacityProperty, Animate(0, 1));
+        translation.BeginAnimation(horizontal ? TranslateTransform.XProperty : TranslateTransform.YProperty, motion);
+
+        DoubleAnimationUsingKeyFrames Animate(double from, double to) => new()
+        {
+            Duration = duration,
+            FillBehavior = FillBehavior.HoldEnd,
+            KeyFrames =
+            {
+                new DiscreteDoubleKeyFrame(from, TimeSpan.Zero),
+                new SplineDoubleKeyFrame(to, duration, new KeySpline(.1, .9, .2, 1))
+            }
+        };
+    }
+
+    private DoubleAnimationUsingKeyFrames Frames(int duration, params (int Time, double Value, KeySpline? Spline)[] frames)
+    {
+        var animation = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(duration * _indicatorTimeScale), FillBehavior = FillBehavior.HoldEnd };
         foreach (var frame in frames)
             animation.KeyFrames.Add(frame.Spline is { } spline
-                ? new SplineDoubleKeyFrame(frame.Value, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(frame.Time)), spline)
-                : new DiscreteDoubleKeyFrame(frame.Value, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(frame.Time))));
+                ? new SplineDoubleKeyFrame(frame.Value, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(frame.Time * _indicatorTimeScale)), spline)
+                : new DiscreteDoubleKeyFrame(frame.Value, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(frame.Time * _indicatorTimeScale))));
         return animation;
     }
 
@@ -175,10 +222,11 @@ public partial class ModernNavigationView
     private void StopSelectionIndicatorMotion()
     {
         _indicatorAnimationVersion++;
+        _indicatorRequestVersion++;
         foreach (var indicator in new[] { _animatedPreviousSelectionIndicator, _animatedNextSelectionIndicator }.OfType<FrameworkElement>())
         {
-            // Hide the outgoing visual before releasing its geometry clocks.
-            indicator.SetCurrentValue(OpacityProperty, ReferenceEquals(indicator, _animatedNextSelectionIndicator) ? 1d : 0d);
+            // The current selection model and template triggers own final opacity.
+            // Do not retain a SetCurrentValue override for a stale animation target.
             EnsureMutableIndicatorTransform(indicator);
             var group = (TransformGroup)indicator.RenderTransform;
             foreach (var scale in group.Children.OfType<ScaleTransform>())
@@ -197,5 +245,7 @@ public partial class ModernNavigationView
             indicator.BeginAnimation(OpacityProperty, null);
         }
         _animatedPreviousSelectionIndicator = _animatedNextSelectionIndicator = null;
+        _activeSelectionIndicator = PaneDisplayMode == ModernNavigationViewPaneDisplayMode.Top
+            ? GetTopSelectionIndicator(_selectedEntry) : GetSideSelectionIndicator(_selectedEntry);
     }
 }

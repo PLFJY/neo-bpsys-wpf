@@ -81,11 +81,6 @@
             UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
     <Grid>
-        <i:Interaction.Triggers>
-            <i:EventTrigger EventName="Loaded">
-                <i:ControlStoryboardAction ControlStoryboardOption="Play" Storyboard="{StaticResource StartupLoading}" />
-            </i:EventTrigger>
-        </i:Interaction.Triggers>
         <!--  Snackbar  -->
         <ui:SnackbarPresenter
             x:Name="SnbPre"

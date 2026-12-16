@@ -1,4 +1,4 @@
-﻿# ModernNavigationView
+# ModernNavigationView
 
 `ModernNavigationView` 是项目自有的模板化 `ContentControl`，默认模板在 [ModernNavigationView.xaml](../../neo-bpsys-wpf/Controls/Modern/Navigation/ModernNavigationView.xaml)。控件负责菜单呈现、选择、调用、层级和 Pane；`Content` 由调用方提供。它不创建或查找 Frame，不负责 DI 页面创建、应用路由或历史。
 
@@ -59,7 +59,7 @@ Left 的 Selected / SelectedPointerOver / SelectedPressed 独立组合触发器�
 | `NavigationView.cpp` adaptive / pane / back-close | `AdaptiveLayout`、默认模板和独立 SplitView；WPF 焦点循环与 Popup 适配 HWND / XamlRoot 差异 |
 | `NavigationViewItem*.{cpp,xaml}`、`Repeater/SelectionModel.*` | 适配条目、单个选择模型、实际 Item / Presenter / AutomationPeer；WPF 虚拟化列表代替 ItemsRepeater，不移植通用 Repeater API |
 | `TopNavigationViewDataProvider.*`、`ShrinkTopNavigationSize`、`SelectOverflowItem`、`FindMovableItemsRecoverToPrimaryList` | `TopNavigation` 实测容器及宽度缓存、`ModernTopNavigationLayout` 分区；WPF 布局就绪通知代替 WinUI 测量阶段 |
-| `NavigationView.cpp::PlayIndicatorAnimations` | `SelectionMotion`：600 ms 时间线、200 ms 中间关键帧、两段 spline 与缩放中心；Active Indicator 保留当前选择的视觉所有权，同目标通知不重启动画，旧新视觉在跨层级缩放期间均可见；WPF Storyboard/ScaleTransform 代替 Composition |
+| `NavigationView.cpp::PlayIndicatorAnimations` | `SelectionMotion`：标准 600 ms 时间线、200 ms 中间关键帧（快速统一乘 5/9）、两段 spline 与缩放中心；Active Indicator 保留当前选择的视觉所有权，同目标通知不重启动画，旧新视觉在跨层级缩放期间均可见；WPF Storyboard/ScaleTransform 代替 Composition |
 | `NavigationView.xaml`、`NavigationView_themeresources.xaml` | 默认 WPF ControlTemplate 的 DisplayMode/Header VSM、项状态触发器、36 DIP 项高度、侧边 3×16 / Top 16×3 DIP 指示器、31 DIP 层级缩进、16 DIP 图标和动态主题资源；主题资源由现有 WPF-UI 主题提供，非 WinUI ThemeResource 引擎 |
 | `SplitView/SplitView_themeresources.xaml` | 独立 `ModernSplitView` 的模式 VSM、固定宽度裁剪、内容位移；时间线与 spline 见 SplitView 文档 |
 | WinUI CoreTitleBar / Gamepad | WindowChrome / HWND 虚拟键适配；不创建 WinRT XamlRoot，也不接管窗口标题栏或游戏手柄设备栈 |
@@ -73,3 +73,7 @@ dotnet run --project .\neo-bpsys-wpf.ModernControlsGallery\neo-bpsys-wpf.ModernC
 ```
 
 硬件相关的真实触控板、触摸屏、Gamepad、多显示器 DPI，以及 Windows 高对比度主题仍需对应设备/系统环境验收。可见模板的绑定验证应遵守[测试策略](../build/testing-guidelines.md#绑定与模板运行时验证)，不能用仅构造控件或读取源码代替实际呈现。
+
+导航选择动画结束或取消时，移除透明度与几何时钟，将最终选中视觉交回当前 SelectionModel 对应的模板 Trigger，不给旧目标保留 Opacity 当前值覆盖。滚动条通过目标透明度附加属性从实际呈现值执行 83 ms 可反向过渡，关闭 Motion 时直接提交；平滑滚动独立。Top 主列表中的动态文字、图标及 InfoBadge 优先直接重测已有容器，无法取得主列表容器或 DPI、字体、本地化等全局缓存失效时仍完整重测；不为了重测主动关闭 Overflow Popup。Pane 高度估算只对 Item 逻辑单位换算，Pixel extent 与物理滚动直接使用 DIP。
+
+远距离选择采用应用适配：同层级两个指示器相隔超过两倍实际项目跨度时，旧条立即隐去，新条从目标朝向旧项的一侧 24 DIP 处淡入并归位；使用 WinUI 的 `(0.1,0.9,0.2,1)` 缓出曲线，Fast 为 400 ms，Standard 为 600 ms。近距离保留原伸缩时间线（Fast 约 333 ms），跨层级保留原缩放逻辑。此距离分支是本应用的观感调整，并非上游 WinUI 存在同样的距离阈值。中断、卸载、清空选择仍由现有代次及模板 Trigger 收尾。

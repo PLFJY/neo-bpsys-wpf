@@ -5,6 +5,8 @@ using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Views.Pages;
 using neo_bpsys_wpf.Views.Windows;
 using System.Windows;
+using System.Diagnostics;
+using System.Windows.Threading;
 
 namespace neo_bpsys_wpf.Services;
 
@@ -17,17 +19,19 @@ public class ApplicationHostService(IServiceProvider serviceProvider) : IHostedS
     private MainWindow? _navigationWindow;
     private ClassicBackendWindow? _classicBackendWindow;
 
+    /// <inheritdoc />
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        await HandleActivationAsync();
+        await HandleActivationAsync(cancellationToken);
     }
 
+    /// <inheritdoc />
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         await Task.CompletedTask;
     }
 
-    private async Task HandleActivationAsync()
+    private async Task HandleActivationAsync(CancellationToken cancellationToken)
     {
         await Task.CompletedTask;
 
@@ -57,64 +61,45 @@ public class ApplicationHostService(IServiceProvider serviceProvider) : IHostedS
             && !Application.Current.Windows.OfType<ClassicBackendWindow>().Any())
         {
             _navigationWindow = serviceProvider.GetRequiredService<MainWindow>();
+            // Warm singleton views and their templates before accepting navigation input.
+            // Detached Measure/Arrange does not publish Loaded or navigate the application route.
+            await PreloadBackendPagesAsync(cancellationToken);
             _navigationWindow.Show();
-
-            //提前加载调用了CharaSelector的页面，避免使用过程中卡顿
-            //await Task.Delay(250);
-            //_ = _navigationWindow.Navigate(typeof(PickPage));
-            //await Task.Delay(750);
-            //_ = _navigationWindow.Navigate(typeof(BanSurPage));
-            //await Task.Delay(550);
-            //_ = _navigationWindow.Navigate(typeof(BanHunPage));
-            //await Task.Delay(250);
-
             _ = _navigationWindow.Navigate(typeof(HomePage));
-
-            // CharacterSelector 页面在首次导航时会同步创建大量控件；启动遮罩消失后在后台空闲阶段预热，
-            // 避免用户首次切换到 Pick/Ban 页面时出现明显卡顿。预加载不切换当前页面，不触发导航动画。
-            _ = PreloadCharacterSelectorPagesAsync();
         }
         await Task.CompletedTask;
     }
 
-    private async Task PreloadCharacterSelectorPagesAsync()
+    private async Task PreloadBackendPagesAsync(CancellationToken cancellationToken)
     {
-        try
+        var dispatcher = Application.Current.Dispatcher;
+        var viewport = new Size(_navigationWindow!.Width, _navigationWindow.Height);
+        foreach (var pageType in new[]
         {
-            await Task.Delay(1500);
-            var dispatcher = Application.Current?.Dispatcher;
-            if (dispatcher is null || dispatcher.HasShutdownStarted)
+            typeof(HomePage), typeof(TeamInfoPage), typeof(MapBpPage), typeof(BanHunPage), typeof(BanSurPage),
+            typeof(PickPage), typeof(TalentPage), typeof(ScorePage), typeof(GameDataPage), typeof(SettingPage)
+        })
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (dispatcher.HasShutdownStarted) return;
+            await dispatcher.InvokeAsync(() =>
             {
-                return;
-            }
-
-            foreach (var pageType in new[] { typeof(PickPage), typeof(BanSurPage), typeof(BanHunPage) })
-            {
-                if (dispatcher.HasShutdownStarted)
+                var started = Stopwatch.GetTimestamp();
+                try
                 {
-                    return;
+                    if (serviceProvider.GetService(pageType) is not System.Windows.Controls.Page page) return;
+                    page.Measure(viewport);
+                    page.Arrange(new Rect(viewport));
+                    serviceProvider.GetService<ILogger<ApplicationHostService>>()?.LogDebug(
+                        "Backend page preloaded: {PageType}, {Elapsed:F1}ms, loaded={IsLoaded}",
+                        pageType.Name, Stopwatch.GetElapsedTime(started).TotalMilliseconds, page.IsLoaded);
                 }
-
-                await dispatcher.InvokeAsync(
-                    () =>
-                    {
-                        try
-                        {
-                            _ = serviceProvider.GetService(pageType);
-                        }
-                        catch (Exception ex)
-                        {
-                            serviceProvider
-                                .GetService<Microsoft.Extensions.Logging.ILogger<ApplicationHostService>>()
-                                ?.LogWarning(ex, "Failed to preload backend page {PageType}.", pageType.Name);
-                        }
-                    },
-                    System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-            }
-        }
-        catch (Exception)
-        {
-            // 预加载是纯优化，不得影响主窗口启动与导航。
+                catch (Exception ex)
+                {
+                    serviceProvider.GetService<ILogger<ApplicationHostService>>()?.LogWarning(ex,
+                        "Failed to preload backend page {PageType}.", pageType.Name);
+                }
+            }, DispatcherPriority.Background, cancellationToken);
         }
     }
 }

@@ -32,10 +32,26 @@ public sealed class SlideNavigationTransitionInfo : ModernNavigationTransitionIn
         set => SetValue(EffectProperty, value);
     }
 
+    internal override TimeSpan NativeDuration => TimeSpan.FromMilliseconds(Effect == SlideNavigationTransitionEffect.FromBottom ? 600 : 450);
+
+    internal override Storyboard CreateFastEnterStoryboard(FrameworkElement element, bool movingBackwards, TimeSpan duration)
+    {
+        var vertical = Effect == SlideNavigationTransitionEffect.FromBottom;
+        // Reverse navigation enters from the opposite side, preserving the requested effect.
+        var offset = vertical ? 30 : (Effect == SlideNavigationTransitionEffect.FromLeft ? -50 : 50) * (movingBackwards ? -1 : 1);
+        element.RenderTransform = vertical ? new TranslateTransform(0, offset) : new TranslateTransform(offset, 0);
+        var storyboard = new Storyboard { Duration = duration };
+        storyboard.Children.Add(EntranceNavigationTransitionInfo.Translate(vertical ? TranslateYPath : TranslateXPath,
+            offset, 0, duration, DecelerateKeySpline));
+        // Slide keeps full opacity: it does not inherit Entrance's fade-in.
+        storyboard.Children.Add(EntranceNavigationTransitionInfo.StepOpacity(1, 1, TimeSpan.Zero));
+        return storyboard;
+    }
+
     internal override Storyboard CreateEnterStoryboard(FrameworkElement element, bool movingBackwards, TimeSpan duration)
     {
         element.RenderTransform = new TranslateTransform();
-        var storyboard = new Storyboard();
+        var storyboard = new Storyboard { Duration = duration };
         if (Effect == SlideNavigationTransitionEffect.FromBottom)
         {
             var middle = ProfileTime(250, duration);
@@ -66,7 +82,7 @@ public sealed class SlideNavigationTransitionInfo : ModernNavigationTransitionIn
     internal override Storyboard CreateExitStoryboard(FrameworkElement element, bool movingBackwards, TimeSpan duration)
     {
         element.RenderTransform = new TranslateTransform();
-        var storyboard = new Storyboard();
+        var storyboard = new Storyboard { Duration = duration };
         if (Effect == SlideNavigationTransitionEffect.FromBottom)
         {
             if (movingBackwards)
@@ -93,5 +109,5 @@ public sealed class SlideNavigationTransitionInfo : ModernNavigationTransitionIn
         return storyboard;
     }
 
-    private static TimeSpan ProfileTime(int milliseconds, TimeSpan duration) => TimeSpan.FromTicks(duration.Ticks * milliseconds / 450);
+    private TimeSpan ProfileTime(int milliseconds, TimeSpan duration) => TimeSpan.FromMilliseconds(duration.TotalMilliseconds * milliseconds / NativeDuration.TotalMilliseconds);
 }

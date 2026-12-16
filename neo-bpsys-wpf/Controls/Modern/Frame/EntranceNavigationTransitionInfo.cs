@@ -10,6 +10,15 @@ public sealed class EntranceNavigationTransitionInfo : ModernNavigationTransitio
     // WinUI ThemeTransitions.cpp, EntranceNavigationTransitionInfo::CreateStoryboards:
     // https://github.com/microsoft/microsoft-ui-xaml/blob/main/dxaml/phone/lib/ThemeTransitions.cpp#L2861
     // 140 DIP, 150 ms exit followed by 300 ms entrance, with the original cubic curves.
+    internal override Storyboard CreateFastEnterStoryboard(FrameworkElement element, bool movingBackwards, TimeSpan duration)
+    {
+        element.RenderTransform = new TranslateTransform(0, 30);
+        var storyboard = new Storyboard { Duration = duration };
+        storyboard.Children.Add(Translate(TranslateYPath, 30, 0, duration, DecelerateKeySpline));
+        storyboard.Children.Add(Opacity(0, 1, duration, DecelerateKeySpline));
+        return storyboard;
+    }
+
     internal override Storyboard CreateEnterStoryboard(FrameworkElement element, bool movingBackwards, TimeSpan duration)
     {
         var exit = TimeSpan.FromTicks(duration.Ticks / 3);

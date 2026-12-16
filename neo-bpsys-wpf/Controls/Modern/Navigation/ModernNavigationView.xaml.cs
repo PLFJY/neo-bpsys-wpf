@@ -1031,6 +1031,7 @@ public partial class ModernNavigationView : ContentControl, ITutorialNavigationT
     private static void OnPaneDisplayModeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         var navigationView = (ModernNavigationView)d;
+        navigationView.StopSelectionIndicatorMotion();
         if (e.OldValue is ModernNavigationViewPaneDisplayMode.Top || e.NewValue is ModernNavigationViewPaneDisplayMode.Top)
             foreach (var entry in navigationView.AllEntries()) entry.IsExpanded = false;
         navigationView._wasPaneManuallyClosed = false;
@@ -1963,6 +1964,7 @@ public partial class ModernNavigationView : ContentControl, ITutorialNavigationT
             RefreshEntryCommands();
         if (e.PropertyName == nameof(ModernNavigationEntry.IsExpanded))
         {
+            StopSelectionIndicatorMotion();
             RefreshVisibleSideEntries();
             UpdateSideNavigationTabStop();
         }
@@ -1972,7 +1974,8 @@ public partial class ModernNavigationView : ContentControl, ITutorialNavigationT
             or nameof(ModernNavigationEntry.InfoBadge)
             or nameof(ModernNavigationEntry.DisplayContent))
         {
-            _topWidthsInvalid = true;
+            if (sender is ModernNavigationEntry changedEntry && MenuEntries.Contains(changedEntry))
+                _topDirtyWidths.Add(changedEntry);
             ScheduleTopNavigationLayout();
         }
     }

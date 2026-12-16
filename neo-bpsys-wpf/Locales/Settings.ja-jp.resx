@@ -400,10 +400,7 @@
     <value>ページ切替アニメーション</value>
   </data>
   <data name="PageTransitionAnimationDescription" xml:space="preserve">
-    <value>オフにすると、バックエンドページ間の切替でトランジションアニメーションを再生せず、即時に切替えます。変更を反映するにはアプリの再起動が必要です。</value>
-  </data>
-  <data name="PageTransitionAnimationRestart" xml:space="preserve">
-    <value>再起動して反映</value>
+    <value>標準：Windows 本来の速度。高速：頻繁な配信操作向けに遷移を短縮。オフ：即座にページを切り替え、アプリの装飾アニメーションも停止します。スムーズスクロールは独立して動作し、設定は即時反映されます。</value>
   </data>
   <data name="ClassicModeRestartRequired" xml:space="preserve">
     <value>バックエンド画面モードの変更を反映するにはアプリの再起動が必要です。今すぐ再起動しますか？</value>
@@ -508,4 +505,7 @@
     <value>スマートBP 対局状態を強制同期</value>
   </data>
   <data name="UpdatePending" xml:space="preserve"><value>更新待ち</value></data>
+  <data name="PageTransitionAnimationStandard" xml:space="preserve"><value>標準</value></data>
+  <data name="PageTransitionAnimationFast" xml:space="preserve"><value>高速</value></data>
+  <data name="PageTransitionAnimationOff" xml:space="preserve"><value>オフ</value></data>
 </root>

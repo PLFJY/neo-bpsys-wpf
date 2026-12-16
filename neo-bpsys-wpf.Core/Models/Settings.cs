@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using neo_bpsys_wpf.Core.Abstractions;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Enums;
@@ -93,10 +93,9 @@ public partial class Settings : ObservableObjectBase
     /// </summary>
     public bool AssociateBpuiFiles { get; set; } = true;
 
-    /// <summary>
-    /// 是否启用后台页面切换时的过渡动画。关闭后页面切换将立即完成。
-    /// </summary>
-    public bool IsPageTransitionAnimationEnabled { get; set; } = true;
+    /// <summary>页面转场速度及应用自有装饰动画开关；首次初始化由设置服务持久化。</summary>
+    [ObservableProperty]
+    public partial PageTransitionAnimationMode PageTransitionAnimationMode { get; set; } = PageTransitionAnimationMode.Standard;
 
     /// <summary>
     /// 对局状态文件的输出目录。为空时，保存前需要由用户选择目录。

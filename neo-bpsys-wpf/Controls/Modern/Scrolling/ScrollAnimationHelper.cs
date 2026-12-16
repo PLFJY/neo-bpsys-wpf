@@ -235,7 +235,7 @@ public static class ScrollAnimationHelper
     }
 
     private static bool AreAnimationsEnabled() =>
-        SystemParameters.ClientAreaAnimation && RenderCapability.Tier > 0;
+        RenderCapability.Tier > 0;
 
     private static IEasingFunction CreateDefaultEasingFunction()
     {

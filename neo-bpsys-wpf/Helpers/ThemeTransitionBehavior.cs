@@ -146,7 +146,7 @@ internal static class ThemeTransitionBehavior
 
     private static void Animate(FrameworkElement element)
     {
-        if (!element.IsVisible || !SystemParameters.ClientAreaAnimation)
+        if (!element.IsVisible || !neo_bpsys_wpf.Controls.Modern.Motion.ApplicationMotion.IsEnabled)
         {
             element.BeginAnimation(UIElement.OpacityProperty, null);
             return;

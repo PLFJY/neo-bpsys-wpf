@@ -15,7 +15,7 @@
 - `IsPaneVisible`、`ActualPaneLength` 提供只读布局状态。
 - 专用 AutomationPeer 将控件暴露为 Pane，并提供 `ExpandCollapse` 模式；自动化展开/折叠遵循同一关闭取消语义并发送 UIA 状态通知。可通过 WPF `AutomationProperties.Name` 指定可访问名称。
 
-控件基于 WPF `Control` 生命周期和 `ControlTemplate`，模板包含 `PART_Root`、`PART_Pane`、`PART_ContentPresenter`、`PART_LightDismiss`。根模板公开 WinUI SplitView 对应的 `DisplayModeStates`，并随 pane 模式、左右位置及开合状态调用 `VisualStateManager`；自定义模板可在这些状态中提供 WPF Storyboard 转场。默认模板通过 WPF 布局代码与动画时钟实现 Motion：运行时固定 pane 宽度、裁剪和当前变换决定动画起点，支持连续反向操作，并响应系统动画偏好；这对应上游的动态 pane Motion，而不是静态拷贝 WinUI Storyboard。替换模板时应保留这些部件，或自行接管相同的布局和轻扫行为。
+控件基于 WPF `Control` 生命周期和 `ControlTemplate`，模板包含 `PART_Root`、`PART_Pane`、`PART_ContentPresenter`、`PART_LightDismiss`。根模板公开 WinUI SplitView 对应的 `DisplayModeStates`，并随 pane 模式、左右位置及开合状态调用 `VisualStateManager`；自定义模板可在这些状态中提供 WPF Storyboard 转场。默认模板通过 WPF 布局代码与动画时钟实现 Motion：运行时固定 pane 宽度、裁剪和当前变换决定动画起点，支持连续反向操作，并遵从已持久化的应用 Motion 开关；这对应上游的动态 pane Motion，而不是静态拷贝 WinUI Storyboard。替换模板时应保留这些部件，或自行接管相同的布局和轻扫行为。
 
 ```xml
 <modern:ModernSplitView DisplayMode="Inline" IsPaneOpen="True" PanePlacement="Left">
@@ -37,7 +37,7 @@
 | 打开、关闭及可取消关闭 | 已实现关闭取消和状态事件；事件参数为项目 WPF API |
 | Overlay 轻扫关闭、Escape 与焦点 | 已实现；打开 Overlay 时将 pane 的 `KeyboardNavigation.TabNavigation` 临时设为 `Cycle`，切换布局或关闭时恢复模板原值；关闭后恢复打开前保存的可聚焦 WPF 元素 |
 | 模板化及主题画刷 | 已实现默认可替换模板、pane 背景 DP 和同步的 `DisplayModeStates` WPF VSM 扩展点；颜色使用项目动态主题资源。WPF VisualState 通过 Storyboard 表达状态动画，默认 pane Motion 由动画时钟根据运行时尺寸驱动；Pane Visibility 仅由运行时状态控制，VSM 不对它施加动画优先级的值 |
-| 动画与连续反向 | Overlay 默认使用 350/120 ms、`0.1,0.9 0.2,1.0` key spline，可通过打开/关闭时长属性调整；Inline / CompactInline 使用 200/100 ms、`0,0.35 0.15,1.0` spline，并协调固定宽度 pane 的裁剪及内容偏移（非 compact 面板同时平移 Pane 内容）；CompactOverlay 保留 compact lane，扩展 pane 并同步 light-dismiss 透明度。系统动画关闭时直接到达目标状态；同轴快速反向从当前动画值接续，布局属性在转场中变化时停止旧时钟并按新状态收敛。WPF 的 Grid 列重排和裁剪机制与 WinUI 模板不同，过渡以 RectangleGeometry 裁剪和 TranslateTransform 实现，内容在动画中不反复换行 |
+| 动画与连续反向 | Overlay 默认使用 350/120 ms、`0.1,0.9 0.2,1.0` key spline，可通过打开/关闭时长属性调整；Inline / CompactInline 使用 200/100 ms、`0,0.35 0.15,1.0` spline，并协调固定宽度 pane 的裁剪及内容偏移（非 compact 面板同时平移 Pane 内容）；CompactOverlay 保留 compact lane，扩展 pane 并同步 light-dismiss 透明度。应用 Motion 关闭时直接到达目标状态，标准与快速均保持上述原生时长；同轴快速反向从当前动画值接续，布局属性在转场中变化时停止旧时钟并按新状态收敛。WPF 的 Grid 列重排和裁剪机制与 WinUI 模板不同，过渡以 RectangleGeometry 裁剪和 TranslateTransform 实现，内容在动画中不反复换行 |
 | 命中测试与辅助功能 | 默认遮罩可命中；已提供 Pane AutomationPeer 与 `ExpandCollapse` 模式；Overlay pane 使用 WPF Tab 循环 |
 | NavigationView 复用 | 已接入 NavigationView 模板；NavigationView 将响应式显示模式与事件映射到 SplitView，SplitView 管理 pane/content 布局、遮罩、转场及完成事件 |
 

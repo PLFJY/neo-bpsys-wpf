@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Windows;
@@ -260,7 +260,7 @@ public class ModernSplitView : ContentControl
             splitView.PaneOpening?.Invoke(splitView, EventArgs.Empty);
         }
         splitView._pendingPaneTransitionEventOpen = newIsPaneOpen;
-        var animate = splitView.IsLoaded && splitView.IsAnimationEnabled && SystemParameters.ClientAreaAnimation;
+        var animate = splitView.IsLoaded && splitView.IsAnimationEnabled && neo_bpsys_wpf.Controls.Modern.Motion.ApplicationMotion.IsEnabled;
         splitView.UpdateTemplateState(keepPaneVisibleDuringClose:
             animate && oldIsPaneOpen && !newIsPaneOpen
             && splitView.DisplayMode is ModernSplitViewDisplayMode.Inline or ModernSplitViewDisplayMode.Overlay);
@@ -463,7 +463,7 @@ public class ModernSplitView : ContentControl
 
     private void AnimatePaneStateChange(bool opening, double clipBefore, double contentBefore, double paneBefore)
     {
-        if (!IsLoaded || !IsAnimationEnabled || !SystemParameters.ClientAreaAnimation || _panePart is null || _paneClipTransform is null)
+        if (!IsLoaded || !IsAnimationEnabled || !neo_bpsys_wpf.Controls.Modern.Motion.ApplicationMotion.IsEnabled || _panePart is null || _paneClipTransform is null)
         {
             StopPaneAnimations();
             UpdateTemplateState();

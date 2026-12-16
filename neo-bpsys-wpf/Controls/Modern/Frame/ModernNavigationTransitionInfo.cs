@@ -22,6 +22,11 @@ public abstract class ModernNavigationTransitionInfo : DependencyObject
         DecelerateKeySpline.Freeze();
     }
 
+    internal virtual Storyboard? CreateFastEnterStoryboard(FrameworkElement element, bool movingBackwards, TimeSpan duration) =>
+        CreateEnterStoryboard(element, movingBackwards, duration);
+
+    internal virtual TimeSpan NativeDuration => TimeSpan.FromMilliseconds(450);
+
     internal virtual Storyboard? CreateEnterStoryboard(FrameworkElement element, bool movingBackwards, TimeSpan duration)
     {
         return null;

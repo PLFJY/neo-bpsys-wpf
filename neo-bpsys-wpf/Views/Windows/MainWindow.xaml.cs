@@ -61,22 +61,18 @@ public partial class MainWindow : FluentWindow
             navigationService.PageChanged -= OnNavigationPageChanged;
             navigationService.PageChanged += OnNavigationPageChanged;
             ThemeTransitionBus.Started += OnThemeTransition;
-            SystemParameters.StaticPropertyChanged += OnAnimationPreferenceChanged;
             SetThemeMask(animate: false);
         };
         Unloaded += (_, _) =>
         {
             navigationService.PageChanged -= OnNavigationPageChanged;
             ThemeTransitionBus.Started -= OnThemeTransition;
-            SystemParameters.StaticPropertyChanged -= OnAnimationPreferenceChanged;
             _themeStoryboard?.Remove(this);
             _themeStoryboard = null;
         };
         navigationService.AttachNavigationHost(RootNavigation, RootFrame);
         navigationService.PageChanged += OnNavigationPageChanged;
 
-        RootNavigation.IsAnimationEnabled = _settingsHostService.Settings.IsPageTransitionAnimationEnabled;
-        RootFrame.IsAnimationEnabled = _settingsHostService.Settings.IsPageTransitionAnimationEnabled;
 
         infoBarService.SetInfoBarControl(InfoBar);
         snackbarService.SetSnackbarPresenter(SnbPre);
@@ -105,29 +101,28 @@ public partial class MainWindow : FluentWindow
             };
         if (Resources["StartupLoading"] is Storyboard startupLoading)
         {
-            startupLoading.Completed += async (_, _) =>
+            async Task NotifyReadyAsync()
             {
                 await TryShowFirstRunWelcomeAsync();
                 if (DataContext is MainWindowViewModel viewModel)
                     viewModel.AnnouncementCenter.NotifyShellReady();
+            }
+            startupLoading.Completed += async (_, _) => await NotifyReadyAsync();
+            Loaded += async (_, _) =>
+            {
+                if (neo_bpsys_wpf.Controls.Modern.Motion.ApplicationMotion.IsEnabled) startupLoading.Begin(this);
+                else
+                {
+                    loading.Visibility = Visibility.Collapsed;
+                    loadingProgress.Value = 100;
+                    await NotifyReadyAsync();
+                }
             };
         }
     }
 
-    private void OnThemeTransition(object? sender, EventArgs e) => SetThemeMask(SystemParameters.ClientAreaAnimation);
+    private void OnThemeTransition(object? sender, EventArgs e) => SetThemeMask(neo_bpsys_wpf.Controls.Modern.Motion.ApplicationMotion.IsEnabled);
 
-    private void OnAnimationPreferenceChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName != nameof(SystemParameters.ClientAreaAnimation)) return;
-        void Finish()
-        {
-            if (!IsLoaded) return;
-            SetThemeMask(animate: false);
-            if (!SystemParameters.ClientAreaAnimation) ApplicationContentRoot.BeginAnimation(OpacityProperty, null);
-        }
-        if (Dispatcher.CheckAccess()) Finish();
-        else _ = Dispatcher.BeginInvoke(Finish);
-    }
 
     private void SetThemeMask(bool animate)
     {

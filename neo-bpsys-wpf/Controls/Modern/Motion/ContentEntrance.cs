@@ -54,7 +54,7 @@ public static class ContentEntrance
     private static void Animate(FrameworkElement element)
     {
         Stop(element);
-        if (!element.IsLoaded || !element.IsVisible || !SystemParameters.ClientAreaAnimation) return;
+        if (!element.IsLoaded || !element.IsVisible || !neo_bpsys_wpf.Controls.Modern.Motion.ApplicationMotion.IsEnabled) return;
         var animation = new DoubleAnimation(0, element.Opacity, TimeSpan.FromMilliseconds(83))
         { FillBehavior = FillBehavior.Stop };
         element.SetValue(AnimationProperty, animation);

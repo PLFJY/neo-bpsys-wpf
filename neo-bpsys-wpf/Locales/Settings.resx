@@ -400,10 +400,7 @@
     <value>页面切换动画</value>
   </data>
   <data name="PageTransitionAnimationDescription" xml:space="preserve">
-    <value>关闭后，后台页面之间的切换将不再播放过渡动画，改为立即切换。修改后需要重启应用生效。</value>
-  </data>
-  <data name="PageTransitionAnimationRestart" xml:space="preserve">
-    <value>重启生效</value>
+    <value>标准：原版 Windows 动画速度；快速：缩短转场时间，适合高频导播操作；关闭：立即切换页面，同时关闭应用装饰动画。平滑滚动不受影响，设置即时生效。</value>
   </data>
   <data name="ClassicModeRestartRequired" xml:space="preserve">
     <value>切换后台界面模式后需要重启应用生效。是否立即重启？</value>
@@ -508,4 +505,7 @@
     <value>智慧 BP 强制同步对局状态</value>
   </data>
   <data name="UpdatePending" xml:space="preserve"><value>待更新</value></data>
+  <data name="PageTransitionAnimationStandard" xml:space="preserve"><value>标准</value></data>
+  <data name="PageTransitionAnimationFast" xml:space="preserve"><value>快速</value></data>
+  <data name="PageTransitionAnimationOff" xml:space="preserve"><value>关闭</value></data>
 </root>
