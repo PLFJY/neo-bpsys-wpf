@@ -9,7 +9,7 @@ using System.Windows.Threading;
 namespace neo_bpsys_wpf.Controls.Modern.Scrolling;
 
 /// <summary>
-/// 提供 <see cref="ScrollViewer"/> 垂直滚动动画的辅助方法。
+/// 提供 <see cref="ScrollViewer"/> 垂直和水平滚动动画的辅助方法。
 /// </summary>
 public static class ScrollAnimationHelper
 {
@@ -18,7 +18,8 @@ public static class ScrollAnimationHelper
     /// </summary>
     public static readonly TimeSpan DefaultDuration = TimeSpan.FromMilliseconds(220);
 
-    private static readonly ConditionalWeakTable<ScrollViewer, VerticalScrollAnimation> VerticalAnimations = new();
+    private static readonly ConditionalWeakTable<ScrollViewer, ScrollAxisAnimation> VerticalAnimations = new();
+    private static readonly ConditionalWeakTable<ScrollViewer, ScrollAxisAnimation> HorizontalAnimations = new();
     private static readonly IEasingFunction DefaultEasing = CreateDefaultEasingFunction();
 
     /// <summary>
@@ -39,6 +40,18 @@ public static class ScrollAnimationHelper
         return Math.Clamp(targetOffset, 0, Math.Max(0, scrollViewer.ScrollableHeight));
     }
 
+    /// <summary>将水平偏移量限制在滚动查看器的有效范围内。</summary>
+    /// <param name="scrollViewer">要限制偏移量的滚动查看器。</param>
+    /// <param name="targetOffset">目标水平偏移量。</param>
+    /// <returns>限制后的有效偏移量。</returns>
+    public static double ClampHorizontalOffset(ScrollViewer scrollViewer, double targetOffset)
+    {
+        ArgumentNullException.ThrowIfNull(scrollViewer);
+        return double.IsNaN(targetOffset)
+            ? scrollViewer.HorizontalOffset
+            : Math.Clamp(targetOffset, 0, Math.Max(0, scrollViewer.ScrollableWidth));
+    }
+
     /// <summary>
     /// 检查指定 <see cref="ScrollViewer"/> 的垂直滚动动画是否正在进行中。
     /// </summary>
@@ -51,6 +64,15 @@ public static class ScrollAnimationHelper
         return VerticalAnimations.TryGetValue(scrollViewer, out var animation) && animation.IsActive;
     }
 
+    /// <summary>检查指定滚动查看器的水平滚动动画是否正在进行。</summary>
+    /// <param name="scrollViewer">要检查的滚动查看器。</param>
+    /// <returns>动画正在进行时为 <see langword="true"/>。</returns>
+    public static bool IsHorizontalAnimationActive(ScrollViewer scrollViewer)
+    {
+        ArgumentNullException.ThrowIfNull(scrollViewer);
+        return HorizontalAnimations.TryGetValue(scrollViewer, out var animation) && animation.IsActive;
+    }
+
     /// <summary>
     /// 获取当前垂直滚动动画的目标偏移量。
     /// </summary>
@@ -61,6 +83,17 @@ public static class ScrollAnimationHelper
         ArgumentNullException.ThrowIfNull(scrollViewer);
 
         return VerticalAnimations.TryGetValue(scrollViewer, out var animation) && animation.IsActive
+            ? animation.TargetOffset
+            : null;
+    }
+
+    /// <summary>获取当前水平滚动动画的目标偏移量。</summary>
+    /// <param name="scrollViewer">要查询的滚动查看器。</param>
+    /// <returns>活动动画的目标；没有动画时为 <see langword="null"/>。</returns>
+    public static double? GetCurrentHorizontalAnimationTarget(ScrollViewer scrollViewer)
+    {
+        ArgumentNullException.ThrowIfNull(scrollViewer);
+        return HorizontalAnimations.TryGetValue(scrollViewer, out var animation) && animation.IsActive
             ? animation.TargetOffset
             : null;
     }
@@ -86,6 +119,23 @@ public static class ScrollAnimationHelper
         }
     }
 
+    /// <summary>取消指定滚动查看器的水平滚动动画。</summary>
+    /// <param name="scrollViewer">要取消动画的滚动查看器。</param>
+    public static void CancelHorizontalAnimation(ScrollViewer scrollViewer)
+    {
+        ArgumentNullException.ThrowIfNull(scrollViewer);
+        if (!scrollViewer.Dispatcher.CheckAccess())
+        {
+            scrollViewer.Dispatcher.Invoke(() => CancelHorizontalAnimation(scrollViewer));
+            return;
+        }
+        if (HorizontalAnimations.TryGetValue(scrollViewer, out var animation))
+        {
+            animation.Stop();
+            HorizontalAnimations.Remove(scrollViewer);
+        }
+    }
+
     /// <summary>
     /// 平滑滚动 <see cref="ScrollViewer"/> 到指定的垂直偏移量。
     /// </summary>
@@ -101,44 +151,87 @@ public static class ScrollAnimationHelper
         bool animated = true,
         IEasingFunction? easingFunction = null)
     {
-        ArgumentNullException.ThrowIfNull(scrollViewer);
+        SmoothScrollToOffset(scrollViewer, targetOffset, duration, animated, easingFunction, VerticalAnimations, isHorizontal: false);
+    }
 
+    /// <summary>平滑滚动查看器到指定水平偏移。此程序化入口为 opt-in，不拦截 Shift+Wheel 或编辑器输入。</summary>
+    /// <param name="scrollViewer">要滚动的滚动查看器。</param>
+    /// <param name="targetOffset">目标水平偏移量。</param>
+    /// <param name="duration">动画持续时间；为 <see langword="null"/> 时使用默认值。</param>
+    /// <param name="animated">是否使用动画。</param>
+    /// <param name="easingFunction">动画缓动函数；为 <see langword="null"/> 时使用默认缓动。</param>
+    public static void SmoothScrollToHorizontalOffset(
+        ScrollViewer scrollViewer,
+        double targetOffset,
+        TimeSpan? duration = null,
+        bool animated = true,
+        IEasingFunction? easingFunction = null)
+    {
+        SmoothScrollToOffset(scrollViewer, targetOffset, duration, animated, easingFunction, HorizontalAnimations, isHorizontal: true);
+    }
+
+    private static void SmoothScrollToOffset(
+        ScrollViewer scrollViewer,
+        double targetOffset,
+        TimeSpan? duration,
+        bool animated,
+        IEasingFunction? easingFunction,
+        ConditionalWeakTable<ScrollViewer, ScrollAxisAnimation> animations,
+        bool isHorizontal)
+    {
+        ArgumentNullException.ThrowIfNull(scrollViewer);
         if (!scrollViewer.Dispatcher.CheckAccess())
         {
-            scrollViewer.Dispatcher.Invoke(
-                () => SmoothScrollToVerticalOffset(scrollViewer, targetOffset, duration, animated, easingFunction));
+            scrollViewer.Dispatcher.Invoke(() => SmoothScrollToOffset(
+                scrollViewer, targetOffset, duration, animated, easingFunction, animations, isHorizontal));
             return;
         }
 
-        var clampedTarget = ClampVerticalOffset(scrollViewer, targetOffset);
+        var clamp = isHorizontal ? ClampHorizontalOffset(scrollViewer, targetOffset) : ClampVerticalOffset(scrollViewer, targetOffset);
         var effectiveDuration = duration ?? DefaultDuration;
-
         if (!animated || effectiveDuration <= TimeSpan.Zero || !AreAnimationsEnabled())
         {
-            CancelVerticalAnimation(scrollViewer);
-            scrollViewer.ScrollToVerticalOffset(clampedTarget);
+            CancelAnimation(scrollViewer, animations);
+            ScrollToOffset(scrollViewer, clamp, isHorizontal);
             return;
         }
 
-        if (VerticalAnimations.TryGetValue(scrollViewer, out var existingAnimation))
+        var easing = easingFunction ?? DefaultEasing;
+        if (animations.TryGetValue(scrollViewer, out var existingAnimation))
         {
-            var easing = easingFunction ?? DefaultEasing;
-            if (!existingAnimation.Matches(clampedTarget, effectiveDuration, easing))
-            {
-                existingAnimation.Retarget(clampedTarget, effectiveDuration, easing);
-            }
+            if (!existingAnimation.Matches(clamp, effectiveDuration, easing))
+                existingAnimation.Retarget(clamp, effectiveDuration, easing);
             return;
         }
 
-        var animation = new VerticalScrollAnimation(
-            scrollViewer,
-            clampedTarget,
-            effectiveDuration,
-            easingFunction ?? DefaultEasing,
-            RemoveAnimation);
-
-        VerticalAnimations.Add(scrollViewer, animation);
+        var animation = new ScrollAxisAnimation(
+            scrollViewer, clamp, effectiveDuration, easing, isHorizontal,
+            isHorizontal ? RemoveHorizontalAnimation : RemoveVerticalAnimation);
+        animations.Add(scrollViewer, animation);
         animation.Start();
+    }
+
+    private static double GetOffset(ScrollViewer scrollViewer, bool horizontal) =>
+        horizontal ? scrollViewer.HorizontalOffset : scrollViewer.VerticalOffset;
+
+    private static double ClampOffset(ScrollViewer scrollViewer, double offset, bool horizontal) =>
+        horizontal ? ClampHorizontalOffset(scrollViewer, offset) : ClampVerticalOffset(scrollViewer, offset);
+
+    private static void ScrollToOffset(ScrollViewer scrollViewer, double offset, bool horizontal)
+    {
+        if (horizontal)
+            scrollViewer.ScrollToHorizontalOffset(offset);
+        else
+            scrollViewer.ScrollToVerticalOffset(offset);
+    }
+
+    private static void CancelAnimation(ScrollViewer scrollViewer, ConditionalWeakTable<ScrollViewer, ScrollAxisAnimation> animations)
+    {
+        if (animations.TryGetValue(scrollViewer, out var animation))
+        {
+            animation.Stop();
+            animations.Remove(scrollViewer);
+        }
     }
 
     private static bool AreAnimationsEnabled() =>
@@ -151,32 +244,37 @@ public static class ScrollAnimationHelper
         return easing;
     }
 
-    private static void RemoveAnimation(ScrollViewer scrollViewer)
+    private static void RemoveVerticalAnimation(ScrollViewer scrollViewer)
     {
         VerticalAnimations.Remove(scrollViewer);
     }
 
-    private sealed class VerticalScrollAnimation
+    private static void RemoveHorizontalAnimation(ScrollViewer scrollViewer) => HorizontalAnimations.Remove(scrollViewer);
+
+    private sealed class ScrollAxisAnimation
     {
         private readonly WeakReference<ScrollViewer> _scrollViewerReference;
         private readonly Action<ScrollViewer> _remove;
+        private readonly bool _isHorizontal;
         private TimeSpan _duration;
         private IEasingFunction _easingFunction;
         private long _startedAt;
         private double _startOffset;
         private bool _isRenderingAttached;
 
-        public VerticalScrollAnimation(
+        public ScrollAxisAnimation(
             ScrollViewer scrollViewer,
             double targetOffset,
             TimeSpan duration,
             IEasingFunction easingFunction,
+            bool isHorizontal,
             Action<ScrollViewer> remove)
         {
             _scrollViewerReference = new WeakReference<ScrollViewer>(scrollViewer);
             TargetOffset = targetOffset;
             _duration = duration;
             _easingFunction = easingFunction;
+            _isHorizontal = isHorizontal;
             _remove = remove;
         }
 
@@ -195,7 +293,7 @@ public static class ScrollAnimationHelper
             }
 
             _startedAt = Stopwatch.GetTimestamp();
-            _startOffset = scrollViewer.VerticalOffset;
+            _startOffset = GetOffset(scrollViewer, _isHorizontal);
             IsActive = true;
             AttachRendering();
         }
@@ -212,7 +310,7 @@ public static class ScrollAnimationHelper
             _duration = duration;
             _easingFunction = easingFunction;
             _startedAt = Stopwatch.GetTimestamp();
-            _startOffset = scrollViewer.VerticalOffset;
+            _startOffset = GetOffset(scrollViewer, _isHorizontal);
 
             if (!IsActive)
             {
@@ -285,14 +383,14 @@ public static class ScrollAnimationHelper
             var easedProgress = _easingFunction.Ease(progress);
             var nextOffset = _startOffset + ((TargetOffset - _startOffset) * easedProgress);
 
-            scrollViewer.ScrollToVerticalOffset(ClampVerticalOffset(scrollViewer, nextOffset));
+            ScrollToOffset(scrollViewer, ClampOffset(scrollViewer, nextOffset, _isHorizontal), _isHorizontal);
 
             if (progress < 1)
             {
                 return;
             }
 
-            scrollViewer.ScrollToVerticalOffset(ClampVerticalOffset(scrollViewer, TargetOffset));
+            ScrollToOffset(scrollViewer, ClampOffset(scrollViewer, TargetOffset, _isHorizontal), _isHorizontal);
             Stop();
             _remove(scrollViewer);
         }

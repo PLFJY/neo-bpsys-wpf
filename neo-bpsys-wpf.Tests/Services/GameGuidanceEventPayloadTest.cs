@@ -12,6 +12,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Threading.Tasks;
+using System.Threading;
 using Wpf.Ui;
 using Xunit;
 
@@ -202,11 +203,35 @@ public class GameGuidanceEventPayloadTest
     private static GameGuidanceStepChangedEventArgs CreateStepArgs(List<int>? indexes) =>
         new(0, GameAction.PickSur, indexes, null);
 
-    private static GameGuidanceService CreateService(List<GameGuidanceService.Step> workflow)
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task NavigationReadinessControlsHighlightAndStoppedGuidanceCannotResume(bool ready, bool stop)
+    {
+        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var navigation = new Mock<IBackendNavigationService>();
+        navigation.SetupGet(service => service.IsNavigationEnabled).Returns(true);
+        navigation.Setup(service => service.NavigateAsync(It.IsAny<Type>(), It.IsAny<object?>(), It.IsAny<CancellationToken>()))
+            .Returns(completion.Task);
+        var service = CreateService([new GameGuidanceService.Step { Action = GameAction.PickSur, Index = [1] }], navigation.Object);
+        var highlights = 0;
+        service.GuidanceHighlightChanged += (_, args) => { if (args.Action is not null) highlights++; };
+        var moving = service.NextStepAsync();
+        Assert.False(moving.IsCompleted);
+        Assert.Equal(0, highlights);
+        if (stop) service.StopGuidance();
+        completion.SetResult(ready);
+        await moving;
+        Assert.Equal(ready && !stop ? 1 : 0, highlights);
+        Assert.Equal(!stop, service.IsGuidanceStarted);
+    }
+
+    private static GameGuidanceService CreateService(List<GameGuidanceService.Step> workflow, IBackendNavigationService? navigation = null)
     {
         var service = new GameGuidanceService(
             new Mock<ISharedDataService>().Object,
-            new Mock<INavigationService>().Object,
+            navigation ?? new Mock<IBackendNavigationService>().Object,
             new Mock<IInfoBarService>().Object,
             NullLogger<GameGuidanceService>.Instance)
         {

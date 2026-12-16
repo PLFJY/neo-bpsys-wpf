@@ -78,9 +78,10 @@ public partial class App
         // 进程权限检测（供 FocusKeeper 等需要跨进程注入的插件使用）
         services.AddSingleton<IElevationService, ElevationService>();
 
-        // Service containing navigation, same as INavigationWindow... but without window
+        // App-owned navigation service, independent of WPF-UI's NavigationView contract.
         services.AddSingleton<Services.NavigationService>();
-        services.AddSingleton<INavigationService>(sp => sp.GetRequiredService<Services.NavigationService>());
+        services.AddSingleton<IBackendNavigationService>(sp => sp.GetRequiredService<Services.NavigationService>());
+        services.AddSingleton<INavigationService, WpfUiNavigationServiceAdapter>();
 
         // SharedDataServices
         services.AddSingleton<ISharedDataService, SharedDataService>();
@@ -89,8 +90,8 @@ public partial class App
         services.AddSingleton<IMatchScoreService, MatchScoreService>();
 
         // HomeTeam window with navigation
-        services.AddSingleton<INavigationWindow, MainWindow>(sp => new MainWindow(
-            sp.GetRequiredService<INavigationService>(),
+        services.AddSingleton<MainWindow>(sp => new MainWindow(
+            sp.GetRequiredService<IBackendNavigationService>(),
             sp.GetRequiredService<IInfoBarService>(),
             sp.GetRequiredService<ISnackbarService>(),
             sp.GetRequiredService<IContentDialogService>(),

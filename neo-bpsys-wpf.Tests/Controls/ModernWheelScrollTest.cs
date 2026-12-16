@@ -172,6 +172,67 @@ public class ModernWheelScrollTest
     });
 
     [Fact]
+    public void HorizontalProgrammaticAnimationIsOptInIndependentAndClamped() => WpfTestThread.Run(() =>
+    {
+        var source = new Border { Width = 2400, Height = 2000 };
+        var viewer = new ModernScrollViewer
+        {
+            Content = source,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+        };
+        Layout(viewer);
+
+        Assert.True(viewer.ScrollableWidth > 300);
+        Assert.Equal(viewer.ScrollableWidth, ScrollAnimationHelper.ClampHorizontalOffset(viewer, double.PositiveInfinity));
+        ScrollAnimationHelper.SmoothScrollToHorizontalOffset(viewer, 300, TimeSpan.FromSeconds(10));
+        ScrollAnimationHelper.SmoothScrollToVerticalOffset(viewer, 120, TimeSpan.FromSeconds(10));
+
+        Assert.True(ScrollAnimationHelper.IsHorizontalAnimationActive(viewer));
+        Assert.True(ScrollAnimationHelper.IsVerticalAnimationActive(viewer));
+        Assert.Equal(300, ScrollAnimationHelper.GetCurrentHorizontalAnimationTarget(viewer));
+
+        ScrollAnimationHelper.CancelHorizontalAnimation(viewer);
+
+        Assert.False(ScrollAnimationHelper.IsHorizontalAnimationActive(viewer));
+        Assert.True(ScrollAnimationHelper.IsVerticalAnimationActive(viewer));
+        ScrollAnimationHelper.SmoothScrollToHorizontalOffset(viewer, 450, TimeSpan.FromSeconds(10));
+        viewer.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent, viewer));
+        Assert.False(ScrollAnimationHelper.IsHorizontalAnimationActive(viewer));
+        Assert.False(ScrollAnimationHelper.IsVerticalAnimationActive(viewer));
+    });
+
+    [Fact]
+    public void ShiftWheelHorizontalScrollingIsExplicitAndKeepsAxisAnimationsIndependent() => WpfTestThread.Run(() =>
+    {
+        var source = new Border { Width = 2400, Height = 2000 };
+        var viewer = new ModernScrollViewer
+        {
+            Content = source,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+        };
+        Layout(viewer);
+        Assert.True(viewer.ScrollableWidth > 300);
+
+        Assert.False(ModernScrollViewer.TryHandleShiftHorizontalWheel(viewer, Wheel(source, -120),
+            ModifierKeys.Shift, isEnabled: false, 1, 0, isSmoothScrollingEnabled: false, null));
+        Assert.Equal(0, viewer.HorizontalOffset);
+
+        Assert.False(ModernScrollViewer.TryHandleShiftHorizontalWheel(viewer, Wheel(source, -120),
+            ModifierKeys.None, isEnabled: true, 1, 0, isSmoothScrollingEnabled: false, null));
+        Assert.True(ModernScrollViewer.TryHandleShiftHorizontalWheel(viewer, Wheel(source, -120),
+            ModifierKeys.Shift, isEnabled: true, 1, 0, isSmoothScrollingEnabled: false, null));
+        Layout(viewer);
+
+        Assert.True(viewer.HorizontalOffset > 0);
+        Assert.Equal(0, viewer.VerticalOffset);
+        Assert.False(ScrollAnimationHelper.IsHorizontalAnimationActive(viewer));
+        Assert.False(ScrollAnimationHelper.IsVerticalAnimationActive(viewer));
+        WheelScrollInput.Reset(viewer);
+    });
+
+    [Fact]
     public void UnloadAndDisabledSmoothModeCancelPendingAnimation() => WpfTestThread.Run(() =>
     {
         var source = new Border { Height = 2000 };

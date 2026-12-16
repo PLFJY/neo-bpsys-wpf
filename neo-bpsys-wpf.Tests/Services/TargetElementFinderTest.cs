@@ -1,9 +1,10 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using Microsoft.Extensions.Logging;
 using neo_bpsys_wpf.Controls.Modern.Navigation;
 using neo_bpsys_wpf.ProductTour;
@@ -23,13 +24,8 @@ public sealed class TargetElementFinderTest
     {
         await WpfTestThread.RunAsync(async () =>
         {
-            var navigationView = new ModernNavigationView
-            {
-                MenuItemsSource = new[]
-                {
-                    new NavigationViewItem("TeamInfo", SymbolRegular.PeopleTeam24, typeof(TestPage))
-                }
-            };
+            var navigationView = CreateNavigationView(
+                new NavigationViewItem("TeamInfo", SymbolRegular.PeopleTeam24, typeof(TestPage)));
             var window = CreateHiddenWindow(navigationView);
             try
             {
@@ -43,7 +39,7 @@ public sealed class TargetElementFinderTest
                     CancellationToken.None);
 
                 Assert.NotNull(result);
-                Assert.IsType<System.Windows.Controls.Button>(result);
+                Assert.IsAssignableFrom<System.Windows.Controls.Button>(result);
             }
             finally
             {
@@ -57,16 +53,11 @@ public sealed class TargetElementFinderTest
     {
         await WpfTestThread.RunAsync(async () =>
         {
-            var navigationView = new ModernNavigationView
+            var item = new NavigationViewItem("TeamInfo", SymbolRegular.PeopleTeam24, typeof(TestPage))
             {
-                MenuItemsSource = new[]
-                {
-                    new NavigationViewItem("TeamInfo", SymbolRegular.PeopleTeam24, typeof(TestPage))
-                    {
-                        TargetPageTag = "Navigation.TeamInfo"
-                    }
-                }
+                TargetPageTag = "Navigation.TeamInfo"
             };
+            var navigationView = CreateNavigationView(item);
             var window = CreateHiddenWindow(navigationView);
             try
             {
@@ -80,7 +71,7 @@ public sealed class TargetElementFinderTest
                     CancellationToken.None);
 
                 Assert.NotNull(result);
-                Assert.IsType<System.Windows.Controls.Button>(result);
+                Assert.IsAssignableFrom<System.Windows.Controls.Button>(result);
             }
             finally
             {
@@ -275,6 +266,19 @@ public sealed class TargetElementFinderTest
             WindowStyle = WindowStyle.None,
             Content = content
         };
+
+    private static ModernNavigationView CreateNavigationView(NavigationViewItem item)
+    {
+        var resources = new ResourceDictionary
+        {
+            Source = new Uri("/neo-bpsys-wpf;component/Controls/Modern/Navigation/ModernNavigationView.xaml", UriKind.Relative)
+        };
+        return new ModernNavigationView
+        {
+            Style = Assert.IsType<Style>(resources[typeof(ModernNavigationView)]),
+            MenuItemsSource = new[] { item }
+        };
+    }
 
     private sealed class TestPage : System.Windows.Controls.Page
     {

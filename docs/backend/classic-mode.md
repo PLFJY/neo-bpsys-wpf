@@ -12,7 +12,7 @@ Classic Mode 复用现有页面 ViewModel、共享服务和 `CurrentGame` 状态
 
 ## 导航边界
 
-Modern 后台使用 MainWindow + 项目自定义 ModernNavigationView，内部由 ModernFrame 承载内容；WPF-UI 的导航接口与菜单数据类型仍作为兼容边界。详见[后台导航](backend-pages-and-navigation.md)。Classic Mode 启动时不显示 `MainWindow`，也不进入 Modern 导航链。
+Modern 后台使用 MainWindow + 项目自定义 ModernNavigationView，由 `IBackendNavigationService` 连接根导航宿主。ModernNavigationView 不实现 WPF-UI INavigationView；当前菜单数据仍适配 WPF-UI NavigationViewItem。详见[后台导航](backend-pages-and-navigation.md)。Classic Mode 启动时不显示 `MainWindow`，也不进入 Modern 导航链。
 
 Classic Mode 下项目内 `NavigationService.Navigate(...)`、`GoBack()` 和层级导航应对页面切换 no-op，避免访问未设置的 `NavigationView`。这只阻断页面切换，不应阻断 `GameGuidanceService` 的引导流程：计时器启动、Ban 位数量设置和 `HighlightMessage` 广播仍然必须继续执行。
 

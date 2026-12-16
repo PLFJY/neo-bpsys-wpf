@@ -40,7 +40,7 @@ flowchart TD
 
 ## WPF + Generic Host
 
-`App.Services.xaml.cs` 是服务注册中心。这里将 WPF 页面、窗口和业务服务都放入 Microsoft DI 容器。Modern 主窗口通过 `INavigationWindow` 注册为单例，构造时注入导航、InfoBar、Snackbar、设置服务和 logger。
+`App.Services.xaml.cs` 是服务注册中心。这里将 WPF 页面、窗口和业务服务都放入 Microsoft DI 容器。Modern 主窗口 `MainWindow` 直接注册为单例；应用后台导航注册为 `IBackendNavigationService`，不再要求主窗口实现 WPF-UI 的 `INavigationWindow`。
 
 当前大多数 View、ViewModel、Service 是 singleton。维护时不要随意改生命周期，因为 WPF 绑定、导航页面缓存、前台窗口状态和共享数据都依赖这种长期实例模型。
 
@@ -88,7 +88,7 @@ Application.Current.Resources["CurrentLanguage"] =
 
 1. 注册教程标记，读取 IsClassicMode。
 2. Classic 模式解析并显示 ClassicBackendWindow 后返回。
-3. Modern 模式解析 INavigationWindow，显示 MainWindow 并导航 HomePage；启动遮罩结束后在 Dispatcher 空闲优先级预创建 Pick/Ban 等含 CharacterSelector 的页面实例，不切换当前页面，避免首次导航时同步创建大量控件造成卡顿。
+3. Modern 模式解析并显示 MainWindow，通过 IBackendNavigationService 导航 HomePage；启动遮罩结束后在 Dispatcher 空闲优先级预创建 Pick/Ban 等含 CharacterSelector 的页面实例，不切换当前页面，避免首次导航时同步创建大量控件造成卡顿。
 
 这是 UI 启动链的一部分，不是后台服务进程。
 

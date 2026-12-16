@@ -1,4 +1,4 @@
-<Page
+﻿<Page
     x:Class="neo_bpsys_wpf.Views.Pages.FrontManagePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -7,6 +7,7 @@
     xmlns:lex="http://wpflocalizeextension.codeplex.com"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:modernNavigation="clr-namespace:neo_bpsys_wpf.Controls.Modern.Navigation"
+    xmlns:modernFrame="clr-namespace:neo_bpsys_wpf.Controls.Modern.Frame"
     xmlns:scrolling="clr-namespace:neo_bpsys_wpf.Controls.Modern.Scrolling"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     xmlns:vm="clr-namespace:neo_bpsys_wpf.ViewModels.Pages"
@@ -27,8 +28,9 @@
             FrameMargin="0"
             IsBackButtonVisible="Collapsed"
             IsPaneToggleVisible="False"
-            NavigationBehavior="LocalTabs"
-            PaneDisplayMode="Top"
-            TransitionDuration="450" />
+            IsSettingsVisible="False"
+            PaneDisplayMode="Top">
+            <modernFrame:ModernFrame x:Name="LocalFrame" ContentScrollHostMode="Auto" />
+        </modernNavigation:ModernNavigationView>
     </Grid>
 </Page>

@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using neo_bpsys_wpf.Core.Attributes;
 using neo_bpsys_wpf.Core.Enums;
+using neo_bpsys_wpf.Controls.Modern.Navigation;
 using neo_bpsys_wpf.Views.Pages.Plugin;
 using Wpf.Ui.Controls;
 using neo_bpsys_wpf.ViewModels.Pages;
@@ -18,21 +19,27 @@ namespace neo_bpsys_wpf.Views.Pages;
     BackendPageCategory.External)]
 public partial class PluginPage : Page
 {
+    private readonly Helpers.LocalTabNavigation _tabs;
     private PluginPageViewModel? _viewModel;
 
     /// <summary>创建插件管理页与市场导航入口。</summary>
     public PluginPage()
     {
         InitializeComponent();
+        _tabs = new Helpers.LocalTabNavigation(PluginTabs, LocalFrame);
 
-        PluginTabs.MenuItems.Add(new NavigationViewItem(
-            "Installed",
-            SymbolRegular.AppsList24,
-            typeof(PluginInstalledView)));
-        PluginTabs.MenuItems.Add(new NavigationViewItem(
-            "PluginMarket",
-            SymbolRegular.AppsAddIn24,
-            typeof(PluginMarketView)));
+        PluginTabs.MenuItems.Add(new ModernNavigationViewItem
+        {
+            Content = "Installed",
+            Icon = SymbolRegular.AppsList24,
+            TargetPageType = typeof(PluginInstalledView)
+        });
+        PluginTabs.MenuItems.Add(new ModernNavigationViewItem
+        {
+            Content = "PluginMarket",
+            Icon = SymbolRegular.AppsAddIn24,
+            TargetPageType = typeof(PluginMarketView)
+        });
 
         Loaded += OnLoaded;
         Unloaded += (_, _) => Observe(null);
@@ -43,7 +50,7 @@ public partial class PluginPage : Page
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         Observe(DataContext as PluginPageViewModel);
-        PluginTabs.SelectFirstItemIfNoneSelected();
+        _tabs.SelectFirstItemIfNoneSelected();
     }
 
     private void Observe(PluginPageViewModel? viewModel)
@@ -56,6 +63,6 @@ public partial class PluginPage : Page
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(PluginPageViewModel.SelectedMarketPlugin) && _viewModel?.SelectedMarketPlugin is not null)
-            PluginTabs.Navigate(typeof(PluginMarketView));
+            _tabs.Navigate(typeof(PluginMarketView));
     }
 }

@@ -46,6 +46,7 @@
 | --- | --- |
 | 后台注册与宿主入口 | [后台页面与导航](backend/backend-pages-and-navigation.md) |
 | Modern 菜单与 LocalTabs | [ModernNavigationView](backend/modern-navigation-view.md) |
+| 独立左右分栏与 pane 模式 | [ModernSplitView](backend/modern-split-view.md) |
 | Page 承载 / journal / 转场 / 默认滚动宿主 | [ModernFrame](backend/modern-frame.md) |
 | 滚轮 / 触摸 / Self ownership / Guidance 目标滚动 | [平滑滚动](backend/modern-smooth-scrolling.md) |
 | Classic Shell / 共享 VM / 弹窗生命周期 | [Classic](backend/classic-mode.md) |

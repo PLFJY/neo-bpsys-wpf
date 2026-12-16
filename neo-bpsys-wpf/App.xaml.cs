@@ -14,6 +14,7 @@ using neo_bpsys_wpf.Services.Abstractions;
 using neo_bpsys_wpf.Services.SmartBpModule;
 using neo_bpsys_wpf.Themes;
 using neo_bpsys_wpf.Tutorial;
+using neo_bpsys_wpf.Views.Windows;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
@@ -216,7 +217,7 @@ public partial class App : AppBase
             _ = bpuiFileActivationService.OpenPackageAsync(initialPackagePath);
         }
 
-        MainWindow = (FluentWindow)IAppHost.Host.Services.GetRequiredService<INavigationWindow>();
+        MainWindow = IAppHost.Host.Services.GetRequiredService<MainWindow>();
 
         _ = RunRemoteAnnouncementStartupAsync(
             IAppHost.Host.Services.GetRequiredService<IRemoteAnnouncementService>(), logger);

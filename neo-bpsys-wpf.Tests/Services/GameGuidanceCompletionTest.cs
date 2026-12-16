@@ -2,7 +2,6 @@ using Microsoft.Extensions.Logging;
 using Moq;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Services;
-using Wpf.Ui;
 using Xunit;
 
 namespace neo_bpsys_wpf.Tests.Services;
@@ -15,7 +14,7 @@ public sealed class GameGuidanceCompletionTest
         var infoBar = new Mock<IInfoBarService>();
         var service = new GameGuidanceService(
             Mock.Of<ISharedDataService>(),
-            Mock.Of<INavigationService>(),
+            Mock.Of<IBackendNavigationService>(),
             infoBar.Object,
             Mock.Of<ILogger<GameGuidanceService>>());
         var stopped = 0;
@@ -39,7 +38,7 @@ public sealed class GameGuidanceCompletionTest
     {
         var service = new GameGuidanceService(
             Mock.Of<ISharedDataService>(),
-            Mock.Of<INavigationService>(),
+            Mock.Of<IBackendNavigationService>(),
             Mock.Of<IInfoBarService>(),
             Mock.Of<ILogger<GameGuidanceService>>());
         var stopped = 0;

@@ -5,7 +5,6 @@ using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Views.Pages;
 using neo_bpsys_wpf.Views.Windows;
 using System.Windows;
-using Wpf.Ui;
 
 namespace neo_bpsys_wpf.Services;
 
@@ -15,7 +14,7 @@ namespace neo_bpsys_wpf.Services;
 /// <param name="serviceProvider"></param>
 public class ApplicationHostService(IServiceProvider serviceProvider) : IHostedService
 {
-    private INavigationWindow? _navigationWindow;
+    private MainWindow? _navigationWindow;
     private ClassicBackendWindow? _classicBackendWindow;
 
     public async Task StartAsync(CancellationToken cancellationToken)
@@ -57,8 +56,8 @@ public class ApplicationHostService(IServiceProvider serviceProvider) : IHostedS
         if (!Application.Current.Windows.OfType<MainWindow>().Any()
             && !Application.Current.Windows.OfType<ClassicBackendWindow>().Any())
         {
-            _navigationWindow = serviceProvider.GetRequiredService<INavigationWindow>();
-            _navigationWindow.ShowWindow();
+            _navigationWindow = serviceProvider.GetRequiredService<MainWindow>();
+            _navigationWindow.Show();
 
             //提前加载调用了CharaSelector的页面，避免使用过程中卡顿
             //await Task.Delay(250);

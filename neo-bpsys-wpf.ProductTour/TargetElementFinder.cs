@@ -134,6 +134,9 @@ internal static class TargetElementFinder
         TimeSpan timeout,
         CancellationToken cancellationToken)
     {
+        if (EnsureNavigationTargetVisible(owner, targetKey))
+            await owner.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded, cancellationToken);
+
         var deadline = DateTimeOffset.UtcNow + timeout;
         var pollDelay = 40;
         while (DateTimeOffset.UtcNow < deadline)
@@ -151,6 +154,22 @@ internal static class TargetElementFinder
         }
 
         return null;
+    }
+
+    private static bool EnsureNavigationTargetVisible(DependencyObject root, string targetKey)
+    {
+        if (root is ITutorialNavigationTargetHost host && host.EnsureNavigationTargetVisible(targetKey))
+            return true;
+
+        var childCount = VisualTreeHelper.GetChildrenCount(root);
+        for (var index = 0; index < childCount; index++)
+        {
+            if (EnsureNavigationTargetVisible(VisualTreeHelper.GetChild(root, index), targetKey))
+                return true;
+        }
+
+        return root is ContentControl { Content: DependencyObject content }
+            && EnsureNavigationTargetVisible(content, targetKey);
     }
 
     private static FrameworkElement? FindDescendantByType(DependencyObject root, string targetTypeFullName)

@@ -183,18 +183,25 @@ public sealed partial class SmartBpModuleManager
         {
             IsModulePhysicallyLoaded ? ModuleRoot : null,
             ReadState()?.ModuleRoot,
+            IsModuleRepairRequired ? _repairModuleRoot : null,
             pending?.SourceRoot,
             pending?.TargetRoot
         };
+        var isKnownManagedTarget = false;
         foreach (var root in roots.Where(root => !string.IsNullOrWhiteSpace(root)))
         {
             var normalizedRoot = Path.GetFullPath(root!);
-            if (!string.Equals(normalizedRoot, targetRoot, StringComparison.OrdinalIgnoreCase) &&
-                (IsSameOrChildPath(normalizedRoot, targetRoot) || IsSameOrChildPath(targetRoot, normalizedRoot)))
+            if (string.Equals(normalizedRoot, targetRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                isKnownManagedTarget = true;
+                continue;
+            }
+
+            if (IsSameOrChildPath(normalizedRoot, targetRoot) || IsSameOrChildPath(targetRoot, normalizedRoot))
                 throw new InvalidOperationException("Target module path must not overlap another module directory.");
         }
 
-        EnsureMigrationTargetIsModuleOrEmpty(targetRoot);
+        EnsureMigrationTargetIsModuleOrEmpty(targetRoot, isKnownManagedTarget);
     }
 
     private static void EnsureNoReparsePoints(string path, bool includeDescendants = false)

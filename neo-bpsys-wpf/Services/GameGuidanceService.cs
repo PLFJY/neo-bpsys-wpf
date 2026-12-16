@@ -13,7 +13,6 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Windows;
-using Wpf.Ui;
 using neo_bpsys_wpf.Helpers;
 
 namespace neo_bpsys_wpf.Services;
@@ -26,13 +25,13 @@ namespace neo_bpsys_wpf.Services;
 /// <param name="infoBarService"></param>
 public class GameGuidanceService(
     ISharedDataService sharedDataService,
-    INavigationService navigationService,
+    IBackendNavigationService navigationService,
     IInfoBarService infoBarService,
     ILogger<GameGuidanceService> logger) : IGameGuidanceService
 {
     private readonly ILogger<GameGuidanceService> _logger = logger;
     private readonly ISharedDataService _sharedDataService = sharedDataService;
-    private readonly INavigationService _navigationService = navigationService;
+    private readonly IBackendNavigationService _navigationService = navigationService;
     private readonly IInfoBarService _infoBarService = infoBarService;
 
     private readonly string _guidanceFilePath =
@@ -73,6 +72,7 @@ public class GameGuidanceService(
     };
 
     private int _currentStep = -1;
+    private int _stepChangeVersion;
 
     private bool _isGuidanceStarted;
     private string? _pendingGuidanceStopReason;
@@ -219,6 +219,7 @@ public class GameGuidanceService(
             return;
         }
 
+        _stepChangeVersion++;
         _pendingGuidanceStopReason = "Cancelled";
         _infoBarService.CloseInfoBar();
         WeakReferenceMessenger.Default.Send(new HighlightMessage(null, null));
@@ -238,6 +239,7 @@ public class GameGuidanceService(
         if (!IsGuidanceStarted)
             return;
 
+        _stepChangeVersion++;
         _pendingGuidanceStopReason = string.IsNullOrWhiteSpace(reason)
             ? "SmartBpCharacterBpEnded"
             : reason;
@@ -396,18 +398,28 @@ public class GameGuidanceService(
             thisStep.Action,
             GetDispatcherAccess());
 
+        var version = ++_stepChangeVersion;
         var stepChangedPublished = false;
         try
         {
             _currentStep = newStepIndex;
 
             //切换页面
-            if (thisStep.Action != GameAction.PickCamp && isNavigatePageEnable)
-                _navigationService.Navigate(_actionToPage[thisStep.Action]);
+            if (thisStep.Action != GameAction.PickCamp && isNavigatePageEnable && _navigationService.IsNavigationEnabled)
+            {
+                var ready = await _navigationService.NavigateAsync(_actionToPage[thisStep.Action]);
+                if (version != _stepChangeVersion || !IsGuidanceStarted) return new(null, null);
+                if (!ready)
+                {
+                    _currentStep = previousStepIndex;
+                    return new(null, I18nHelper.GetLocalizedString(AppI18nDictionaries.Common, "NavigationNotCompleted"));
+                }
+            }
             //设置计时器
             _sharedDataService.TimerStart(thisStep.Time);
             //等待待选框动画就位
             await Task.Delay(250);
+            if (version != _stepChangeVersion || !IsGuidanceStarted) return new(null, null);
 
             var actionName = ActionName[thisStep.Action].Invoke();
             var args = new GameGuidanceStepChangedEventArgs(
@@ -423,6 +435,7 @@ public class GameGuidanceService(
             //触发步骤变化事件
             GuidanceStepChanged?.Invoke(this, args);
             stepChangedPublished = true;
+            if (version != _stepChangeVersion || !IsGuidanceStarted) return new(null, null);
             _logger.LogInformation(
                 "GameGuidance GuidanceStepChanged published: step={Step}, action={Action}, indexes={Indexes}",
                 args.StepIndex,
@@ -431,6 +444,7 @@ public class GameGuidanceService(
 
             //触发高亮变化事件
             PublishHighlight(thisStep.Action, thisStep.Index);
+            if (version != _stepChangeVersion || !IsGuidanceStarted) return new(null, null);
             _logger.LogInformation(
                 "GameGuidance GuidanceHighlightChanged published: action={Action}, indexes={Indexes}",
                 thisStep.Action,
@@ -447,7 +461,7 @@ public class GameGuidanceService(
         }
         catch (Exception ex)
         {
-            if (!stepChangedPublished)
+            if (!stepChangedPublished && version == _stepChangeVersion)
             {
                 _currentStep = previousStepIndex;
             }

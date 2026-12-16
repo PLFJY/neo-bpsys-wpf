@@ -46,6 +46,14 @@ services.AddBackendPage<MainPage, MainPageViewModel>();
 
 插件安装、更新、启用状态在 Host build 前处理，新增页面、服务、前台窗口通常需要重启后生效。
 
+### 后台导航 API
+
+现代主窗口不再实现 WPF-UI 的 `INavigationWindow`，ModernNavigationView 也不实现 WPF-UI 的 `INavigationView`。宿主仍注册 WPF-UI `INavigationService` 兼容适配器，插件现有的 `Navigate(Type)`、`Navigate(string)`、`GoBack()` 与 `NavigateWithHierarchy(...)` 调用继续路由到根后台。
+
+插件不要调用该兼容服务的 `GetNavigationControl()` 或 `SetNavigationControl(...)`；这两种控件访问操作会抛出 `NotSupportedException`，因为现代导航控件不再继承 WPF-UI 导航接口。宿主业务代码注入项目自有 `IBackendNavigationService`；插件如需跨根/局部路由，应继续通过导航服务发起页面导航，不缓存或修改 NavigationView 实例。
+
+直接订阅 `ModernNavigationView` 的插件需迁移到其 .NET 事件契约：`ItemInvoked` 使用 `ModernNavigationViewItemInvokedEventArgs`（包含 entry、源项、目标页及 `Handled` / `NavigationSucceeded`），`SelectionChanged` 使用 `ModernNavigationViewSelectionChangedEventArgs`（包含旧/新 entry）。原 WPF-UI `INavigationView` 事件和 `RoutedEventArgs` 处理器不再兼容。
+
 ## 插件服务/配置
 
 ```csharp

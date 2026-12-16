@@ -1,0 +1,20 @@
+<Application
+    x:Class="neo_bpsys_wpf.ModernControlsGallery.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:themes="clr-namespace:neo_bpsys_wpf.Themes;assembly=neo-bpsys-wpf"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    ShutdownMode="OnMainWindowClose"
+    StartupUri="MainWindow.xaml">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ui:ThemesDictionary Theme="Light" />
+                <ui:ControlsDictionary />
+                <themes:IconThemesDictionary Theme="Light" />
+                <ResourceDictionary Source="/neo-bpsys-wpf;component/Controls/Modern/Navigation/ModernNavigationView.xaml" />
+                <ResourceDictionary Source="/neo-bpsys-wpf;component/Controls/Modern/SplitView/ModernSplitView.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>
