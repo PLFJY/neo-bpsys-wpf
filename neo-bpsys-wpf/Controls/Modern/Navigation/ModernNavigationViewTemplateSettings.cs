@@ -69,7 +69,7 @@ public sealed class ModernNavigationViewTemplateSettings : INotifyPropertyChange
         Set(ref _paneToggleButtonVisibility, owner.IsPaneToggleVisible && owner.IsPaneVisible && !isTop && !(showBackOrClose && minimalOpen) ? Visibility.Visible : Visibility.Collapsed, nameof(PaneToggleButtonVisibility));
         Set(ref _backButtonVisibility, showBackOrClose && !minimalOpen ? Visibility.Visible : Visibility.Collapsed, nameof(BackButtonVisibility));
         Set(ref _closeButtonVisibility, showBackOrClose && minimalOpen ? Visibility.Visible : Visibility.Collapsed, nameof(CloseButtonVisibility));
-        Set(ref _topPaneVisibility, isTop ? Visibility.Visible : Visibility.Collapsed, nameof(TopPaneVisibility));
+        Set(ref _topPaneVisibility, isTop && owner.IsPaneVisible ? Visibility.Visible : Visibility.Collapsed, nameof(TopPaneVisibility));
         Set(ref _leftPaneVisibility, !isTop && owner.IsPaneVisible ? Visibility.Visible : Visibility.Collapsed, nameof(LeftPaneVisibility));
         Set(ref _singleSelectionFollowsFocus, owner.SelectionFollowsFocus == ModernNavigationViewSelectionFollowsFocus.Enabled, nameof(SingleSelectionFollowsFocus));
         Set(ref _paneToggleButtonWidth, owner.CompactPaneLength, nameof(PaneToggleButtonWidth));

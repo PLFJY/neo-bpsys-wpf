@@ -11,38 +11,29 @@
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="DisplayModeStates">
                                 <VisualState x:Name="Closed"><Storyboard>
-                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_Pane" Storyboard.TargetProperty="Visibility"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Collapsed}" /></ObjectAnimationUsingKeyFrames>
                                 </Storyboard></VisualState>
                                 <VisualState x:Name="ClosedCompactLeft"><Storyboard>
-                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_Pane" Storyboard.TargetProperty="Visibility"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Visible}" /></ObjectAnimationUsingKeyFrames>
                                     <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_Pane" Storyboard.TargetProperty="HorizontalAlignment"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static HorizontalAlignment.Left}" /></ObjectAnimationUsingKeyFrames>
                                 </Storyboard></VisualState>
                                 <VisualState x:Name="ClosedCompactRight"><Storyboard>
-                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_Pane" Storyboard.TargetProperty="Visibility"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Visible}" /></ObjectAnimationUsingKeyFrames>
                                     <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_Pane" Storyboard.TargetProperty="HorizontalAlignment"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static HorizontalAlignment.Right}" /></ObjectAnimationUsingKeyFrames>
                                 </Storyboard></VisualState>
                                 <VisualState x:Name="OpenOverlayLeft"><Storyboard>
-                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_Pane" Storyboard.TargetProperty="Visibility"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Visible}" /></ObjectAnimationUsingKeyFrames>
                                     <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_Pane" Storyboard.TargetProperty="HorizontalAlignment"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static HorizontalAlignment.Left}" /></ObjectAnimationUsingKeyFrames>
                                 </Storyboard></VisualState>
                                 <VisualState x:Name="OpenOverlayRight"><Storyboard>
-                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_Pane" Storyboard.TargetProperty="Visibility"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Visible}" /></ObjectAnimationUsingKeyFrames>
                                     <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_Pane" Storyboard.TargetProperty="HorizontalAlignment"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static HorizontalAlignment.Right}" /></ObjectAnimationUsingKeyFrames>
                                 </Storyboard></VisualState>
                                 <VisualState x:Name="OpenInlineLeft"><Storyboard>
-                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_Pane" Storyboard.TargetProperty="Visibility"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Visible}" /></ObjectAnimationUsingKeyFrames>
                                     <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_Pane" Storyboard.TargetProperty="HorizontalAlignment"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static HorizontalAlignment.Left}" /></ObjectAnimationUsingKeyFrames>
                                 </Storyboard></VisualState>
                                 <VisualState x:Name="OpenInlineRight"><Storyboard>
-                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_Pane" Storyboard.TargetProperty="Visibility"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Visible}" /></ObjectAnimationUsingKeyFrames>
                                     <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_Pane" Storyboard.TargetProperty="HorizontalAlignment"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static HorizontalAlignment.Right}" /></ObjectAnimationUsingKeyFrames>
                                 </Storyboard></VisualState>
                                 <VisualState x:Name="OpenCompactOverlayLeft"><Storyboard>
-                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_Pane" Storyboard.TargetProperty="Visibility"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Visible}" /></ObjectAnimationUsingKeyFrames>
                                     <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_Pane" Storyboard.TargetProperty="HorizontalAlignment"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static HorizontalAlignment.Left}" /></ObjectAnimationUsingKeyFrames>
                                 </Storyboard></VisualState>
                                 <VisualState x:Name="OpenCompactOverlayRight"><Storyboard>
-                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_Pane" Storyboard.TargetProperty="Visibility"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Visible}" /></ObjectAnimationUsingKeyFrames>
                                     <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_Pane" Storyboard.TargetProperty="HorizontalAlignment"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static HorizontalAlignment.Right}" /></ObjectAnimationUsingKeyFrames>
                                 </Storyboard></VisualState>
                             </VisualStateGroup>

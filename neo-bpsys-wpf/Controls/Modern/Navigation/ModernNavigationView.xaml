@@ -11,6 +11,11 @@
             <ResourceDictionary Source="/neo-bpsys-wpf;component/Controls/Modern/SplitView/ModernSplitView.xaml" />
         </ResourceDictionary.MergedDictionaries>
 
+
+        <!-- Upstream Selected / SelectedPointerOver / SelectedPressed remain separate triggers.
+             Map their theme semantics directly to WPF-UI dynamic brushes: left secondary /
+             tertiary / secondary; top transparent / transparent / transparent. Do not share
+             a Color-expression brush across resource inheritance contexts. -->
         <navigation:ModernNavigationIconConverter x:Key="ModernNavigationIconConverter" />
         <navigation:ModernNavigationContainerStyleConverter x:Key="ModernNavigationContainerStyleConverter" />
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
@@ -21,9 +26,9 @@
 
         <Style x:Key="ModernOverlayScrollBarStyle" TargetType="{x:Type ScrollBar}">
             <Setter Property="Width" Value="12" />
-            <Setter Property="Height" Value="12" />
+            <Setter Property="Height" Value="Auto" />
             <Setter Property="MinWidth" Value="12" />
-            <Setter Property="MinHeight" Value="12" />
+            <Setter Property="MinHeight" Value="0" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Focusable" Value="True" />
             <Setter Property="Opacity" Value="0" />
@@ -49,6 +54,18 @@
                                 </primitives:Track.DecreaseRepeatButton>
                                 <primitives:Track.Thumb>
                                     <Thumb>
+                                        <Thumb.Style>
+                                            <Style TargetType="{x:Type Thumb}">
+                                                <Setter Property="MinHeight" Value="30" />
+                                                <Setter Property="MinWidth" Value="0" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Orientation, RelativeSource={RelativeSource AncestorType=ScrollBar}, Mode=OneWay}" Value="Horizontal">
+                                                        <Setter Property="MinHeight" Value="0" />
+                                                        <Setter Property="MinWidth" Value="30" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Thumb.Style>
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="{x:Type Thumb}">
                                                 <Border x:Name="ThumbVisual" Margin="5,0" CornerRadius="3"
@@ -115,17 +132,9 @@
                     </DataTrigger.ExitActions>
                 </DataTrigger>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Width" Value="12" />
-                    <Setter Property="Height" Value="12" />
-                    <Setter Property="MinWidth" Value="12" />
-                    <Setter Property="MinHeight" Value="12" />
                     <Setter Property="Opacity" Value="1" />
                 </Trigger>
                 <Trigger Property="IsMouseCaptureWithin" Value="True">
-                    <Setter Property="Width" Value="12" />
-                    <Setter Property="Height" Value="12" />
-                    <Setter Property="MinWidth" Value="12" />
-                    <Setter Property="MinHeight" Value="12" />
                     <Setter Property="Opacity" Value="1" />
                 </Trigger>
                 <Trigger Property="IsKeyboardFocusWithin" Value="True">
@@ -137,22 +146,6 @@
                     <Setter Property="Height" Value="12" />
                     <Setter Property="MinHeight" Value="12" />
                 </Trigger>
-                <MultiTrigger>
-                    <MultiTrigger.Conditions>
-                        <Condition Property="Orientation" Value="Horizontal" />
-                        <Condition Property="IsMouseOver" Value="True" />
-                    </MultiTrigger.Conditions>
-                    <Setter Property="Height" Value="12" />
-                    <Setter Property="MinHeight" Value="12" />
-                </MultiTrigger>
-                <MultiTrigger>
-                    <MultiTrigger.Conditions>
-                        <Condition Property="Orientation" Value="Horizontal" />
-                        <Condition Property="IsMouseCaptureWithin" Value="True" />
-                    </MultiTrigger.Conditions>
-                    <Setter Property="Height" Value="12" />
-                    <Setter Property="MinHeight" Value="12" />
-                </MultiTrigger>
                 <DataTrigger Binding="{Binding IsScrollIndicatorVisible, RelativeSource={RelativeSource AncestorType={x:Type scrolling:ModernScrollViewer}}, Mode=OneWay}" Value="False">
                     <Setter Property="IsHitTestVisible" Value="False" />
                 </DataTrigger>
@@ -325,12 +318,16 @@
                                 ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"
                                 RecognizesAccessKey="False" />
                             <ContentPresenter
+                                x:Name="LeftInfoBadge"
                                 Grid.Column="2"
                                 Margin="0,0,8,0"
                                 VerticalAlignment="Center"
                                 Content="{TemplateBinding InfoBadge}" />
                         </Grid>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="InfoBadge" Value="{x:Null}">
+                                <Setter TargetName="LeftInfoBadge" Property="Visibility" Value="Collapsed" />
+                            </Trigger>
                             <Trigger Property="Icon" Value="{x:Null}">
                                 <Setter TargetName="IconColumn" Property="Width" Value="8" />
                             </Trigger>
@@ -344,6 +341,15 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+
+        <Style x:Key="ModernNavigationChevronButtonStyle" TargetType="{x:Type primitives:ToggleButton}">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template"><Setter.Value>
+                <ControlTemplate TargetType="{x:Type primitives:ToggleButton}">
+                    <Border Background="Transparent"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                </ControlTemplate>
+            </Setter.Value></Setter>
         </Style>
 
         <DataTemplate x:Key="ModernNavigationMenuEntryRowTemplate" DataType="{x:Type navigation:ModernNavigationEntry}">
@@ -368,6 +374,7 @@
                         Style="{Binding RelativeSource={RelativeSource Self}, Converter={StaticResource ModernNavigationContainerStyleConverter}, Mode=OneWay}" />
                     <primitives:ToggleButton
                         x:Name="ExpandToggleButton"
+                        Style="{StaticResource ModernNavigationChevronButtonStyle}"
                         Width="32"
                         Height="40"
                         Margin="0,2,4,2"
@@ -385,8 +392,8 @@
                         ToolTip="{Binding DisplayText, Mode=OneWay}"
                         Visibility="{Binding HasChildren, Converter={StaticResource BooleanToVisibilityConverter}, Mode=OneWay}">
                         <ui:SymbolIcon
-                            x:Name="ExpandIcon"
-                            Foreground="{DynamicResource NavigationViewItemForeground}"
+                            x:Name="ExpandIcon" Width="12" Height="12" FontSize="12"
+                            Foreground="{Binding Foreground, ElementName=ItemButton, Mode=OneWay}"
                             Symbol="ChevronRight24" />
                     </primitives:ToggleButton>
                     <Popup AllowsTransparency="True" Placement="Right" PlacementTarget="{Binding ElementName=ItemButton, Mode=OneWay}" StaysOpen="False">
@@ -422,6 +429,9 @@
                     Visibility="Collapsed" />
             </StackPanel>
             <DataTemplate.Triggers>
+                <Trigger SourceName="ExpandToggleButton" Property="IsMouseOver" Value="True"><Setter TargetName="ExpandIcon" Property="Foreground" Value="{DynamicResource NavigationViewItemForegroundPointerOver}" /></Trigger>
+                <Trigger SourceName="ExpandToggleButton" Property="IsPressed" Value="True"><Setter TargetName="ExpandIcon" Property="Foreground" Value="{DynamicResource NavigationViewItemForegroundPressed}" /></Trigger>
+
                 <DataTrigger Binding="{Binding IsHeader, Mode=OneWay}" Value="True">
                     <Setter TargetName="ItemButton" Property="Visibility" Value="Collapsed" />
                     <Setter TargetName="ExpandToggleButton" Property="Visibility" Value="Collapsed" />
@@ -506,6 +516,29 @@
             </Setter>
         </Style>
 
+        <Style x:Key="ModernNavigationItemFocusVisual" TargetType="{x:Type Control}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Control}">
+                        <Rectangle Margin="3" RadiusX="3" RadiusY="3" StrokeThickness="2">
+                            <Rectangle.Style>
+                                <Style TargetType="{x:Type Rectangle}">
+                                    <Setter Property="Stroke" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Source={x:Static SystemParameters.HighContrast}, Mode=OneWay}" Value="True">
+                                            <Setter Property="Stroke" Value="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Rectangle.Style>
+                        </Rectangle>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+
+
         <Style x:Key="ModernNavigationTopItemButtonStyle" TargetType="{x:Type navigation:ModernNavigationViewItem}">
             <Setter Property="Margin" Value="2,0" />
             <Setter Property="Padding" Value="0" />
@@ -515,8 +548,8 @@
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource ModernNavigationItemFocusVisual}" />
             <Setter Property="Foreground" Value="{DynamicResource NavigationViewItemForeground}" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="{x:Type navigation:ModernNavigationViewItem}">
@@ -541,6 +574,8 @@
                 <ContentControl
                     x:Name="TopItemIcon"
                     Grid.Column="0"
+                    Width="16"
+                    Height="16"
                     Margin="12,0,0,0"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
@@ -557,14 +592,15 @@
                     ContentTemplate="{TemplateBinding ContentTemplate}"
                     ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"
                     RecognizesAccessKey="False" />
-                <ContentPresenter Grid.Column="2" VerticalAlignment="Center" Margin="4,0"
+                <ContentPresenter x:Name="TopInfoBadge" Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="-16,0,2,13"
                     Content="{TemplateBinding InfoBadge}" />
                 <primitives:ToggleButton
                     x:Name="PART_TopHierarchyButton"
-                    Grid.Column="3"
-                    Width="28"
+                    Style="{StaticResource ModernNavigationChevronButtonStyle}"
+                    Grid.Column="2"
+                    Width="40"
                     Height="32"
-                    Margin="0,0,4,0"
+                    Margin="-16,0,0,0"
                     Padding="0"
                     Background="Transparent"
                     BorderBrush="Transparent"
@@ -574,7 +610,7 @@
                     IsTabStop="False"
                     AutomationProperties.Name="{Binding DisplayText, Mode=OneWay}"
                     Visibility="{Binding HasChildren, Converter={StaticResource BooleanToVisibilityConverter}, Mode=OneWay}">
-                    <ui:SymbolIcon Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type navigation:ModernNavigationViewItem}}, Mode=OneWay}" Symbol="ChevronDown24" />
+                    <ui:SymbolIcon x:Name="TopChevronIcon" Width="12" Height="12" FontSize="12" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type navigation:ModernNavigationViewItem}}, Mode=OneWay}" Symbol="ChevronDown24" />
                 </primitives:ToggleButton>
                 <Popup
                     AllowsTransparency="True"
@@ -604,11 +640,11 @@
                     </Border>
                 </Popup>
             </Grid>
+                                <Grid x:Name="TopSelectionIndicatorGrid" Margin="16,0,16,4" HorizontalAlignment="Center" VerticalAlignment="Bottom">
                                 <Rectangle
                                     x:Name="SelectionIndicator"
                                     Height="3"
                                     Width="16"
-                                    Margin="16,0,16,4"
                                     HorizontalAlignment="Center"
                                     VerticalAlignment="Bottom"
                                     Fill="{DynamicResource NavigationViewSelectionIndicatorForeground}"
@@ -623,13 +659,34 @@
                                         </TransformGroup>
                                     </Rectangle.RenderTransform>
                                 </Rectangle>
+                                </Grid>
                             </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
+                <Trigger SourceName="PART_TopHierarchyButton" Property="IsMouseOver" Value="True"><Setter TargetName="TopChevronIcon" Property="Foreground" Value="{DynamicResource NavigationViewItemForegroundPointerOver}" /></Trigger>
+                <Trigger SourceName="PART_TopHierarchyButton" Property="IsPressed" Value="True"><Setter TargetName="TopChevronIcon" Property="Foreground" Value="{DynamicResource NavigationViewItemForegroundPressed}" /></Trigger>
+
+                <Trigger Property="IsExpanded" Value="True">
+                    <Setter TargetName="TopChevronIcon" Property="Symbol" Value="ChevronUp24" />
+                </Trigger>
                 <DataTrigger Binding="{Binding Icon, Mode=OneWay}" Value="{x:Null}">
                     <Setter TargetName="TopItemIcon" Property="Visibility" Value="Collapsed" />
                     <Setter TargetName="TopItemText" Property="Margin" Value="12,0" />
+                    <Setter TargetName="PART_TopHierarchyButton" Property="Margin" Value="-12,0,0,0" />
+                    <Setter TargetName="TopSelectionIndicatorGrid" Property="Margin" Value="12,0,12,4" />
                 </DataTrigger>
+                <Trigger Property="Content" Value="{x:Null}">
+                    <Setter TargetName="TopItemRoot" Property="MinHeight" Value="0" />
+                    <Setter TargetName="TopItemRoot" Property="Height" Value="36" />
+                    <Setter TargetName="TopItemRoot" Property="Margin" Value="2" />
+                    <Setter TargetName="TopItemIcon" Property="Margin" Value="10,0" />
+                    <Setter TargetName="PART_TopHierarchyButton" Property="Margin" Value="0" />
+                    <Setter TargetName="TopItemText" Property="Visibility" Value="Collapsed" />
+                    <Setter TargetName="TopSelectionIndicatorGrid" Property="Margin" Value="0" />
+                </Trigger>
+                <Trigger Property="InfoBadge" Value="{x:Null}">
+                    <Setter TargetName="TopInfoBadge" Property="Visibility" Value="Collapsed" />
+                </Trigger>
                 <DataTrigger Binding="{Binding IsSettingsItem, Mode=OneWay}" Value="True">
                     <Setter TargetName="TopItemText" Property="Visibility" Value="Collapsed" />
                     <Setter TargetName="TopItemRoot" Property="ToolTip" Value="{Binding DisplayText, Mode=OneWay}" />
@@ -646,11 +703,11 @@
                                 <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource NavigationViewItemBackgroundPressed}" />
                                 <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
                             </Trigger>
-                            <DataTrigger Binding="{Binding IsSelected, Mode=OneWay}" Value="True">
+                            <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource SubtleFillColorTransparentBrush}" />
                                 <Setter Property="Foreground" Value="{DynamicResource NavigationViewItemForeground}" />
                                 <Setter TargetName="SelectionIndicator" Property="Opacity" Value="1" />
-                            </DataTrigger>
+                            </Trigger>
                             <MultiTrigger>
                                 <MultiTrigger.Conditions>
                                     <Condition Property="IsSelected" Value="True" />
@@ -665,14 +722,8 @@
                                     <Condition Property="IsPressed" Value="True" />
                                 </MultiTrigger.Conditions>
                                 <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource SubtleFillColorTransparentBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource NavigationViewItemForegroundPressed}" />
                             </MultiTrigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
-                                <Setter TargetName="ItemBorder" Property="BorderThickness" Value="1" />
-                            </Trigger>
-                            <DataTrigger Binding="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}" Value="True">
-                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
-                            </DataTrigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
                             </Trigger>
@@ -692,7 +743,7 @@
                             </MultiDataTrigger>
                             <MultiDataTrigger>
                                 <MultiDataTrigger.Conditions>
-                                    <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}" Value="True" />
+                                    <Condition Binding="{Binding IsSelected, Mode=OneWay}" Value="True" />
                                     <Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType={x:Type ListBox}}, Mode=OneWay}" Value="True" />
                                 </MultiDataTrigger.Conditions>
                                 <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
@@ -707,14 +758,6 @@
                                 </MultiDataTrigger.Conditions>
                                 <Setter TargetName="ItemBorder" Property="Opacity" Value="1" />
                                 <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
-                            </MultiDataTrigger>
-                            <MultiDataTrigger>
-                                <MultiDataTrigger.Conditions>
-                                    <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}" Value="True" />
-                                    <Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType={x:Type ListBox}}, Mode=OneWay}" Value="True" />
-                                </MultiDataTrigger.Conditions>
-                                <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
-                                <Setter TargetName="ItemBorder" Property="BorderThickness" Value="2" />
                             </MultiDataTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -740,6 +783,7 @@
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource ModernNavigationItemFocusVisual}" />
             <Setter Property="Foreground" Value="{DynamicResource NavigationViewItemForeground}" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -802,25 +846,26 @@
                                 <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource NavigationViewItemBackgroundPressed}" />
                                 <Setter Property="Foreground" Value="{DynamicResource NavigationViewItemForegroundPressed}" />
                             </Trigger>
-                            <DataTrigger Binding="{Binding IsSelected, Mode=OneWay}" Value="True">
-                                <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource NavigationViewItemBackgroundSelected}" />
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
                                 <Setter Property="Foreground" Value="{DynamicResource NavigationViewItemForeground}" />
                                 <Setter TargetName="SelectionIndicator" Property="Opacity" Value="1" />
-                            </DataTrigger>
+                            </Trigger>
                             <MultiTrigger>
                                 <MultiTrigger.Conditions>
                                     <Condition Property="IsSelected" Value="True" />
                                     <Condition Property="IsMouseOver" Value="True" />
                                 </MultiTrigger.Conditions>
                                 <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource NavigationViewItemForegroundPointerOver}" />
                             </MultiTrigger>
                             <MultiTrigger>
                                 <MultiTrigger.Conditions>
                                     <Condition Property="IsSelected" Value="True" />
                                     <Condition Property="IsPressed" Value="True" />
                                 </MultiTrigger.Conditions>
-                                <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource NavigationViewItemBackgroundSelected}" />
-                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                                <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource NavigationViewItemForegroundPressed}" />
                             </MultiTrigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
@@ -865,10 +910,6 @@
                                 <Setter TargetName="ItemBorder" Property="Opacity" Value="1" />
                                 <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
                             </MultiDataTrigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
-                                <Setter TargetName="ItemBorder" Property="BorderThickness" Value="1" />
-                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -964,23 +1005,18 @@
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup x:Name="DisplayModeGroup">
                 <VisualState x:Name="Compact"><Storyboard>
-                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_TopNavigationRoot" Storyboard.TargetProperty="Visibility"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Collapsed}" /></ObjectAnimationUsingKeyFrames>
                     <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_MinimalPaneToggleButton" Storyboard.TargetProperty="Visibility"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Collapsed}" /></ObjectAnimationUsingKeyFrames>
                 </Storyboard></VisualState>
                 <VisualState x:Name="Expanded"><Storyboard>
-                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_TopNavigationRoot" Storyboard.TargetProperty="Visibility"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Collapsed}" /></ObjectAnimationUsingKeyFrames>
                     <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_MinimalPaneToggleButton" Storyboard.TargetProperty="Visibility"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Collapsed}" /></ObjectAnimationUsingKeyFrames>
                 </Storyboard></VisualState>
                 <VisualState x:Name="Minimal"><Storyboard>
-                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_TopNavigationRoot" Storyboard.TargetProperty="Visibility"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Collapsed}" /></ObjectAnimationUsingKeyFrames>
                     <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_MinimalPaneToggleButton" Storyboard.TargetProperty="Visibility"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Visible}" /></ObjectAnimationUsingKeyFrames>
                 </Storyboard></VisualState>
                 <VisualState x:Name="MinimalWithBackButton"><Storyboard>
-                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_TopNavigationRoot" Storyboard.TargetProperty="Visibility"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Collapsed}" /></ObjectAnimationUsingKeyFrames>
                     <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_MinimalPaneToggleButton" Storyboard.TargetProperty="Visibility"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Visible}" /></ObjectAnimationUsingKeyFrames>
                 </Storyboard></VisualState>
                 <VisualState x:Name="TopNavigationMinimal"><Storyboard>
-                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_TopNavigationRoot" Storyboard.TargetProperty="Visibility"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Visible}" /></ObjectAnimationUsingKeyFrames>
                     <ObjectAnimationUsingKeyFrames Storyboard.TargetName="PART_MinimalPaneToggleButton" Storyboard.TargetProperty="Visibility"><DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Collapsed}" /></ObjectAnimationUsingKeyFrames>
                 </Storyboard></VisualState>
             </VisualStateGroup>
@@ -997,6 +1033,7 @@
 
         <Grid
             x:Name="PART_TopNavigationRoot"
+            Visibility="{Binding TemplateSettings.TopPaneVisibility, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
             Grid.Row="1"
             ClipToBounds="True">
             <Grid.ColumnDefinitions>
@@ -1009,16 +1046,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <Grid.Style>
-                <Style TargetType="{x:Type Grid}">
-                    <Setter Property="Visibility" Value="Collapsed" />
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding PaneDisplayMode, RelativeSource={RelativeSource AncestorType={x:Type navigation:ModernNavigationView}}, Mode=OneWay}" Value="{x:Static navigation:ModernNavigationViewPaneDisplayMode.Top}">
-                            <Setter Property="Visibility" Value="Visible" />
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </Grid.Style>
+
             <navigation:ModernNavigationHierarchyListBox
                 x:Name="PART_TopItemsSelector"
                 Grid.Column="1"
@@ -1070,7 +1098,10 @@
                     <Style BasedOn="{StaticResource ModernNavigationTopListBoxStyle}" TargetType="{x:Type ListBox}" />
                 </ListBox.Style>
             </navigation:ModernNavigationHierarchyListBox>
-            <Border x:Name="PART_TopPaneHeaderHost" Grid.Column="0" />
+            <StackPanel Grid.Column="0" Orientation="Horizontal">
+                <Border x:Name="PART_TopPaneHeaderHost" />
+                <Border x:Name="PART_TopPaneTitleHost" VerticalAlignment="Center" />
+            </StackPanel>
             <Border x:Name="PART_TopPaneCustomContentHost" Grid.Column="5" MinWidth="48" />
             <Border x:Name="PART_TopAutoSuggestBoxHost" Grid.Column="6" MinWidth="216" Margin="12,0" VerticalAlignment="Center" />
             <Border x:Name="PART_TopPaneFooterHost" Grid.Column="7" />
@@ -1167,7 +1198,7 @@
                     </Style.Triggers>
                 </Style>
         </Border.Style>
-            <Grid x:Name="PART_PaneContentGrid">
+            <navigation:ModernNavigationPaneGrid x:Name="PART_PaneContentGrid">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -1179,13 +1210,14 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <Grid Grid.Row="0" Margin="0,4,0,6">
+                <Grid Grid.Row="0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <Button
                         x:Name="PART_CloseButton"
+                        Margin="0,4,0,6"
                         Grid.Column="0"
                         Width="40"
                         Height="40"
@@ -1196,28 +1228,61 @@
                     </Button>
                     <Button
                         x:Name="PART_RegularPaneToggleButton"
+                        Margin="0,4,0,6"
                         Grid.Column="0"
-                        Width="{Binding CompactPaneLength, RelativeSource={RelativeSource AncestorType={x:Type navigation:ModernNavigationView}}, Mode=OneWay}"
+                        MinWidth="{Binding CompactPaneLength, RelativeSource={RelativeSource AncestorType={x:Type navigation:ModernNavigationView}}, Mode=OneWay}"
                         Height="40"
                         HorizontalAlignment="Left"
                         Command="{Binding TogglePaneCommand, RelativeSource={RelativeSource AncestorType={x:Type navigation:ModernNavigationView}}, Mode=OneWay}"
                         Style="{Binding RelativeSource={RelativeSource Self}, Converter={StaticResource ModernNavigationContainerStyleConverter}, ConverterParameter=PaneToggle, Mode=OneWay}"
                         Visibility="{Binding TemplateSettings.PaneToggleButtonVisibility, RelativeSource={RelativeSource AncestorType={x:Type navigation:ModernNavigationView}}, Mode=OneWay}">
-                        <ui:SymbolIcon Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}, Mode=OneWay}" Symbol="Navigation24" />
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Width="40" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}, Mode=OneWay}" Symbol="Navigation24" />
+                            <Border x:Name="PART_TogglePaneTitleHost" VerticalAlignment="Center" />
+                        </StackPanel>
                     </Button>
-                    <TextBlock
-                        Grid.Column="1"
-                        Margin="12,0,8,0"
-                        VerticalAlignment="Center"
-                        FontSize="16"
-                        FontWeight="SemiBold"
-                        Foreground="{DynamicResource NavigationViewItemForeground}"
-                        Text="{Binding PaneTitle, RelativeSource={RelativeSource AncestorType={x:Type navigation:ModernNavigationView}}, Mode=OneWay}"
-                        Visibility="{Binding IsPaneOpen, RelativeSource={RelativeSource AncestorType={x:Type navigation:ModernNavigationView}}, Converter={StaticResource BooleanToVisibilityConverter}, Mode=OneWay}" />
+                    <Border x:Name="PART_LeftPaneTitleHost" Grid.Column="1" VerticalAlignment="Center" />
                 </Grid>
 
                 <Border x:Name="PART_LeftPaneHeaderHost" Grid.Row="1" Margin="8,0,8,4" />
-                <Border x:Name="PART_LeftAutoSuggestBoxHost" Grid.Row="2" Margin="8,0,8,4" />
+                <Grid Grid.Row="2">
+                    <Border x:Name="PART_LeftAutoSuggestBoxHost" Margin="8,0,8,4">
+                        <Border.Style>
+                            <Style TargetType="{x:Type Border}">
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding DisplayMode, RelativeSource={RelativeSource AncestorType={x:Type navigation:ModernNavigationView}}, Mode=OneWay}" Value="Compact" />
+                                            <Condition Binding="{Binding IsPaneOpen, RelativeSource={RelativeSource AncestorType={x:Type navigation:ModernNavigationView}}, Mode=OneWay}" Value="False" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Opacity" Value="0" />
+                                        <Setter Property="IsHitTestVisible" Value="False" />
+                                        <Setter Property="Height" Value="40" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                    </Border>
+                    <Button x:Name="PART_PaneSearchButton" Width="40" Height="40" HorizontalAlignment="Left"
+                        Margin="4,0,0,4">
+                        <Button.Style>
+                            <Style TargetType="{x:Type Button}" BasedOn="{StaticResource ModernPaneToggleButtonStyle}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding DisplayMode, RelativeSource={RelativeSource AncestorType={x:Type navigation:ModernNavigationView}}, Mode=OneWay}" Value="Compact" />
+                                            <Condition Binding="{Binding IsPaneOpen, RelativeSource={RelativeSource AncestorType={x:Type navigation:ModernNavigationView}}, Mode=OneWay}" Value="False" />
+                                            <Condition Binding="{Binding IsVisible, ElementName=PART_LeftAutoSuggestBoxHost, Mode=OneWay}" Value="True" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <ui:SymbolIcon Symbol="Search24" />
+                    </Button>
+                </Grid>
                 <Border x:Name="PART_LeftPaneCustomContentHost" Grid.Row="3" Margin="8,0,8,4" />
 
                 <navigation:ModernNavigationHierarchyListBox
@@ -1228,12 +1293,14 @@
                     Style="{StaticResource ModernNavigationItemsListBoxStyle}">
                 </navigation:ModernNavigationHierarchyListBox>
 
+                <Border x:Name="PART_PaneItemsSeparator" Grid.Row="4" Height="1" Margin="12,0,12,0"
+                    VerticalAlignment="Bottom" Background="{DynamicResource ControlStrokeColorDefaultBrush}"
+                    IsHitTestVisible="False" Opacity="0" />
                 <navigation:ModernNavigationHierarchyListBox
                     x:Name="PART_FooterMenuItemsControl"
                     Grid.Row="5"
-                    MaxHeight="240"
                     Margin="0,6,0,6"
-                    ItemsSource="{Binding VisibleFooterMenuEntries, RelativeSource={RelativeSource AncestorType={x:Type navigation:ModernNavigationView}}, Mode=OneWay}"
+                    ItemsSource="{Binding VisibleFooterGroupEntries, RelativeSource={RelativeSource AncestorType={x:Type navigation:ModernNavigationView}}, Mode=OneWay}"
                     ItemTemplateSelector="{StaticResource ModernNavigationEntryTemplateSelector}">
                     <ListBox.Style>
                         <Style BasedOn="{StaticResource ModernNavigationItemsListBoxStyle}" TargetType="{x:Type ListBox}">
@@ -1245,15 +1312,8 @@
                         </Style>
                     </ListBox.Style>
                 </navigation:ModernNavigationHierarchyListBox>
-                <navigation:ModernNavigationHierarchyListBox
-                    Grid.Row="6"
-                    x:Name="PART_SettingsItemsPresenter"
-                    Style="{StaticResource ModernNavigationItemsListBoxStyle}"
-                    ItemsSource="{Binding VisibleSettingsMenuEntries, RelativeSource={RelativeSource AncestorType={x:Type navigation:ModernNavigationView}}, Mode=OneWay}"
-                    ItemTemplateSelector="{StaticResource ModernNavigationEntryTemplateSelector}"
-                    Visibility="{Binding IsSettingsVisible, RelativeSource={RelativeSource AncestorType={x:Type navigation:ModernNavigationView}}, Converter={StaticResource BooleanToVisibilityConverter}, Mode=OneWay}" />
                 <Border x:Name="PART_LeftPaneFooterHost" Grid.Row="7" Margin="8,0,8,4" />
-            </Grid>
+            </navigation:ModernNavigationPaneGrid>
         </Border>
             </split:ModernSplitView.Pane>
 

@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -275,4 +275,5 @@
   <data name="NavigationNotCompleted" xml:space="preserve"><value>画面の切り替えが完了しませんでした。もう一度お試しください。</value></data>
   <data name="NavigationOpenPane" xml:space="preserve"><value>ナビゲーション ペインを開く</value></data>
   <data name="NavigationClosePane" xml:space="preserve"><value>ナビゲーション ペインを閉じる</value></data>
+  <data name="NavigationSearch" xml:space="preserve"><value>検索</value></data>
 </root>

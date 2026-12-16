@@ -1,4 +1,4 @@
-#nullable enable
+﻿#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -12,6 +12,8 @@ using neo_bpsys_wpf.Controls.Modern.Scrolling;
 using neo_bpsys_wpf.Controls.Modern.SplitView;
 using neo_bpsys_wpf.Themes;
 using Wpf.Ui.Appearance;
+using SymbolRegular = Wpf.Ui.Controls.SymbolRegular;
+using SymbolIcon = Wpf.Ui.Controls.SymbolIcon;
 
 namespace neo_bpsys_wpf.ModernControlsGallery;
 
@@ -22,6 +24,8 @@ public partial class MainWindow : Window
     private int _frameNavigationNumber;
     private TextBlock? _navigationPaneHeader;
     private TextBlock? _navigationPaneFooter;
+    private readonly ModernNavigationViewItem _mutableItem = new() { Content = "Mutable icon and text", Icon = SymbolRegular.Home24 };
+    private readonly SymbolIcon _hierarchyIcon = new() { Symbol = SymbolRegular.Folder24 };
 
     public MainWindow()
     {
@@ -50,7 +54,7 @@ public partial class MainWindow : Window
         NavigationDemo.PaneClosed += (_, _) => UpdateNavigationPaneSlotVisibility();
         UpdateNavigationPaneSlotVisibility();
         NavigationDemo.MenuItems.Add(new ModernNavigationViewItem { Content = "Overview", TargetPageType = typeof(GalleryRoutePage) });
-        NavigationDemo.MenuItems.Add(new ModernNavigationViewItem { Content = "Long list", TargetPageType = typeof(GalleryRoutePage) });
+        NavigationDemo.MenuItems.Add(new ModernNavigationViewItem { Content = "Long list", Icon = SymbolRegular.Home24, TargetPageType = typeof(GalleryRoutePage) });
         NavigationDemo.NavigationItemInvoked += (_, args) =>
         {
             if (args.TargetPageType is null)
@@ -61,11 +65,30 @@ public partial class MainWindow : Window
                 new GalleryRoutePage(args.Entry.DisplayText),
                 args.RecommendedNavigationTransitionInfo);
         };
-        var hierarchy = new ModernNavigationViewItem { Content = "Hierarchy" };
-        hierarchy.MenuItems.Add(new ModernNavigationViewItem { Content = "Child route", TargetPageType = typeof(GalleryRoutePage) });
+        var hierarchy = new ModernNavigationViewItem { Content = "Hierarchy", Icon = _hierarchyIcon, InfoBadge = new TextBlock { Text = "3" } };
+        hierarchy.MenuItems.Add(new ModernNavigationViewItem { Content = "Child route", Icon = SymbolRegular.Person24, TargetPageType = typeof(GalleryRoutePage) });
         hierarchy.MenuItems.Add(new ModernNavigationViewItem { Content = "Nested child" });
         NavigationDemo.MenuItems.Add(hierarchy);
-        NavigationDemo.FooterMenuItems.Add(new ModernNavigationViewItem { Content = "Footer action", SelectsOnInvoked = false });
+        NavigationDemo.MenuItems.Add(new ModernNavigationViewItem { Icon = SymbolRegular.Home24, TargetPageType = typeof(GalleryRoutePage) });
+        NavigationDemo.MenuItems.Add(new ModernNavigationViewItem { Content = "Disabled", Icon = SymbolRegular.Person24, IsEnabled = false });
+        NavigationDemo.MenuItems.Add(_mutableItem);
+        var textHierarchy = new ModernNavigationViewItem { Content = "Text hierarchy" };
+        textHierarchy.MenuItems.Add(new ModernNavigationViewItem { Content = "Text child" });
+        NavigationDemo.MenuItems.Add(textHierarchy);
+        var iconHierarchy = new ModernNavigationViewItem { Content = "Icon hierarchy", Icon = SymbolRegular.Folder24 };
+        iconHierarchy.MenuItems.Add(new ModernNavigationViewItem { Content = "Icon child", Icon = SymbolRegular.Person24 });
+        NavigationDemo.MenuItems.Add(iconHierarchy);
+        NavigationDemo.MenuItems.Add(new ModernNavigationViewItem { Content = "Icon and badge", Icon = SymbolRegular.Person24, InfoBadge = "8" });
+        for (var index = 1; index <= 12; index++)
+            NavigationDemo.MenuItems.Add(new ModernNavigationViewItem { Content = $"Menu {index}", Icon = SymbolRegular.Document24 });
+
+        NavigationDemo.MenuItems.Add(new ModernNavigationViewItemHeader { Content = "Examples" });
+        NavigationDemo.MenuItems.Add(new ModernNavigationViewItemSeparator());
+        NavigationDemo.FooterMenuItems.Add(new ModernNavigationViewItem { Content = "Footer action", Icon = SymbolRegular.Folder24, SelectsOnInvoked = false });
+        NavigationDemo.FooterMenuItems.Add(new ModernNavigationViewItem { Content = "Footer one", Icon = SymbolRegular.Home24, TargetPageType = typeof(GalleryRoutePage) });
+        NavigationDemo.FooterMenuItems.Add(new ModernNavigationViewItem { Content = "Footer two", Icon = SymbolRegular.Person24, TargetPageType = typeof(GalleryRoutePage) });
+        NavigationDemo.FooterMenuItems.Add(new ModernNavigationViewItem { Content = "Footer three", TargetPageType = typeof(GalleryRoutePage) });
+        NavigationDemo.FooterMenuItems.Add(new ModernNavigationViewItem { Content = "Footer four", TargetPageType = typeof(GalleryRoutePage) });
         NavigationDemoFrame.Navigate(new GalleryRoutePage("NavigationView first route"), new SuppressNavigationTransitionInfo());
         FrameDemo.Navigate(new GalleryRoutePage("Frame initial route"), new SuppressNavigationTransitionInfo());
         FrameDemo.Navigating += (_, args) =>
@@ -130,7 +153,11 @@ public partial class MainWindow : Window
             return;
 
         NavigationDemo.AutoSuggestBox = AutoSuggestCheckBox.IsChecked == true
-            ? new Wpf.Ui.Controls.AutoSuggestBox { PlaceholderText = "Search navigation" }
+            ? new Wpf.Ui.Controls.AutoSuggestBox
+            {
+                PlaceholderText = "Search navigation",
+                OriginalItemsSource = new[] { "Overview", "Long list", "Hierarchy", "Child route" }
+            }
             : null;
     }
 
@@ -160,6 +187,22 @@ public partial class MainWindow : Window
             TargetPageType = typeof(GalleryRoutePage),
             TargetPageTag = $"dynamic-{number}"
         });
+    }
+
+    private void ChangeNavigationItem_OnClick(object sender, RoutedEventArgs e)
+    {
+        var alternate = Equals(_mutableItem.Icon, SymbolRegular.Home24);
+        _mutableItem.Icon = alternate ? SymbolRegular.Person24 : SymbolRegular.Home24;
+        _mutableItem.Content = alternate ? "Changed icon and text" : "Mutable icon and text";
+    }
+
+    private void ToggleFilledIcon_OnClick(object sender, RoutedEventArgs e) => _hierarchyIcon.Filled = !_hierarchyIcon.Filled;
+
+    private void RemoveNavigationItem_OnClick(object sender, RoutedEventArgs e)
+    {
+        var item = NavigationDemo.MenuItems.OfType<ModernNavigationViewItem>()
+            .LastOrDefault(candidate => candidate.TargetPageTag?.StartsWith("dynamic-", StringComparison.Ordinal) == true);
+        if (item is not null) NavigationDemo.MenuItems.Remove(item);
     }
 
     private void SplitModeSelector_OnSelectionChanged(object sender, SelectionChangedEventArgs e)

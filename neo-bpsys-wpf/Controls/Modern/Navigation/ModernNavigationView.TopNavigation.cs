@@ -111,6 +111,11 @@ public partial class ModernNavigationView
                 top.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                 customContentWidth += top.DesiredSize.Width;
             }
+        if (GetTemplateChild("PART_TopPaneTitleHost") is FrameworkElement { Visibility: Visibility.Visible } title)
+        {
+            title.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            customContentWidth += title.DesiredSize.Width;
+        }
         var auxiliaryWidth = GetSelectorDesiredWidth(_topFooterSelector) + GetSelectorDesiredWidth(_topSettingsSelector);
         var selectedRoot = _selectedEntry;
         while (selectedRoot?.Parent is { } parent) selectedRoot = parent;

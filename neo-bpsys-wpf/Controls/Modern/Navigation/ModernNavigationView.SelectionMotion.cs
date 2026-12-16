@@ -1,4 +1,4 @@
-// Copyright (c) Microsoft Corporation. All rights reserved.
+﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. Adapted from NavigationView.cpp, PlayIndicatorAnimations.
 #nullable enable
 using System.Windows;
@@ -12,6 +12,8 @@ namespace neo_bpsys_wpf.Controls.Modern.Navigation;
 public partial class ModernNavigationView
 {
     private int _indicatorAnimationVersion;
+    private int _indicatorRequestVersion;
+    private FrameworkElement? _activeSelectionIndicator;
 
     private void OnTopOverflowSelectionLayoutUpdated(object? sender, EventArgs e)
     {
@@ -39,29 +41,43 @@ public partial class ModernNavigationView
     private void AnimateSelectionIndicator(ModernNavigationEntry? previous, ModernNavigationEntry? next)
     {
         if (!IsLoaded) return;
-        var version = ++_indicatorAnimationVersion;
+        var version = ++_indicatorRequestVersion;
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
-            if (version == _indicatorAnimationVersion && IsLoaded) AnimateIndicators(previous, next);
+            if (version == _indicatorRequestVersion && IsLoaded) AnimateIndicators(previous, next);
         }));
     }
 
     private void AnimateIndicators(ModernNavigationEntry? previous, ModernNavigationEntry? next)
     {
-        StopSelectionIndicatorMotion();
         var horizontal = PaneDisplayMode == ModernNavigationViewPaneDisplayMode.Top;
-        var oldIndicator = horizontal ? GetTopSelectionIndicator(previous) : GetSideSelectionIndicator(previous);
+        var oldIndicator = _activeSelectionIndicator is { IsVisible: true } active ? active
+            : horizontal ? GetTopSelectionIndicator(previous) : GetSideSelectionIndicator(previous);
         var newIndicator = horizontal ? GetTopSelectionIndicator(next) : GetSideSelectionIndicator(next);
+        if (newIndicator is not null && ReferenceEquals(newIndicator, _animatedNextSelectionIndicator)) return;
+        StopSelectionIndicatorMotion();
+        _activeSelectionIndicator = newIndicator;
         if (newIndicator is null || ReferenceEquals(oldIndicator, newIndicator) || !IsAnimationEnabled || !SystemParameters.ClientAreaAnimation) return;
-        _animatedPreviousSelectionIndicator = oldIndicator;
-        _animatedNextSelectionIndicator = newIndicator;
         if (oldIndicator is null) return; // Upstream reveals the first selection without a separate appear animation.
         var root = horizontal ? (FrameworkElement?)_topNavigationRoot : _paneContentGrid;
         if (root is null) return;
         Point from, to;
         try { from = oldIndicator.TranslatePoint(new Point(), root); to = newIndicator.TranslatePoint(new Point(), root); }
-        catch (InvalidOperationException) { return; }
+        catch (InvalidOperationException)
+        {
+            // Popup content has a separate presentation source. Compare both
+            // indicators in screen coordinates before choosing the animation.
+            if (PresentationSource.FromVisual(oldIndicator) is null || PresentationSource.FromVisual(newIndicator) is null) return;
+            from = root.PointFromScreen(oldIndicator.PointToScreen(new Point()));
+            to = root.PointFromScreen(newIndicator.PointToScreen(new Point()));
+        }
+        _animatedPreviousSelectionIndicator = oldIndicator;
+        _animatedNextSelectionIndicator = newIndicator;
+        // Keep both template-owned indicators visible while their geometry is animated.
+        oldIndicator.BeginAnimation(OpacityProperty, Frames(600, (0, 1, null)));
+        newIndicator.BeginAnimation(OpacityProperty, Frames(600, (0, 1, null)));
         var sameDepth = horizontal ? Math.Abs(from.Y - to.Y) < .5 : Math.Abs(from.X - to.X) < .5;
+        if (PresentationSource.FromVisual(oldIndicator) != PresentationSource.FromVisual(newIndicator)) sameDepth = false;
         var offset = horizontal ? to.X - from.X : to.Y - from.Y;
         var oldDimension = Math.Max(1, horizontal ? oldIndicator.ActualWidth : oldIndicator.ActualHeight);
         var newDimension = Math.Max(1, horizontal ? newIndicator.ActualWidth : newIndicator.ActualHeight);
@@ -75,7 +91,8 @@ public partial class ModernNavigationView
             var scale = group.Children.OfType<ScaleTransform>().First();
             var translation = group.Children.OfType<TranslateTransform>().First();
             indicator.RenderTransformOrigin = new Point();
-            var dimension = Math.Max(1, horizontal ? indicator.ActualWidth : indicator.ActualHeight);
+            var indicatorHorizontal = sameDepth ? horizontal : indicator.ActualWidth >= indicator.ActualHeight;
+            var dimension = Math.Max(1, indicatorHorizontal ? indicator.ActualWidth : indicator.ActualHeight);
             var beginScale = horizontal ? beginSize / dimension : 1;
             var endScale = horizontal ? endSize / dimension : 1;
             DoubleAnimationUsingKeyFrames scaleAnimation;
@@ -94,8 +111,8 @@ public partial class ModernNavigationView
             }
             else
             {
-                if (horizontal) scale.CenterX = dimension / 2;
-                else scale.CenterY = (outgoing ? from.Y < to.Y : from.Y >= to.Y) ? dimension : 0;
+                if (indicatorHorizontal) scale.CenterX = dimension / 2;
+                else scale.CenterY = (outgoing ? from.Y >= to.Y : from.Y < to.Y) ? 0 : dimension;
                 scaleAnimation = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(600), FillBehavior = FillBehavior.HoldEnd };
                 scaleAnimation.KeyFrames.Add(new LinearDoubleKeyFrame(outgoing ? 1 : 0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
                 scaleAnimation.KeyFrames.Add(new LinearDoubleKeyFrame(outgoing ? 0 : 1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(600))));
@@ -105,7 +122,7 @@ public partial class ModernNavigationView
                 var generation = _indicatorAnimationVersion;
                 scaleAnimation.Completed += (_, _) => { if (generation == _indicatorAnimationVersion) StopSelectionIndicatorMotion(); };
             }
-            scale.BeginAnimation(horizontal ? ScaleTransform.ScaleXProperty : ScaleTransform.ScaleYProperty, scaleAnimation);
+            scale.BeginAnimation(indicatorHorizontal ? ScaleTransform.ScaleXProperty : ScaleTransform.ScaleYProperty, scaleAnimation);
         }
     }
 
@@ -121,6 +138,14 @@ public partial class ModernNavigationView
 
     private FrameworkElement? GetTopSelectionIndicator(ModernNavigationEntry? entry)
     {
+        // A visible child in a hierarchy popup has its own vertical indicator.
+        // When its popup is closed, the primary ancestor represents selection.
+        if (entry?.Parent is not null && FindNavigationButton(this, entry) is { IsVisible: true } childButton)
+        {
+            childButton.ApplyTemplate();
+            if (childButton.Template?.FindName("SelectionIndicator", childButton) is FrameworkElement childIndicator)
+                return childIndicator;
+        }
         while (entry?.Parent is { } parent) entry = parent;
         if (entry is null || !PrimaryMenuEntries.Contains(entry) && !FooterMenuEntries.Contains(entry) && !SettingsMenuEntries.Contains(entry)) return null;
         var button = FindNavigationButton(this, entry);
@@ -152,7 +177,8 @@ public partial class ModernNavigationView
         _indicatorAnimationVersion++;
         foreach (var indicator in new[] { _animatedPreviousSelectionIndicator, _animatedNextSelectionIndicator }.OfType<FrameworkElement>())
         {
-            indicator.BeginAnimation(OpacityProperty, null);
+            // Hide the outgoing visual before releasing its geometry clocks.
+            indicator.SetCurrentValue(OpacityProperty, ReferenceEquals(indicator, _animatedNextSelectionIndicator) ? 1d : 0d);
             EnsureMutableIndicatorTransform(indicator);
             var group = (TransformGroup)indicator.RenderTransform;
             foreach (var scale in group.Children.OfType<ScaleTransform>())
@@ -167,6 +193,8 @@ public partial class ModernNavigationView
                 translation.BeginAnimation(TranslateTransform.YProperty, null);
                 translation.X = translation.Y = 0;
             }
+            indicator.RenderTransformOrigin = new Point();
+            indicator.BeginAnimation(OpacityProperty, null);
         }
         _animatedPreviousSelectionIndicator = _animatedNextSelectionIndicator = null;
     }

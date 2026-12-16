@@ -1,4 +1,4 @@
-#nullable enable
+﻿#nullable enable
 
 using System;
 using System.Windows;
@@ -200,6 +200,21 @@ public class ModernSplitView : ContentControl
     private static void OnLayoutPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         var splitView = (ModernSplitView)d;
+        // Duration changes affect the next transition. They do not change the
+        // geometry of the transition already in flight.
+        if (e.Property == OpenPaneAnimationDurationProperty || e.Property == ClosePaneAnimationDurationProperty)
+            return;
+
+        // Light dismiss can be toggled while the pane moves without replacing
+        // its geometry clocks or completing PaneOpened/PaneClosed early.
+        if (e.Property == IsLightDismissEnabledProperty && splitView._isPaneAnimationActive)
+        {
+            if (splitView._lightDismissPart is not null)
+                splitView._lightDismissPart.Visibility = splitView.IsLightDismissEnabled
+                    && IsOverlayMode(splitView.DisplayMode) && (splitView.IsPaneOpen || splitView._isPaneAnimationActive)
+                    ? Visibility.Visible : Visibility.Collapsed;
+            return;
+        }
         if (splitView._isPaneAnimationActive)
         {
             splitView.StopPaneAnimations();
@@ -344,6 +359,7 @@ public class ModernSplitView : ContentControl
                 : _paneOriginalTabNavigationMode ?? KeyboardNavigationMode.Continue;
             if (KeyboardNavigation.GetTabNavigation(_panePart) != tabNavigationMode)
                 _panePart.SetCurrentValue(KeyboardNavigation.TabNavigationProperty, tabNavigationMode);
+            _panePart.Visibility = visible || keepPaneVisibleDuringClose || _isPaneAnimationActive ? Visibility.Visible : Visibility.Collapsed;
             _panePart.Width = OpenPaneLength;
             Grid.SetColumn(_panePart, 0);
             Grid.SetColumnSpan(_panePart, 2);
@@ -467,6 +483,15 @@ public class ModernSplitView : ContentControl
         var target = GetClosedClipOffset(opening);
         var opacityBefore = _lightDismissPart?.Opacity ?? 0;
         StopPaneAnimations();
+        // A reversal starts from the current animated position. Commit the new
+        // destination as the base value before starting clocks with FillBehavior.Stop.
+        _paneClipTransform.X = target;
+        if (_paneTranslateTransform is not null)
+            _paneTranslateTransform.X = GetPaneTranslation(opening);
+        if (_contentTranslateTransform is not null)
+            _contentTranslateTransform.X = 0;
+        if (_lightDismissPart is not null)
+            _lightDismissPart.Opacity = opening ? 1 : 0;
         var version = ++_paneAnimationVersion;
         _isPaneAnimationActive = true;
         _panePart.Visibility = Visibility.Visible;

@@ -1,4 +1,4 @@
-#nullable enable
+﻿#nullable enable
 
 using System.Collections;
 using System.Collections.Generic;
@@ -119,8 +119,31 @@ public partial class ModernNavigationView
         ScheduleTopNavigationLayout();
     }
 
+    private void UpdatePaneOpenPresentation()
+    {
+        var isTop = PaneDisplayMode == ModernNavigationViewPaneDisplayMode.Top;
+        var isMinimal = !isTop && DisplayMode == ModernNavigationViewDisplayMode.Minimal;
+        // Only Compact switches children between the inline list and flyouts.
+        if (!isTop && DisplayMode == ModernNavigationViewDisplayMode.Compact)
+        {
+            foreach (var entry in AllEntries()) entry.NotifyPanePresentationChanged();
+            RefreshVisibleSideEntries();
+        }
+        TemplateSettings.Update(this);
+        UpdatePaneTitleHost();
+        SyncSplitViewState(isMinimal, isTop);
+        UpdateTemplateVisualStates();
+        UpdatePaneButtonAutomation();
+    }
+
     private void UpdatePaneButtonAutomation()
     {
+        if (_paneSearchButton is not null)
+        {
+            var searchLabel = I18nHelper.GetLocalizedString(AppI18nDictionaries.Common, "NavigationSearch");
+            AutomationProperties.SetName(_paneSearchButton, searchLabel);
+            _paneSearchButton.ToolTip = searchLabel;
+        }
         var label = I18nHelper.GetLocalizedString(AppI18nDictionaries.Common, IsPaneOpen ? "NavigationClosePane" : "NavigationOpenPane");
         var regular = FindNamedDescendant(_splitView?.Pane as DependencyObject, "PART_RegularPaneToggleButton") as System.Windows.Controls.Button;
         foreach (var button in new[] { regular, _minimalPaneToggleButton }.OfType<System.Windows.Controls.Button>())
@@ -226,8 +249,6 @@ public partial class ModernNavigationView
             _splitView.OpenPaneLength = ActualWidth > 0 ? Math.Min(OpenPaneLength, ActualWidth) : OpenPaneLength;
             _splitView.CompactPaneLength = CompactPaneLength;
             _splitView.IsAnimationEnabled = IsAnimationEnabled;
-            _splitView.OpenPaneAnimationDuration = TimeSpan.FromMilliseconds(200);
-            _splitView.ClosePaneAnimationDuration = TimeSpan.FromMilliseconds(100);
             _splitView.IsLightDismissEnabled = IsPaneInOverlayMode() && IsLightDismissEnabled;
             var targetIsPaneOpen = IsPaneOpen && IsPaneVisible && !isTop;
             _splitView.IsPaneOpen = targetIsPaneOpen;

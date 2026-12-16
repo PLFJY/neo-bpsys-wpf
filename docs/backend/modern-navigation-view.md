@@ -27,7 +27,7 @@
 
 默认模板使用 WPF `ItemContainerGenerator`、有界 `ListBox` 与 Recycling `VirtualizingStackPanel` 适配 WinUI ItemsRepeater。Left 展开的层级扁平化到同一个滚动视口；紧凑收起模式和 Top 的子项使用 `Popup` 层级 Flyout。只激活当前呈现方式的容器，避免任意 WPF UIElement 被两个视觉树同时承载。更换 Top / Left 呈现方式会收起旧层级弹窗。
 
-字符串内容沿用本项目本地化 key 约定；其他 WPF 内容保持原对象。语言变化刷新显示文本并使 Top 宽度缓存失效。图标支持 `SymbolRegular`、克隆的 `SymbolIcon`，其他 FrameworkElement 以 VisualBrush 呈现，空图标保持为空；不使用猜测图标补齐。
+字符串内容沿用本项目本地化 key 约定；其他 WPF 内容保持原对象。语言变化刷新显示文本并使 Top 宽度缓存失效。图标支持 `SymbolRegular`、克隆的 `SymbolIcon`，FontIcon / ImageIcon 按描述创建独立实例并以单向绑定跟随更新；其他 FrameworkElement 以 VisualBrush 呈现，空图标保持为空；不使用猜测图标补齐。VisualBrush 保留源视觉自身的绘制与颜色，不自动将任意多色视觉染色为导航项 Foreground；常用字体图标通过独立实例继承容器 Foreground。
 
 ## 布局和输入
 
@@ -37,11 +37,17 @@ NavigationView 将显示模式映射到独立 SplitView：Expanded → CompactIn
 
 `PaneHeader`、`AutoSuggestBox`、`PaneCustomContent`、`PaneFooter` 在 Left / Top 的对应宿主间移动同一个 Presenter。`Header` / `HeaderTemplate` 和 `AlwaysShowHeader` 控制内容标题；`ContentOverlay` 覆盖整个内容区。Footer 与 Settings 在两种呈现方式下均存在；Top Settings 显示图标及文字提示。Back 的 Auto 在桌面显示，禁用状态由 `IsBackEnabled` 控制；Minimal 打开时切换到 Close。Back 只发布请求，不隐式后退。
 
+主菜单和 Footer 使用独立滚动视口。有限高度下按内容需求分配空间，双方都超出一半时平分，较短的一组优先获得所需高度。Settings 与 Footer 共用底部滚动视口，自定义 PaneFooter 的实测高度参与底部分组分配。无高度约束时清除限制。虚拟化列表通过滚动视口的范围估算需求，避免生成全部容器。收起的 Compact Pane 显示搜索按钮，点击展开并聚焦输入框。WPF-UI 在方向键移动时也触发建议事件，因此仅在点击或 Enter 确认建议后收起非 Expanded 面板。替换搜索框及卸载时解除订阅。
+
+PaneTitle 在 Toggle、Left 和 Top 三个宿主之间移动同一个文本元素；Top 仅在未显示 Toggle 时占用标题宽度，空标题不保留 Margin。Pane 可见性由 TemplateSettings 统一控制，模式 VSM 不覆写 Top Visibility。
+
 Top 分区按实际容器的 `DesiredSize` 缓存宽度，扣除溢出按钮、Footer、Settings 和 Pane 插槽的实测宽度。源编辑、模板、字体、语言和 DPI 改变会重新测量。收缩、选中溢出项迁移、恢复和顺序重排对照 `NavigationView.cpp`，完整恢复包含 5 DIP grace period；不以项目数量或固定条目宽度分区。
 
 Left 支持 Up / Down、Home / End、Left / Right 层级操作；Top 支持水平焦点移动、RTL 和 Down 展开。`SelectionFollowsFocus` 默认 Disabled，方向键仅移动焦点；Enabled 时调用并选择。Flyout 支持方向键、Escape 及返回入口焦点。AutomationPeer 在实际导航项上提供 `SelectionItem` / `ExpandCollapse`，NavigationView 提供单选 `Selection`；自动化选择走与用户调用相同的路径。
 
 `ShoulderNavigationEnabled` 通过 WPF HWND 接收 Gamepad shoulder 虚拟键，按 `Never` / `Always` / `WhenSelectionFollowsFocus` 决定是否移动选择。`IsTitleBarAutoPaddingEnabled` 在位于 Window 顶端的根导航中读取 WPF WindowChrome CaptionHeight；普通原生标题栏和局部导航不附加非客户区高度。
+
+Left 的 Selected / SelectedPointerOver / SelectedPressed 独立组合触发器分别映射到现有动态主题的 Secondary / Tertiary / Secondary Brush；Top 三者均透明，按各自状态更新 Foreground。直接引用现有动态 Brush，避免跨资源继承上下文共享 Color 表达式画刷而锁定初始主题。
 
 ## WinUI 源码对等性清单
 
@@ -53,7 +59,7 @@ Left 支持 Up / Down、Home / End、Left / Right 层级操作；Top 支持水�
 | `NavigationView.cpp` adaptive / pane / back-close | `AdaptiveLayout`、默认模板和独立 SplitView；WPF 焦点循环与 Popup 适配 HWND / XamlRoot 差异 |
 | `NavigationViewItem*.{cpp,xaml}`、`Repeater/SelectionModel.*` | 适配条目、单个选择模型、实际 Item / Presenter / AutomationPeer；WPF 虚拟化列表代替 ItemsRepeater，不移植通用 Repeater API |
 | `TopNavigationViewDataProvider.*`、`ShrinkTopNavigationSize`、`SelectOverflowItem`、`FindMovableItemsRecoverToPrimaryList` | `TopNavigation` 实测容器及宽度缓存、`ModernTopNavigationLayout` 分区；WPF 布局就绪通知代替 WinUI 测量阶段 |
-| `NavigationView.cpp::PlayIndicatorAnimations` | `SelectionMotion`：600 ms 时间线、200 ms 中间关键帧、两段 spline 与缩放中心；WPF Storyboard/ScaleTransform 代替 Composition |
+| `NavigationView.cpp::PlayIndicatorAnimations` | `SelectionMotion`：600 ms 时间线、200 ms 中间关键帧、两段 spline 与缩放中心；Active Indicator 保留当前选择的视觉所有权，同目标通知不重启动画，旧新视觉在跨层级缩放期间均可见；WPF Storyboard/ScaleTransform 代替 Composition |
 | `NavigationView.xaml`、`NavigationView_themeresources.xaml` | 默认 WPF ControlTemplate 的 DisplayMode/Header VSM、项状态触发器、36 DIP 项高度、侧边 3×16 / Top 16×3 DIP 指示器、31 DIP 层级缩进、16 DIP 图标和动态主题资源；主题资源由现有 WPF-UI 主题提供，非 WinUI ThemeResource 引擎 |
 | `SplitView/SplitView_themeresources.xaml` | 独立 `ModernSplitView` 的模式 VSM、固定宽度裁剪、内容位移；时间线与 spline 见 SplitView 文档 |
 | WinUI CoreTitleBar / Gamepad | WindowChrome / HWND 虚拟键适配；不创建 WinRT XamlRoot，也不接管窗口标题栏或游戏手柄设备栈 |

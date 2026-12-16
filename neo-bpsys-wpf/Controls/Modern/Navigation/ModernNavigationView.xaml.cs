@@ -160,7 +160,7 @@ public partial class ModernNavigationView : ContentControl, ITutorialNavigationT
     /// <see cref="PaneTitle"/> 依赖属性的标识符。
     /// </summary>
     public static readonly DependencyProperty PaneTitleProperty =
-        DependencyProperty.Register(nameof(PaneTitle), typeof(string), typeof(ModernNavigationView), new PropertyMetadata(null));
+        DependencyProperty.Register(nameof(PaneTitle), typeof(string), typeof(ModernNavigationView), new PropertyMetadata(null, OnTemplateStatePropertyChanged));
 
     /// <summary>
     /// <see cref="PaneFooter"/> 依赖属性的标识符。
@@ -229,7 +229,7 @@ public partial class ModernNavigationView : ContentControl, ITutorialNavigationT
     /// <see cref="AutoSuggestBox"/> 依赖属性的标识符。
     /// </summary>
     public static readonly DependencyProperty AutoSuggestBoxProperty =
-        DependencyProperty.Register(nameof(AutoSuggestBox), typeof(AutoSuggestBox), typeof(ModernNavigationView), new PropertyMetadata(null, OnTemplateStatePropertyChanged));
+        DependencyProperty.Register(nameof(AutoSuggestBox), typeof(AutoSuggestBox), typeof(ModernNavigationView), new PropertyMetadata(null, OnAutoSuggestBoxChanged));
 
     /// <summary>
     /// <see cref="ItemTemplate"/> 依赖属性的标识符。
@@ -306,6 +306,7 @@ public partial class ModernNavigationView : ContentControl, ITutorialNavigationT
     private Grid? _paneContentGrid;
     private System.Windows.Controls.Button? _minimalPaneToggleButton;
     private System.Windows.Controls.Button? _backButton;
+    private System.Windows.Controls.Button? _paneSearchButton;
     private bool _isPaneOpenChangingFromLayout;
     private bool _wasPaneManuallyClosed;
     private bool _hasResolvedDisplayMode;
@@ -353,6 +354,7 @@ public partial class ModernNavigationView : ContentControl, ITutorialNavigationT
     public override void OnApplyTemplate()
     {
         StopSelectionIndicatorMotion();
+        _activeSelectionIndicator = null;
         LayoutUpdated -= OnTopOverflowSelectionLayoutUpdated;
         ClearPendingTopOverflowSelectionAnimation();
         if (_minimalPaneToggleButton is not null)
@@ -485,6 +487,9 @@ public partial class ModernNavigationView : ContentControl, ITutorialNavigationT
 
     /// <summary>获取按展开状态扁平化后的侧栏设置菜单项。</summary>
     public ObservableCollection<ModernNavigationEntry> VisibleSettingsMenuEntries { get; } = [];
+
+    /// <summary>获取左侧共用底部滚动视口中的 Footer 和 Settings 条目。</summary>
+    public ObservableCollection<ModernNavigationEntry> VisibleFooterGroupEntries { get; } = [];
 
     /// <summary>
     /// 获取导航条目命令。
@@ -1002,7 +1007,7 @@ public partial class ModernNavigationView : ContentControl, ITutorialNavigationT
     {
         var view = (ModernNavigationView)d;
         if (!view._isPaneOpenChangingFromLayout) view._wasPaneManuallyClosed = !(bool)e.NewValue;
-        if (!view._isSynchronizingSplitView) view.UpdateAdaptiveTemplateLayout();
+        if (!view._isSynchronizingSplitView) view.UpdatePaneOpenPresentation();
     }
 
     private static void OnPaneLengthChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -1209,6 +1214,7 @@ public partial class ModernNavigationView : ContentControl, ITutorialNavigationT
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        UpdateAutoSuggestBoxSubscription();
         AttachGamepadInput();
         LayoutUpdated -= OnTitleBarLayoutUpdated;
         LayoutUpdated += OnTitleBarLayoutUpdated;
@@ -1226,6 +1232,11 @@ public partial class ModernNavigationView : ContentControl, ITutorialNavigationT
 
     private void UpdateSplitViewTemplateParts()
     {
+        if (_paneSearchButton is not null)
+            _paneSearchButton.Click -= OnPaneSearchButtonClick;
+        _paneSearchButton = FindNamedDescendant(_splitView?.Pane as DependencyObject, "PART_PaneSearchButton") as System.Windows.Controls.Button;
+        if (_paneSearchButton is not null)
+            _paneSearchButton.Click += OnPaneSearchButtonClick;
         _paneContentGrid ??= (_splitView?.Pane as Border)?.Child as Grid
             ?? FindNamedDescendant(_splitView?.Pane as DependencyObject, "PART_PaneContentGrid") as Grid
             ?? GetTemplateChild("PART_PaneContentGrid") as Grid;
@@ -1245,11 +1256,19 @@ public partial class ModernNavigationView : ContentControl, ITutorialNavigationT
             SetCurrentAutomationName(_backButton, "Back");
     }
 
+    private void OnPaneSearchButtonClick(object sender, RoutedEventArgs e)
+    {
+        SetCurrentValue(IsPaneOpenProperty, true);
+        AutoSuggestBox?.Focus();
+    }
+
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
+        DetachAutoSuggestBox();
         DetachGamepadInput();
         LayoutUpdated -= OnTitleBarLayoutUpdated;
         StopSelectionIndicatorMotion();
+        _activeSelectionIndicator = null;
         LayoutUpdated -= OnTopOverflowSelectionLayoutUpdated;
         ClearPendingTopOverflowSelectionAnimation();
         SystemParameters.StaticPropertyChanged -= OnSystemParametersStaticPropertyChanged;
@@ -1902,11 +1921,13 @@ public partial class ModernNavigationView : ContentControl, ITutorialNavigationT
             VisibleMenuEntries.Clear();
             VisibleFooterMenuEntries.Clear();
             VisibleSettingsMenuEntries.Clear();
+            VisibleFooterGroupEntries.Clear();
             return;
         }
         ReconcileEntries(EnumerateVisibleEntries(MenuEntries).Cast<object?>(), VisibleMenuEntries, isFooter: false);
         ReconcileEntries(EnumerateVisibleEntries(FooterMenuEntries).Cast<object?>(), VisibleFooterMenuEntries, isFooter: true);
         ReconcileEntries(EnumerateVisibleEntries(SettingsMenuEntries).Cast<object?>(), VisibleSettingsMenuEntries, isFooter: true);
+        ReconcileEntries(VisibleFooterMenuEntries.Concat(VisibleSettingsMenuEntries).Cast<object?>(), VisibleFooterGroupEntries, isFooter: true);
     }
 
     private void NavigationEntryChildren_OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)

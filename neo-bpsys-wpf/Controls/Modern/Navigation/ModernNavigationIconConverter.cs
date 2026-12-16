@@ -1,6 +1,5 @@
-#nullable enable
+﻿#nullable enable
 
-using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
@@ -39,26 +38,45 @@ public sealed class ModernNavigationIconConverter : IValueConverter
             case SymbolRegular symbol:
                 return CreateSymbolIcon(symbol);
             case SymbolIcon symbolIcon:
-                return CreateSymbolIcon(symbolIcon.Symbol, symbolIcon.FontSize, symbolIcon.Filled);
+                return CreateBoundSymbolIcon(symbolIcon);
+            case ImageIcon imageIcon:
+                var image = new ImageIcon { Width = 16, Height = 16 };
+                image.SetBinding(ImageIcon.SourceProperty, new Binding(nameof(ImageIcon.Source)) { Source = imageIcon, Mode = BindingMode.OneWay });
+                return image;
+            case FontIcon fontIcon:
+                var font = new FontIcon { Width = 16, Height = 16 };
+                foreach (var (property, name) in new[] { (FontIcon.GlyphProperty, nameof(FontIcon.Glyph)), (FontIcon.FontFamilyProperty, nameof(FontIcon.FontFamily)), (FontIcon.FontSizeProperty, nameof(FontIcon.FontSize)), (FontIcon.FontWeightProperty, nameof(FontIcon.FontWeight)), (FontIcon.FontStyleProperty, nameof(FontIcon.FontStyle)) })
+                    font.SetBinding(property, new Binding(name) { Source = fontIcon, Mode = BindingMode.OneWay });
+                return font;
             case IconElement iconElement:
-                return TryCloneIconElement(iconElement) ?? new Rectangle { Width = 16, Height = 16, Fill = new VisualBrush(iconElement) { Stretch = Stretch.Uniform } };
+                return CreateVisualIcon(iconElement);
             case FrameworkElement frameworkElement:
                 // Icons are decorative. A VisualBrush preserves arbitrary WPF icon content without
                 // assigning the same UIElement to both a measurement probe and a visible container.
-                return new Rectangle { Width = 16, Height = 16, Fill = new VisualBrush(frameworkElement) { Stretch = Stretch.Uniform } };
+                return CreateVisualIcon(frameworkElement);
             default:
                 throw new ArgumentException($"Unsupported navigation icon type '{icon.GetType().FullName}'.", nameof(icon));
         }
     }
 
-    private static FrameworkElement? TryCloneIconElement(IconElement iconElement)
+    private static FrameworkElement CreateVisualIcon(FrameworkElement source)
     {
-        if (iconElement is SymbolIcon symbolIcon)
+        // AutoLayoutContent supplies layout for an unparented decorative visual.
+        // The brush observes the source without transferring visual ownership.
+        return new Rectangle
         {
-            return CreateSymbolIcon(symbolIcon.Symbol, symbolIcon.FontSize, symbolIcon.Filled);
-        }
+            Width = 16, Height = 16,
+            Fill = new VisualBrush(source) { Stretch = Stretch.Uniform, AutoLayoutContent = true }
+        };
+    }
 
-        return null;
+    private static SymbolIcon CreateBoundSymbolIcon(SymbolIcon source)
+    {
+        var icon = CreateSymbolIcon(source.Symbol, source.FontSize, source.Filled);
+        icon.SetBinding(SymbolIcon.SymbolProperty, new Binding(nameof(SymbolIcon.Symbol)) { Source = source, Mode = BindingMode.OneWay });
+        icon.SetBinding(SymbolIcon.FilledProperty, new Binding(nameof(SymbolIcon.Filled)) { Source = source, Mode = BindingMode.OneWay });
+        icon.SetBinding(FontIcon.FontSizeProperty, new Binding(nameof(SymbolIcon.FontSize)) { Source = source, Mode = BindingMode.OneWay });
+        return icon;
     }
 
     private static SymbolIcon CreateSymbolIcon(

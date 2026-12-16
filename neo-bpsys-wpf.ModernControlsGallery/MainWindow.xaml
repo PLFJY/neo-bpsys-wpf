@@ -54,6 +54,9 @@
                         <CheckBox x:Name="AutoSuggestCheckBox" Margin="12,0,0,0" VerticalAlignment="Center" Content="AutoSuggestBox" Checked="AutoSuggest_OnChanged" Unchecked="AutoSuggest_OnChanged" />
                         <CheckBox x:Name="PaneCustomContentCheckBox" Margin="12,0,0,0" VerticalAlignment="Center" Content="Pane custom content" Checked="PaneCustomContent_OnChanged" Unchecked="PaneCustomContent_OnChanged" />
                         <Button Margin="12,0,0,0" Padding="10,4" Click="AddNavigationItem_OnClick" Content="Add dynamic item" />
+                        <Button Margin="8,0,0,0" Padding="10,4" Click="RemoveNavigationItem_OnClick" Content="Remove dynamic item" />
+                        <Button Margin="8,0,0,0" Padding="10,4" Click="ChangeNavigationItem_OnClick" Content="Change icon and text" />
+                        <Button Margin="8,0,0,0" Padding="10,4" Click="ToggleFilledIcon_OnClick" Content="Toggle filled icon" />
                         <TextBlock Margin="12,0,4,0" VerticalAlignment="Center" Text="Resolved mode:" />
                         <TextBlock Margin="0,0,12,0" VerticalAlignment="Center" Text="{Binding DisplayMode, ElementName=NavigationDemo, Mode=OneWay}" />
                         <TextBlock Margin="0,0,4,0" VerticalAlignment="Center" Text="Pane width:" />
