@@ -85,7 +85,7 @@ public sealed class AnnouncementCenterViewModelTest
             var center = new AnnouncementCenterViewModel(service.Object, settings.Object,
                 NullLogger<AnnouncementCenterViewModel>.Instance);
 
-            center.Open();
+            await center.OpenAsync();
             Assert.Equal(new[] { true, true, false }, center.Announcements.Select(a => a.IsExpanded));
             Assert.Equal(new[] { true, true, false }, center.Announcements.Select(a => a.IsUnseen));
             service.Verify(value => value.RefreshOnDemandAsync(default), Times.Once);
@@ -96,7 +96,7 @@ public sealed class AnnouncementCenterViewModelTest
             service.Raise(value => value.AnnouncementsChanged += null, EventArgs.Empty);
             Assert.False(center.IsOpen);
 
-            center.Open();
+            await center.OpenAsync();
             service.Verify(value => value.RefreshOnDemandAsync(default), Times.Exactly(2));
             await center.MarkAsReadAndCloseAsync();
             Assert.False(center.IsOpen);
