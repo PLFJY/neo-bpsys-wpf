@@ -22,7 +22,7 @@
   </Target>
   <Target Name="BuildWebRendererSidecar" BeforeTargets="Build" Condition="'$(WebRendererSkipWebBuild)' != 'true'">
     <RemoveDir Directories="$(OutDir)Host" />
-    <MSBuild Projects="Host\neo-bpsys-wpf.WebRenderer.Host.csproj" Targets="Restore;Build" Properties="Configuration=$(Configuration);RuntimeIdentifier=win-x64;SelfContained=false;WebRendererSkipWebBuild=$(WebRendererSkipWebBuild);RequireWebRenderer=$(RequireWebRenderer)" />
+    <MSBuild Projects="Host\neo-bpsys-wpf.WebRenderer.Host.csproj" Targets="Restore;Build" Properties="Configuration=$(Configuration);Platform=AnyCPU;RuntimeIdentifier=win-x64;SelfContained=false;WebRendererSkipWebBuild=$(WebRendererSkipWebBuild);RequireWebRenderer=$(RequireWebRenderer)" />
   </Target>
   <Target Name="CopyWebRendererSidecar" AfterTargets="Build">
     <RemoveDir Directories="$(OutDir)Host" />
