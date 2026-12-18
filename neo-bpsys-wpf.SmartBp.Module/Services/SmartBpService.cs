@@ -329,7 +329,7 @@ public class SmartBpService : ISmartBpService, IGameDataRecognitionDebugState, I
         if (recognizedData.HunterData != null)
         {
             _debugLog.Write("post-game", $"apply hunter data: values=[{recognizedData.HunterData.RemainingCipher},{recognizedData.HunterData.PalletsDestroyed},{recognizedData.HunterData.SurvivorHits},{recognizedData.HunterData.TerrorShocks},{recognizedData.HunterData.Knockdowns}].");
-            var target = _sharedDataService.CurrentGame.HunPlayer.Data;
+            var target = _sharedDataService.CurrentGame.HunPlayer.Statistics;
             target.RemainingCipher = recognizedData.HunterData.RemainingCipher;
             target.PalletsDestroyed = recognizedData.HunterData.PalletsDestroyed;
             target.SurvivorHits = recognizedData.HunterData.SurvivorHits;
@@ -350,11 +350,11 @@ public class SmartBpService : ISmartBpService, IGameDataRecognitionDebugState, I
             }
 
             _debugLog.Write("post-game", $"apply survivor: player=[{ToLogText(survivorInfo.PlayerName)}]; character=[{character?.Name ?? "unresolved"}]; values=[{survivorInfo.PlayerData.DecodingProgress},{survivorInfo.PlayerData.PalletStrikes},{survivorInfo.PlayerData.Rescues},{survivorInfo.PlayerData.Heals},{survivorInfo.PlayerData.ContainmentTime}].");
-            target.Data.DecodingProgress = survivorInfo.PlayerData.DecodingProgress;
-            target.Data.PalletStrikes = survivorInfo.PlayerData.PalletStrikes;
-            target.Data.Rescues = survivorInfo.PlayerData.Rescues;
-            target.Data.Heals = survivorInfo.PlayerData.Heals;
-            target.Data.ContainmentTime = survivorInfo.PlayerData.ContainmentTime;
+            target.Statistics.DecodingProgress = survivorInfo.PlayerData.DecodingProgress;
+            target.Statistics.PalletStrikes = survivorInfo.PlayerData.PalletStrikes;
+            target.Statistics.Rescues = survivorInfo.PlayerData.Rescues;
+            target.Statistics.Heals = survivorInfo.PlayerData.Heals;
+            target.Statistics.ContainmentTime = survivorInfo.PlayerData.ContainmentTime;
         }
     }
 

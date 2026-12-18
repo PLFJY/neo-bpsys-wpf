@@ -26,25 +26,23 @@ public sealed class BpSlotCommitStateSet
     /// <summary>
     /// 初始化权威 BP 槽位提交状态。
     /// </summary>
-    /// <param name="gameGuid">所属对局标识。</param>
-    /// <param name="gameProgress">所属对局进度。</param>
     /// <param name="survivorBans">求生者 Ban 槽位状态；旧存档缺失时全部为 Pending。</param>
     /// <param name="hunterBans">监管者 Ban 槽位状态；旧存档缺失时全部为 Pending。</param>
     /// <param name="survivorPicks">求生者 Pick 槽位状态；旧存档缺失时全部为 Pending。</param>
     /// <param name="hunterPick">监管者 Pick 槽位状态。</param>
     [JsonConstructor]
     public BpSlotCommitStateSet(
-        Guid gameGuid,
-        GameProgress gameProgress,
-        BpSlotCommitState[]? survivorBans = null,
-        BpSlotCommitState[]? hunterBans = null,
-        BpSlotCommitState[]? survivorPicks = null,
-        BpSlotCommitState hunterPick = BpSlotCommitState.Pending)
+    BpSlotCommitState[]? survivorBans = null,
+    BpSlotCommitState[]? hunterBans = null,
+    BpSlotCommitState[]? survivorPicks = null,
+    BpSlotCommitState hunterPick = BpSlotCommitState.Pending)
     {
-        GameGuid = gameGuid;
-        GameProgress = gameProgress;
-        SurvivorBans = Normalize(survivorBans, AppConstants.CurrentBanSurCount);
-        HunterBans = Normalize(hunterBans, AppConstants.CurrentBanHunCount);
+        SurvivorBans = Normalize(
+            survivorBans, AppConstants.CurrentBanSurCount);
+
+        HunterBans = Normalize(
+            hunterBans, AppConstants.CurrentBanHunCount);
+
         SurvivorPicks = Normalize(survivorPicks, 4);
         HunterPick = hunterPick;
     }
@@ -68,20 +66,19 @@ public sealed class BpSlotCommitStateSet
     public BpSlotCommitState HunterPick { get; set; }
 
     /// <summary>
-    /// 创建全部为 Pending 的新上下文。
-    /// </summary>
-    /// <param name="gameGuid">所属对局标识。</param>
-    /// <param name="gameProgress">所属对局进度。</param>
-    /// <returns>新的权威提交状态集合。</returns>
-    public static BpSlotCommitStateSet CreatePending(Guid gameGuid, GameProgress gameProgress) =>
-        new(gameGuid, gameProgress);
-
-    /// <summary>
     /// 创建不可变读取快照。
     /// </summary>
     /// <returns>当前上下文与各槽位状态的快照。</returns>
-    public BpSlotCommitStateSnapshot CreateSnapshot() =>
-        new(GameGuid, GameProgress, SurvivorBans.ToArray(), HunterBans.ToArray(), SurvivorPicks.ToArray(), HunterPick);
+    public BpSlotCommitStateSnapshot CreateSnapshot(
+        Guid gameGuid,
+        GameProgress gameProgress)
+        => new(
+            gameGuid,
+            gameProgress,
+            [.. SurvivorBans],
+            [.. HunterBans],
+            [.. SurvivorPicks],
+            HunterPick);
 
     private static BpSlotCommitState[] Normalize(IReadOnlyList<BpSlotCommitState>? source, int count)
     {

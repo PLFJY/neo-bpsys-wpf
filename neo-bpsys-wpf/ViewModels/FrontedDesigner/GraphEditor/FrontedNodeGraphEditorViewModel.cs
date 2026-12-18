@@ -218,7 +218,7 @@ public sealed partial class FrontedNodeGraphEditorViewModel : ObservableObject
             if (dataNodes.Length > 0)
             {
                 yield return new FrontedNodeCatalogGroupViewModel(
-                    _localize("Designer.Graph.Group.Data", "Data nodes"),
+                    _localize("Designer.Graph.Group.Statistics", "Statistics nodes"),
                     dataNodes);
             }
         }

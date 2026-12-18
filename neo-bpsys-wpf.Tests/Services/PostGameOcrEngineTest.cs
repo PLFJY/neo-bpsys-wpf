@@ -157,7 +157,7 @@ public sealed class PostGameOcrEngineTest
                 Mock.Of<smartbp::neo_bpsys_wpf.SmartBp.Module.Abstractions.ISmartBpRecognitionSettingsService>(),
                 new NoopDebugLog(), Mock.Of<ILogger<smartbp::neo_bpsys_wpf.Services.SmartBpService>>());
             var changedOn = new List<int>();
-            game.HunPlayer.Data.PropertyChanged += (_, _) => changedOn.Add(Environment.CurrentManagedThreadId);
+            game.HunPlayer.Statistics.PropertyChanged += (_, _) => changedOn.Add(Environment.CurrentManagedThreadId);
             var snapshotThreads = new List<int>();
             service.SnapshotChanged += (_, _) => snapshotThreads.Add(Environment.CurrentManagedThreadId);
 
@@ -178,7 +178,7 @@ public sealed class PostGameOcrEngineTest
             if (changeGame)
             {
                 Assert.Empty(changedOn);
-                Assert.Equal("-", currentGame.HunPlayer.Data.RemainingCipher);
+                Assert.Equal("-", currentGame.HunPlayer.Statistics.RemainingCipher);
                 Assert.Empty(snapshotThreads);
             }
             else
@@ -186,7 +186,7 @@ public sealed class PostGameOcrEngineTest
                 Assert.NotEmpty(changedOn);
                 Assert.All(changedOn, thread => Assert.Equal(uiThread, thread));
                 Assert.Equal(new[] { uiThread }, snapshotThreads);
-                Assert.NotEqual("-", game.HunPlayer.Data.RemainingCipher);
+                Assert.NotEqual("-", game.HunPlayer.Statistics.RemainingCipher);
             }
         });
     }
