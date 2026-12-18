@@ -36,24 +36,32 @@ public partial class Game : ObservableObjectBase
     private GameTeam _awayTeam;
 
     /// <summary>
-    /// 求生者队伍类型，默认主队扮演求生者，可后续换边处理，监管者队伍由这个属性自动推算
+    /// 主队队伍阵营
     /// </summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AwayTeamCamp))]
     [NotifyPropertyChangedFor(nameof(SurTeam))]
     [NotifyPropertyChangedFor(nameof(HunTeam))]
-    public partial TeamType SurTeamType { get; set; }
+    public partial Camp HomeTeamCamp { get; set; } = Camp.Sur;
+
+    /// <summary>
+    /// 客队队伍阵营，派生属性，请操作 <see cref="HomeTeamCamp"/>
+    /// </summary>
+    public Camp AwayTeamCamp => (Camp)((int)HomeTeamCamp^1);
 
     /// <summary>
     /// 求生者队伍
     /// </summary>
     [JsonIgnore]
-    public GameTeam SurTeam => SurTeamType == TeamType.HomeTeam ? _homeTeam : _awayTeam;
+    public GameTeam SurTeam => 
+        HomeTeamCamp == Camp.Sur ? _homeTeam : _awayTeam;
 
     /// <summary>
     /// 监管者队伍
     /// </summary>
     [JsonIgnore]
-    public GameTeam HunTeam => SurTeamType != TeamType.HomeTeam ? _homeTeam : _awayTeam;
+    public GameTeam HunTeam => 
+        HomeTeamCamp == Camp.Hun ? _homeTeam : _awayTeam;
 
     /// <summary>
     /// 对局进度
@@ -89,10 +97,10 @@ public partial class Game : ObservableObjectBase
     /// <summary>
     /// 用于 JSON 反序化
     /// </summary>
-    /// <param name="surTeamType">求生者队伍类型（当前状态）</param>
     /// <param name="gameProgress">对局进度</param>
     /// <param name="guid">对局GUID(用于恢复记录)</param>
     /// <param name="startTime">对局开始时间(用于恢复记录)</param>
+    /// <param name="homeTeamCamp">主队队伍阵营</param>
     /// <param name="surPlayersData">求生者选手数据(用于恢复记录)</param>
     /// <param name="hunPlayerData">监管者选手数据(用于恢复记录)</param>
     /// <param name="currentSurBannedList">求生者禁用列表(用于恢复记录)</param>
@@ -102,7 +110,7 @@ public partial class Game : ObservableObjectBase
     public Game(
         GameProgress gameProgress,
         Guid guid = default, DateTime startTime = default,
-        TeamType surTeamType = TeamType.HomeTeam,
+        Camp homeTeamCamp = Camp.Sur,
         ObservableCollection<Player>? surPlayersData = null,
         Player? hunPlayerData = null,
         ObservableCollection<Character?>? currentSurBannedList = null,
@@ -114,7 +122,7 @@ public partial class Game : ObservableObjectBase
         Guid = guid == Guid.Empty ? Guid : guid;
         StartTime = startTime == default ? StartTime : startTime;
 
-        SurTeamType = surTeamType;
+        HomeTeamCamp = homeTeamCamp;
 
         GameProgress = gameProgress;
 
@@ -159,7 +167,7 @@ public partial class Game : ObservableObjectBase
         _awayTeam = awayTeam;
 
         //设置求生者队伍为主队，顺便触发 PropertyChanged 通知前台更新
-        SurTeamType = TeamType.HomeTeam;
+        HomeTeamCamp = Camp.Sur;
 
         //基本信息初始化
         Guid = Guid.NewGuid();
@@ -236,8 +244,8 @@ public partial class Game : ObservableObjectBase
     /// </summary>
     public void Swap()
     {
-        SurTeamType = SurTeamType == TeamType.HomeTeam ?
-            TeamType.AwayTeam : TeamType.HomeTeam;
+        //取反
+        HomeTeamCamp = AwayTeamCamp;
         TeamSwapped?.Invoke(this, EventArgs.Empty);
     }
 

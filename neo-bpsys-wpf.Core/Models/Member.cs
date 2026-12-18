@@ -16,19 +16,20 @@ namespace neo_bpsys_wpf.Core.Models;
 public partial class Member : ObservableObjectBase, IReadonlyMember
 {
     /// <summary>
-    /// 唯一 GUID
+    /// 选手 id 为了方便数据管理
     /// </summary>
-    public Guid Guid { get; } 
+    public Guid Guid { get; }
 
     /// <summary>
     /// 构造函数
     /// </summary>
     /// <param name="camp"></param>
+    /// <param name="guid">选手 id </param>
     [JsonConstructor]
-    public Member(Camp camp, Guid? guid = null)
+    public Member(Camp camp, Guid guid = default)
     {
         Camp = camp;
-        Guid = guid ?? Guid.NewGuid();
+        Guid = guid == Guid.Empty ? Guid.NewGuid() : guid;
     }
 
     /// <summary>
