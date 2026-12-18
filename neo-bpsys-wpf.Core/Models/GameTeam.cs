@@ -12,11 +12,22 @@ namespace neo_bpsys_wpf.Core.Models;
 /// </summary>
 public partial class GameTeam : ObservableObjectBase
 {
+
+    private Team _team;
+
     /// <summary>
     /// 当前指向的队伍
     /// </summary>
-    [ObservableProperty]
-    public partial IReadonlyTeam TeamInfo { get; private set; }
+    [JsonIgnore]
+    public IReadonlyTeam TeamInfo => _team;
+
+    /// <summary>
+    /// 当前指向的队伍，JSON 序列化和反序化用
+    /// </summary>
+    [JsonInclude]
+    [JsonPropertyName("TeamInfo")]
+    [FrontedBindingIgnore]
+    internal Team TeamData => _team;
 
     /// <summary>
     /// 队伍类型
@@ -26,19 +37,27 @@ public partial class GameTeam : ObservableObjectBase
     /// <summary>
     /// 构造函数
     /// </summary>
-    /// <param name="team">队伍对象</param>
+    /// <param name="teamData">队伍对象</param>
     /// <param name="teamType">所属阵营</param>
     /// <param name="globalBannedHunList">监管者全局禁用列表</param>
     /// <param name="globalBannedSurList">求生者全局禁用列表</param>
-    public GameTeam(IReadonlyTeam team, TeamType teamType,
+    /// <param name="globalBannedHunRecordList">监管者全局禁选记录列表</param>
+    /// <param name="globalBannedSurRecordList">求生者全局禁选记录列表</param>
+    /// <param name="surMemberOnFieldIds">求生者已上场选手 ID</param>
+    /// <param name="hunMemberOnFieldId">监管者已上场选手 ID</param>
+    public GameTeam(Team teamData, TeamType teamType,
         ObservableCollection<Character?>? globalBannedHunList = null,
-        ObservableCollection<Character?>? globalBannedSurList = null)
+        ObservableCollection<Character?>? globalBannedSurList = null,
+        ObservableCollection<Character?>? globalBannedHunRecordList = null,
+        ObservableCollection<Character?>? globalBannedSurRecordList = null,
+        Guid?[]? surMemberOnFieldIds = null,
+        Guid? hunMemberOnFieldId = null)
     {
-        TeamInfo = team;
+        //基础信息初始化
+        _team = teamData;
         TeamType = teamType;
 
-        SurMemberOnFieldCollection = new(_surMemberOnFieldCollection);
-
+        // 全局禁用列表初始化和恢复
         GlobalBannedHunList = globalBannedHunList ??
             [
                 .. Enumerable.Range(0, AppConstants.GlobalBanHunCount).Select(_ => new Character(Enums.Camp.Hun))
@@ -48,18 +67,58 @@ public partial class GameTeam : ObservableObjectBase
                 .. Enumerable.Range(0, AppConstants.GlobalBanSurCount).Select(_ => new Character(Enums.Camp.Hun))
             ];
 
-        GlobalBannedHunRecordList =
+        GlobalBannedHunRecordList = globalBannedHunRecordList ??
             [.. Enumerable.Range(0, AppConstants.GlobalBanHunCount).Select<int, Character?>(_ => null)];
-        GlobalBannedSurRecordList =
+        GlobalBannedSurRecordList = globalBannedSurRecordList ??
             [.. Enumerable.Range(0, AppConstants.GlobalBanSurCount).Select<int, Character?>(_ => null)];
 
+
+
+        //上场选手列表初始化
+        SurMemberOnFieldCollection = new(_surMemberOnFieldCollection);
+
+        // 恢复上场阵容
+        RestoreOnFieldMembers(
+            surMemberOnFieldIds,
+            hunMemberOnFieldId);
     }
 
     /// <summary>
     /// 更换指向的队伍
     /// </summary>
     /// <param name="team"></param>
-    public void ChangeTeam(IReadonlyTeam team) => TeamInfo = team;
+    public void ChangeTeam(Team team)
+    {
+        var surIds = SurMemberOnFieldIds;
+        var hunId = HunMemberOnFieldId;
+
+        SetProperty(ref _team, team, nameof(TeamInfo));
+
+        RestoreOnFieldMembers(surIds, hunId);
+
+        MemberOnFieldChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void RestoreOnFieldMembers(
+        Guid?[]? surMemberOnFieldIds,
+        Guid? hunMemberOnFieldId)
+    {
+        for (var i = 0; i < 4; i++)
+        {
+            var id = surMemberOnFieldIds != null
+                     && i < surMemberOnFieldIds.Length
+                ? surMemberOnFieldIds[i]
+                : null;
+
+            _surMemberOnFieldCollection[i] =
+                _team.SurMemberList.FirstOrDefault(
+                    member => member.Guid == id);
+        }
+
+        HunMemberOnField =
+            _team.HunMemberList.FirstOrDefault(
+                member => member.Guid == hunMemberOnFieldId);
+    }
 
     #region 全局禁选
 
@@ -153,7 +212,7 @@ public partial class GameTeam : ObservableObjectBase
 
     #region 选手上场状态处理
 
-    private ObservableCollection<Member?> _surMemberOnFieldCollection = [null, null, null, null];
+    private readonly ObservableCollection<Member?> _surMemberOnFieldCollection = [null, null, null, null];
 
     /// <summary>
     /// 正在场上的求生者队员列表
@@ -162,6 +221,13 @@ public partial class GameTeam : ObservableObjectBase
     [FrontedBindingIgnore]
     public ReadOnlyObservableCollection<Member?> SurMemberOnFieldCollection { get; private set; }
 
+    [JsonInclude]
+    [FrontedBindingIgnore]
+    internal Guid?[] SurMemberOnFieldIds =>
+    _surMemberOnFieldCollection
+        .Select(member => member?.Guid)
+        .ToArray();
+
     /// <summary>
     /// 正在场上的监管者队员
     /// </summary>
@@ -169,6 +235,11 @@ public partial class GameTeam : ObservableObjectBase
     [FrontedBindingIgnore]
     [ObservableProperty]
     public partial Member? HunMemberOnField { get; private set; }
+
+    [JsonInclude]
+    [FrontedBindingIgnore]
+    internal Guid? HunMemberOnFieldId =>
+    HunMemberOnField?.Guid;
 
     /// <summary>
     /// 当前在场上的求生者数量
