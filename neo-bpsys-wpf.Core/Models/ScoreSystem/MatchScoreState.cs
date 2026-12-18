@@ -20,32 +20,11 @@ namespace neo_bpsys_wpf.Core.Models.ScoreSystem;
 public partial class MatchScoreState : ObservableObjectBase
 {
     private ObservableCollection<ScoreGame> _games;
-    private int _homeMajorWin;
-    private int _homeMajorTie;
-    private int _awayMajorWin;
-    private int _awayMajorTie;
-    private string _homeMajorText = "W0  D0";
-    private string _awayMajorText = "W0  D0";
-    private int _homeTotalMinorScore;
-    private int _awayTotalMinorScore;
-    private int _currentSurTeamTotalMinorScore;
-    private int _currentHunTeamTotalMinorScore;
-    private string _currentSurTeamMinorScoreText = "0";
-    private string _currentHunTeamMinorScoreText = "0";
-    private string _currentSurTeamMinorHalfScoreText = "-";
-    private string _currentHunTeamMinorHalfScoreText = "-";
-    private string _currentSurTeamMajorText = "W0  D0";
-    private string _currentHunTeamMajorText = "W0  D0";
-    private int _currentSurTeamMajorWin;
-    private int _currentSurTeamMajorTie;
-    private int _currentHunTeamMajorWin;
-    private int _currentHunTeamMajorTie;
     private GameProgress _currentDisplayProgress = GameProgress.Game1FirstHalf;
     private TeamType _currentDisplaySurTeamType = TeamType.HomeTeam;
     private TeamType _currentDisplayHunTeamType = TeamType.AwayTeam;
     private bool _currentDisplayIsBo3Mode;
     private bool _lastRecalculateIsBo3Mode;
-    private readonly MatchScoreHalfByProgressView _halfByProgress;
     private readonly FreeMatchScoreState _freeScore;
 
     /// <summary>
@@ -60,7 +39,7 @@ public partial class MatchScoreState : ObservableObjectBase
     {
         _games = games ?? CreateDefaultGames();
         _freeScore = freeScore ?? new FreeMatchScoreState();
-        _halfByProgress = new MatchScoreHalfByProgressView(this);
+        HalfByProgress = new MatchScoreHalfByProgressView(this);
         SubscribeGames(_games);
         _freeScore.PropertyChanged += OnFreeScorePropertyChanged;
         Recalculate(isBo3Mode: false);
@@ -81,7 +60,7 @@ public partial class MatchScoreState : ObservableObjectBase
     /// </remarks>
     [JsonIgnore]
     [FrontedBindable(IncludeChildren = false)]
-    public MatchScoreHalfByProgressView HalfByProgress => _halfByProgress;
+    public MatchScoreHalfByProgressView HalfByProgress { get; }
 
     internal bool LastRecalculateIsBo3Mode => _lastRecalculateIsBo3Mode;
 
@@ -110,8 +89,8 @@ public partial class MatchScoreState : ObservableObjectBase
     [JsonIgnore]
     public int HomeMajorWin
     {
-        get => _homeMajorWin;
-        private set => SetProperty(ref _homeMajorWin, value);
+        get;
+        private set => SetProperty(ref field, value);
     }
 
     /// <summary>
@@ -120,8 +99,8 @@ public partial class MatchScoreState : ObservableObjectBase
     [JsonIgnore]
     public int HomeMajorTie
     {
-        get => _homeMajorTie;
-        private set => SetProperty(ref _homeMajorTie, value);
+        get;
+        private set => SetProperty(ref field, value);
     }
 
     /// <summary>
@@ -130,8 +109,8 @@ public partial class MatchScoreState : ObservableObjectBase
     [JsonIgnore]
     public int AwayMajorWin
     {
-        get => _awayMajorWin;
-        private set => SetProperty(ref _awayMajorWin, value);
+        get;
+        private set => SetProperty(ref field, value);
     }
 
     /// <summary>
@@ -140,8 +119,8 @@ public partial class MatchScoreState : ObservableObjectBase
     [JsonIgnore]
     public int AwayMajorTie
     {
-        get => _awayMajorTie;
-        private set => SetProperty(ref _awayMajorTie, value);
+        get;
+        private set => SetProperty(ref field, value);
     }
 
     /// <summary>
@@ -150,9 +129,9 @@ public partial class MatchScoreState : ObservableObjectBase
     [JsonIgnore]
     public string HomeMajorText
     {
-        get => _homeMajorText;
-        private set => SetProperty(ref _homeMajorText, value);
-    }
+        get;
+        private set => SetProperty(ref field, value);
+    } = "W0  D0";
 
     /// <summary>
     /// 客队前台大比分文本，例如 <c>W1  D0</c>。
@@ -160,9 +139,9 @@ public partial class MatchScoreState : ObservableObjectBase
     [JsonIgnore]
     public string AwayMajorText
     {
-        get => _awayMajorText;
-        private set => SetProperty(ref _awayMajorText, value);
-    }
+        get;
+        private set => SetProperty(ref field, value);
+    } = "W0  D0";
 
     /// <summary>
     /// 主队已记录半场的小比分总和。
@@ -170,8 +149,8 @@ public partial class MatchScoreState : ObservableObjectBase
     [JsonIgnore]
     public int HomeTotalMinorScore
     {
-        get => _homeTotalMinorScore;
-        private set => SetProperty(ref _homeTotalMinorScore, value);
+        get;
+        private set => SetProperty(ref field, value);
     }
 
     /// <summary>
@@ -180,8 +159,8 @@ public partial class MatchScoreState : ObservableObjectBase
     [JsonIgnore]
     public int AwayTotalMinorScore
     {
-        get => _awayTotalMinorScore;
-        private set => SetProperty(ref _awayTotalMinorScore, value);
+        get;
+        private set => SetProperty(ref field, value);
     }
 
     /// <summary>
@@ -190,8 +169,8 @@ public partial class MatchScoreState : ObservableObjectBase
     [JsonIgnore]
     public int CurrentSurTeamTotalMinorScore
     {
-        get => _currentSurTeamTotalMinorScore;
-        private set => SetProperty(ref _currentSurTeamTotalMinorScore, value);
+        get;
+        private set => SetProperty(ref field, value);
     }
 
     /// <summary>
@@ -200,8 +179,8 @@ public partial class MatchScoreState : ObservableObjectBase
     [JsonIgnore]
     public int CurrentHunTeamTotalMinorScore
     {
-        get => _currentHunTeamTotalMinorScore;
-        private set => SetProperty(ref _currentHunTeamTotalMinorScore, value);
+        get;
+        private set => SetProperty(ref field, value);
     }
 
     /// <summary>
@@ -210,13 +189,13 @@ public partial class MatchScoreState : ObservableObjectBase
     [JsonIgnore]
     public string CurrentSurTeamMinorScoreText
     {
-        get => _currentSurTeamMinorScoreText;
+        get;
         private set
         {
-            if (SetProperty(ref _currentSurTeamMinorScoreText, value))
+            if (SetProperty(ref field, value))
                 OnPropertyChanged(nameof(CurrentSurTeamMinorGameScoreText));
         }
-    }
+    } = "0";
 
     /// <summary>
     /// 已弃用：当前回合（当前 Game）下，从第一半累计到当前半场的求生者队伍小比分总和文本。
@@ -236,13 +215,13 @@ public partial class MatchScoreState : ObservableObjectBase
     [JsonIgnore]
     public string CurrentHunTeamMinorScoreText
     {
-        get => _currentHunTeamMinorScoreText;
+        get;
         private set
         {
-            if (SetProperty(ref _currentHunTeamMinorScoreText, value))
+            if (SetProperty(ref field, value))
                 OnPropertyChanged(nameof(CurrentHunTeamMinorGameScoreText));
         }
-    }
+    } = "0";
 
     /// <summary>
     /// 主队当前大场内的小比分文本。
@@ -280,9 +259,9 @@ public partial class MatchScoreState : ObservableObjectBase
     [JsonIgnore]
     public string CurrentSurTeamMinorHalfScoreText
     {
-        get => _currentSurTeamMinorHalfScoreText;
-        private set => SetProperty(ref _currentSurTeamMinorHalfScoreText, value);
-    }
+        get;
+        private set => SetProperty(ref field, value);
+    } = "-";
 
     /// <summary>
     /// 当前半场的监管者队伍小比分文本；半场未记录时为 <c>-</c>。
@@ -290,9 +269,9 @@ public partial class MatchScoreState : ObservableObjectBase
     [JsonIgnore]
     public string CurrentHunTeamMinorHalfScoreText
     {
-        get => _currentHunTeamMinorHalfScoreText;
-        private set => SetProperty(ref _currentHunTeamMinorHalfScoreText, value);
-    }
+        get;
+        private set => SetProperty(ref field, value);
+    } = "-";
 
     /// <summary>
     /// 当前对局进度对应的 ScoreGame。
@@ -314,9 +293,9 @@ public partial class MatchScoreState : ObservableObjectBase
     [JsonIgnore]
     public string CurrentSurTeamMajorText
     {
-        get => _currentSurTeamMajorText;
-        private set => SetProperty(ref _currentSurTeamMajorText, value);
-    }
+        get;
+        private set => SetProperty(ref field, value);
+    } = "W0  D0";
 
     /// <summary>
     /// 当前监管者队伍对应的大比分文本。
@@ -324,9 +303,9 @@ public partial class MatchScoreState : ObservableObjectBase
     [JsonIgnore]
     public string CurrentHunTeamMajorText
     {
-        get => _currentHunTeamMajorText;
-        private set => SetProperty(ref _currentHunTeamMajorText, value);
-    }
+        get;
+        private set => SetProperty(ref field, value);
+    } = "W0  D0";
 
     /// <summary>
     /// 当前求生者队伍的大比分胜场数原始数据。
@@ -334,8 +313,8 @@ public partial class MatchScoreState : ObservableObjectBase
     [JsonIgnore]
     public int CurrentSurTeamMajorWin
     {
-        get => _currentSurTeamMajorWin;
-        private set => SetProperty(ref _currentSurTeamMajorWin, value);
+        get;
+        private set => SetProperty(ref field, value);
     }
 
     /// <summary>
@@ -344,8 +323,8 @@ public partial class MatchScoreState : ObservableObjectBase
     [JsonIgnore]
     public int CurrentSurTeamMajorTie
     {
-        get => _currentSurTeamMajorTie;
-        private set => SetProperty(ref _currentSurTeamMajorTie, value);
+        get;
+        private set => SetProperty(ref field, value);
     }
 
     /// <summary>
@@ -354,8 +333,8 @@ public partial class MatchScoreState : ObservableObjectBase
     [JsonIgnore]
     public int CurrentHunTeamMajorWin
     {
-        get => _currentHunTeamMajorWin;
-        private set => SetProperty(ref _currentHunTeamMajorWin, value);
+        get;
+        private set => SetProperty(ref field, value);
     }
 
     /// <summary>
@@ -364,8 +343,8 @@ public partial class MatchScoreState : ObservableObjectBase
     [JsonIgnore]
     public int CurrentHunTeamMajorTie
     {
-        get => _currentHunTeamMajorTie;
-        private set => SetProperty(ref _currentHunTeamMajorTie, value);
+        get;
+        private set => SetProperty(ref field, value);
     }
 
     /// <summary>

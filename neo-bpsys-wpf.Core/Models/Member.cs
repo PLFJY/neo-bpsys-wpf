@@ -6,7 +6,6 @@ using neo_bpsys_wpf.Core.Models.FrontedLayout.Binding;
 using System.Text.Json.Serialization;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using static System.String;
 
 namespace neo_bpsys_wpf.Core.Models;
 
@@ -14,28 +13,35 @@ namespace neo_bpsys_wpf.Core.Models;
 /// 选手类, 注意与 <see cref="Player"/> 类做区分，这是表示上场的选手，本类是表示队伍内的成员, <see cref="Models.Member"/> 被它所操纵的 <see cref="Player"/> 包含
 /// </summary>
 [FrontedBindingObject]
-public partial class Member : ObservableObjectBase
+public partial class Member : ObservableObjectBase, IReadonlyMember
 {
+    /// <summary>
+    /// 唯一 GUID
+    /// </summary>
+    public Guid Guid { get; } 
+
     /// <summary>
     /// 构造函数
     /// </summary>
     /// <param name="camp"></param>
-    public Member(Camp camp)
+    [JsonConstructor]
+    public Member(Camp camp, Guid? guid = null)
     {
         Camp = camp;
+        Guid = guid ?? Guid.NewGuid();
     }
 
     /// <summary>
     /// 选手名称
     /// </summary>
     [ObservableProperty]
-    public partial string Name {get; set;} = Empty;
+    public partial string Name {get; set;} = string.Empty;
 
     /// <summary>
     /// 选手游戏内名称，用于 SmartBP 角色分配阶段识别匹配；为空时回退使用 <see cref="Name"/>。
     /// </summary>
     [ObservableProperty]
-    public partial string GameId {get; set;} = Empty;
+    public partial string GameId {get; set;} = string.Empty;
 
     /// <summary>
     /// 选手所属阵营
@@ -43,8 +49,9 @@ public partial class Member : ObservableObjectBase
     [ObservableProperty]
     public partial Camp Camp { get; set; }
 
-    private ImageSource? _image;
     private readonly RemoteImageLoader _remoteImageLoader = new();
+
+    private ImageSource? _image;
 
     /// <summary>
     /// 选手定妆照
@@ -98,19 +105,6 @@ public partial class Member : ObservableObjectBase
             OnPropertyChanged(nameof(IsImageValid));
         }
     }
-
-    /// <summary>
-    /// 选手是否上场
-    /// </summary>
-    [ObservableProperty]
-    public partial bool IsOnField { get; set; }
-
-    /// <summary>
-    /// 选手是否可上场
-    /// </summary>
-    [ObservableProperty]
-    [JsonIgnore]
-    public partial bool CanOnFieldChange { get; set; } = true;
 
     /// <summary>
     /// 选手定妆照是否有效

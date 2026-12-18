@@ -57,7 +57,7 @@ public sealed class DesignerPreviewSharedDataService : ISharedDataService
                 BorrowedTime = true,
                 FlywheelEffect = true
             };
-            CurrentGame.SurPlayerList[i].Data = CreateZeroPlayerData();
+            CurrentGame.SurPlayerList[i].Statistics = CreateZeroPlayerData();
         }
 
         CurrentGame.HunPlayer.Character = hunter;
@@ -67,7 +67,7 @@ public sealed class DesignerPreviewSharedDataService : ISharedDataService
             TrumpCard = true
         };
         CurrentGame.HunPlayer.Trait = new Trait(TraitType.Blink);
-        CurrentGame.HunPlayer.Data = CreateZeroPlayerData();
+        CurrentGame.HunPlayer.Statistics = CreateZeroPlayerData();
 
         FillCharacters(CurrentGame.CurrentSurBannedList, survivor);
         FillCharacters(CurrentGame.CurrentHunBannedList, hunter);

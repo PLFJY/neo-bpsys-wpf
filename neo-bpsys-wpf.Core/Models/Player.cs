@@ -56,7 +56,7 @@ public partial class Player : ObservableObjectBase
     /// 选手的数据
     /// </summary>
     [ObservableProperty]
-    public partial PlayerData Data { get; set; } = new();
+    public partial PlayerData Statistics { get; set; } = new();
 
     /// <summary>
     /// 显示的图片
