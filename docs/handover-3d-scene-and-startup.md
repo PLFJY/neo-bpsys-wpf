@@ -1,4 +1,4 @@
-﻿# 3D 场景模块
+# 3D 场景模块
 
 3D 工作台保留原生 WPF 管理面板，通过 WebView2CompositionControl 显示 Three.js 预览。独立 ASP.NET Core 10 x64 Host 向浏览器和 OBS Browser Source 提供同一渲染器；不再包含 WPF 3D 渲染或 CPU 骨骼蒙皮后端。
 
@@ -6,7 +6,7 @@
 
 `Scene3DCharacterService` 管理 BP 槽位和校准，`Scene3DContentService` 管理 GLB 选择，`Scene3DModelFiles` 创建原始文件与依赖的托管副本。`GltfResourceManifest` 只读取容器元数据及 URI，不读取顶点、材质或骨骼。渲染解析使用客户端 GLTFLoader，实例使用 SkeletonUtils 克隆与 AnimationMixer。
 
-`Scene3DWebStateService` 投影业务状态，草稿生命周期和预览命令校验集中在 [Editing 分部文件](../neo-bpsys-wpf/Services/Scene3D/Scene3DWebStateService.Editing.cs)，`Scene3DHostService` 按需启动 Host、发送完整状态及顶层增量，并通过共享 Job Object 管理进程生命周期。Core 的 `Services/Runtime` 提供宿主与 WebRenderer 共用的检测、安装及进程基础设施。
+`Scene3DWebStateService` 投影业务状态，草稿生命周期和预览命令校验集中在 [Editing 分部文件](../neo-bpsys-wpf/Services/Scene3D/Scene3DWebStateService.Editing.cs)，`Scene3DHostService` 按需启动 Host、发送完整状态及顶层增量，并通过共享 Job Object 管理进程生命周期。Core 的 `Services/Runtime` 提供宿主检测、安装及进程基础设施。
 
 Host 默认仅监听 `127.0.0.1:19528`，页面为 `/scene3d/preview` 和 `/scene3d/output`。协议版本为 1，Named Pipe 发送 `snapshot` 或 `update`，带递增 revision；客户端重连后接收完整快照。资源表仅在 IPC 中携带物理路径，网页使用 token 和显式相对资源映射。仅携带会话凭据的预览连接可请求编辑。坐标为右手系、Y 轴向上；相机水平 FOV 在浏览器按宽高比转换为垂直 FOV。动画以主程序 UTC 毫秒为基准。
 

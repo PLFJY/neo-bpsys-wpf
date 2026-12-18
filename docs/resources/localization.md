@@ -176,7 +176,7 @@ I18nHelper.GetLocalizedStringFromAnyHostDictionary("SomeKey", culture)
 ### 运行审计
 
 ```powershell
-dotnet build .\neo-bpsys-wpf.Tests\neo-bpsys-wpf.Tests.csproj -p:WebRendererSkipWebBuild=true
+dotnet build .\neo-bpsys-wpf.Tests\neo-bpsys-wpf.Tests.csproj
 dotnet .\neo-bpsys-wpf.Tests\bin\Debug\net10.0-windows10.0.20348\neo-bpsys-wpf.Tests.dll -class '*I18nResourceAuditTest'
 ```
 

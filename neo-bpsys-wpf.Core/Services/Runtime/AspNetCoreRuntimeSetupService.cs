@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
@@ -63,7 +63,7 @@ public sealed record AspNetCoreRuntimeSetupStatus(
 public sealed class AspNetCoreRuntimeSetupService
 {
     private static readonly TimeSpan InstallTimeout = TimeSpan.FromMinutes(5);
-    private static readonly string DownloadDirectory = Path.Combine(Path.GetTempPath(), "neo-bpsys-wpf_WebRenderer");
+    private static readonly string DownloadDirectory = Path.Combine(Path.GetTempPath(), "neo-bpsys-wpf_Runtime");
 
     private readonly AspNetCoreRuntimeDetector _runtimeDetector;
     private readonly AspNetCoreRuntimeReleaseFeed _releaseFeed;

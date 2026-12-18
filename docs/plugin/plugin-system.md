@@ -103,7 +103,7 @@ neo-bpsys-wpf.PluginSdk;neo-bpsys-wpf.Core
 
 ## 内置插件
 
-主项目通过 BuiltinPlugin/MSBuild 复制内置插件，均走同一 PluginService 加载路径。[TeamJsonMaker](../../Built-inPlugins/neo-bpsys-wpf.TeamJsonMaker/README.md)、[GameStopwatch](../../Built-inPlugins/neo-bpsys-wpf.GameStopwatch/README.md)、[FocusKeeper](../../Built-inPlugins/neo-bpsys-wpf.FocusKeeper/README.md) 分别保留数据、计时和原生 Hook 说明；WebRenderer 的独立 sidecar 与构建入口见[架构](web-renderer-experimental.md)。
+主项目通过 BuiltinPlugin/MSBuild 复制内置插件，均走同一 PluginService 加载路径。[TeamJsonMaker](../../Built-inPlugins/neo-bpsys-wpf.TeamJsonMaker/README.md)、[GameStopwatch](../../Built-inPlugins/neo-bpsys-wpf.GameStopwatch/README.md)、[FocusKeeper](../../Built-inPlugins/neo-bpsys-wpf.FocusKeeper/README.md) 分别保留数据、计时和原生 Hook 说明。
 
 ExamplePlugin（plfjy.ExamplePlugin）是综合 SDK 示例，Debug 才加入输出，Release/Beta/Preview 默认不包含；不是发行功能。当前插件集合与条件以[主项目](../../neo-bpsys-wpf/neo-bpsys-wpf.csproj)为准。
 

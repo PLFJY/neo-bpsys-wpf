@@ -11,11 +11,11 @@
 | `neo-bpsys-wpf.PluginSdk` | 插件开发 SDK 和 MSBuild 打包目标。项目引用它后可使用 Core API 并创建插件 zip |
 | `neo-bpsys-wpf.ExamplePlugin` | 示例插件，展示后台页面、插件 XAML 前台窗口、自定义服务和插件配置 |
 | `Built-inPlugins/neo-bpsys-wpf.TeamJsonMaker` | 内置插件，提供队伍 JSON 制作工具后台页面 |
-| `neo-bpsys-wpf.Tests` | xUnit 测试项目。覆盖 SmartBP 协调、ScoreV2、BPUI/迁移、公开插件契约、WPF/Dispatcher 与 WebRenderer；runner 与依赖版本见验证文档 |
+| `neo-bpsys-wpf.Tests` | xUnit 测试项目。覆盖 SmartBP 协调、ScoreV2、BPUI/迁移、公开插件契约、WPF/Dispatcher 等；runner 与依赖版本见验证文档 |
 | `neo-bpsys-wpf.CropDebugger` | 独立 WPF 调试工具，用于加载截图与裁剪区域调试 |
 | `neo-bpsys-wpf.DocsGenerator` | 文档生成辅助项目；当前不属于本内部 `/docs` 的生成链 |
 
-另有 Built-inPlugins 下的 FocusKeeper（焦点辅助）、GameStopwatch（秒表）、WebRenderer（含独立 Host 与 Web 客户端），以及 neo-bpsys-wpf.V3SourceGenerator（V3 源码生成器）。项目集合以 [neo-bpsys-wpf.slnx](../../neo-bpsys-wpf.slnx) 为准；测试执行见[验证与调试](../build/testing-and-debugging.md)。
+另有 Built-inPlugins 下的 FocusKeeper（焦点辅助）、GameStopwatch（秒表），以及 neo-bpsys-wpf.V3SourceGenerator（V3 源码生成器）。Spout2 前台窗口共享纹理输出位于主应用内（`Services/Spout2`、`Views/Pages/Spout2WindowBridgePage`），不再以插件形式存在。项目集合以 [neo-bpsys-wpf.slnx](../../neo-bpsys-wpf.slnx) 为准；测试执行见[验证与调试](../build/testing-and-debugging.md)。
 
 ## 主应用目录
 
@@ -76,5 +76,6 @@
 | `PluginService` | 启动时扫描、校验、加载插件并调用 `Initialize` | 不支持运行时热加载假设 |
 | `PluginMarketService` | 市场索引、README、镜像、下载队列、SHA-256 校验 | UI 集合更新必须回到 Dispatcher |
 | `WindowCaptureService` | WGC/BitBlt 窗口捕获、帧缓存、预览窗口 | 帧对象跨线程读取依赖锁和 `Freeze()` |
+| `Spout2WindowBridgeService` | 通过 Spout2 共享纹理把启用的前台窗口输出到 OBS；支持离屏渲染、目标帧率和 720p/1080p/1440p 输出分辨率 | 离屏模式下窗口被置于屏幕外并采用硬件（WGC）捕获；默认输出关闭 |
 
 这些服务是模块边界。新增功能应优先组合它们，而不是直接操作窗口、文件、共享集合或插件目录。

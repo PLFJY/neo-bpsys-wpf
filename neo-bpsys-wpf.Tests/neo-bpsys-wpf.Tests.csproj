@@ -27,8 +27,6 @@
     <ProjectReference Include="..\neo-bpsys-wpf.ExamplePlugin\neo-bpsys-wpf.ExamplePlugin.csproj" />
     <ProjectReference Include="..\neo-bpsys-wpf.PluginSdk\neo-bpsys-wpf.PluginSdk.csproj" />
     <ProjectReference Include="..\neo-bpsys-wpf.V3SourceGenerator\neo-bpsys-wpf.V3SourceGenerator.csproj" />
-    <ProjectReference Include="..\Built-inPlugins\neo-bpsys-wpf.WebRenderer\neo-bpsys-wpf.WebRenderer.csproj" />
-    <ProjectReference Include="..\Built-inPlugins\neo-bpsys-wpf.WebRenderer\Host\neo-bpsys-wpf.WebRenderer.Host.csproj" Aliases="host" />
   </ItemGroup>
 
   <ItemGroup>

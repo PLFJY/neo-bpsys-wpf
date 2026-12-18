@@ -1,11 +1,11 @@
-﻿using System.Text.RegularExpressions;
+using System.Text.RegularExpressions;
 
 namespace neo_bpsys_wpf.WebHosting;
 
 /// <summary>验证已部署 Web client 的入口页与本地静态引用。</summary>
 internal static partial class StaticClientVerifier
 {
-    private const string BuildIdMetaName = "web-renderer-client-build-id";
+    private const string BuildIdMetaName = "client-build-id";
 
     /// <summary>读取并验证 sidecar 最终运行目录中的 Web client。</summary>
     /// <param name="staticRoot">最终 <c>wwwroot</c> 目录。</param>
@@ -18,20 +18,20 @@ internal static partial class StaticClientVerifier
         var fullRoot = Path.GetFullPath(staticRoot);
         var indexPath = Path.Combine(fullRoot, "index.html");
         if (!File.Exists(indexPath))
-            throw new InvalidOperationException($"Web Renderer static client index.html is missing: {indexPath}");
+            throw new InvalidOperationException($"Web static client index.html is missing: {indexPath}");
 
         var html = File.ReadAllText(indexPath);
         var buildIdPattern = buildIdMetaName == BuildIdMetaName ? BuildIdRegex() : new Regex(BuildIdRegex().ToString().Replace(BuildIdMetaName, Regex.Escape(buildIdMetaName)), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         var buildId = buildIdPattern.Match(html).Groups["value"].Value;
         if (string.IsNullOrWhiteSpace(buildId))
-            throw new InvalidOperationException($"Web Renderer static client index.html is missing meta '{buildIdMetaName}': {indexPath}");
+            throw new InvalidOperationException($"Web static client index.html is missing meta '{buildIdMetaName}': {indexPath}");
 
         var urls = ScriptUrlRegex().Matches(html).Select(match => match.Groups["url"].Value)
             .Concat(LinkUrlRegex().Matches(html).Select(match => match.Groups["url"].Value))
             .Distinct(StringComparer.Ordinal)
             .ToArray();
         if (urls.Length == 0)
-            throw new InvalidOperationException($"Web Renderer static client index.html has no local script or link references: {indexPath}");
+            throw new InvalidOperationException($"Web static client index.html has no local script or link references: {indexPath}");
 
         foreach (var url in urls.Concat(requiredResources))
             ValidateLocalReference(fullRoot, url, indexPath);
@@ -44,23 +44,23 @@ internal static partial class StaticClientVerifier
         if (string.IsNullOrWhiteSpace(url) || url.StartsWith("//", StringComparison.Ordinal) ||
             Uri.TryCreate(url, UriKind.Absolute, out _))
         {
-            throw new InvalidOperationException($"Web Renderer static client index.html contains a non-local reference '{url}': {indexPath}");
+            throw new InvalidOperationException($"Web static client index.html contains a non-local reference '{url}': {indexPath}");
         }
 
         var localPath = url.Split(['?', '#'], 2)[0];
         if (string.IsNullOrWhiteSpace(localPath))
-            throw new InvalidOperationException($"Web Renderer static client index.html contains an empty local reference: {indexPath}");
+            throw new InvalidOperationException($"Web static client index.html contains an empty local reference: {indexPath}");
 
         var decodedPath = Uri.UnescapeDataString(localPath).Replace('/', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var rootWithSeparator = staticRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var filePath = Path.GetFullPath(Path.Combine(staticRoot, decodedPath));
         if (!filePath.StartsWith(rootWithSeparator, StringComparison.OrdinalIgnoreCase) || !File.Exists(filePath))
         {
-            throw new InvalidOperationException($"Web Renderer static client reference is missing or escapes wwwroot: '{url}' resolved to '{filePath}' from '{indexPath}'.");
+            throw new InvalidOperationException($"Web static client reference is missing or escapes wwwroot: '{url}' resolved to '{filePath}' from '{indexPath}'.");
         }
     }
 
-    [GeneratedRegex("<meta\\s+[^>]*name=[\\\"']web-renderer-client-build-id[\\\"'][^>]*content=[\\\"'](?<value>[^\\\"']+)[\\\"']", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex("<meta\\s+[^>]*name=[\\\"']client-build-id[\\\"'][^>]*content=[\\\"'](?<value>[^\\\"']+)[\\\"']", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex BuildIdRegex();
 
     [GeneratedRegex("<script\\b[^>]*\\bsrc=[\\\"'](?<url>[^\\\"']+)[\\\"'][^>]*>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

@@ -133,7 +133,6 @@ $ModuleBuildPath = Join-Path $RepoRoot "build\SmartBpModule"
 $ProjPath  = Join-Path $RepoRoot "neo-bpsys-wpf\neo-bpsys-wpf.csproj"
 $ModuleProjPath = Join-Path $RepoRoot "neo-bpsys-wpf.SmartBp.Module\neo-bpsys-wpf.SmartBp.Module.csproj"
 $TeamJsonMakerProjPath = Join-Path $RepoRoot "Built-inPlugins\neo-bpsys-wpf.TeamJsonMaker\neo-bpsys-wpf.TeamJsonMaker.csproj"
-$WebRendererProjPath = Join-Path $RepoRoot "Built-inPlugins\neo-bpsys-wpf.WebRenderer\neo-bpsys-wpf.WebRenderer.csproj"
 $RuntimeIdentifier = "win-x64"
 $SelfContained = "false"
 
@@ -170,12 +169,6 @@ Invoke-External -FilePath "dotnet" -Arguments @(
     "/p:SelfContained=$SelfContained"
 ) -ErrorMessage "TeamJsonMaker plugin restore failed"
 
-Invoke-External -FilePath "dotnet" -Arguments @(
-    "restore", $WebRendererProjPath,
-    "-r", $RuntimeIdentifier,
-    "/p:SelfContained=$SelfContained"
-) -ErrorMessage "Web Renderer plugin restore failed"
-
 $publishArguments = @(
     "publish", $ProjPath,
     "-c", $Configuration,
@@ -183,8 +176,6 @@ $publishArguments = @(
     "-r", $RuntimeIdentifier,
     "--self-contained", $SelfContained,
     "/p:SmartBpModuleVersion=$SmartBpModuleVersion",
-    "/p:RequireWebRenderer=true",
-    "/p:WebRendererSkipWebBuild=false",
     "/p:Scene3DSkipWebBuild=false"
 )
 if ($Configuration -in @('Beta', 'Preview')) {
@@ -201,16 +192,6 @@ if (-not (Test-Path -LiteralPath $MainExe)) {
     throw "dotnet publish finished but main executable was not produced."
 }
 
-# Official installers always include the complete Web Renderer plugin.
-$WebRendererOutput = Join-Path $BuildPath "Plugins\top.plfjy.bpsys.WebRenderer"
-foreach ($requiredFile in @("neo-bpsys-wpf.WebRenderer.dll", "manifest.yml", "Host\neo-bpsys-wpf.WebRenderer.Host.exe", "Host\wwwroot\index.html", "Host\wwwroot\.web-renderer-build.stamp")) {
-    if (-not (Test-Path -LiteralPath (Join-Path $WebRendererOutput $requiredFile) -PathType Leaf)) {
-        throw "Required Web Renderer artifact missing: $requiredFile"
-    }
-}
-if (-not (Get-ChildItem -LiteralPath (Join-Path $WebRendererOutput "Host\wwwroot\assets") -Filter *.js -Recurse -File -ErrorAction SilentlyContinue)) {
-    throw "Required Web Renderer JavaScript assets are missing."
-}
 $Scene3DOutput = Join-Path $BuildPath "Scene3DHost"
 foreach ($requiredFile in @("neo-bpsys-wpf.Scene3D.Host.dll", "neo-bpsys-wpf.Scene3D.Host.runtimeconfig.json", "wwwroot\index.html", "wwwroot\decoders\draco\draco_decoder.wasm", "wwwroot\decoders\basis\basis_transcoder.wasm")) {
     if (-not (Test-Path -LiteralPath (Join-Path $Scene3DOutput $requiredFile) -PathType Leaf)) {

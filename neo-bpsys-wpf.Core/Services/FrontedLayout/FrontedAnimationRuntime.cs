@@ -15,6 +15,65 @@ public sealed class FrontedAnimationRuntime(
 {
     private readonly object _gate = new();
     private readonly Dictionary<FrameworkElement, RuntimeSession> _sessions = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<FrameworkElement, int> _activeAnimationsByRoot = new(ReferenceEqualityComparer.Instance);
+    private EventHandler? _animationActivityChanged;
+    private int _activeAnimations;
+
+    public event EventHandler? AnimationActivityChanged
+    {
+        add => _animationActivityChanged += value;
+        remove => _animationActivityChanged -= value;
+    }
+
+    public bool HasActiveAnimations => Volatile.Read(ref _activeAnimations) > 0;
+
+    public bool IsAnimating(FrameworkElement root)
+    {
+        lock (_gate)
+        {
+            return _activeAnimationsByRoot.TryGetValue(root, out var count) && count > 0;
+        }
+    }
+
+    private void IncrementActiveAnimation(FrameworkElement root)
+    {
+        Interlocked.Increment(ref _activeAnimations);
+        lock (_gate)
+        {
+            _activeAnimationsByRoot[root] = _activeAnimationsByRoot.GetValueOrDefault(root) + 1;
+        }
+    }
+
+    private void DecrementActiveAnimation(FrameworkElement root)
+    {
+        lock (_gate)
+        {
+            if (_activeAnimationsByRoot.TryGetValue(root, out var count))
+            {
+                if (count <= 1)
+                {
+                    _activeAnimationsByRoot.Remove(root);
+                }
+                else
+                {
+                    _activeAnimationsByRoot[root] = count - 1;
+                }
+            }
+        }
+        Interlocked.Decrement(ref _activeAnimations);
+    }
+
+    private void NotifyAnimationActivityChanged()
+    {
+        try
+        {
+            _animationActivityChanged?.Invoke(this, EventArgs.Empty);
+        }
+        catch
+        {
+            // 消费者回调异常不应破坏动画执行。
+        }
+    }
 
     public FrontedAnimationRuntime()
         : this(new FrontedAnimationTargetResolver(), new FrontedAnimatablePropertyAdapterRegistry())
@@ -45,6 +104,7 @@ public sealed class FrontedAnimationRuntime(
         InvokeOnDispatcher(context.Root, () =>
         {
             var session = GetSession(context.Root);
+            var changed = false;
             foreach (var entry in session.BaseValues.Values
                          .Where(entry => entry.Target.BehaviorGuid == behaviorGuid)
                          .ToArray())
@@ -52,6 +112,11 @@ public sealed class FrontedAnimationRuntime(
                 CancelConflict(session, entry.Target.Element, entry.PropertyName);
                 entry.Adapter.ResetValue(entry.Target, entry.PropertyName, entry.BaseValue, context);
                 session.BaseValues.Remove(new RuntimePropertyKey(entry.Target.Element, Normalize(entry.PropertyName)));
+                changed = true;
+            }
+            if (changed)
+            {
+                NotifyAnimationActivityChanged();
             }
         });
     }
@@ -61,13 +126,19 @@ public sealed class FrontedAnimationRuntime(
         InvokeOnDispatcher(context.Root, () =>
         {
             var session = GetSession(context.Root);
+            var changed = false;
             foreach (var entry in session.BaseValues.Values.ToArray())
             {
                 CancelConflict(session, entry.Target.Element, entry.PropertyName);
                 entry.Adapter.ResetValue(entry.Target, entry.PropertyName, entry.BaseValue, context);
+                changed = true;
             }
 
             session.BaseValues.Clear();
+            if (changed)
+            {
+                NotifyAnimationActivityChanged();
+            }
         });
     }
 
@@ -161,12 +232,15 @@ public sealed class FrontedAnimationRuntime(
         if (action.RequestType == FrontedGraphActionRequestType.SetProperty)
         {
             adapter.SetValue(target, action.PropertyName, action.Values.GetValueOrDefault("Value"), effectiveContext);
+            NotifyAnimationActivityChanged();
             return;
         }
 
         var conflictKey = new RuntimePropertyKey(target.Element, Normalize(action.PropertyName));
         var conflictCts = CancellationTokenSource.CreateLinkedTokenSource(effectiveContext.CancellationToken);
         session.Conflicts[conflictKey] = conflictCts;
+        IncrementActiveAnimation(effectiveContext.Root);
+        NotifyAnimationActivityChanged();
         try
         {
             effectiveContext.Logger?.LogDebug(
@@ -204,6 +278,8 @@ public sealed class FrontedAnimationRuntime(
                 session.Conflicts.Remove(conflictKey);
             }
             conflictCts.Dispose();
+            DecrementActiveAnimation(effectiveContext.Root);
+            NotifyAnimationActivityChanged();
         }
     }
 
@@ -225,6 +301,10 @@ public sealed class FrontedAnimationRuntime(
             CancelConflict(session, entry.Target.Element, entry.PropertyName);
             entry.Adapter.ResetValue(entry.Target, entry.PropertyName, entry.BaseValue, context);
             session.BaseValues.Remove(new RuntimePropertyKey(entry.Target.Element, Normalize(entry.PropertyName)));
+        }
+        if (entries.Length > 0)
+        {
+            NotifyAnimationActivityChanged();
         }
     }
 

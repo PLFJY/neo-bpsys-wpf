@@ -57,6 +57,9 @@ public static class AppI18nDictionaries
     /// <summary>3D 场景资源管理字典。</summary>
     public const string Scene3D = "Locales.Scene3D";
 
+    /// <summary>Spout2 桥接资源字典。</summary>
+    public const string Spout2 = "Locales.Spout2";
+
     /// <summary>
     /// 所有宿主资源族字典名的有序集合，用于在无法预先确定归属字典时进行全量查找
     /// （例如前台布局控件按配置中的 LocalizationKey 解析任意域的文本）。
@@ -65,6 +68,6 @@ public static class AppI18nDictionaries
     {
         Common, Shell, Team, Game, Bp, Score,
         FrontManage, Designer, AnimationEditor, Settings, PluginMarket,
-        TourContent, Scene3D
+        TourContent, Scene3D, Spout2
     };
 }

@@ -733,6 +733,7 @@ public sealed class ModernNavigationEntry : INotifyPropertyChanged
             "LayoutPackages" => AppI18nDictionaries.FrontManage,
             "Settings" => AppI18nDictionaries.Common,
             "SmartBp" => AppI18nDictionaries.Shell,
+            "Spout2" => AppI18nDictionaries.Spout2,
             _ => AppI18nDictionaries.Shell
         };
     }

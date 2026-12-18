@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <OutputType>WinExe</OutputType>
         <TargetFramework>net10.0-windows10.0.20348</TargetFramework>
@@ -54,10 +54,6 @@
             <FolderName>top.plfjy.bpsys.TeamJsonMaker</FolderName>
             <PluginTargetFramework>net10.0-windows</PluginTargetFramework>
         </BuiltinPlugin>
-        <BuiltinPlugin Include="..\Built-inPlugins\neo-bpsys-wpf.WebRenderer\neo-bpsys-wpf.WebRenderer.csproj">
-            <FolderName>top.plfjy.bpsys.WebRenderer</FolderName>
-            <PluginTargetFramework>net10.0-windows</PluginTargetFramework>
-        </BuiltinPlugin>
         <BuiltinPlugin Include="..\Built-inPlugins\neo-bpsys-wpf.GameStopwatch\neo-bpsys-wpf.GameStopwatch.csproj">
             <FolderName>top.plfjy.bpsys.GameStopwatch</FolderName>
             <PluginTargetFramework>net10.0-windows</PluginTargetFramework>
@@ -75,51 +71,94 @@
         </BuiltinPlugin>
     </ItemGroup>
 
+    <PropertyGroup>
+        <_BuiltinPluginPlatformPath Condition="'$(Platform)' != 'AnyCPU' And '$(Platform)' != 'Any CPU' And '$(Platform)' != ''">$(Platform)\</_BuiltinPluginPlatformPath>
+    </PropertyGroup>
+
     <!-- 1) Build plugins before main Build. Restore;Build ensures plugin dependencies are restored inline. -->
     <Target Name="BuildBuiltinPlugins" BeforeTargets="Build" Condition="@(BuiltinPlugin) != ''">
-        <Error Condition="'$(RequireWebRenderer)' == 'true' And '$(WebRendererSkipWebBuild)' == 'true'" Text="RequireWebRenderer conflicts with WebRendererSkipWebBuild." />
-        <MSBuild Projects="@(BuiltinPlugin)" Targets="Restore;Build" BuildInParallel="false" Properties="Configuration=$(Configuration);WebRendererSkipWebBuild=$(WebRendererSkipWebBuild);RequireWebRenderer=$(RequireWebRenderer)" />
+        <MSBuild Projects="@(BuiltinPlugin)" Targets="Restore;Build" BuildInParallel="false" Properties="Configuration=$(Configuration)" />
     </Target>
 
     <Target Name="BuildSmartBpModuleForDebug" BeforeTargets="Build" Condition="'$(Configuration)'=='Debug'">
         <MSBuild Projects="..\neo-bpsys-wpf.SmartBp.Module\neo-bpsys-wpf.SmartBp.Module.csproj" Targets="Build" Properties="Configuration=Debug" />
     </Target>
 
-    <!-- Build and Publish keep independent copy lists and validate complete WebRenderer assets. -->
+    <PropertyGroup>
+        <!-- SpoutBridge 是独立 DLL，统一使用 Release CRT，避免与主程序 Debug/Release CRT 冲突。 -->
+        <SpoutBridgeConfig>Release</SpoutBridgeConfig>
+        <_SpoutBridgeOutDir>$(MSBuildProjectDirectory)\Native\SpoutBridge\x64\$(SpoutBridgeConfig)</_SpoutBridgeOutDir>
+        <_SpoutBridgeDllPath>$(_SpoutBridgeOutDir)\SpoutBridge.dll</_SpoutBridgeDllPath>
+        <_SpoutBridgeVcTargetsReady Condition="Exists('$(VCTargetsPath)\Microsoft.Cpp.Default.props')">true</_SpoutBridgeVcTargetsReady>
+        <_SpoutBridgeVsWhereExe Condition="Exists('$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer\vswhere.exe')">$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer\vswhere.exe</_SpoutBridgeVsWhereExe>
+        <_SpoutBridgeVcRedistRoot Condition="'$(_SpoutBridgeVsInstallDir)' != ''">$(_SpoutBridgeVsInstallDir)\VC\Redist\MSVC</_SpoutBridgeVcRedistRoot>
+    </PropertyGroup>
+
+    <Target Name="LocateVsMsbuildForSpoutBridge" Condition="'$(_SpoutBridgeVcTargetsReady)' != 'true'">
+        <Exec Command="&quot;$(_SpoutBridgeVsWhereExe)&quot; -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe"
+              ConsoleToMSBuild="true"
+              Condition="'$(_SpoutBridgeVsWhereExe)' != ''">
+            <Output TaskParameter="ConsoleOutput" PropertyName="_SpoutBridgeVsMsbuildPath" />
+        </Exec>
+        <PropertyGroup Condition="'$(_SpoutBridgeVsMsbuildPath)' != ''">
+            <_SpoutBridgeVsMsbuildPath>$(_SpoutBridgeVsMsbuildPath.Trim())</_SpoutBridgeVsMsbuildPath>
+        </PropertyGroup>
+        <Error Condition="'$(_SpoutBridgeVsMsbuildPath)' == ''"
+               Text="SpoutBridge 需要完整的 Visual Studio MSBuild 来构建 C++ 项目，但未检测到。请安装 Visual Studio 的「使用 C++ 的桌面开发」工作负载（含 MSBuild 与 VC 工具集）。" />
+    </Target>
+
+    <Target Name="BuildSpoutBridge" BeforeTargets="BeforeBuild" DependsOnTargets="LocateVsMsbuildForSpoutBridge">
+        <MSBuild Condition="'$(_SpoutBridgeVcTargetsReady)' == 'true'"
+                 Projects="Native\SpoutBridge\SpoutBridge.vcxproj"
+                 Targets="Build"
+                 Properties="Configuration=$(SpoutBridgeConfig);Platform=x64;OutDir=$(_SpoutBridgeOutDir)" />
+        <Exec Condition="'$(_SpoutBridgeVcTargetsReady)' != 'true' And '$(_SpoutBridgeVsMsbuildPath)' != ''"
+              Command="&quot;$(_SpoutBridgeVsMsbuildPath)&quot; &quot;$(MSBuildProjectDirectory)\Native\SpoutBridge\SpoutBridge.vcxproj&quot; /p:Configuration=$(SpoutBridgeConfig) /p:Platform=x64 /p:OutDir=&quot;$(_SpoutBridgeOutDir)&quot; /v:minimal /nologo" />
+        <Error Condition="!Exists('$(_SpoutBridgeDllPath)')"
+               Text="SpoutBridge.dll 构建失败，未生成原生桥接库。" />
+        <Copy SourceFiles="$(_SpoutBridgeDllPath)" DestinationFolder="$(OutputPath)" SkipUnchangedFiles="true" />
+        <Exec Condition="'$(_SpoutBridgeVcRedistRoot)' == '' And '$(_SpoutBridgeVsWhereExe)' != ''"
+              Command="&quot;$(_SpoutBridgeVsWhereExe)&quot; -latest -products * -property installationPath"
+              ConsoleToMSBuild="true">
+            <Output TaskParameter="ConsoleOutput" PropertyName="_SpoutBridgeVsInstallDir" />
+        </Exec>
+        <PropertyGroup>
+            <_SpoutBridgeVsInstallDir>$(_SpoutBridgeVsInstallDir.Trim())</_SpoutBridgeVsInstallDir>
+            <_SpoutBridgeVcRedistRoot Condition="'$(_SpoutBridgeVsInstallDir)' != ''">$(_SpoutBridgeVsInstallDir)\VC\Redist\MSVC</_SpoutBridgeVcRedistRoot>
+        </PropertyGroup>
+        <ItemGroup>
+            <_SpoutBridgeVcRuntimeDll Include="$(_SpoutBridgeVcRedistRoot)\*\x64\Microsoft.VC*.CRT\msvcp140.dll" />
+            <_SpoutBridgeVcRuntimeDll Include="$(_SpoutBridgeVcRedistRoot)\*\x64\Microsoft.VC*.CRT\vcruntime140.dll" />
+            <_SpoutBridgeVcRuntimeDll Include="$(_SpoutBridgeVcRedistRoot)\*\x64\Microsoft.VC*.CRT\vcruntime140_1.dll" />
+        </ItemGroup>
+        <Error Condition="'@(_SpoutBridgeVcRuntimeDll)' == ''"
+               Text="未找到 Visual C++ 运行库（msvcp140.dll/vcruntime140.dll）。请安装 Visual Studio 的「使用 C++ 的桌面开发」工作负载后再构建。" />
+        <Copy SourceFiles="@(_SpoutBridgeVcRuntimeDll)"
+              DestinationFolder="$(OutputPath)"
+              SkipUnchangedFiles="true" />
+    </Target>
+
+    <Target Name="CopySpoutBridgeToPublish" AfterTargets="Publish">
+        <Copy SourceFiles="$(_SpoutBridgeDllPath)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" Condition="Exists('$(_SpoutBridgeDllPath)')" />
+        <Copy SourceFiles="@(_SpoutBridgeVcRuntimeDll)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" Condition="'@(_SpoutBridgeVcRuntimeDll)' != ''" />
+    </Target>
+
+    <!-- Build and Publish keep independent copy lists for the remaining built-in plugins. -->
     <Target Name="CopyBuiltinPluginsToOutput_Build" AfterTargets="Build" Condition="@(BuiltinPlugin) != ''">
         <PropertyGroup><PluginsOutDir>$(TargetDir)Plugins\</PluginsOutDir></PropertyGroup>
         <ItemGroup>
             <_BuiltinPluginsToCopy Remove="@(_BuiltinPluginsToCopy)" />
             <_PluginFiles Remove="@(_PluginFiles)" />
-            <_WebRendererJs Remove="@(_WebRendererJs)" />
             <_BuiltinPluginsToCopy Include="@(BuiltinPlugin)" />
-            <_WebRendererBuiltinPlugin Remove="@(_WebRendererBuiltinPlugin)" />
-            <_WebRendererBuiltinPlugin Include="@(BuiltinPlugin)" Condition="'%(BuiltinPlugin.FolderName)' == 'top.plfjy.bpsys.WebRenderer'" />
-        </ItemGroup>
-        <RemoveDir Directories="@(_WebRendererBuiltinPlugin->'$(PluginsOutDir)%(FolderName)\')" />
-        <PropertyGroup>
-            <_WebRendererPluginRoot>$([System.IO.Path]::GetDirectoryName('%(_WebRendererBuiltinPlugin.FullPath)'))\bin\$(Configuration)\%(_WebRendererBuiltinPlugin.PluginTargetFramework)</_WebRendererPluginRoot>
-            <_WebRendererPluginRoot Condition="'$(RuntimeIdentifier)' != ''">$(_WebRendererPluginRoot)\$(RuntimeIdentifier)</_WebRendererPluginRoot>
-            <_WebRendererFrontendReady>false</_WebRendererFrontendReady>
-        </PropertyGroup>
-        <ItemGroup><_WebRendererJs Include="$(_WebRendererPluginRoot)\Host\wwwroot\assets\**\*.js" /></ItemGroup>
-        <PropertyGroup Condition="Exists('$(_WebRendererPluginRoot)\neo-bpsys-wpf.WebRenderer.dll') And Exists('$(_WebRendererPluginRoot)\manifest.yml') And Exists('$(_WebRendererPluginRoot)\Host\neo-bpsys-wpf.WebRenderer.Host.exe') And Exists('$(_WebRendererPluginRoot)\Host\wwwroot\index.html') And Exists('$(_WebRendererPluginRoot)\Host\wwwroot\.web-renderer-build.stamp') And '@(_WebRendererJs)' != ''">
-            <_WebRendererFrontendReady>true</_WebRendererFrontendReady>
-        </PropertyGroup>
-        <Error Condition="'$(RequireWebRenderer)' == 'true' And '$(WebRendererSkipWebBuild)' == 'true'" Text="RequireWebRenderer conflicts with WebRendererSkipWebBuild." />
-        <Error Condition="'$(WebRendererSkipWebBuild)' != 'true' And '$(_WebRendererFrontendReady)' != 'true' And ('$(Configuration)' != 'Debug' Or '$(RequireWebRenderer)' == 'true')" Text="Required WebRenderer plugin or client assets are missing." />
-        <Warning Condition="'$(WebRendererSkipWebBuild)' != 'true' And '$(_WebRendererFrontendReady)' != 'true'" Text="WebRenderer is incomplete; omitting it from Debug output." />
-        <ItemGroup Condition="'$(WebRendererSkipWebBuild)' == 'true' Or '$(_WebRendererFrontendReady)' != 'true'">
-            <_BuiltinPluginsToCopy Remove="@(_WebRendererBuiltinPlugin)" />
         </ItemGroup>
         <MakeDir Directories="@(_BuiltinPluginsToCopy->'$(PluginsOutDir)%(FolderName)\')" />
         <ItemGroup Condition="'$(RuntimeIdentifier)' != ''">
-            <_PluginFiles Include="$([System.IO.Path]::GetDirectoryName('%(_BuiltinPluginsToCopy.FullPath)'))\bin\$(Configuration)\%(_BuiltinPluginsToCopy.PluginTargetFramework)\$(RuntimeIdentifier)\**\*.*">
+            <_PluginFiles Include="$([System.IO.Path]::GetDirectoryName('%(_BuiltinPluginsToCopy.FullPath)'))\bin\$(_BuiltinPluginPlatformPath)$(Configuration)\%(_BuiltinPluginsToCopy.PluginTargetFramework)\$(RuntimeIdentifier)\**\*.*">
                 <FolderName>%(_BuiltinPluginsToCopy.FolderName)</FolderName>
             </_PluginFiles>
         </ItemGroup>
         <ItemGroup Condition="'$(RuntimeIdentifier)' == ''">
-            <_PluginFiles Include="$([System.IO.Path]::GetDirectoryName('%(_BuiltinPluginsToCopy.FullPath)'))\bin\$(Configuration)\%(_BuiltinPluginsToCopy.PluginTargetFramework)\**\*.*">
+            <_PluginFiles Include="$([System.IO.Path]::GetDirectoryName('%(_BuiltinPluginsToCopy.FullPath)'))\bin\$(_BuiltinPluginPlatformPath)$(Configuration)\%(_BuiltinPluginsToCopy.PluginTargetFramework)\**\*.*">
                 <FolderName>%(_BuiltinPluginsToCopy.FolderName)</FolderName>
             </_PluginFiles>
         </ItemGroup>
@@ -130,35 +169,16 @@
         <ItemGroup>
             <_BuiltinPluginsToCopy Remove="@(_BuiltinPluginsToCopy)" />
             <_PluginFiles Remove="@(_PluginFiles)" />
-            <_WebRendererJs Remove="@(_WebRendererJs)" />
             <_BuiltinPluginsToCopy Include="@(BuiltinPlugin)" />
-            <_WebRendererBuiltinPlugin Remove="@(_WebRendererBuiltinPlugin)" />
-            <_WebRendererBuiltinPlugin Include="@(BuiltinPlugin)" Condition="'%(BuiltinPlugin.FolderName)' == 'top.plfjy.bpsys.WebRenderer'" />
-        </ItemGroup>
-        <RemoveDir Directories="@(_WebRendererBuiltinPlugin->'$(PluginsOutDir)%(FolderName)\')" />
-        <PropertyGroup>
-            <_WebRendererPluginRoot>$([System.IO.Path]::GetDirectoryName('%(_WebRendererBuiltinPlugin.FullPath)'))\bin\$(Configuration)\%(_WebRendererBuiltinPlugin.PluginTargetFramework)</_WebRendererPluginRoot>
-            <_WebRendererPluginRoot Condition="'$(RuntimeIdentifier)' != ''">$(_WebRendererPluginRoot)\$(RuntimeIdentifier)</_WebRendererPluginRoot>
-            <_WebRendererFrontendReady>false</_WebRendererFrontendReady>
-        </PropertyGroup>
-        <ItemGroup><_WebRendererJs Include="$(_WebRendererPluginRoot)\Host\wwwroot\assets\**\*.js" /></ItemGroup>
-        <PropertyGroup Condition="Exists('$(_WebRendererPluginRoot)\neo-bpsys-wpf.WebRenderer.dll') And Exists('$(_WebRendererPluginRoot)\manifest.yml') And Exists('$(_WebRendererPluginRoot)\Host\neo-bpsys-wpf.WebRenderer.Host.exe') And Exists('$(_WebRendererPluginRoot)\Host\wwwroot\index.html') And Exists('$(_WebRendererPluginRoot)\Host\wwwroot\.web-renderer-build.stamp') And '@(_WebRendererJs)' != ''">
-            <_WebRendererFrontendReady>true</_WebRendererFrontendReady>
-        </PropertyGroup>
-        <Error Condition="'$(RequireWebRenderer)' == 'true' And '$(WebRendererSkipWebBuild)' == 'true'" Text="RequireWebRenderer conflicts with WebRendererSkipWebBuild." />
-        <Error Condition="'$(WebRendererSkipWebBuild)' != 'true' And '$(_WebRendererFrontendReady)' != 'true'" Text="Required WebRenderer plugin or client assets are missing." />
-        <Warning Condition="'$(WebRendererSkipWebBuild)' != 'true' And '$(_WebRendererFrontendReady)' != 'true'" Text="WebRenderer is incomplete; omitting it from Debug output." />
-        <ItemGroup Condition="'$(WebRendererSkipWebBuild)' == 'true' Or '$(_WebRendererFrontendReady)' != 'true'">
-            <_BuiltinPluginsToCopy Remove="@(_WebRendererBuiltinPlugin)" />
         </ItemGroup>
         <MakeDir Directories="@(_BuiltinPluginsToCopy->'$(PluginsOutDir)%(FolderName)\')" />
         <ItemGroup Condition="'$(RuntimeIdentifier)' != ''">
-            <_PluginFiles Include="$([System.IO.Path]::GetDirectoryName('%(_BuiltinPluginsToCopy.FullPath)'))\bin\$(Configuration)\%(_BuiltinPluginsToCopy.PluginTargetFramework)\$(RuntimeIdentifier)\**\*.*">
+            <_PluginFiles Include="$([System.IO.Path]::GetDirectoryName('%(_BuiltinPluginsToCopy.FullPath)'))\bin\$(_BuiltinPluginPlatformPath)$(Configuration)\%(_BuiltinPluginsToCopy.PluginTargetFramework)\$(RuntimeIdentifier)\**\*.*">
                 <FolderName>%(_BuiltinPluginsToCopy.FolderName)</FolderName>
             </_PluginFiles>
         </ItemGroup>
         <ItemGroup Condition="'$(RuntimeIdentifier)' == ''">
-            <_PluginFiles Include="$([System.IO.Path]::GetDirectoryName('%(_BuiltinPluginsToCopy.FullPath)'))\bin\$(Configuration)\%(_BuiltinPluginsToCopy.PluginTargetFramework)\**\*.*">
+            <_PluginFiles Include="$([System.IO.Path]::GetDirectoryName('%(_BuiltinPluginsToCopy.FullPath)'))\bin\$(_BuiltinPluginPlatformPath)$(Configuration)\%(_BuiltinPluginsToCopy.PluginTargetFramework)\**\*.*">
                 <FolderName>%(_BuiltinPluginsToCopy.FolderName)</FolderName>
             </_PluginFiles>
         </ItemGroup>
@@ -352,6 +372,8 @@
         <EmbeddedResource Update="Locales\TourContent.ja-jp.resx"><DependentUpon>TourContent.resx</DependentUpon></EmbeddedResource>
         <EmbeddedResource Update="Locales\Scene3D.en-us.resx"><DependentUpon>Scene3D.resx</DependentUpon></EmbeddedResource>
         <EmbeddedResource Update="Locales\Scene3D.ja-jp.resx"><DependentUpon>Scene3D.resx</DependentUpon></EmbeddedResource>
+        <EmbeddedResource Update="Locales\Spout2.en-us.resx"><DependentUpon>Spout2.resx</DependentUpon></EmbeddedResource>
+        <EmbeddedResource Update="Locales\Spout2.ja-jp.resx"><DependentUpon>Spout2.resx</DependentUpon></EmbeddedResource>
     </ItemGroup>
 
     <!--

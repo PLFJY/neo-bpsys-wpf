@@ -18,7 +18,7 @@
 
 日志的异常正文使用 `Exception.ToString()`，含类型、Message、StackTrace、InnerException，以及 AggregateException 的多个内部异常。每条日志含时间、PID 和当前托管线程 ID；运行诊断包含 RunId，Designer 节点包含 WindowInstance。尚未 throw 的异常可能没有 StackTrace。
 
-Error/Critical 不受普通级别抑制。少量生命周期、Designer 初始化、运行状态和全局异常通过同一 FileLoggerProvider 的诊断入口始终保留，不复制日志管线。其他日志继续按现有 AppLogLevel / GetEffectiveLogLevel 设置过滤，不默认启用 Debug/Trace。插件在 Host.Build 前初始化时，已捕获的更新、清单解析及加载异常也通过同一诊断入口记录，避免 DI logger 尚不存在而丢失错误。WebRenderer stdout 普通流水转为 Debug，默认 Console 格式的警告、错误和缩进异常续行保留对应级别，stderr 为 Warning，意外退出记录 PID 和退出码；不会把 HTTP 请求流水默认灌入 Information 日志。
+Error/Critical 不受普通级别抑制。少量生命周期、Designer 初始化、运行状态和全局异常通过同一 FileLoggerProvider 的诊断入口始终保留，不复制日志管线。其他日志继续按现有 AppLogLevel / GetEffectiveLogLevel 设置过滤，不默认启用 Debug/Trace。插件在 Host.Build 前初始化时，已捕获的更新、清单解析及加载异常也通过同一诊断入口记录，避免 DI logger 尚不存在而丢失错误。
 
 `OnExit` 不再依赖 `async void` 完成：在 UI 线程开始停止、不捕获 UI 同步上下文，有期限地等待 Host 停止（30 秒），随后释放 Host。停止失败/超时记录完整异常并继续原有异常传播，不标记完成。插件停止回调不得同步等待已进入关闭流程的 Dispatcher；不遵守取消的插件仍可能拖延退出。这里的完成标记表示应用关闭工作完成，不是操作系统已确认进程退出。
 

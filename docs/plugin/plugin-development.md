@@ -313,7 +313,6 @@ Plugin business logic
   -> FrontedBehaviorEvent
   -> IFrontedEventBus
      -> WPF V3 Runtime
-     -> WebRenderer
   -> TriggerEvaluator
   -> Behavior Graph
   -> Animation Runtime
@@ -400,7 +399,7 @@ public sealed class ExampleController(
 - `DateTime`、`DateTimeOffset`
 - 上述值类型的 nullable 版本
 
-复杂对象、集合和任意 DTO 不属于插件事件协议。枚举会规范化为稳定 enum name；`Guid` 和日期会规范化为 invariant 字符串，以便 WPF filter、Graph 与 WebRenderer IPC 使用同一语义。注册字段与发布字典中的 key 不带 `Event.` 前缀。
+复杂对象、集合和任意 DTO 不属于插件事件协议。枚举会规范化为稳定 enum name；`Guid` 和日期会规范化为 invariant 字符串，以便 WPF filter、Graph 等消费者使用同一语义。注册字段与发布字典中的 key 不带 `Event.` 前缀。
 
 ### Designer 使用
 

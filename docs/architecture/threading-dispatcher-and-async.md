@@ -34,7 +34,7 @@ Application.Current.Dispatcher.Invoke(action);
 
 ### 统一文件下载服务
 
-宿主将 `IFileDownloadService` 注册为单例；应用更新、插件包、SmartBP 模块与 OCR 模型、CUDA 依赖和 WebRenderer Runtime 安装包都通过它创建独立的 `IFileDownloadOperation`。调用方等待 `StartAsync`，并用 `Pause`、`Resume`、`Cancel` 控制当前操作，不再维护各自的 HTTP 下载循环。
+宿主将 `IFileDownloadService` 注册为单例；应用更新、插件包、SmartBP 模块与 OCR 模型、CUDA 依赖安装包都通过它创建独立的 `IFileDownloadOperation`。调用方等待 `StartAsync`，并用 `Pause`、`Resume`、`Cancel` 控制当前操作，不再维护各自的 HTTP 下载循环。
 
 统一服务是 `Downloader` 的生命周期薄封装：保持原有的 8 分片、最多 6 路并行配置，直接转发 `DownloadProgressChangedEventArgs` 中的百分比、已接收字节和速度，不自行重算百分比，也不在服务层节流进度事件。
 
@@ -45,8 +45,6 @@ Application.Current.Dispatcher.Invoke(action);
 服务端未返回完整大小时，`FileDownloadProgress.Percentage` 和 `TotalBytes` 为 `null`，但 `BytesReceived` 仍会持续更新。UI 此时应显示不定进度和已接收容量，不得保留某个旧百分比造成“卡住”的假象。
 
 `IFileDownloadOperation.StateChanged` 可能从后台线程触发。它只提供状态与数值快照，不直接操作 WPF 对象；ViewModel 或含 `ObservableCollection` 的服务仍须通过 Dispatcher 传播到 UI。
-
-WebRenderer sidecar 的 `RemoteAssetFetcher` 是受 IPC、内容类型、大小和重定向策略约束的页面资源缓存，不对应用户可控的下载任务，因此保持独立实现。
 
 ### WindowCaptureService
 

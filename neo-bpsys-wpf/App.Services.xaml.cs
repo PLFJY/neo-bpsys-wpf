@@ -1,10 +1,12 @@
-﻿using neo_bpsys_wpf.Core.Services.Runtime;
+using neo_bpsys_wpf.Core.Services.Runtime;
+using System.IO;
 using System.Net.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Extensions.Registry;
+using neo_bpsys_wpf.Core;
 using neo_bpsys_wpf.Core.Models.FrontedLayout;
 using neo_bpsys_wpf.Core.Models.FrontedLayout.Behaviors;
 using neo_bpsys_wpf.Core.Services;
@@ -17,6 +19,7 @@ using neo_bpsys_wpf.Services;
 using neo_bpsys_wpf.Services.FrontedDesigner;
 using neo_bpsys_wpf.Services.Scene3D;
 using neo_bpsys_wpf.Services.SmartBpModule;
+using neo_bpsys_wpf.Services.Spout2;
 using neo_bpsys_wpf.ProductTour;
 using neo_bpsys_wpf.Tutorial;
 using neo_bpsys_wpf.ViewModels;
@@ -148,8 +151,12 @@ public partial class App
         services.AddSingleton<FrontedLayoutPackageLegacyConverter>();
         services.AddSingleton<ILegacyV2StartupMigrationService, LegacyV2StartupMigrationService>();
         services.AddSingleton<ISettingsHostService, SettingsHostService>();
-        services.AddSingleton<IWebLocalizationProvider, WebRendererLocalizationBridge>();
-        services.AddSingleton<IWebGameProgressProvider, WebGameProgressProvider>();
+        services.AddSingleton<ISpout2WindowBridgeService>(sp => new Spout2WindowBridgeService(
+            sp.GetRequiredService<IFrontedWindowService>(),
+            sp.GetRequiredService<IFrontedWindowRegistry>(),
+            sp.GetRequiredService<ILogger<Spout2WindowBridgeService>>(),
+            PrepareSpout2SettingsPath()));
+        services.AddHostedService<Spout2WindowBridgeHostedService>();
         services.AddSingleton<IFrontedImageSafetyService, FrontedImageSafetyService>();
         services.AddSingleton<IFrontedResourceResolver, FrontedResourceResolver>();
         services.AddSingleton<IFrontedLocalResourceStore, FrontedLocalResourceStore>();
@@ -291,6 +298,7 @@ public partial class App
         services.AddBackendPage<FrontManagePage, FrontManagePageViewModel>();
         services.AddBackendPage<PluginPage, PluginPageViewModel>();
         services.AddBackendPage<SmartBpPage, SmartBpPageViewModel>();
+        services.AddBackendPage<Spout2WindowBridgePage, Spout2WindowBridgePageViewModel>();
         services.AddBackendPage<Scene3DPage, Scene3DPageViewModel>();
         services.AddSingleton<Scene3DWorkbenchWindowService>();
         services.AddTransient<Scene3DWorkbenchWindow>();
@@ -326,6 +334,22 @@ public partial class App
         services.AddTransient<Scene3DDirectorWindow>();
 
         PluginService.InitializePlugins(context, services);
+    }
+
+    private static string PrepareSpout2SettingsPath()
+    {
+        Directory.CreateDirectory(AppConstants.AppDataPath);
+        var settingsPath = Path.Combine(AppConstants.AppDataPath, "Spout2WindowBridgeSettings.json");
+        var legacySettingsPath = Path.Combine(
+            AppConstants.PluginConfigsPath,
+            "neo_bpsys_wpf.Spout2WindowBridge",
+            "Spout2WindowBridgeSettings.json");
+        if (!File.Exists(settingsPath) && File.Exists(legacySettingsPath))
+        {
+            File.Copy(legacySettingsPath, settingsPath);
+        }
+
+        return settingsPath;
     }
 }
 

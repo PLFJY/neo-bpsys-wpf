@@ -22,17 +22,9 @@ dotnet publish ".\neo-bpsys-wpf\neo-bpsys-wpf.csproj" -c Release -o ".\build\neo
 
 主项目 csproj 会在 Build/Publish 后构建并复制内置插件到输出目录的 `Plugins\...`。发布目录不保留 PDB 和 XML 文档，避免调试符号与 API 文档进入安装包；本地 Build 输出仍保留这些文件。SmartBP 模块发布时同时移除仅用于 32 位 Tesseract 的 `x86` 目录与 PDB，模块仍只支持 x64。
 
-## WebRenderer 前端构建
+## 3D 工作台前端构建
 
 3D 工作台的独立 Host 位于 `neo-bpsys-wpf.Scene3D.Host`。主项目 Build/Publish 会构建它并复制到 `Scene3DHost`，包括 `wwwroot` 及本地解码器。Web 客户端使用 pnpm frozen lockfile 构建；`Scene3DSkipWebBuild=true` 仅允许 Debug 复用已有产物，正式发布禁止跳过。运行时不捆绑 ASP.NET Core Runtime 或 Chromium，用户通过页面按需安装系统运行时。`build.ps1` 在打包前检查 Host、入口 HTML、JS 和解码器是否齐全。
-
-WebRenderer 插件的前端由 Host sidecar 的 MSBuild target 调用 `pnpm` 构建（`pnpm install --frozen-lockfile` + `pnpm run build`），构建机需要 pnpm + Node.js。
-
-普通 Debug Build 在 pnpm 不可用或前端失败时警告并省略整个 WebRenderer 插件。Release、Beta、Preview Build 以及默认 Publish 必须具备完整前端与 sidecar 产物，否则失败。
-
-显式传入 `-p:WebRendererSkipWebBuild=true` 可省略整个 WebRenderer，包括直接 Publish 的精简产物；不会复用旧前端或旧插件输出。该选项适用于本地业务调试。`RequireWebRenderer=true` 表示必须包含 WebRenderer，与显式跳过同时设置时报错。
-
-官方 `build.ps1`（含 Beta/Preview wrapper）强制 `RequireWebRenderer=true`、`WebRendererSkipWebBuild=false`，并在调用安装器前检查最终插件 DLL、manifest、Host 程序、前端 index 和 JS。Actions 使用同一脚本，不能将缺件发布降级为成功。仅检查 `wwwroot` 目录存在不足以证明构建完整。
 
 ## 构建脚本
 
