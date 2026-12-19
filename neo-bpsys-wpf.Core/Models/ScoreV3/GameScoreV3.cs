@@ -1,9 +1,9 @@
+using System.Text.Json.Serialization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using neo_bpsys_wpf.Core.Abstractions;
 using neo_bpsys_wpf.Core.Enums;
-using System.Text.Json.Serialization;
 
-namespace neo_bpsys_wpf.Core.ScoreV3;
+namespace neo_bpsys_wpf.Core.Models.ScoreV3;
 
 /// <summary>
 /// 对局比分，用于存储对局的结果和获取此半场派生的比分项
