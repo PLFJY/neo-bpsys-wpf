@@ -1,14 +1,10 @@
+using System.ComponentModel;
+using System.Text.Json.Serialization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using neo_bpsys_wpf.Core.Abstractions;
 using neo_bpsys_wpf.Core.Enums;
-using neo_bpsys_wpf.Core.Models;
-using System;
-using System.ComponentModel;
-using System.Text;
 
-using System.Text.Json.Serialization;
-
-namespace neo_bpsys_wpf.Core.ScoreV3;
+namespace neo_bpsys_wpf.Core.Models.ScoreV3;
 
 /// <summary>
 /// 此类用于存储整场 <see cref="Match"/> 的权威比分数据
