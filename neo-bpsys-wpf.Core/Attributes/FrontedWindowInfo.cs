@@ -48,4 +48,9 @@ public class FrontedWindowInfo : Attribute
     /// 是否是内置窗口。可通过 attribute named argument 设置，默认 <see langword="false"/>。
     /// </summary>
     public bool IsBuiltIn { get; set; }
+
+    /// <summary>
+    /// 是否将窗口加入 Spout2 桥接候选列表；纯工具窗口可设为 <see langword="false"/>。
+    /// </summary>
+    public bool SupportsSpoutBridge { get; set; } = true;
 }

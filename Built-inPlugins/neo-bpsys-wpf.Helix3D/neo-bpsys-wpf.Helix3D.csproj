@@ -1,0 +1,60 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>neo_bpsys_wpf.Helix3D</RootNamespace>
+    <AssemblyName>neo-bpsys-wpf.Helix3D</AssemblyName>
+    <Nullable>enable</Nullable>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Configurations>Debug;Release;Beta;Preview</Configurations>
+    <Platforms>AnyCPU;x64</Platforms>
+    <PlatformTarget Condition="'$(Platform)' == 'x64'">x64</PlatformTarget>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Controls\ColorGrade.ps" />
+    <ProjectReference Include="..\..\neo-bpsys-wpf.PluginSdk\neo-bpsys-wpf.PluginSdk.csproj" Private="false" />
+    <PackageReference Include="HelixToolkit.Nex.Wpf" Version="1.3.0" />
+    <PackageReference Include="HelixToolkit.Nex.glTF" Version="1.3.0" />
+    <PackageReference Include="AssimpNetter" Version="6.0.6" />
+    <PackageReference Include="SixLabors.ImageSharp" Version="3.2.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="manifest.yml">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </None>
+    <None Include="..\..\icon.png" Link="icon.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </None>
+    <None Include="..\..\neo-bpsys-wpf\Resources\Scene3D\characters_catalog.json" Link="Assets\characters_catalog.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\..\neo-bpsys-wpf\Resources\Scene3D\DefaultStage\scene.glb" Link="Assets\DefaultStage\scene.glb">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="Assets\Characters\Butcher\*.*" Link="Assets\Characters\Butcher\%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <!-- The host loads plugins from their own folder. Place native Vulkan/Skia libraries
+       beside the managed assemblies so default P/Invoke probing finds them. -->
+  <Target Name="CopyHelixNativeLibraries" AfterTargets="Build">
+    <ItemGroup>
+      <_HelixNative Include="$(OutDir)runtimes\win-x64\native\*.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_HelixNative)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="CopyHelixNativeLibrariesOnPublish" AfterTargets="Publish">
+    <ItemGroup>
+      <_HelixNativePublish Include="$(PublishDir)runtimes\win-x64\native\*.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_HelixNativePublish)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Import Project="..\..\neo-bpsys-wpf.PluginSdk\neo-bpsys-wpf.PluginSdk.targets" />
+</Project>

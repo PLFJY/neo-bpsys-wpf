@@ -421,7 +421,7 @@ public sealed class Spout2WindowBridgeService : ISpout2WindowBridgeService
 
     private void RefreshCore()
     {
-        var registrations = _registry.GetWindows();
+        var registrations = _registry.GetWindows().Where(r => r.SupportsSpoutBridge).ToList();
         var activeIds = new HashSet<string>(
             registrations.Select(r => r.Id),
             StringComparer.OrdinalIgnoreCase);

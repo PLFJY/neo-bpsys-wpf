@@ -62,6 +62,10 @@
             <FolderName>top.plfjy.bpsys.FocusKeeper</FolderName>
             <PluginTargetFramework>net10.0-windows</PluginTargetFramework>
         </BuiltinPlugin>
+        <BuiltinPlugin Include="..\Built-inPlugins\neo-bpsys-wpf.Helix3D\neo-bpsys-wpf.Helix3D.csproj">
+            <FolderName>top.plfjy.bpsys.Helix3D</FolderName>
+            <PluginTargetFramework>net10.0-windows</PluginTargetFramework>
+        </BuiltinPlugin>
     </ItemGroup>
 
     <ItemGroup Condition="'$(Configuration)'=='Debug'">

@@ -40,6 +40,9 @@ public abstract class FrontedWindowRegistration
     /// </summary>
     public required string DisplayName { get; init; }
 
+    /// <summary>Whether this window is exposed as a capture source in the Spout2 window bridge.</summary>
+    public bool SupportsSpoutBridge { get; init; } = true;
+
     /// <summary>
     /// 窗口的承载方式。派生类返回固定值。
     /// </summary>

@@ -1,0 +1,9 @@
+id: top.plfjy.bpsys.Helix3D
+name: Helix3D
+description: 在 BP 中展示可编辑的角色 3D 场景。
+entranceAssembly: "neo-bpsys-wpf.Helix3D.dll"
+url: https://github.com/helix-toolkit/helix-toolkit-nex
+version: 1.0.0.0
+apiVersion: 3.0.0.0
+author: neo-bpsys-wpf
+icon: icon.png

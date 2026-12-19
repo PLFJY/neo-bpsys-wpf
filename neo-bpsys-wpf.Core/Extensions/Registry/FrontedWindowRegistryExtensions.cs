@@ -60,6 +60,7 @@ public static class FrontedWindowRegistryExtensions
             PackageId = packageId,
             IsBuiltIn = isBuiltIn,
             DisplayName = info.Name,
+            SupportsSpoutBridge = info.SupportsSpoutBridge,
             WindowType = type
         });
     }

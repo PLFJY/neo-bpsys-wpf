@@ -1,0 +1,20 @@
+<core:FrontedWindowBase
+    x:Class="neo_bpsys_wpf.Helix3D.Views.Helix3DFrontWindow"
+    x:Name="WindowRoot"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:core="clr-namespace:neo_bpsys_wpf.Core.Controls;assembly=neo-bpsys-wpf.Core"
+    xmlns:h3d="clr-namespace:neo_bpsys_wpf.Helix3D.Controls"
+    Title="Helix3D 前台"
+    WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="False"
+    ShowInTaskbar="False" Background="Black" UseLayoutRounding="True"
+    WindowStartupLocation="Manual" Left="0" Top="0" Width="1280" Height="720">
+    <!-- A named root Viewbox lets FrontedWindowBase skip its automatic wrapper. -->
+    <Viewbox x:Name="InternalAutoViewbox" Stretch="Fill"
+             Width="{Binding ActualWidth, ElementName=WindowRoot}"
+             Height="{Binding ActualHeight, ElementName=WindowRoot}">
+        <Grid x:Name="ResolutionRoot" Width="1920" Height="1080" Background="Black">
+            <h3d:HelixSceneView x:Name="Scene" IsInteractive="False" ShowStatusOverlay="False" />
+        </Grid>
+    </Viewbox>
+</core:FrontedWindowBase>

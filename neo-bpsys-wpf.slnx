@@ -18,6 +18,9 @@
     <Project Path="Built-inPlugins/neo-bpsys-wpf.TeamJsonMaker/neo-bpsys-wpf.TeamJsonMaker.csproj">
       <Platform Solution="*|x64" Project="x64" />
     </Project>
+    <Project Path="Built-inPlugins/neo-bpsys-wpf.Helix3D/neo-bpsys-wpf.Helix3D.csproj">
+      <Platform Solution="*|x64" Project="x64" />
+    </Project>
   </Folder>
   <Project Path="neo-bpsys-wpf.Scene3D.Host/neo-bpsys-wpf.Scene3D.Host.csproj" />
   <Project Path="neo-bpsys-wpf.Core/neo-bpsys-wpf.Core.csproj">
