@@ -18,6 +18,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Windows.Threading;
+using Match = neo_bpsys_wpf.Core.Models.Match;
 using Game = neo_bpsys_wpf.Core.Models.Game;
 using Team = neo_bpsys_wpf.Core.Models.Team;
 
@@ -29,7 +30,7 @@ namespace neo_bpsys_wpf.Services;
 public partial class SharedDataService : ISharedDataService
 {
     private readonly ISettingsHostService _settingsHostService;
-    private readonly IInfoBarService _infobarService;
+    private readonly IInfoBarService _infoBarService;
     private readonly ILogger<SharedDataService> _logger;
 
     private readonly JsonSerializerOptions _jsonSerializerOptions = new()
@@ -45,7 +46,7 @@ public partial class SharedDataService : ISharedDataService
         ILogger<SharedDataService> logger)
     {
         _settingsHostService = settingsHostService;
-        _infobarService = infoBarService;
+        _infoBarService = infoBarService;
         _logger = logger;
 
         HomeTeam = new Team(Camp.Sur, TeamType.HomeTeam);
@@ -200,7 +201,7 @@ public partial class SharedDataService : ISharedDataService
         CurrentGame =
             new Game(surTeam, hunTeam, gameProgress, pickedMap, bannedMap, mapV2Dictionary, matchScore: matchScore);
 
-        _infobarService
+        _infoBarService
             .ShowSuccessInfoBar($"{I18nHelper.GetLocalizedString(AppI18nDictionaries.Game, "NewGameHasBeenCreated")}\n{CurrentGame.Guid}");
     }
 

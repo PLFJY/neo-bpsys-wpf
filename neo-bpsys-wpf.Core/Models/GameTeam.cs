@@ -128,14 +128,14 @@ public partial class GameTeam : ObservableObjectBase
     /// </summary>
     [ObservableProperty]
     [FrontedBindingCollection(FixedCount = AppConstants.GlobalBanSurCount)]
-    public partial ObservableCollection<Character?> GlobalBannedSurList { get; set; } = [];
+    public partial ObservableCollection<Character?> GlobalBannedSurList { get; set; }
 
     /// <summary>
     /// 全局被禁用的监管者列表
     /// </summary>
     [ObservableProperty]
     [FrontedBindingCollection(FixedCount = AppConstants.GlobalBanHunCount)]
-    public partial ObservableCollection<Character?> GlobalBannedHunList { get; set; } = [];
+    public partial ObservableCollection<Character?> GlobalBannedHunList { get; set; }
 
     /// <summary>
     /// 全局被禁用的求生者记录

@@ -6,6 +6,7 @@ using neo_bpsys_wpf.Core.Models.ScoreSystem;
 using System.IO;
 using System.Text.Json.Serialization;
 using System.Windows.Media;
+using neo_bpsys_wpf.Core.Models.ScoreV3;
 
 namespace neo_bpsys_wpf.Core.Models;
 
@@ -14,12 +15,11 @@ namespace neo_bpsys_wpf.Core.Models;
 /// </summary>
 public partial class Match : ObservableObjectBase
 {
-
     /// <summary>
     /// 对局 ID
     /// </summary>
     public Guid Guid { get; }
-    
+
     /// <summary>
     /// 开始时间
     /// </summary>
@@ -28,17 +28,19 @@ public partial class Match : ObservableObjectBase
     /// <summary>
     /// 本场赛制，可以随时更换
     /// </summary>
-    [ObservableProperty] public partial MatchFormat MatchFormat { get; set; }
+    [ObservableProperty]
+    public partial MatchFormat MatchFormat { get; set; }
 
     /// <summary>
     /// 对局进度
     /// </summary>
-    [ObservableProperty] public partial GameProgress GameProgress { get; set; }
+    [ObservableProperty]
+    public partial GameProgress GameProgress { get; set; }
 
     /// <summary>
     /// Game 字典，用于表示这个 Match 里面的所有Game
     /// </summary>
-    public Dictionary<GameProgress, Game> GameDictionary { get; } 
+    public Dictionary<GameProgress, Game> GameDictionary { get; }
 
     /// <summary>
     /// 当前对局
@@ -46,16 +48,14 @@ public partial class Match : ObservableObjectBase
     [JsonIgnore]
     public Game CurrentGame => GameDictionary[GameProgress];
 
-    [ObservableProperty]
-    public partial GameTeam HomeTeam { get; set; }
+    [ObservableProperty] public partial GameTeam HomeTeam { get; set; }
 
-    [ObservableProperty]
-    public partial GameTeam AwayTeam { get; set; }
+    [ObservableProperty] public partial GameTeam AwayTeam { get; set; }
 
     /// <summary>
-    /// 比分状态，包含全场比分、半场比分、总局比分等
+    /// 比分状态
     /// </summary>
-    public MatchScoreState MatchScoreState { get; }
+    public MatchScoreV3 MatchScoreV3 { get; }
 
     /// <summary>
     /// 地图V2字典
@@ -70,7 +70,7 @@ public partial class Match : ObservableObjectBase
         Dictionary<GameProgress, Game>? gameDictionary = null,
         Game? currentGame = null,
         GameProgress? gameProgress = null,
-        MatchScoreState? matchScoreState = null,
+        MatchScoreV3? matchScoreV3 = null,
         Dictionary<string, MapV2>? mapV2Dictionary = null)
     {
         //初始化基本信息
@@ -82,27 +82,25 @@ public partial class Match : ObservableObjectBase
         GameProgress = gameProgress ?? GameProgress.Game1FirstHalf;
 
         //比分
-        MatchScoreState = matchScoreState ?? new MatchScoreState();
-        MatchScoreState.Recalculate(isBo3Mode: matchFormat == MatchFormat.Bo3);
-        MatchScoreState.RefreshCurrentDisplay(
-            GameProgress,
-            TeamType.HomeTeam,
-            TeamType.AwayTeam,
-            isBo3Mode: false);
+        MatchScoreV3 = matchScoreV3 ?? new MatchScoreV3();
 
         //初始化队伍
-        HomeTeam = homeTeam ?? new (new Team(), TeamType.HomeTeam);
-        AwayTeam = awayTeam ?? new (new Team(), TeamType.AwayTeam);
+        HomeTeam = homeTeam ?? new GameTeam(new Team(), TeamType.HomeTeam);
+        AwayTeam = awayTeam ?? new GameTeam(new Team(), TeamType.AwayTeam);
 
         GameDictionary = gameDictionary ?? [];
         // 初始化 GameDictionary
         foreach (var progress in Enum.GetValues<GameProgress>())
         {
-            GameDictionary[progress] = new Game(HomeTeam, AwayTeam, progress);
+            var newGame = new Game(HomeTeam, AwayTeam, progress);
+            newGame.AttachTeams(HomeTeam, AwayTeam);
+            GameDictionary[progress] = newGame;
+            
         }
 
         //初始化 MapV2
         MapV2Dictionary = mapV2Dictionary ?? [];
+        
         if (MapV2Dictionary.Count == 0)
         {
             //如果地图V2的字典为空则添加地图信息
