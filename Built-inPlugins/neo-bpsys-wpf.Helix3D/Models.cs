@@ -51,8 +51,20 @@ public sealed class TransformValue
     /// <summary>转换为四元数。</summary>
     public static Quaternion ToQuaternion(Vec3Value d)
     {
-        const float k = MathF.PI / 360f;
+        const float k = MathF.PI / 180f;
         return Quaternion.Normalize(Quaternion.CreateFromYawPitchRoll(d.Y * k, d.X * k, d.Z * k));
+    }
+
+    /// <summary>Rotates an Euler rotation around a world-space axis and converts the result back to Euler degrees.</summary>
+    public static Vec3Value RotateWorld(Vec3Value euler, Vector3 worldAxis, float degrees)
+    {
+        var q = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(worldAxis, degrees * MathF.PI / 180f) * ToQuaternion(euler));
+        var m = Matrix4x4.CreateFromQuaternion(q);
+        var pitch = MathF.Asin(Math.Clamp(-m.M32, -1f, 1f));
+        var yaw = MathF.Atan2(m.M31, m.M33);
+        var roll = MathF.Atan2(m.M12, m.M22);
+        const float k = 180f / MathF.PI;
+        return new Vec3Value(pitch * k, yaw * k, roll * k);
     }
 }
 
@@ -74,8 +86,8 @@ public sealed class RenderQualitySettings
     public float RenderScale { get; set; } = 1f;
     /// <summary>抗锯齿模式。</summary>
     public AntiAliasingMode AntiAliasing { get; set; } = AntiAliasingMode.Fxaa;
-    /// <summary>阴影档位。</summary>
-    public ShadowQuality Shadows { get; set; } = ShadowQuality.High;
+    /// <summary>阴影档位；新建设置默认使用低档位，不生成阴影。</summary>
+    public ShadowQuality Shadows { get; set; } = ShadowQuality.Low;
     /// <summary>SSAO 开关。</summary>
     public bool SsaoEnabled { get; set; } = true;
     /// <summary>SSAO 采样质量。</summary>
@@ -116,7 +128,7 @@ public sealed class RenderQualitySettings
         Quality = quality;
         switch (quality)
         {
-            case QualityLevel.Low: RenderScale = 0.67f; AntiAliasing = AntiAliasingMode.Off; Shadows = ShadowQuality.Off; SsaoEnabled = false; BloomEnabled = false; SsaoSamples = 8; BloomBlurPasses = 2; break;
+            case QualityLevel.Low: RenderScale = 0.67f; AntiAliasing = AntiAliasingMode.Off; Shadows = ShadowQuality.Low; SsaoEnabled = false; BloomEnabled = false; SsaoSamples = 8; BloomBlurPasses = 2; break;
             case QualityLevel.Medium: RenderScale = 0.85f; AntiAliasing = AntiAliasingMode.Fxaa; Shadows = ShadowQuality.Medium; SsaoEnabled = true; SsaoQuality = QualityLevel.Low; SsaoSamples = 12; BloomBlurPasses = 3; break;
             case QualityLevel.High: RenderScale = 1f; AntiAliasing = AntiAliasingMode.Fxaa; Shadows = ShadowQuality.High; SsaoEnabled = true; SsaoQuality = QualityLevel.Medium; SsaoSamples = 16; BloomBlurPasses = 4; break;
             case QualityLevel.Ultra: RenderScale = 1.25f; AntiAliasing = AntiAliasingMode.Smaa; Shadows = ShadowQuality.Ultra; SsaoEnabled = true; SsaoQuality = QualityLevel.Ultra; SsaoSamples = 32; SsaoHalfResolution = false; BloomBlurPasses = 5; break;
@@ -341,6 +353,16 @@ public sealed class CameraShotConfig
     public Vec3Value Target { get; set; } = new(0, 1.05f, 0);
     /// <summary>视场角。</summary>
     public float Fov { get; set; } = 38f;
+    /// <summary>等效 35mm 焦距（毫米）；0 表示由视场角决定。</summary>
+    public float FocalLength { get; set; }
+    /// <summary>曝光补偿（档）。</summary>
+    public float Exposure { get; set; }
+    /// <summary>白平衡色温（开尔文），6500 为中性。</summary>
+    public float WhiteBalance { get; set; } = 6500f;
+    /// <summary>光圈 F 值。</summary>
+    public float Aperture { get; set; } = 2.8f;
+    /// <summary>放大倍率（1 为正常）。</summary>
+    public float Magnification { get; set; } = 1f;
     /// <summary>循环速度。</summary>
     public float Speed { get; set; } = 0.25f;
     /// <summary>幅度：轨道角度(度)、摆动幅度(米)或推进距离(米)。</summary>
@@ -358,7 +380,9 @@ public enum AnimationTrigger
 {
     Idle, Entrance, SelectionStart, SelectionLock, BpEnd,
     BpStart, CountdownStart, CountdownEnd, CurrentGameChanged, BanCountChanged,
-    TeamSwapped, TraitVisibilityChanged, ModeChanged, MapPickedChanged, MapV2Changed
+    TeamSwapped, TraitVisibilityChanged, ModeChanged, MapPickedChanged, MapV2Changed,
+    Countdown10, Countdown5, Countdown3, CharacterBanned, GameProgressChanged,
+    MapV2BreathingChanged, MapV2PickingBorderChanged, MapV2CampVisibilityChanged
 }
 
 /// <summary>模型节点动作。运行时按动画曲线驱动模型根变换与已保存的节点局部旋转。</summary>
@@ -368,6 +392,8 @@ public sealed class AnimationActionConfig
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     /// <summary>名称。</summary>
     public string Name { get; set; } = "待机";
+    /// <summary>动作绑定的目标 ID；空表示应用于所有兼容模型。</summary>
+    public string TargetId { get; set; } = "";
     /// <summary>触发时机。</summary>
     public AnimationTrigger Trigger { get; set; } = AnimationTrigger.Idle;
     /// <summary>是否循环；事件动作通常为单次。</summary>
@@ -394,7 +420,60 @@ public sealed class AnimationActionConfig
 public enum ShaderPreset { Natural, Soft, Bronze, Night, Pearl }
 
 /// <summary>着色器节点类型。</summary>
-public enum ShaderNodeType { Color, Scalar, Ramp, Multiply, Mix, Output, Add, Subtract, Power, Sine }
+public enum ShaderNodeType
+{
+    Color, Scalar, Ramp, Multiply, Mix, Output, Add, Subtract, Power, Sine,
+    GreaterThan, GreaterEqual, LessThan, LessEqual, Equal, NotEqual, And, Or, Not, If,
+    Clamp, Lerp, Smooth, Threshold, Luminance, Invert,
+    ColorMix, ColorAdd, ColorMultiply, ColorSubtract, ColorRamp, ColorCurve,
+    HueShift, Contrast, Highlight, Saturation, Brightness, Gamma
+}
+
+/// <summary>颜色曲线控制点。</summary>
+public sealed class CurvePoint
+{
+    /// <summary>横坐标（0–1）。</summary>
+    public float X { get; set; }
+    /// <summary>纵坐标（0–1）。</summary>
+    public float Y { get; set; }
+}
+
+/// <summary>白、红、绿、蓝四条颜色曲线。</summary>
+public sealed class ColorCurveConfig
+{
+    /// <summary>主曲线。</summary>
+    public List<CurvePoint> Master { get; set; } = [new() { X = 0, Y = 0 }, new() { X = 0.5f, Y = 0.5f }, new() { X = 1, Y = 1 }];
+    /// <summary>红色曲线。</summary>
+    public List<CurvePoint> Red { get; set; } = [new() { X = 0, Y = 0 }, new() { X = 0.5f, Y = 0.5f }, new() { X = 1, Y = 1 }];
+    /// <summary>绿色曲线。</summary>
+    public List<CurvePoint> Green { get; set; } = [new() { X = 0, Y = 0 }, new() { X = 0.5f, Y = 0.5f }, new() { X = 1, Y = 1 }];
+    /// <summary>蓝色曲线。</summary>
+    public List<CurvePoint> Blue { get; set; } = [new() { X = 0, Y = 0 }, new() { X = 0.5f, Y = 0.5f }, new() { X = 1, Y = 1 }];
+
+    /// <summary>对输入颜色执行四条曲线映射。</summary>
+    public ColorValue Apply(ColorValue c)
+    {
+        float Eval(List<CurvePoint> points, float x)
+        {
+            var p = points.OrderBy(v => v.X).ToList();
+            if (p.Count == 0) return x;
+            if (x <= p[0].X) return p[0].Y;
+            if (x >= p[^1].X) return p[^1].Y;
+            for (var i = 0; i < p.Count - 1; i++)
+            {
+                if (x > p[i + 1].X) continue;
+                var span = MathF.Max(0.00001f, p[i + 1].X - p[i].X);
+                var u = (x - p[i].X) / span;
+                return p[i].Y + (p[i + 1].Y - p[i].Y) * (u * u * (3 - 2 * u));
+            }
+            return p[^1].Y;
+        }
+        var r = Eval(Master, Eval(Red, Math.Clamp(c.R, 0, 1)));
+        var g = Eval(Master, Eval(Green, Math.Clamp(c.G, 0, 1)));
+        var b = Eval(Master, Eval(Blue, Math.Clamp(c.B, 0, 1)));
+        return new(Math.Clamp(r, 0, 1), Math.Clamp(g, 0, 1), Math.Clamp(b, 0, 1), c.A);
+    }
+}
 
 /// <summary>着色器图节点。</summary>
 public sealed class ShaderNode
@@ -467,6 +546,18 @@ public sealed class ShaderConfig
     public float Ambient { get; set; } = 0.35f;
     /// <summary>贴图资产 ID，可留空。</summary>
     public string TextureAssetId { get; set; } = "";
+    /// <summary>颜色曲线（白/红/绿/蓝）。</summary>
+    public ColorCurveConfig Curve { get; set; } = new();
+    /// <summary>色相偏移（度）。</summary>
+    public float HueShift { get; set; }
+    /// <summary>对比度。</summary>
+    public float Contrast { get; set; } = 1f;
+    /// <summary>高光亮度。</summary>
+    public float Highlight { get; set; } = 1f;
+    /// <summary>饱和度。</summary>
+    public float Saturation { get; set; } = 1f;
+    /// <summary>亮度。</summary>
+    public float Brightness { get; set; } = 1f;
 }
 
 /// <summary>已求值的画面渲染器参数。</summary>
@@ -474,6 +565,12 @@ public readonly record struct RendererEffectParameters(
     float Exposure, float Contrast, float Saturation, float Temperature, float Tint,
     float Vignette, float Grain, float Pixelate, float Invert, float Sepia, float Scanline, float Gamma)
 {
+    /// <summary>色相偏移（度）。</summary>
+    public float Hue { get; init; }
+    /// <summary>高光亮度。</summary>
+    public float Highlight { get; init; } = 1f;
+    /// <summary>画面调色曲线（白/红/绿/蓝）；为空时使用恒等映射。</summary>
+    public ColorCurveConfig? Curve { get; init; }
     /// <summary>默认（不改变画面）。</summary>
     public static readonly RendererEffectParameters Identity = new(0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1);
 }
@@ -504,6 +601,8 @@ public sealed class SceneConfig
     public string ActiveCameraShotId { get; set; } = "";
     /// <summary>动作。</summary>
     public List<AnimationActionConfig> Animations { get; set; } = [];
+    /// <summary>相机、光源、模型与动作的关键帧动画片段。</summary>
+    public List<KeyframeClip> Keyframes { get; set; } = [];
     /// <summary>着色器列表；首项为主着色器，也同步到 <see cref="Shader"/>。</summary>
     public List<ShaderConfig> Shaders { get; set; } = [];
     /// <summary>着色设置。</summary>

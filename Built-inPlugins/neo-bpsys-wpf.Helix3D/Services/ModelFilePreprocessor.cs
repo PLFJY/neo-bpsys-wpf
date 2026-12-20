@@ -10,9 +10,10 @@ internal static class ModelFilePreprocessor
         { ".gltf", ".glb" };
 
     /// <summary>Returns a glTF path the Nex importer can load. Non-glTF files are converted into the local cache.</summary>
-    public static string Prepare(string path)
+    public static string Prepare(string path, CancellationToken ct = default)
     {
-        if (NativeExtensions.Contains(Path.GetExtension(path))) return GltfPreprocessor.Prepare(path);
+        ct.ThrowIfCancellationRequested();
+        if (NativeExtensions.Contains(Path.GetExtension(path))) return GltfPreprocessor.Prepare(path, ct);
         var fullPath = Path.GetFullPath(path);
         var info = new FileInfo(fullPath);
         if (!info.Exists) throw new FileNotFoundException("找不到模型文件。", fullPath);
@@ -26,12 +27,14 @@ internal static class ModelFilePreprocessor
         var temporary = output + ".tmp-" + Guid.NewGuid().ToString("N");
         try
         {
+            ct.ThrowIfCancellationRequested();
             using var context = new Assimp.AssimpContext();
             var scene = context.ImportFile(fullPath,
                 Assimp.PostProcessSteps.Triangulate | Assimp.PostProcessSteps.GenerateSmoothNormals |
                 Assimp.PostProcessSteps.JoinIdenticalVertices | Assimp.PostProcessSteps.ImproveCacheLocality);
             if (scene is null || scene.MeshCount == 0 || !context.ExportFile(scene, temporary, "glb2") || !File.Exists(temporary))
                 throw new InvalidDataException("无法转换模型文件：" + Path.GetFileName(path));
+            ct.ThrowIfCancellationRequested();
             File.Move(temporary, output, true);
             return output;
         }

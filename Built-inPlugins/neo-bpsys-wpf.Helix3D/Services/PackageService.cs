@@ -9,6 +9,8 @@ public sealed class PackageService
     private readonly AssetLibraryService _assets;
     private readonly Helix3DSettingsService _settings;
     private readonly SemaphoreSlim _ioGate = new(1, 1);
+    /// <summary>Raised after the active package is written, so live outputs can refresh in place.</summary>
+    public event Action<Helix3DPackage>? ActiveSaved;
     /// <summary>创建服务。</summary>
     public PackageService(AssetLibraryService assets, Helix3DSettingsService settings)
     {
@@ -180,6 +182,8 @@ public sealed class PackageService
         if (package.Scene.Lights.Count == 0) package.Scene.Lights.Add(new LightConfig { Name = "补光", Kind = LightKind.Point, Intensity = 2f, Range = 8f });
         if (package.Scene.CameraShots.Count == 0) package.Scene.CameraShots.Add(new CameraShotConfig());
         await Helix3DUtils.WriteJsonAsync(PathFor(package.Id), package, ct);
+        if (string.Equals(_settings.Settings.ActivePackageId, package.Id, StringComparison.Ordinal))
+            ActiveSaved?.Invoke(package);
     }
 
     /// <summary>删除本地包；默认包不可删除。</summary>

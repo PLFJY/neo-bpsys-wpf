@@ -14,6 +14,7 @@ public sealed class Plugin : PluginBase
     /// <inheritdoc />
     public override void Initialize(HostBuilderContext context, IServiceCollection services)
     {
+        if (VulkanStartupGuard.TryRunProbe()) return;
         ArgumentNullException.ThrowIfNull(services);
         if (string.IsNullOrWhiteSpace(PluginConfigFolder))
             throw new InvalidOperationException("Helix3D 插件配置目录不可用。");

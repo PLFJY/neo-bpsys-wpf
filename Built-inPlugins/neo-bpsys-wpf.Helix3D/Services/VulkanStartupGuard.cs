@@ -1,0 +1,137 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+using neo_bpsys_wpf.Helix3D.Controls;
+
+namespace neo_bpsys_wpf.Helix3D.Services;
+
+/// <summary>
+/// 在主进程创建 Vulkan 渲染器之前，用独立子进程做一次相同的初始化探测。
+/// 显卡驱动在原生初始化阶段异常退出时只会结束子进程，主程序可以显示可读的错误。
+/// </summary>
+internal static class VulkanStartupGuard
+{
+    private const string ProbeVariable = "HELIX3D_VULKAN_PROBE";
+    private const string ResultVariable = "HELIX3D_VULKAN_PROBE_RESULT";
+    private const string SettingsVariable = "HELIX3D_VULKAN_PROBE_SETTINGS";
+    private const int ProbeTimeoutMilliseconds = 30000;
+
+    private static readonly object Gate = new();
+    private static bool? _probeSucceeded;
+    private static string? _probeError;
+
+    private static bool IsProbeProcess =>
+        string.Equals(Environment.GetEnvironmentVariable(ProbeVariable), "1", StringComparison.Ordinal);
+
+    /// <summary>
+    /// 子进程入口：按宿主传入的渲染设置初始化一次渲染器，写入结果后退出。
+    /// 不在探测模式时返回 false。
+    /// </summary>
+    internal static bool TryRunProbe()
+    {
+        if (!IsProbeProcess) return false;
+        var resultPath = Environment.GetEnvironmentVariable(ResultVariable);
+        var settingsPath = Environment.GetEnvironmentVariable(SettingsVariable);
+        try
+        {
+            var settings = new RenderQualitySettings();
+            if (!string.IsNullOrWhiteSpace(settingsPath) && File.Exists(settingsPath))
+            {
+                var json = File.ReadAllText(settingsPath);
+                settings = JsonSerializer.Deserialize<RenderQualitySettings>(json, JsonOptions) ?? settings;
+            }
+            using var renderer = new SceneRenderer();
+            renderer.Initialize(settings);
+            if (!string.IsNullOrWhiteSpace(resultPath)) File.WriteAllText(resultPath, "OK");
+            Environment.Exit(0);
+        }
+        catch (Exception ex)
+        {
+            if (!string.IsNullOrWhiteSpace(resultPath))
+            {
+                try { File.WriteAllText(resultPath, "FAIL:" + ex.GetType().Name + ": " + ex.Message); }
+                catch { }
+            }
+            Environment.Exit(1);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// 确保当前进程可以初始化 Vulkan 渲染器；每个进程只做一次探测。
+    /// </summary>
+    /// <param name="settings">本次渲染器将使用的渲染质量设置。</param>
+    /// <exception cref="InvalidOperationException">显卡、驱动或 Vulkan 运行库不可用时抛出。</exception>
+    internal static void EnsureReady(RenderQualitySettings settings)
+    {
+        if (IsProbeProcess) return;
+        lock (Gate)
+        {
+            if (_probeSucceeded == true) return;
+            if (_probeSucceeded == false) throw new InvalidOperationException(_probeError ?? "3D 渲染初始化失败。");
+
+            var executable = Environment.ProcessPath;
+            if (string.IsNullOrWhiteSpace(executable))
+            {
+                _probeSucceeded = false;
+                _probeError = "无法定位 3D 渲染检测程序。";
+                throw new InvalidOperationException(_probeError);
+            }
+
+            var resultPath = Path.Combine(Path.GetTempPath(), "helix3d-probe-" + Guid.NewGuid().ToString("N") + ".txt");
+            var settingsPath = Path.Combine(Path.GetTempPath(), "helix3d-probe-" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                File.WriteAllText(settingsPath, JsonSerializer.Serialize(settings, JsonOptions));
+                var start = new ProcessStartInfo
+                {
+                    FileName = executable,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    WorkingDirectory = AppContext.BaseDirectory
+                };
+                start.Environment[ProbeVariable] = "1";
+                start.Environment[ResultVariable] = resultPath;
+                start.Environment[SettingsVariable] = settingsPath;
+                // The probe is a short-lived helper, not a second user instance: let it start
+                // even while the real application owns the single-instance mutex.
+                start.Environment["NEO_BPSYS_SKIP_SINGLE_INSTANCE"] = "1";
+
+                using var process = Process.Start(start)
+                    ?? throw new InvalidOperationException("无法启动 3D 渲染检测程序。");
+                var exited = process.WaitForExit(ProbeTimeoutMilliseconds);
+                if (!exited)
+                {
+                    try { process.Kill(entireProcessTree: true); } catch { }
+                    throw new InvalidOperationException("3D 渲染检测超时。");
+                }
+                var result = File.Exists(resultPath) ? File.ReadAllText(resultPath).Trim() : "";
+                if (process.ExitCode == 0 && result == "OK")
+                {
+                    _probeSucceeded = true;
+                    return;
+                }
+                var detail = string.IsNullOrWhiteSpace(result) ? "渲染设备初始化异常退出" : result;
+                throw new InvalidOperationException(detail);
+            }
+            catch (Exception ex)
+            {
+                _probeSucceeded = false;
+                _probeError = "当前显卡或驱动无法初始化 3D 渲染所需的 Vulkan 环境。请更新显卡驱动后重试。"
+                    + "（" + ex.Message + "）";
+                throw new InvalidOperationException(_probeError, ex);
+            }
+            finally
+            {
+                try { if (File.Exists(resultPath)) File.Delete(resultPath); } catch { }
+                try { if (File.Exists(settingsPath)) File.Delete(settingsPath); } catch { }
+            }
+        }
+    }
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        IncludeFields = true,
+        PropertyNameCaseInsensitive = true
+    };
+}

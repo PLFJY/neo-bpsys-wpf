@@ -50,6 +50,9 @@ public sealed class SceneRenderer : IDisposable
         public ImportResult Import { get; } = import;
         public Vector3 BasePosition { get; set; } = ToVector(model.Transform.Position);
         public Dictionary<string, NodeState> Nodes { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public GltfAnimationClip? IdleClip { get; set; }
+        public float IdleStarted { get; set; }
+        public List<Node> ShadowLayers { get; } = [];
     }
 
     private sealed class NodeState(Node node, Quaternion restRotation, Vector3 restPosition)
@@ -73,7 +76,22 @@ public sealed class SceneRenderer : IDisposable
 
     private readonly Dictionary<string, ModelSlot> _models = [];
     private readonly List<(LightConfig Config, Node Node)> _lights = [];
+    /// <summary>When set, keyframe evaluation uses this time instead of the running clock.</summary>
+    public float? KeyframePreviewTime { get; set; }
+    /// <summary>Limits preview evaluation to one keyframe target when set.</summary>
+    public string? KeyframePreviewTarget { get; set; }
+    /// <summary>
+    /// When enabled, the main editor previews enabled model and light keyframe clips at time zero
+    /// so the editing viewport matches the front output at rest. Camera clips are not previewed.
+    /// </summary>
+    public bool StaticKeyframePreview { get; set; }
+    /// <summary>
+    /// Whether keyframe clips advance with the running clock. Live output keeps this enabled;
+    /// editors disable it so authored base transforms stay editable while the timeline is not previewing.
+    /// </summary>
+    public bool ContinuousKeyframePlayback { get; set; } = true;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private static readonly TimeSpan TextureUploadTimeout = TimeSpan.FromSeconds(45);
     private SceneConfig? _scene;
     private float _baseExposure = 1f;
     /// <summary>当前场景的 GPU 画面渲染参数变化。</summary>
@@ -81,6 +99,23 @@ public sealed class SceneRenderer : IDisposable
     private CameraShotConfig? _shot;
     private string _appliedShotId = "";
     private float? _shotFocusX;
+    private float _cameraExposureAdd;
+    private float _cameraTemperatureAdd;
+    private string _lastCameraEffectKey = "";
+    // The scene graph caches computed world transforms. During gizmo drags the same
+    // transforms are queried repeatedly (renderer update, outline, gizmo), so track
+    // whether a full re-evaluation is actually needed.
+    private bool _worldTransformsDirty = true;
+
+    private void EnsureWorldTransforms()
+    {
+        if (_world is null || !_worldTransformsDirty) return;
+        _world.World.UpdateTransforms();
+        _worldTransformsDirty = false;
+    }
+
+    /// <summary>The scene currently loaded by the editor, or null before loading.</summary>
+    public SceneConfig? Scene => _scene;
     private Color4 _backgroundColor = new(0.012f, 0.018f, 0.03f, 1f);
     /// <summary>当前视口背景模式。</summary>
     public string BackgroundMode { get; private set; } = "Black";
@@ -118,9 +153,13 @@ public sealed class SceneRenderer : IDisposable
     {
         if (_disposed || _engine is not null) return;
         _quality = settings;
+        VulkanStartupGuard.EnsureReady(settings);
         using var d3d = new D3D11DeviceManager();
         _context = VulkanBuilder.CreateHeadless(new VulkanContextConfig
         {
+            // Production windows must not depend on optional validation layers; a broken or
+            // mismatched layer installed on the machine can crash native instance creation.
+            EnableValidation = false,
             EnableExternalMemoryWin32 = true,
             RequiredDeviceLuid = d3d.AdapterLuid
         });
@@ -234,8 +273,9 @@ public sealed class SceneRenderer : IDisposable
                 if (path is null) continue;
                 try
                 {
-                    var result = new Importer().Import(ModelFilePreprocessor.Prepare(path), _world!);
-                    await result.WhenTexturesReadyAsync().WaitAsync(ct);
+                    var preparedPath = await Task.Run(() => ModelFilePreprocessor.Prepare(path, ct), ct);
+                    var result = new Importer().Import(preparedPath, _world!);
+                    await result.WhenTexturesReadyAsync().WaitAsync(TextureUploadTimeout, ct);
                     if (_disposed)
                     {
                         result.Dispose();
@@ -243,7 +283,7 @@ public sealed class SceneRenderer : IDisposable
                     }
                     Dbg($"import success={result.Success} root={result.RootNode is not null} children={result.RootNode?.Children?.Count ?? -1}");
                     if (!result.Success || result.RootNode is null) { result.Dispose(); continue; }
-                    var wrapper = CreateModelSlot(model.Id, model, result);
+                    var wrapper = CreateModelSlot(model.Id, model, result, preparedPath);
                     Dbg($"model attached total={_models.Count}");
                 }
                 catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException)
@@ -259,10 +299,11 @@ public sealed class SceneRenderer : IDisposable
             SetShot(scene.CameraShots.FirstOrDefault(c => c.Id == scene.ActiveCameraShotId) ?? scene.CameraShots.FirstOrDefault(c => c.Enabled));
             SetAction(scene.Animations.FirstOrDefault(a => a.Enabled && a.Trigger == AnimationTrigger.Idle), true);
             _world!.World.SortSceneNodes();
-            _world.World.UpdateTransforms();
+            EnsureWorldTransforms();
             var rendererParams = EvaluateRenderer(scene);
             ApplyRendererTone(rendererParams);
             RendererChanged?.Invoke(rendererParams);
+            UpdateShadowLayers();
             Dbg($"scene loaded models={_models.Count} importResults={_imports.Count} lights={_lights.Count} shot={_shot?.Name ?? "<null>"}");
         }
         finally { _loadGate.Release(); }
@@ -286,6 +327,9 @@ public sealed class SceneRenderer : IDisposable
                 slot.BasePosition = ToVector(model.Transform.Position);
                 ApplyAppearance(model, scene, slot.Import.RootNode);
                 ApplyTransform(slot.Wrapper, model.Transform);
+                // Node transforms changed outside Tick(); force the cached world transform
+                // pass to run so the rendered model, outline and gizmo stay in lockstep.
+                _worldTransformsDirty = true;
                 continue;
             }
             if (_models.ContainsKey(model.Id)) RemoveRuntimeModel(model.Id);
@@ -295,11 +339,12 @@ public sealed class SceneRenderer : IDisposable
             ImportResult? result = null;
             try
             {
-                result = new Importer().Import(ModelFilePreprocessor.Prepare(path), _world!);
-                await result.WhenTexturesReadyAsync().WaitAsync(ct);
+                var preparedPath = await Task.Run(() => ModelFilePreprocessor.Prepare(path, ct), ct);
+                result = new Importer().Import(preparedPath, _world!);
+                await result.WhenTexturesReadyAsync().WaitAsync(TextureUploadTimeout, ct);
                 if (_disposed) { result.Dispose(); return; }
                 if (!result.Success || result.RootNode is null) { result.Dispose(); continue; }
-                CreateModelSlot(model.Id, model, result);
+                CreateModelSlot(model.Id, model, result, preparedPath);
                 Dbg($"live model attached {model.Id} total={_models.Count}");
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException)
@@ -323,10 +368,11 @@ public sealed class SceneRenderer : IDisposable
         var idle = scene.Animations.FirstOrDefault(a => a.Enabled && a.Trigger == AnimationTrigger.Idle);
         if (!ReferenceEquals(_action, idle)) SetAction(idle, true);
         _world!.World.SortSceneNodes();
-        _world.World.UpdateTransforms();
+        EnsureWorldTransforms();
         var rendererParams = EvaluateRenderer(scene);
         ApplyRendererTone(rendererParams);
         RendererChanged?.Invoke(rendererParams);
+        UpdateShadowLayers();
         Dbg($"scene updated models={_models.Count} lights={_lights.Count}");
     }
 
@@ -355,7 +401,7 @@ public sealed class SceneRenderer : IDisposable
         }
     }
 
-    private Node CreateModelSlot(string key, ModelInstance model, ImportResult result)
+    private Node CreateModelSlot(string key, ModelInstance model, ImportResult result, string? animationSourcePath = null)
     {
         var wrapper = new Node(_world!.World, "instance:" + key);
         _root!.AddChild(wrapper);
@@ -363,59 +409,102 @@ public sealed class SceneRenderer : IDisposable
         wrapper.AddChild(fit);
         fit.AddChild(result.RootNode);
         _imports.Add(result);
-        _world.World.UpdateTransforms();
+        EnsureWorldTransforms();
         if (model.IsCharacter || model.AutoFit)
             FitCharacter(fit, result.RootNode);
         CaptureMaterialDefaults(result.RootNode);
         ApplyAppearance(model, _scene, result.RootNode);
         ApplyTransform(wrapper, model.Transform);
+        // FitCharacter and ApplyTransform above mutate nodes after the initial
+        // EnsureWorldTransforms() call, so the cached pass must run again.
+        _worldTransformsDirty = true;
         wrapper.Enabled = model.Visible;
         var slot = new ModelSlot(wrapper, fit, model, result);
         foreach (var pair in CollectPoseNodes(result.RootNode)) slot.Nodes[pair.Key] = pair.Value;
+        if (!string.IsNullOrWhiteSpace(animationSourcePath))
+        {
+            slot.IdleClip = GltfAnimationClip.Load(animationSourcePath);
+            slot.IdleStarted = (float)_clock.Elapsed.TotalSeconds;
+        }
         _models[key] = slot;
-        _world.World.UpdateTransforms();
+        CreateShadowLayers(slot);
+        EnsureWorldTransforms();
         return wrapper;
     }
 
-    private void AddContactShadow(Node parent)
+    private void CreateShadowLayers(ModelSlot slot)
     {
-        if (_quality.Shadows == ShadowQuality.Off || _world is null) return;
-        var opacity = _quality.Shadows switch
-        {
-            ShadowQuality.Low => 0.055f,
-            ShadowQuality.Medium => 0.085f,
-            ShadowQuality.High => 0.12f,
-            ShadowQuality.Ultra => 0.16f,
-            _ => 0f
-        };
-        if (opacity <= 0f) return;
+        if (_root is null || _world is null) return;
+        var quality = _quality?.Shadows ?? ShadowQuality.Off;
+        if (quality is ShadowQuality.Off or ShadowQuality.Low) return;
         try
         {
-            // Layered flattened ellipsoids approximate a soft contact shadow. Nex 1.3 has no shadow-map node,
-            // so this stays independent of light direction and is deliberately cheap (one static mesh).
-            var builder = new MeshBuilder();
-            for (var layer = 0; layer < 4; layer++)
+            // Nex 1.3 has no shadow-map node. Build a ground-projected blob shadow whose edge
+            // softness follows the quality preset: HARD is one crisp disc, PCF is a small
+            // 5-sample kernel, SOFT blends a wider 9-sample kernel.
+            var samples = quality switch
             {
-                var radius = 0.60f - layer * 0.115f;
-                builder.AddEllipsoid(new Vector3(-0.12f, 0.006f + layer * 0.0006f, 0.03f),
-                    radius * 1.05f, 0.002f, radius * 0.72f, 18, 4);
-            }
-            var material = _world.ResourceManager.PBRPropertyManager.Create(PBRShadingMode.PBR);
-            material.Albedo = new Color4(0.01f, 0.015f, 0.025f, 1f);
-            material.Opacity = opacity;
-            material.Metallic = 0f;
-            material.Roughness = 1f;
-            material.Ambient = new Color4(0.01f, 0.015f, 0.025f, 1f);
-            var shadow = new MeshNode(_world.World, "contact-shadow:" + parent.Name)
-            {
-                Geometry = builder.ToMesh().ToGeometry(),
-                MaterialProperties = material
+                ShadowQuality.Medium => new[] { (0f, 0f, 0.56f, 0.34f, 0.34f) },
+                ShadowQuality.High => new[]
+                {
+                    (0f, 0f, 0.50f, 0.31f, 0.090f),
+                    (0.10f, 0f, 0.45f, 0.28f, 0.065f), (-0.10f, 0f, 0.45f, 0.28f, 0.065f),
+                    (0f, 0.07f, 0.45f, 0.26f, 0.065f), (0f, -0.07f, 0.45f, 0.26f, 0.065f)
+                },
+                _ => new[]
+                {
+                    (0f, 0f, 0.50f, 0.31f, 0.060f),
+                    (0.16f, 0f, 0.43f, 0.27f, 0.038f), (-0.16f, 0f, 0.43f, 0.27f, 0.038f),
+                    (0f, 0.11f, 0.43f, 0.25f, 0.038f), (0f, -0.11f, 0.43f, 0.25f, 0.038f),
+                    (0.12f, 0.08f, 0.38f, 0.23f, 0.028f), (-0.12f, 0.08f, 0.38f, 0.23f, 0.028f),
+                    (0.12f, -0.08f, 0.38f, 0.23f, 0.028f), (-0.12f, -0.08f, 0.38f, 0.23f, 0.028f)
+                }
             };
-            parent.AddChild(shadow);
+            for (var layer = 0; layer < samples.Length; layer++)
+            {
+                var (ox, oz, rx, rz, opacity) = samples[layer];
+                var builder = new MeshBuilder();
+                builder.AddEllipsoid(new Vector3(ox, 0f, oz), rx, 0.0025f, rz, 24, 4);
+                var material = _world.ResourceManager.PBRPropertyManager.Create(PBRShadingMode.PBR);
+                material.Albedo = new Color4(0.01f, 0.015f, 0.025f, 1f);
+                material.Opacity = opacity;
+                material.Metallic = 0f;
+                material.Roughness = 1f;
+                material.Ambient = new Color4(0.01f, 0.015f, 0.025f, 1f);
+                var shadow = new MeshNode(_world.World, $"shadow:{slot.Model.Id}:{layer}")
+                {
+                    Geometry = builder.ToMesh().ToGeometry(),
+                    MaterialProperties = material
+                };
+                _root.AddChild(shadow);
+                slot.ShadowLayers.Add(shadow);
+            }
+            UpdateShadowLayers();
         }
         catch (Exception ex)
         {
-            Dbg("contact shadow skipped: " + ex.Message);
+            Dbg("shadow layers skipped: " + ex.Message);
+        }
+    }
+
+    private void UpdateShadowLayers()
+    {
+        if (_quality?.Shadows is ShadowQuality.Off or ShadowQuality.Low) return;
+        foreach (var slot in _models.Values)
+        {
+            if (slot.ShadowLayers.Count == 0) continue;
+            var visible = slot.Wrapper.Enabled && slot.Model.Visible;
+            var position = slot.Wrapper.Transform.Translation;
+            var scale = slot.Wrapper.Transform.Scale;
+            var sx = Math.Clamp(MathF.Abs(scale.X), 0.15f, 8f);
+            var sz = Math.Clamp(MathF.Abs(scale.Z), 0.15f, 8f);
+            for (var i = 0; i < slot.ShadowLayers.Count; i++)
+            {
+                var layer = slot.ShadowLayers[i];
+                layer.Enabled = visible;
+                layer.Transform.Translation = new Vector3(position.X, 0.006f + i * 0.0007f, position.Z);
+                layer.Transform.Scale = new Vector3(sx, 1f, sz);
+            }
         }
     }
 
@@ -529,12 +618,15 @@ public sealed class SceneRenderer : IDisposable
                 var graph = EvaluateGraph(shader);
                 var localTint = MultiplyColor(shader.Tint, source.Tint ?? ColorValue.White);
                 localTint = MultiplyColor(localTint, graph.Tint ?? ColorValue.White);
+                localTint = AdjustShaderColor(shader, localTint);
                 tr += localTint.R * w; tg += localTint.G * w; tb += localTint.B * w; ta += localTint.A * w;
                 metallic += ((graph.Metallic ?? source.Metallic ?? shader.Metallic) * w);
                 roughness += ((graph.Roughness ?? source.Roughness ?? shader.Roughness) * w);
                 ambientScale += (((graph.Ambient ?? source.Ambient ?? shader.Ambient) / 0.35f) * w);
                 opacity += ((graph.Opacity ?? source.Opacity ?? 1f) * w);
                 var localEmissive = graph.Emissive ?? source.Emissive;
+                if (localEmissive is { } gradedEmissive)
+                    localEmissive = AdjustShaderColor(shader, gradedEmissive);
                 if (localEmissive is { } le)
                 {
                     hasEmissive = true;
@@ -599,6 +691,34 @@ public sealed class SceneRenderer : IDisposable
 
     private static ColorValue MultiplyColor(ColorValue a, ColorValue b) => new(a.R * b.R, a.G * b.G, a.B * b.B, a.A * b.A);
 
+    private static ColorValue AdjustShaderColor(ShaderConfig shader, ColorValue c)
+    {
+        var l = c.R * .2126f + c.G * .7152f + c.B * .0722f;
+        var saturation = MathF.Max(0f, shader.Saturation);
+        var r = l + (c.R - l) * saturation;
+        var g = l + (c.G - l) * saturation;
+        var b = l + (c.B - l) * saturation;
+        var contrast = shader.Contrast;
+        r = Math.Clamp((r - .5f) * contrast + .5f, 0f, 1f);
+        g = Math.Clamp((g - .5f) * contrast + .5f, 0f, 1f);
+        b = Math.Clamp((b - .5f) * contrast + .5f, 0f, 1f);
+        r *= MathF.Max(0f, shader.Brightness * shader.Highlight);
+        g *= MathF.Max(0f, shader.Brightness * shader.Highlight);
+        b *= MathF.Max(0f, shader.Brightness * shader.Highlight);
+        var hueAngle = shader.HueShift * MathF.PI / 180f;
+        if (MathF.Abs(hueAngle) > 1e-5f)
+        {
+            var cos = MathF.Cos(hueAngle);
+            var sin = MathF.Sin(hueAngle);
+            var nr = (.213f + cos * .787f - sin * .213f) * r + (.715f - cos * .715f - sin * .715f) * g + (.072f - cos * .072f + sin * .928f) * b;
+            var ng = (.213f - cos * .213f + sin * .143f) * r + (.715f + cos * .285f + sin * .140f) * g + (.072f - cos * .072f - sin * .283f) * b;
+            var nb = (.213f - cos * .213f - sin * .787f) * r + (.715f - cos * .715f + sin * .715f) * g + (.072f + cos * .928f + sin * .072f) * b;
+            r = nr; g = ng; b = nb;
+        }
+        var graded = shader.Curve.Apply(new(Math.Clamp(r, 0f, 1f), Math.Clamp(g, 0f, 1f), Math.Clamp(b, 0f, 1f), c.A));
+        return graded;
+    }
+
     /// <summary>Re-evaluates the active shader on all scene and runtime models without reimporting them.</summary>
     public void RefreshAppearance()
     {
@@ -607,6 +727,13 @@ public sealed class SceneRenderer : IDisposable
         {
             if (slot.Model.Visible) ApplyAppearance(slot.Model, _scene, slot.Import.RootNode);
         }
+    }
+
+    /// <summary>Re-evaluates the active post-process renderer without reloading models.</summary>
+    public void RefreshRendererEffect()
+    {
+        if (_scene is null) return;
+        RendererChanged?.Invoke(EvaluateRenderer(_scene));
     }
 
     private void ApplyRendererTone(RendererEffectParameters p)
@@ -619,7 +746,7 @@ public sealed class SceneRenderer : IDisposable
         catch (Exception ex) { Dbg("renderer tone: " + ex.Message); }
     }
 
-    private static RendererEffectParameters EvaluateRenderer(SceneConfig scene)
+    private RendererEffectParameters EvaluateRenderer(SceneConfig scene)
     {
         var renderer = scene.Renderers.FirstOrDefault(r => r.Id == scene.ActiveRendererId) ?? scene.Renderers.FirstOrDefault();
         if (renderer is null) return RendererEffectParameters.Identity;
@@ -639,28 +766,84 @@ public sealed class SceneRenderer : IDisposable
             try
             {
                 var a = Input(n, "A", n.Type == ShaderNodeType.Scalar ? n.Value : 1f);
+                var b = Input(n, "B", n.Type == ShaderNodeType.Multiply ? 1f : 0f);
                 return n.Type switch
                 {
                     ShaderNodeType.Scalar => n.Value,
                     ShaderNodeType.Color => n.Color.R * .2126f + n.Color.G * .7152f + n.Color.B * .0722f,
                     ShaderNodeType.Ramp => a + ((n.Color2.R * .2126f + n.Color2.G * .7152f + n.Color2.B * .0722f) -
                                                 (n.Color.R * .2126f + n.Color.G * .7152f + n.Color.B * .0722f)) * Math.Clamp(a, 0, 1),
-                    ShaderNodeType.Multiply => a * Input(n, "B", 1f),
-                    ShaderNodeType.Mix => a + (Input(n, "B", 1f) - a) * Math.Clamp(Input(n, "Factor", n.Value), 0, 1),
-                    ShaderNodeType.Add => a + Input(n, "B", 0f),
-                    ShaderNodeType.Subtract => a - Input(n, "B", 0f),
-                    ShaderNodeType.Power => MathF.Pow(MathF.Max(0f, a), Input(n, "B", 1f)),
+                    ShaderNodeType.Multiply => a * b,
+                    ShaderNodeType.Mix => a + (b - a) * Math.Clamp(Input(n, "Factor", n.Value), 0, 1),
+                    ShaderNodeType.Add => a + b,
+                    ShaderNodeType.Subtract => a - b,
+                    ShaderNodeType.Power => MathF.Pow(MathF.Max(0f, a), b),
                     ShaderNodeType.Sine => MathF.Sin(a * MathF.PI * 0.5f),
+                    ShaderNodeType.GreaterThan => a > b ? 1f : 0f,
+                    ShaderNodeType.GreaterEqual => a >= b ? 1f : 0f,
+                    ShaderNodeType.LessThan => a < b ? 1f : 0f,
+                    ShaderNodeType.LessEqual => a <= b ? 1f : 0f,
+                    ShaderNodeType.Equal => MathF.Abs(a - b) < 0.0001f ? 1f : 0f,
+                    ShaderNodeType.NotEqual => MathF.Abs(a - b) >= 0.0001f ? 1f : 0f,
+                    ShaderNodeType.And => a > 0.5f && b > 0.5f ? 1f : 0f,
+                    ShaderNodeType.Or => a > 0.5f || b > 0.5f ? 1f : 0f,
+                    ShaderNodeType.Not => a > 0.5f ? 0f : 1f,
+                    ShaderNodeType.If => a > 0.5f
+                        ? Input(n, "True", b)
+                        : Input(n, "False", b),
+                    ShaderNodeType.Clamp => ClampScalar(a, Input(n, "Min", 0f), Input(n, "Max", 1f)),
+                    ShaderNodeType.Lerp => a + (b - a) * Math.Clamp(Input(n, "Factor", n.Value), 0f, 1f),
+                    ShaderNodeType.Smooth => SmoothScalar(a, b, Input(n, "Factor", n.Value)),
+                    ShaderNodeType.Threshold => a >= Input(n, "Threshold", n.Value) ? 1f : 0f,
+                    ShaderNodeType.Luminance => a,
+                    ShaderNodeType.Invert => 1f - a,
+                    ShaderNodeType.ColorMix => a + (b - a) * Math.Clamp(Input(n, "Factor", n.Value), 0f, 1f),
+                    ShaderNodeType.ColorAdd => a + b,
+                    ShaderNodeType.ColorMultiply => a * b,
+                    ShaderNodeType.ColorSubtract => a - b,
+                    ShaderNodeType.ColorRamp => a + (b - a) * Math.Clamp(Input(n, "Factor", n.Value), 0f, 1f),
+                    ShaderNodeType.ColorCurve => renderer.Curve.Apply(new ColorValue(a, a, a, 1f)).R,
+                    ShaderNodeType.HueShift => a,
+                    ShaderNodeType.Contrast => Math.Clamp((a - 0.5f) * Input(n, "Value", n.Value) + 0.5f, 0f, 1f),
+                    ShaderNodeType.Highlight => a * Input(n, "Value", n.Value),
+                    ShaderNodeType.Saturation => a,
+                    ShaderNodeType.Brightness => a * Input(n, "Value", n.Value),
+                    ShaderNodeType.Gamma => MathF.Pow(MathF.Max(0f, a), 1f / MathF.Max(0.01f, Input(n, "Value", n.Value))),
                     _ => 0f
                 };
             }
             finally { visiting.Remove(id); }
         }
+        static float ClampScalar(float value, float min, float max)
+        {
+            if (min > max) (min, max) = (max, min);
+            return Math.Clamp(value, min, max);
+        }
+        static float SmoothScalar(float from, float to, float factor)
+        {
+            factor = Math.Clamp(factor, 0f, 1f);
+            factor = factor * factor * (3f - 2f * factor);
+            return from + (to - from) * factor;
+        }
         float P(string id, float fallback) => renderer.Links.Any(l => l.ToNode == output.Id && l.ToPort == id && nodes.ContainsKey(l.FromNode))
             ? Eval(renderer.Links.Last(l => l.ToNode == output.Id && l.ToPort == id).FromNode, [])
             : output.InputValues.TryGetValue(id, out var v) ? v : fallback;
-        return new(P("Exposure", 0), P("Contrast", 1), P("Saturation", 1), P("Temperature", 0), P("Tint", 0),
-            P("Vignette", 0), P("Grain", 0), P("Pixelate", 0), P("Invert", 0), P("Sepia", 0), P("Scanline", 0), P("Gamma", 1));
+        var baseParams = new RendererEffectParameters(P("Exposure", 0), P("Contrast", 1), P("Saturation", 1),
+            P("Temperature", 0), P("Tint", 0), P("Vignette", 0), P("Grain", 0), P("Pixelate", 0),
+            P("Invert", 0), P("Sepia", 0), P("Scanline", 0), P("Gamma", 1));
+        var shot = _shot;
+        var whiteBalance = shot?.WhiteBalance ?? 6500f;
+        return baseParams with
+        {
+            Exposure = baseParams.Exposure + MathF.Log2(MathF.Max(0.01f, renderer.Brightness)) +
+                       (shot?.Exposure ?? 0f) + _cameraExposureAdd,
+            Contrast = baseParams.Contrast * renderer.Contrast,
+            Saturation = baseParams.Saturation * renderer.Saturation,
+            Hue = baseParams.Hue + renderer.HueShift,
+            Highlight = baseParams.Highlight * renderer.Highlight,
+            Temperature = baseParams.Temperature + (6500f - whiteBalance) / 6500f * 2f + _cameraTemperatureAdd,
+            Curve = renderer.Curve
+        };
     }
 
     private readonly record struct GraphValue(float Scalar, ColorValue Color, bool IsColor)
@@ -713,6 +896,40 @@ public sealed class SceneRenderer : IDisposable
                     ShaderNodeType.Subtract => Subtract(Input(node, "A", GraphValue.FromScalar(0f), visiting), Input(node, "B", GraphValue.FromScalar(0f), visiting)),
                     ShaderNodeType.Power => GraphValue.FromScalar(MathF.Pow(MathF.Max(0f, AsScalar(Input(node, "A", GraphValue.FromScalar(1f), visiting))), AsScalar(Input(node, "B", GraphValue.FromScalar(1f), visiting)))),
                     ShaderNodeType.Sine => GraphValue.FromScalar(MathF.Sin(AsScalar(Input(node, "A", GraphValue.FromScalar(0f), visiting)) * MathF.PI * 0.5f)),
+                    ShaderNodeType.GreaterThan => GraphValue.FromScalar(AsScalar(Input(node, "A", GraphValue.FromScalar(0f), visiting)) > AsScalar(Input(node, "B", GraphValue.FromScalar(0f), visiting)) ? 1f : 0f),
+                    ShaderNodeType.GreaterEqual => GraphValue.FromScalar(AsScalar(Input(node, "A", GraphValue.FromScalar(0f), visiting)) >= AsScalar(Input(node, "B", GraphValue.FromScalar(0f), visiting)) ? 1f : 0f),
+                    ShaderNodeType.LessThan => GraphValue.FromScalar(AsScalar(Input(node, "A", GraphValue.FromScalar(0f), visiting)) < AsScalar(Input(node, "B", GraphValue.FromScalar(0f), visiting)) ? 1f : 0f),
+                    ShaderNodeType.LessEqual => GraphValue.FromScalar(AsScalar(Input(node, "A", GraphValue.FromScalar(0f), visiting)) <= AsScalar(Input(node, "B", GraphValue.FromScalar(0f), visiting)) ? 1f : 0f),
+                    ShaderNodeType.Equal => GraphValue.FromScalar(MathF.Abs(AsScalar(Input(node, "A", GraphValue.FromScalar(0f), visiting)) - AsScalar(Input(node, "B", GraphValue.FromScalar(0f), visiting))) < 0.0001f ? 1f : 0f),
+                    ShaderNodeType.NotEqual => GraphValue.FromScalar(MathF.Abs(AsScalar(Input(node, "A", GraphValue.FromScalar(0f), visiting)) - AsScalar(Input(node, "B", GraphValue.FromScalar(0f), visiting))) >= 0.0001f ? 1f : 0f),
+                    ShaderNodeType.And => GraphValue.FromScalar(AsScalar(Input(node, "A", GraphValue.FromScalar(0f), visiting)) > .5f && AsScalar(Input(node, "B", GraphValue.FromScalar(0f), visiting)) > .5f ? 1f : 0f),
+                    ShaderNodeType.Or => GraphValue.FromScalar(AsScalar(Input(node, "A", GraphValue.FromScalar(0f), visiting)) > .5f || AsScalar(Input(node, "B", GraphValue.FromScalar(0f), visiting)) > .5f ? 1f : 0f),
+                    ShaderNodeType.Not => GraphValue.FromScalar(AsScalar(Input(node, "A", GraphValue.FromScalar(0f), visiting)) > .5f ? 0f : 1f),
+                    ShaderNodeType.If => AsScalar(Input(node, "Condition", GraphValue.FromScalar(0f), visiting)) > .5f
+                        ? Input(node, "True", Input(node, "A", GraphValue.FromScalar(0f), visiting), visiting)
+                        : Input(node, "False", Input(node, "B", GraphValue.FromScalar(0f), visiting), visiting),
+                    ShaderNodeType.Clamp => ClampValue(Input(node, "A", GraphValue.FromScalar(node.Value), visiting),
+                        AsScalar(Input(node, "Min", GraphValue.FromScalar(0f), visiting)), AsScalar(Input(node, "Max", GraphValue.FromScalar(1f), visiting))),
+                    ShaderNodeType.Lerp => Mix(Input(node, "A", GraphValue.FromScalar(0f), visiting), Input(node, "B", GraphValue.FromScalar(1f), visiting),
+                        Math.Clamp(AsScalar(Input(node, "Factor", GraphValue.FromScalar(node.Value), visiting)), 0f, 1f)),
+                    ShaderNodeType.Smooth => SmoothValue(Input(node, "A", GraphValue.FromScalar(0f), visiting), Input(node, "B", GraphValue.FromScalar(1f), visiting),
+                        AsScalar(Input(node, "Factor", GraphValue.FromScalar(node.Value), visiting))),
+                    ShaderNodeType.Threshold => GraphValue.FromScalar(AsScalar(Input(node, "A", GraphValue.FromScalar(0f), visiting)) >= AsScalar(Input(node, "Threshold", GraphValue.FromScalar(node.Value), visiting)) ? 1f : 0f),
+                    ShaderNodeType.Luminance => GraphValue.FromScalar(AsScalar(Input(node, "A", GraphValue.FromColor(node.Color), visiting))),
+                    ShaderNodeType.Invert => InvertValue(Input(node, "A", GraphValue.FromScalar(0f), visiting)),
+                    ShaderNodeType.ColorMix => Mix(Input(node, "A", GraphValue.FromColor(node.Color), visiting), Input(node, "B", GraphValue.FromColor(node.Color2), visiting),
+                        AsScalar(Input(node, "Factor", GraphValue.FromScalar(node.Value), visiting))),
+                    ShaderNodeType.ColorAdd => Add(Input(node, "A", GraphValue.FromColor(node.Color), visiting), Input(node, "B", GraphValue.FromColor(node.Color2), visiting)),
+                    ShaderNodeType.ColorMultiply => Multiply(Input(node, "A", GraphValue.FromColor(node.Color), visiting), Input(node, "B", GraphValue.FromColor(node.Color2), visiting)),
+                    ShaderNodeType.ColorSubtract => Subtract(Input(node, "A", GraphValue.FromColor(node.Color), visiting), Input(node, "B", GraphValue.FromColor(node.Color2), visiting)),
+                    ShaderNodeType.ColorRamp => Mix(GraphValue.FromColor(node.Color), GraphValue.FromColor(node.Color2), AsScalar(Input(node, "Factor", GraphValue.FromScalar(node.Value), visiting))),
+                    ShaderNodeType.ColorCurve => GraphValue.FromColor(shader.Curve.Apply(AsColor(Input(node, "A", GraphValue.FromColor(node.Color), visiting)))),
+                    ShaderNodeType.HueShift => AdjustColor(Input(node, "A", GraphValue.FromColor(node.Color), visiting), hue: AsScalar(Input(node, "Value", GraphValue.FromScalar(node.Value), visiting))),
+                    ShaderNodeType.Contrast => AdjustColor(Input(node, "A", GraphValue.FromColor(node.Color), visiting), contrast: AsScalar(Input(node, "Value", GraphValue.FromScalar(node.Value), visiting))),
+                    ShaderNodeType.Highlight => AdjustColor(Input(node, "A", GraphValue.FromColor(node.Color), visiting), highlight: AsScalar(Input(node, "Value", GraphValue.FromScalar(node.Value), visiting))),
+                    ShaderNodeType.Saturation => AdjustColor(Input(node, "A", GraphValue.FromColor(node.Color), visiting), saturation: AsScalar(Input(node, "Value", GraphValue.FromScalar(node.Value), visiting))),
+                    ShaderNodeType.Brightness => AdjustColor(Input(node, "A", GraphValue.FromColor(node.Color), visiting), brightness: AsScalar(Input(node, "Value", GraphValue.FromScalar(node.Value), visiting))),
+                    ShaderNodeType.Gamma => AdjustColor(Input(node, "A", GraphValue.FromColor(node.Color), visiting), gamma: AsScalar(Input(node, "Value", GraphValue.FromScalar(node.Value), visiting))),
                     _ => GraphValue.FromScalar(0f)
                 };
             }
@@ -736,6 +953,55 @@ public sealed class SceneRenderer : IDisposable
         {
             if (a.IsColor || b.IsColor) { var ca = AsColor(a); var cb = AsColor(b); return GraphValue.FromColor(new(ca.R - cb.R, ca.G - cb.G, ca.B - cb.B, ca.A)); }
             return GraphValue.FromScalar(a.Scalar - b.Scalar);
+        }
+        GraphValue ClampValue(GraphValue value, float min, float max)
+        {
+            if (min > max) (min, max) = (max, min);
+            var c = AsColor(value);
+            return value.IsColor
+                ? GraphValue.FromColor(new(Math.Clamp(c.R, min, max), Math.Clamp(c.G, min, max), Math.Clamp(c.B, min, max), c.A))
+                : GraphValue.FromScalar(Math.Clamp(value.Scalar, min, max));
+        }
+        GraphValue SmoothValue(GraphValue a, GraphValue b, float factor)
+        {
+            factor = Math.Clamp(factor, 0f, 1f);
+            factor = factor * factor * (3 - 2 * factor);
+            return Mix(a, b, factor);
+        }
+        GraphValue InvertValue(GraphValue value)
+        {
+            if (!value.IsColor) return GraphValue.FromScalar(1f - value.Scalar);
+            var c = value.Color;
+            return GraphValue.FromColor(new(1f - c.R, 1f - c.G, 1f - c.B, c.A));
+        }
+        GraphValue AdjustColor(GraphValue value, float hue = 0, float contrast = 1, float highlight = 1, float saturation = 1, float brightness = 1, float gamma = 1)
+        {
+            if (!value.IsColor)
+            {
+                var s = MathF.Pow(MathF.Max(0f, value.Scalar), 1f / MathF.Max(0.01f, gamma));
+                s = Math.Clamp((s - .5f) * contrast + .5f, 0, 1) * brightness;
+                return GraphValue.FromScalar(s);
+            }
+            var c = value.Color;
+            var l = c.R * .2126f + c.G * .7152f + c.B * .0722f;
+            var sat = MathF.Max(0f, saturation);
+            var r = l + (c.R - l) * sat; var g = l + (c.G - l) * sat; var b = l + (c.B - l) * sat;
+            r = Math.Clamp((r - .5f) * contrast + .5f, 0, 1);
+            g = Math.Clamp((g - .5f) * contrast + .5f, 0, 1);
+            b = Math.Clamp((b - .5f) * contrast + .5f, 0, 1);
+            r = MathF.Pow(MathF.Max(0f, r), 1f / MathF.Max(0.01f, gamma)) * brightness * highlight;
+            g = MathF.Pow(MathF.Max(0f, g), 1f / MathF.Max(0.01f, gamma)) * brightness * highlight;
+            b = MathF.Pow(MathF.Max(0f, b), 1f / MathF.Max(0.01f, gamma)) * brightness * highlight;
+            var angle = hue * MathF.PI / 180f;
+            if (MathF.Abs(angle) > 1e-5f)
+            {
+                var cos = MathF.Cos(angle); var sin = MathF.Sin(angle);
+                var nr = (.213f + cos * .787f - sin * .213f) * r + (.715f - cos * .715f - sin * .715f) * g + (.072f - cos * .072f + sin * .928f) * b;
+                var ng = (.213f - cos * .213f + sin * .143f) * r + (.715f + cos * .285f + sin * .140f) * g + (.072f - cos * .072f - sin * .283f) * b;
+                var nb = (.213f - cos * .213f - sin * .787f) * r + (.715f - cos * .715f + sin * .715f) * g + (.072f + cos * .928f + sin * .072f) * b;
+                r = nr; g = ng; b = nb;
+            }
+            return GraphValue.FromColor(new(Math.Clamp(r, 0, 1), Math.Clamp(g, 0, 1), Math.Clamp(b, 0, 1), c.A));
         }
         bool Connected(string port) => shader.Links.Any(l => l.ToNode == output.Id && l.ToPort == port && nodes.ContainsKey(l.FromNode));
         bool HasDefault(string port) => output.InputValues.ContainsKey(port) || output.InputColors.ContainsKey(port);
@@ -807,6 +1073,9 @@ public sealed class SceneRenderer : IDisposable
             old.Wrapper.Enabled = model.Visible;
             ApplyAppearance(model, _scene, old.Import.RootNode);
             ApplyTransform(old.Wrapper, old.Model.Transform);
+            _worldTransformsDirty = true;
+            EnsureWorldTransforms();
+            UpdateShadowLayers();
             return true;
         }
         RemoveRuntimeModel(key);
@@ -814,16 +1083,17 @@ public sealed class SceneRenderer : IDisposable
         ImportResult? result = null;
         try
         {
-            result = new Importer().Import(ModelFilePreprocessor.Prepare(path), _world!);
+            var preparedPath = await Task.Run(() => ModelFilePreprocessor.Prepare(path));
+            result = new Importer().Import(preparedPath, _world!);
             if (!result.Success || result.RootNode is null) { result.Dispose(); return false; }
-            await result.WhenTexturesReadyAsync();
+            await result.WhenTexturesReadyAsync().WaitAsync(TextureUploadTimeout);
             if (_disposed || _world is null)
             {
                 result.Dispose();
                 return false;
             }
             Dbg($"textures ready for {assetId}, diagnostics={result.Diagnostics?.Count ?? 0}");
-            var wrapper = CreateModelSlot(key, model, result);
+            var wrapper = CreateModelSlot(key, model, result, preparedPath);
             Dbg($"runtime character {key} asset={assetId} attached models={_models.Count} configuredX={model.Transform.Position.X:0.###} wrapper={wrapper.Transform.Translation}");
             return true;
         }
@@ -885,6 +1155,12 @@ public sealed class SceneRenderer : IDisposable
     {
         if (!_models.Remove(key, out var slot)) return;
         try { _root?.RemoveChild(slot.Wrapper); } catch { }
+        foreach (var layer in slot.ShadowLayers)
+        {
+            try { _root?.RemoveChild(layer); } catch { }
+            try { layer.Dispose(); } catch { }
+        }
+        slot.ShadowLayers.Clear();
         ForgetMaterialDefaults(slot.Import.RootNode);
         if (_imports.Remove(slot.Import))
         {
@@ -918,7 +1194,17 @@ public sealed class SceneRenderer : IDisposable
         if (shot is null || _camera is null) return;
         _camera.Position = ToVector(shot.Position);
         _camera.Target = ToVector(shot.Target);
-        _camera.Fov = Math.Clamp(shot.Fov, 5f, 120f) * MathF.PI / 180f;
+        ApplyShotOptics(shot);
+    }
+
+    private void ApplyShotOptics(CameraShotConfig shot)
+    {
+        if (_camera is null) return;
+        var fov = shot.Fov;
+        if (shot.FocalLength > 0f)
+            fov = 2f * MathF.Atan(36f / (2f * shot.FocalLength)) * 180f / MathF.PI;
+        fov = Math.Clamp(fov, 1f, 170f) / Math.Clamp(shot.Magnification, 0.05f, 50f);
+        _camera.Fov = Math.Clamp(fov, 0.5f, 170f) * MathF.PI / 180f;
     }
 
     /// <summary>Centers the active close-up shot on one character slot.</summary>
@@ -980,6 +1266,51 @@ public sealed class SceneRenderer : IDisposable
             MathF.Asin(Math.Clamp(d.Y / length, -1f, 1f)) * 180f / MathF.PI);
     }
 
+    /// <summary>Returns the current inspection camera position.</summary>
+    public Vector3 GetCameraPosition() => _camera?.Position ?? Vector3.Zero;
+
+    /// <summary>Gets the current inspection camera's orthonormal screen basis.</summary>
+    public (Vector3 Right, Vector3 Up, Vector3 Forward) GetCameraBasis()
+    {
+        if (_camera is null) return (Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ);
+        var forward = Vector3.Normalize(_camera.Target - _camera.Position);
+        var right = Vector3.Cross(forward, Vector3.UnitY);
+        right = right.LengthSquared() < 1e-6f ? Vector3.UnitX : Vector3.Normalize(right);
+        var up = Vector3.Normalize(Vector3.Cross(right, forward));
+        return (right, up, forward);
+    }
+
+    /// <summary>Snaps the inspection camera to the closest signed world-axis view.</summary>
+    public void SnapToNearestAxisView()
+    {
+        if (_camera is null) return;
+        var d = _camera.Position - _camera.Target;
+        var a = MathF.Abs(d.X); var b = MathF.Abs(d.Y); var c = MathF.Abs(d.Z);
+        Vector3 v = a >= b && a >= c ? new(MathF.Sign(d.X) is < 0 ? -1 : 1, 0, 0)
+            : b >= c ? new(0, MathF.Sign(d.Y) is < 0 ? -1 : 1, 0.0001f)
+            : new(0, 0, MathF.Sign(d.Z) is < 0 ? -1 : 1);
+        SetEditorViewDirection(v);
+    }
+
+    /// <summary>Returns the current camera pose in degrees for keyframe authoring.</summary>
+    public (Vec3Value Position, Vec3Value Target, float Fov) GetCameraPose()
+    {
+        if (_camera is null) return (new Vec3Value(0, 1.2f, -4.2f), new Vec3Value(0, 1.05f, 0), 38f);
+        var p = _camera.Position;
+        var t = _camera.Target;
+        return (new Vec3Value(p.X, p.Y, p.Z), new Vec3Value(t.X, t.Y, t.Z), _camera.Fov * 180f / MathF.PI);
+    }
+
+    /// <summary>Rotates the inspection camera to look along the negative of a world-space direction, keeping its position.</summary>
+    public void SetEditorViewDirection(Vector3 direction)
+    {
+        if (_camera is null || direction.LengthSquared() < 1e-8f) return;
+        var distance = Vector3.Distance(_camera.Position, _camera.Target);
+        if (distance < 0.01f) distance = 4.2f;
+        _shot = null;
+        _camera.Target = _camera.Position - Vector3.Normalize(direction) * distance;
+    }
+
     /// <summary>Sets a standard inspection angle and stops authored camera motion.</summary>
     public void SetEditorView(int preset)
     {
@@ -994,6 +1325,35 @@ public sealed class SceneRenderer : IDisposable
             7 => target + new Vector3(0, 4.2f, 0.01f),
             _ => target + new Vector3(2.8f, 1.2f, -3.2f)
         };
+    }
+
+    /// <summary>Moves the inspection camera back so the authored cameras, their targets and their paths are all visible.</summary>
+    public void FrameCameras()
+    {
+        if (_camera is null || _scene is null) return;
+        var shots = _scene.CameraShots.Where(c => c.Enabled).ToList();
+        if (shots.Count == 0) return;
+        var min = new Vector3(float.MaxValue);
+        var max = new Vector3(float.MinValue);
+        void Include(Vec3Value value)
+        {
+            var p = ToVector(value);
+            min = Vector3.Min(min, p);
+            max = Vector3.Max(max, p);
+        }
+        foreach (var shot in shots)
+        {
+            Include(shot.Position);
+            Include(shot.Target);
+        }
+        var center = (min + max) * 0.5f;
+        var radius = MathF.Max(1f, (max - min).Length() * 0.5f);
+        var direction = Vector3.Normalize(new Vector3(0.85f, 0.55f, -1.1f));
+        _shot = null;
+        _shotFocusX = null;
+        _camera.Target = center;
+        _camera.Position = center + direction * MathF.Max(3.5f, radius * 2.2f + 1.2f);
+        _camera.Fov = 36f * MathF.PI / 180f;
     }
 
     /// <summary>Orbit the inspection camera around its target.</summary>
@@ -1062,6 +1422,47 @@ public sealed class SceneRenderer : IDisposable
         return bestId;
     }
 
+    /// <summary>Returns the closest editable node of a model near a viewport point, if any.</summary>
+    public (string ModelId, string NodeName)? PickNodeAt(string modelId, Vector2 point, float width, float height, float radiusPixels = 18f)
+    {
+        if (_camera is null || _world is null || width <= 0f || height <= 0f) return null;
+        if (!_models.TryGetValue(modelId, out var slot) || !slot.Wrapper.Enabled) return null;
+        EnsureWorldTransforms();
+        var bestDistance = MathF.Max(4f, radiusPixels);
+        string? bestName = null;
+        foreach (var (name, state) in slot.Nodes)
+        {
+            var anchor = state.Node.WorldTransform.Value.Translation;
+            if (ProjectToScreen(anchor, width, height) is not Vector2 screen) continue;
+            var distance = Vector2.Distance(point, screen);
+            if (distance > bestDistance) continue;
+            bestDistance = distance;
+            bestName = name;
+        }
+        return bestName is null ? null : (modelId, bestName);
+    }
+
+    /// <summary>Returns the enabled light whose position marker was clicked, or null.</summary>
+    public LightConfig? PickLightAt(Vector2 point, float width, float height)
+    {
+        if (_camera is null || _scene is null || width <= 0f || height <= 0f) return null;
+        LightConfig? best = null;
+        var bestDistance = 26f;
+        foreach (var light in _scene.Lights)
+        {
+            if (!light.Enabled) continue;
+            var projected = ProjectToScreen(ToVector(light.Position), width, height);
+            if (projected is null) continue;
+            var dx = projected.Value.X - point.X;
+            var dy = projected.Value.Y - point.Y;
+            var distance = MathF.Sqrt(dx * dx + dy * dy);
+            if (distance >= bestDistance) continue;
+            bestDistance = distance;
+            best = light;
+        }
+        return best;
+    }
+
     private static bool PointInPolygon(Vector2 point, IReadOnlyList<Vector2> polygon)
     {
         var inside = false;
@@ -1079,11 +1480,61 @@ public sealed class SceneRenderer : IDisposable
     /// <summary>Gets the world-space pivot for the transform gizmo of a model or authored node.</summary>
     public Vector3? GetGizmoAnchor(string modelId, string? nodeName)
     {
+        if (modelId.StartsWith("light:", StringComparison.Ordinal) && _scene is not null)
+        {
+            var id = modelId["light:".Length..];
+            var light = _scene.Lights.FirstOrDefault(l => l.Id == id && l.Enabled);
+            if (light is not null) return ToVector(light.Position);
+            return null;
+        }
+        if (modelId.StartsWith("camera:", StringComparison.Ordinal) && _scene is not null)
+        {
+            var id = modelId["camera:".Length..];
+            var shot = _scene.CameraShots.FirstOrDefault(c => c.Id == id && c.Enabled);
+            if (shot is not null) return ToVector(shot.Position);
+            return null;
+        }
         if (!_models.TryGetValue(modelId, out var slot)) return null;
-        _world?.World.UpdateTransforms();
+        _worldTransformsDirty = true;
+        EnsureWorldTransforms();
         if (!string.IsNullOrWhiteSpace(nodeName) && slot.Nodes.TryGetValue(nodeName, out var node))
             return node.Node.WorldTransform.Value.Translation;
         return slot.Wrapper.WorldTransform.Value.Translation + Vector3.UnitY * 1.15f * Math.Max(0.2f, slot.Model.Transform.Scale.Y);
+    }
+
+    /// <summary>Re-applies one edited light configuration to its rendered light node.</summary>
+    public void RefreshLight(string lightId)
+    {
+        foreach (var (config, node) in _lights)
+        {
+            if (config.Id != lightId) continue;
+            var color = ToColor(config.Color);
+            if (node is DirectionalLightNode directional)
+            {
+                directional.Color = color;
+                directional.Intensity = config.Intensity;
+                directional.Direction = ToVector(config.Direction);
+            }
+            else if (node is PointLightNode point)
+            {
+                point.Color = color;
+                point.Intensity = config.Intensity;
+                point.Range = config.Range;
+                point.Position = ToVector(config.Position);
+            }
+            else if (node is SpotLightNode spot)
+            {
+                spot.Color = color;
+                spot.Intensity = config.Intensity;
+                spot.Range = config.Range;
+                spot.Position = ToVector(config.Position);
+                spot.Direction = ToVector(config.Direction);
+                spot.SpotAngles = new Vector2(
+                    MathF.Cos(config.InnerAngle * MathF.PI / 360f),
+                    MathF.Cos(config.OuterAngle * MathF.PI / 360f));
+            }
+            return;
+        }
     }
 
     /// <summary>Projects a convex outline of the model's visible meshes for selection highlighting.</summary>
@@ -1091,7 +1542,7 @@ public sealed class SceneRenderer : IDisposable
     {
         if (!_models.TryGetValue(modelId, out var slot) || _world is null || _camera is null || width <= 1f || height <= 1f)
             return Array.Empty<Vector2>();
-        _world.World.UpdateTransforms();
+        EnsureWorldTransforms();
         var projected = new List<Vector2>();
         var stack = new Stack<Node>();
         stack.Push(slot.Wrapper);
@@ -1182,7 +1633,8 @@ public sealed class SceneRenderer : IDisposable
     {
         if (!_models.TryGetValue(modelId, out var slot)) return;
         ApplyTransform(slot.Wrapper, slot.Model.Transform);
-        _world?.World.UpdateTransforms();
+        _worldTransformsDirty = true;
+        EnsureWorldTransforms();
     }
 
     /// <summary>Updates a runtime character preview transform on every pointer move.</summary>
@@ -1192,7 +1644,9 @@ public sealed class SceneRenderer : IDisposable
         slot.Model.Transform = CloneTransform(transform);
         slot.BasePosition = ToVector(transform.Position);
         ApplyTransform(slot.Wrapper, slot.Model.Transform);
-        _world?.World.UpdateTransforms();
+        _worldTransformsDirty = true;
+        EnsureWorldTransforms();
+        UpdateShadowLayers();
         return true;
     }
 
@@ -1233,6 +1687,7 @@ public sealed class SceneRenderer : IDisposable
                     _camera.Position = p + (t - p) * (Math.Clamp(_shot.Amplitude, 0f, 1f) * k);
                     break;
             }
+            ApplyShotOptics(_shot);
         }
         if (_action is not null)
         {
@@ -1253,6 +1708,409 @@ public sealed class SceneRenderer : IDisposable
                 item.Wrapper.Transform.Rotation = Quaternion.Normalize(sway * q);
                 var scale = item.Model.Transform.Scale;
                 item.Wrapper.Transform.Scale = new Vector3(scale.X, scale.Y * (1 + _action.Breath * MathF.Sin(angle) * envelope), scale.Z);
+            }
+        }
+        ApplyIdleClips(now);
+        ApplyKeyframes(now);
+        if (StaticKeyframePreview && KeyframePreviewTime is null) ApplyStaticKeyframes();
+        UpdateShadowLayers();
+        _worldTransformsDirty = true;
+    }
+
+    private void ApplyIdleClips(float now)
+    {
+        // Imported character idle clips run continuously while no one-shot/event action is active.
+        if (_action is not null && _action.Trigger != AnimationTrigger.Idle) return;
+        Span<float> buffer = stackalloc float[4];
+        foreach (var slot in _models.Values)
+        {
+            if (slot.IdleClip is null || !slot.Model.Visible || slot.IdleClip.Duration <= 0f) continue;
+            var time = (now - slot.IdleStarted) % slot.IdleClip.Duration;
+            if (time < 0f) time += slot.IdleClip.Duration;
+            foreach (var channel in slot.IdleClip.Channels)
+            {
+                if (!slot.Nodes.TryGetValue(channel.NodeName, out var state)) continue;
+                buffer.Clear();
+                GltfAnimationClip.Evaluate(channel, time, buffer);
+                switch (channel.Path)
+                {
+                    case "translation" when channel.Components == 3:
+                        state.Node.Transform.Translation = new Vector3(buffer[0], buffer[1], buffer[2]);
+                        break;
+                    case "rotation" when channel.Components == 4:
+                        state.Node.Transform.Rotation = Quaternion.Normalize(new Quaternion(buffer[0], buffer[1], buffer[2], buffer[3]));
+                        break;
+                    case "scale" when channel.Components == 3:
+                        state.Node.Transform.Scale = new Vector3(buffer[0], buffer[1], buffer[2]);
+                        break;
+                }
+            }
+        }
+    }
+
+    private static KeyframeTrack? Track(KeyframeClip clip, string property) =>
+        clip.Tracks.FirstOrDefault(t => string.Equals(t.Property, property, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>在编辑器中直接预览某个目标的关键帧动画到指定时间（不依赖时间轴播放状态）。</summary>
+    /// <param name="target">目标标识，格式为 camera:ID、light:ID 或 model:ID。</param>
+    /// <param name="time">预览时间（秒）。</param>
+    public void PreviewKeyframeClip(string target, float time)
+    {
+        if (_scene is null || _camera is null || string.IsNullOrWhiteSpace(target)) return;
+        var clip = _scene.Keyframes.FirstOrDefault(k =>
+            k.Enabled && k.Tracks.Count > 0 && string.Equals(k.Target, target, StringComparison.OrdinalIgnoreCase));
+        if (clip is null) return;
+        var t = MathF.Max(0f, time);
+        var separator = target.IndexOf(':');
+        if (separator <= 0) return;
+        var kind = target[..separator];
+        var id = target[(separator + 1)..];
+        if (kind.Equals("camera", StringComparison.OrdinalIgnoreCase))
+        {
+            var shot = _scene.CameraShots.FirstOrDefault(c => string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase));
+            if (shot is null) return;
+            var position = Track(clip, "position");
+            if (position is not null)
+                shot.Position = KeyframeEvaluator.EvaluateVector(position, t, shot.Position);
+            var lookAt = Track(clip, "target");
+            if (lookAt is not null)
+                shot.Target = KeyframeEvaluator.EvaluateVector(lookAt, t, shot.Target);
+            var fovTrack = Track(clip, "fov");
+            if (fovTrack is not null)
+            {
+                shot.Fov = Math.Clamp(KeyframeEvaluator.EvaluateScalar(fovTrack, t, shot.Fov), 0.5f, 170f);
+                shot.FocalLength = 0f;
+            }
+            var focalTrack = Track(clip, "focalLength");
+            if (focalTrack is not null)
+            {
+                var mm = MathF.Max(1f, KeyframeEvaluator.EvaluateScalar(focalTrack, t,
+                    shot.FocalLength > 0.01f ? shot.FocalLength : 35f));
+                shot.FocalLength = mm;
+                shot.Fov = Math.Clamp(2f * MathF.Atan(36f / (2f * mm)) * 180f / MathF.PI, 0.5f, 170f);
+            }
+            var magnificationTrack = Track(clip, "magnification");
+            if (magnificationTrack is not null)
+                shot.Magnification = MathF.Max(0.05f, KeyframeEvaluator.EvaluateScalar(magnificationTrack, t, shot.Magnification));
+            var exposureTrack = Track(clip, "exposure");
+            if (exposureTrack is not null)
+            {
+                shot.Exposure = KeyframeEvaluator.EvaluateScalar(exposureTrack, t, shot.Exposure);
+                _cameraExposureAdd = shot.Exposure;
+            }
+            var whiteBalanceTrack = Track(clip, "whiteBalance");
+            if (whiteBalanceTrack is not null)
+            {
+                shot.WhiteBalance = KeyframeEvaluator.EvaluateScalar(whiteBalanceTrack, t, shot.WhiteBalance);
+                _cameraTemperatureAdd = (6500f - shot.WhiteBalance) / 6500f * 2f;
+            }
+            var apertureTrack = Track(clip, "aperture");
+            if (apertureTrack is not null)
+                shot.Aperture = MathF.Max(0.7f, KeyframeEvaluator.EvaluateScalar(apertureTrack, t, shot.Aperture));
+            SetShot(shot);
+            _lastCameraEffectKey = FormattableString.Invariant(
+                $"{_cameraExposureAdd:0.###}|{_cameraTemperatureAdd:0.###}|{_shot?.Exposure:0.###}|{_shot?.WhiteBalance:0.###}");
+            RendererChanged?.Invoke(EvaluateRenderer(_scene));
+            return;
+        }
+        if (kind.Equals("light", StringComparison.OrdinalIgnoreCase))
+        {
+            var entry = _lights.FirstOrDefault(l => l.Config.Id == id);
+            if (entry.Config is null) return;
+            ApplyLightKeyframes(clip, entry.Config, entry.Node, t);
+            return;
+        }
+        if (kind.Equals("model", StringComparison.OrdinalIgnoreCase))
+        {
+            if (_models.TryGetValue(id, out var slot)) ApplyModelKeyframes(clip, slot, t);
+        }
+        _worldTransformsDirty = true;
+    }
+
+    private void ApplyKeyframes(float now)
+    {
+        if (_scene is null || _camera is null) return;
+        // Editors author base transforms directly. Running clips there would overwrite the
+        // object being dragged between frames; explicit previews set KeyframePreviewTime.
+        if (KeyframePreviewTime is null && !ContinuousKeyframePlayback) return;
+        if (KeyframePreviewTime is not null && string.IsNullOrEmpty(KeyframePreviewTarget)) return;
+        var cameraEffectChanged = false;
+        foreach (var clip in _scene.Keyframes.Where(k => k.Enabled && k.Tracks.Count > 0))
+        {
+            var duration = MathF.Max(0.001f, clip.Duration);
+            if (KeyframePreviewTime is not null && !string.IsNullOrEmpty(KeyframePreviewTarget) &&
+                !string.Equals(clip.Target, KeyframePreviewTarget, StringComparison.OrdinalIgnoreCase))
+                continue;
+            var preview = KeyframePreviewTime is not null;
+            var clock = KeyframePreviewTime ?? now;
+            var time = preview ? MathF.Max(0f, clock) : clip.Loop ? clock % duration : MathF.Min(clock, duration);
+            var target = clip.Target ?? "";
+            var separator = target.IndexOf(':');
+            if (separator <= 0) continue;
+            var kind = target[..separator];
+            var id = target[(separator + 1)..];
+            if (kind.Equals("camera", StringComparison.OrdinalIgnoreCase))
+            {
+                var previewShot = preview
+                    ? _scene.CameraShots.FirstOrDefault(c => string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase))
+                    : null;
+                var position = Track(clip, "position");
+                if (previewShot is not null)
+                {
+                    // In the keyframe editor the authored camera is drawn as a marker.
+                    // Keep the inspection camera free so the marker and its gizmo stay visible.
+                    if (position is not null)
+                    {
+                        previewShot.Position = KeyframeEvaluator.EvaluateVector(position, time,
+                            new Vec3Value(previewShot.Position.X, previewShot.Position.Y, previewShot.Position.Z));
+                    }
+                    var previewLookAt = Track(clip, "target");
+                    if (previewLookAt is not null)
+                    {
+                        previewShot.Target = KeyframeEvaluator.EvaluateVector(previewLookAt, time,
+                            new Vec3Value(previewShot.Target.X, previewShot.Target.Y, previewShot.Target.Z));
+                    }
+                    var previewFovTrack = Track(clip, "fov");
+                    if (previewFovTrack is not null)
+                    {
+                        previewShot.Fov = Math.Clamp(KeyframeEvaluator.EvaluateScalar(previewFovTrack, time, previewShot.Fov), 0.5f, 170f);
+                        previewShot.FocalLength = 0f;
+                    }
+                    var previewFocalTrack = Track(clip, "focalLength");
+                    if (previewFocalTrack is not null)
+                    {
+                        var mm = MathF.Max(1f, KeyframeEvaluator.EvaluateScalar(previewFocalTrack, time,
+                            previewShot.FocalLength > 0.01f ? previewShot.FocalLength : 35f));
+                        previewShot.FocalLength = mm;
+                        previewShot.Fov = Math.Clamp(2f * MathF.Atan(36f / (2f * mm)) * 180f / MathF.PI, 0.5f, 170f);
+                    }
+                    var previewMagnificationTrack = Track(clip, "magnification");
+                    if (previewMagnificationTrack is not null)
+                    {
+                        previewShot.Magnification = MathF.Max(0.05f, KeyframeEvaluator.EvaluateScalar(previewMagnificationTrack, time, previewShot.Magnification));
+                        previewShot.Fov = Math.Clamp(previewShot.Fov / previewShot.Magnification, 0.001f, 179f);
+                    }
+                    var previewExposure = Track(clip, "exposure");
+                    if (previewExposure is not null)
+                    {
+                        previewShot.Exposure = KeyframeEvaluator.EvaluateScalar(previewExposure, time, previewShot.Exposure);
+                        _cameraExposureAdd = previewShot.Exposure;
+                        cameraEffectChanged = true;
+                    }
+                    var previewWhiteBalance = Track(clip, "whiteBalance");
+                    if (previewWhiteBalance is not null)
+                    {
+                        previewShot.WhiteBalance = KeyframeEvaluator.EvaluateScalar(previewWhiteBalance, time, previewShot.WhiteBalance);
+                        _cameraTemperatureAdd = (6500f - previewShot.WhiteBalance) / 6500f * 2f;
+                        cameraEffectChanged = true;
+                    }
+                    var previewAperture = Track(clip, "aperture");
+                    if (previewAperture is not null)
+                    {
+                        previewShot.Aperture = MathF.Max(0.7f, KeyframeEvaluator.EvaluateScalar(previewAperture, time, previewShot.Aperture));
+                    }
+                    continue;
+                }
+                if (position is not null) _camera.Position = ToVector(KeyframeEvaluator.EvaluateVector(position, time, new Vec3Value(_camera.Position.X, _camera.Position.Y, _camera.Position.Z)));
+                var lookAt = Track(clip, "target");
+                if (lookAt is not null) _camera.Target = ToVector(KeyframeEvaluator.EvaluateVector(lookAt, time, new Vec3Value(_camera.Target.X, _camera.Target.Y, _camera.Target.Z)));
+                var fov = Track(clip, "fov");
+                if (fov is not null) _camera.Fov = Math.Clamp(KeyframeEvaluator.EvaluateScalar(fov, time, _camera.Fov * 180f / MathF.PI), 0.5f, 170f) * MathF.PI / 180f;
+                var focal = Track(clip, "focalLength");
+                if (focal is not null)
+                {
+                    var mm = MathF.Max(1f, KeyframeEvaluator.EvaluateScalar(focal, time, 35f));
+                    _camera.Fov = Math.Clamp(2f * MathF.Atan(36f / (2f * mm)) * 180f / MathF.PI, 0.5f, 170f) * MathF.PI / 180f;
+                }
+                var magnification = Track(clip, "magnification");
+                if (magnification is not null) _camera.Fov = Math.Clamp(_camera.Fov / MathF.Max(0.05f, KeyframeEvaluator.EvaluateScalar(magnification, time, 1f)), 0.001f, MathF.PI);
+                var exposure = Track(clip, "exposure");
+                var whiteBalance = Track(clip, "whiteBalance");
+                if (exposure is not null || whiteBalance is not null)
+                {
+                    _cameraExposureAdd = exposure is null ? 0f : KeyframeEvaluator.EvaluateScalar(exposure, time, 0f);
+                    var wb = whiteBalance is null ? 6500f : KeyframeEvaluator.EvaluateScalar(whiteBalance, time, 6500f);
+                    _cameraTemperatureAdd = (6500f - wb) / 6500f * 2f;
+                    cameraEffectChanged = true;
+                }
+                var aperture = Track(clip, "aperture");
+                if (aperture is not null && _shot is not null) _shot.Aperture = MathF.Max(0.7f, KeyframeEvaluator.EvaluateScalar(aperture, time, _shot.Aperture));
+                continue;
+            }
+            if (kind.Equals("light", StringComparison.OrdinalIgnoreCase))
+            {
+                var entry = _lights.FirstOrDefault(l => l.Config.Id == id);
+                if (entry.Config is null) continue;
+                ApplyLightKeyframes(clip, entry.Config, entry.Node, time);
+                continue;
+            }
+            if (kind.Equals("model", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!_models.TryGetValue(id, out var slot)) continue;
+                ApplyModelKeyframes(clip, slot, time);
+                continue;
+            }
+        }
+        if (cameraEffectChanged || !string.IsNullOrEmpty(_lastCameraEffectKey))
+        {
+            var key = FormattableString.Invariant($"{_cameraExposureAdd:0.###}|{_cameraTemperatureAdd:0.###}|{_shot?.Exposure:0.###}|{_shot?.WhiteBalance:0.###}");
+            if (key != _lastCameraEffectKey)
+            {
+                _lastCameraEffectKey = key;
+                RendererChanged?.Invoke(EvaluateRenderer(_scene));
+            }
+        }
+        _worldTransformsDirty = true;
+    }
+
+    private static void ApplyLightBase(LightConfig light, Node node)
+    {
+        var color = ToColor(light.Color);
+        switch (node)
+        {
+            case DirectionalLightNode directional:
+                directional.Color = color;
+                directional.Intensity = light.Intensity;
+                directional.Direction = ToVector(light.Direction);
+                break;
+            case PointLightNode point:
+                point.Color = color;
+                point.Intensity = light.Intensity;
+                point.Range = light.Range;
+                point.Position = ToVector(light.Position);
+                break;
+            case SpotLightNode spot:
+                spot.Color = color;
+                spot.Intensity = light.Intensity;
+                spot.Range = light.Range;
+                spot.Position = ToVector(light.Position);
+                spot.Direction = ToVector(light.Direction);
+                spot.SpotAngles = new Vector2(MathF.Cos(light.InnerAngle * MathF.PI / 360f), MathF.Cos(light.OuterAngle * MathF.PI / 360f));
+                break;
+        }
+    }
+
+    private static void ApplyLightKeyframes(KeyframeClip clip, LightConfig light, Node node, float time)
+    {
+        // The authored LightConfig is the immutable base for evaluation. Only the render node
+        // is animated, so previewing or playing a clip never corrupts the saved scene.
+        var position = Track(clip, "position");
+        if (position is not null)
+        {
+            var value = ToVector(KeyframeEvaluator.EvaluateVector(position, time, light.Position));
+            if (node is PointLightNode point) point.Position = value;
+            if (node is SpotLightNode spotPosition) spotPosition.Position = value;
+        }
+        var direction = Track(clip, "direction");
+        if (direction is not null)
+        {
+            var vector = ToVector(KeyframeEvaluator.EvaluateVector(direction, time, light.Direction));
+            if (node is DirectionalLightNode directional) directional.Direction = vector;
+            if (node is SpotLightNode spot) spot.Direction = vector;
+        }
+        var colorTrack = Track(clip, "color");
+        if (colorTrack is not null)
+        {
+            var c = ToColor(KeyframeEvaluator.EvaluateColor(colorTrack, time, light.Color));
+            if (node is DirectionalLightNode d) d.Color = c;
+            if (node is PointLightNode p) p.Color = c;
+            if (node is SpotLightNode s) s.Color = c;
+        }
+        var intensity = Track(clip, "intensity");
+        if (intensity is not null)
+        {
+            var value = MathF.Max(0f, KeyframeEvaluator.EvaluateScalar(intensity, time, light.Intensity));
+            if (node is DirectionalLightNode d) d.Intensity = value;
+            if (node is PointLightNode p) p.Intensity = value;
+            if (node is SpotLightNode s) s.Intensity = value;
+        }
+        var range = Track(clip, "range");
+        if (range is not null)
+        {
+            var value = MathF.Max(0.1f, KeyframeEvaluator.EvaluateScalar(range, time, light.Range));
+            if (node is PointLightNode p) p.Range = value;
+            if (node is SpotLightNode s) s.Range = value;
+        }
+        var inner = Track(clip, "innerAngle");
+        var outer = Track(clip, "outerAngle");
+        var innerAngle = inner is null ? light.InnerAngle : Math.Clamp(KeyframeEvaluator.EvaluateScalar(inner, time, light.InnerAngle), 0f, 179f);
+        var outerAngle = outer is null ? light.OuterAngle : Math.Clamp(KeyframeEvaluator.EvaluateScalar(outer, time, light.OuterAngle), 0f, 180f);
+        if ((inner is not null || outer is not null) && node is SpotLightNode spotLight)
+            spotLight.SpotAngles = new Vector2(MathF.Cos(innerAngle * MathF.PI / 360f), MathF.Cos(outerAngle * MathF.PI / 360f));
+    }
+
+    private static void ApplyModelKeyframes(KeyframeClip clip, ModelSlot slot, float time,
+        bool includeBones = true, TransformValue? baseTransform = null)
+    {
+        var weight = Math.Clamp(clip.BlendWeight, 0f, 1f);
+        var restPosition = baseTransform is null ? slot.Wrapper.Transform.Translation : ToVector(baseTransform.Position);
+        var restRotation = baseTransform is null ? slot.Wrapper.Transform.Rotation : TransformValue.ToQuaternion(baseTransform.Rotation);
+        var baseScale = baseTransform is null ? slot.Wrapper.Transform.Scale : ToVector(baseTransform.Scale);
+        var position = Track(clip, "position");
+        if (position is not null)
+        {
+            var value = KeyframeEvaluator.EvaluateVector(position, time, new Vec3Value(restPosition.X, restPosition.Y, restPosition.Z));
+            slot.Wrapper.Transform.Translation = Vector3.Lerp(restPosition, ToVector(value), weight);
+        }
+        var rotation = Track(clip, "rotation");
+        if (rotation is not null)
+        {
+            var value = KeyframeEvaluator.EvaluateVector(rotation, time, new Vec3Value(0, 0, 0));
+            slot.Wrapper.Transform.Rotation = Quaternion.Slerp(restRotation, TransformValue.ToQuaternion(value), weight);
+        }
+        var scale = Track(clip, "scale");
+        if (scale is not null)
+        {
+            var value = KeyframeEvaluator.EvaluateVector(scale, time, new Vec3Value(baseScale.X, baseScale.Y, baseScale.Z));
+            var targetScale = new Vector3(MathF.Max(0.001f, value.X), MathF.Max(0.001f, value.Y), MathF.Max(0.001f, value.Z));
+            slot.Wrapper.Transform.Scale = Vector3.Lerp(baseScale, targetScale, weight);
+        }
+        if (!includeBones) return;
+        foreach (var track in clip.Tracks.Where(t => t.Property.StartsWith("bone:", StringComparison.OrdinalIgnoreCase)))
+        {
+            var parts = track.Property.Split(':', 3);
+            if (parts.Length < 3 || !slot.Nodes.TryGetValue(parts[1], out var state)) continue;
+            if (parts[2].Equals("rotation", StringComparison.OrdinalIgnoreCase))
+            {
+                var baseRotation = state.Node.Transform.Rotation;
+                var value = KeyframeEvaluator.EvaluateVector(track, time, new Vec3Value(0, 0, 0));
+                var targetRotation = Quaternion.Normalize(state.RestRotation * TransformValue.ToQuaternion(value));
+                state.Node.Transform.Rotation = Quaternion.Slerp(baseRotation, targetRotation, weight);
+            }
+            else if (parts[2].Equals("position", StringComparison.OrdinalIgnoreCase))
+            {
+                var basePosition = state.Node.Transform.Translation;
+                var value = KeyframeEvaluator.EvaluateVector(track, time, new Vec3Value(0, 0, 0));
+                state.Node.Transform.Translation = Vector3.Lerp(basePosition, state.RestPosition + ToVector(value), weight);
+            }
+        }
+    }
+
+    private void ApplyStaticKeyframes()
+    {
+        if (_scene is null) return;
+        foreach (var (config, node) in _lights) ApplyLightBase(config, node);
+        foreach (var clip in _scene.Keyframes.Where(k => k.Enabled && k.Tracks.Count > 0))
+        {
+            var target = clip.Target ?? "";
+            var separator = target.IndexOf(':');
+            if (separator <= 0) continue;
+            var kind = target[..separator];
+            var id = target[(separator + 1)..];
+            if (kind.Equals("model", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!_models.TryGetValue(id, out var slot)) continue;
+                // Static preview always composes from the authored base transform so dragging
+                // the base transform, or disabling the clip, restores the object immediately.
+                ApplyTransform(slot.Wrapper, slot.Model.Transform);
+                ApplyModelKeyframes(clip, slot, 0f, includeBones: false, baseTransform: slot.Model.Transform);
+                _worldTransformsDirty = true;
+            }
+            else if (kind.Equals("light", StringComparison.OrdinalIgnoreCase))
+            {
+                var entry = _lights.FirstOrDefault(l => l.Config.Id == id);
+                if (entry.Config is null) continue;
+                ApplyLightKeyframes(clip, entry.Config, entry.Node, 0f);
             }
         }
     }

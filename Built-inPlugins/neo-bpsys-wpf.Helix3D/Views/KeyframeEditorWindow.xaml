@@ -1,0 +1,159 @@
+<Window x:Class="neo_bpsys_wpf.Helix3D.Views.KeyframeEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:h3d="clr-namespace:neo_bpsys_wpf.Helix3D.Controls"
+        Title="关键帧编辑器" Width="1640" Height="980" MinWidth="1200" MinHeight="760"
+        Background="{DynamicResource ApplicationBackgroundBrush}"
+        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+        WindowStartupLocation="CenterOwner" UseLayoutRounding="True" KeyDown="OnWindowKeyDown">
+    <Window.Resources>
+        <Style x:Key="EasingItemStyle" TargetType="ComboBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+    </Window.Resources>
+    <Grid Margin="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="400" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <DockPanel Grid.Row="0" LastChildFill="False">
+            <TextBlock Text="关键帧" FontWeight="SemiBold" VerticalAlignment="Center" Margin="2,0,12,0" />
+            <TextBlock Text="目标" VerticalAlignment="Center" Margin="0,0,6,0" />
+            <ComboBox x:Name="CmbTarget" Width="180" SelectionChanged="OnTargetChanged" ToolTip="选择要制作动画的相机、光源或模型" />
+            <TextBlock Text="融合" VerticalAlignment="Center" Margin="12,0,6,0" />
+            <TextBox x:Name="TxtBlend" Width="54" VerticalAlignment="Center" Text="1" ToolTip="动画融合权重（0–1）：0 保留底层姿势，1 使用完整关键帧姿势"
+                     LostFocus="OnBlendCommitted" KeyDown="OnBlendKeyDown" />
+            <TextBlock Text="属性" VerticalAlignment="Center" Margin="12,0,6,0" />
+            <ComboBox x:Name="CmbProperty" Width="150" SelectionChanged="OnPropertyChanged" />
+            <ComboBox x:Name="CmbBone" Width="150" Margin="6,0,0,0" Visibility="Collapsed"
+                      SelectionChanged="OnBoneChanged" ToolTip="选择骨骼" />
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                <Button x:Name="BtnGizmoMove" Content="移动 G" Padding="8,2" Margin="0,0,3,0" Tag="Move"
+                        Click="OnGizmoModeClick" ToolTip="拖动坐标轴移动目标" />
+                <Button x:Name="BtnGizmoRotate" Content="旋转 R" Padding="8,2" Margin="0,0,3,0" Tag="Rotate"
+                        Click="OnGizmoModeClick" ToolTip="拖动圆环旋转镜头、光源或目标" />
+                <Button x:Name="BtnGizmoScale" Content="缩放 S" Padding="8,2" Tag="Scale"
+                        Click="OnGizmoModeClick" ToolTip="拖动坐标轴缩放目标或调整视场角与光照范围" />
+            </StackPanel>
+            <TextBlock Text="时间" VerticalAlignment="Center" Margin="14,0,6,0" />
+            <TextBox x:Name="TxtTime" Width="82" VerticalAlignment="Center" Text="0.00"
+                     ToolTip="当前时间（秒）" LostFocus="OnTimeCommitted" KeyDown="OnTimeKeyDown" />
+            <TextBlock Text="秒" VerticalAlignment="Center" Margin="4,0,10,0" />
+            <Button x:Name="BtnPlay" Content="播放" Padding="10,3" Click="OnPlayPause" Margin="0,0,4,0" />
+            <Button Content="停止" Padding="10,3" Click="OnStop" Margin="0,0,4,0" />
+            <Button Content="记录关键帧" Padding="10,3" Click="OnCaptureKey" Margin="0,0,4,0" ToolTip="在当前位置和目标当前值写入关键帧" />
+            <Button Content="保存" Padding="10,3" Click="OnSave" Margin="0,0,4,0" />
+            <Button Content="关闭" Padding="10,3" Click="OnClose" />
+        </DockPanel>
+
+        <Grid Grid.Row="1" Margin="0,6,0,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="230" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="310" />
+            </Grid.ColumnDefinitions>
+            <DockPanel Grid.Column="0" Margin="0,0,8,0">
+                <TextBlock DockPanel.Dock="Top" Text="轨道" FontWeight="SemiBold" Margin="2,2,2,6" />
+                <Border BorderBrush="#333A46" BorderThickness="1" CornerRadius="4" Padding="4">
+                    <ListBox x:Name="LstTracks" Background="Transparent" BorderThickness="0"
+                             SelectionChanged="OnTrackSelected" />
+                </Border>
+            </DockPanel>
+            <Border Grid.Column="1" BorderBrush="#333A46" BorderThickness="1" CornerRadius="4" ClipToBounds="True">
+                <Grid>
+                    <h3d:HelixSceneView x:Name="Preview" />
+                    <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10"
+                            Background="#CC111827" CornerRadius="4" Padding="8,5" IsHitTestVisible="False">
+                        <TextBlock x:Name="PreviewHint" Text="选择目标与轨道后，在时间线上记录关键帧" Foreground="#E5E7EB" />
+                    </Border>
+                </Grid>
+            </Border>
+            <DockPanel Grid.Column="2" Margin="8,0,0,0">
+                <TextBlock DockPanel.Dock="Top" Text="关键帧参数" FontWeight="SemiBold" Margin="2,2,2,6" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="ValuePanel">
+                        <TextBlock Text="时间（秒）" Margin="0,0,0,4" />
+                        <TextBox x:Name="TxtKeyTime" Margin="0,0,0,8" LostFocus="OnKeyFieldCommitted"
+                                 KeyDown="OnKeyFieldKeyDown" />
+                        <StackPanel x:Name="FieldsPanel" />
+                        <TextBlock Text="插值方式" Margin="0,12,0,4" />
+                        <ComboBox x:Name="CmbEasing" SelectionChanged="OnEasingChanged" MaxDropDownHeight="420" />
+                        <TextBlock Text="插值曲线预览" Margin="0,10,0,4" Opacity="0.85" />
+                        <Border Background="#0E131C" BorderBrush="#2A3342" BorderThickness="1"
+                                CornerRadius="4" Padding="4">
+                            <Canvas x:Name="EasingPreviewCanvas" Height="112" ClipToBounds="True"
+                                    SizeChanged="OnEasingPreviewSizeChanged" />
+                        </Border>
+                        <StackPanel x:Name="EasingPanel" Margin="0,8,0,0" />
+                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                            <Button Content="更新关键帧" Padding="10,3" Click="OnUpdateKey" Margin="0,0,6,0" />
+                            <Button Content="删除关键帧" Padding="10,3" Click="OnDeleteKey" />
+                        </StackPanel>
+                        <TextBlock x:Name="KeyStatus" Margin="0,10,0,0" TextWrapping="Wrap" Opacity="0.75" />
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Grid>
+
+        <Border Grid.Row="2" BorderBrush="#333A46" BorderThickness="1" CornerRadius="4" Margin="0,0,0,6">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="34" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <DockPanel Grid.Row="0" Background="#141A24" LastChildFill="False">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0">
+                        <TextBlock Text="时间线" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock x:Name="TimelineLabel" Margin="12,0,0,0" VerticalAlignment="Center" Opacity="0.75" />
+                        <Button Content="−" Padding="8,0" Height="22" Margin="12,0,0,0" Click="OnZoomOut"
+                                ToolTip="缩小时间线" />
+                        <Button Content="+" Padding="8,0" Height="22" Margin="4,0,0,0" Click="OnZoomIn"
+                         ToolTip="放大时间线（滚轮）" />
+                        <Button Content="适应" Padding="8,0" Height="22" Margin="4,0,0,0" Click="OnZoomFit"
+                                ToolTip="适应窗口宽度" />
+                    </StackPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+                        <TextBlock Text="时长" VerticalAlignment="Center" Margin="0,0,4,0" />
+                        <TextBox x:Name="TxtDuration" Width="112" TextAlignment="Right" Text="5" LostFocus="OnDurationCommitted"
+                                 KeyDown="OnDurationKeyDown" ToolTip="动画时长（秒）" />
+                        <TextBlock Text="秒" VerticalAlignment="Center" Margin="4,0,8,0" />
+                        <CheckBox x:Name="ChkLoop" Content="循环" VerticalAlignment="Center" Margin="0,0,10,0"
+                                  Click="OnLoopChanged" />
+                        <Button Content="设为当前时间" Padding="8,2" Click="OnSetKeyTime"
+                                ToolTip="把选中关键帧移到当前时间" />
+                    </StackPanel>
+                </DockPanel>
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="220" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Background="#101722" BorderBrush="#2A3342" BorderThickness="0,0,1,0">
+                        <ScrollViewer x:Name="TrackHeaderScroll" VerticalScrollBarVisibility="Hidden"
+                                      HorizontalScrollBarVisibility="Disabled" PreviewMouseWheel="OnHeaderMouseWheel">
+                            <StackPanel x:Name="TrackHeaderPanel" />
+                        </ScrollViewer>
+                    </Border>
+                    <ScrollViewer Grid.Column="1" x:Name="TimelineScroll" Background="#0E131C"
+                                  HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                                  CanContentScroll="False" SizeChanged="OnTimelineViewportSizeChanged"
+                                  ScrollChanged="OnTimelineScrollChanged" PreviewMouseWheel="OnTimelineMouseWheel"
+                                  PreviewMouseDown="OnTimelineScrollPreviewMouseDown"
+                                  PreviewMouseMove="OnTimelineScrollPreviewMouseMove"
+                                  PreviewMouseUp="OnTimelineScrollPreviewMouseUp">
+                        <Canvas x:Name="TimelineCanvas" Background="#0E131C" ClipToBounds="True"
+                                MouseLeftButtonDown="OnTimelineDown" MouseRightButtonUp="OnTimelineRightButtonUp" MouseMove="OnTimelineMove"
+                                MouseLeftButtonUp="OnTimelineUp" LostMouseCapture="OnTimelineLostCapture" />
+                    </ScrollViewer>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <TextBlock x:Name="StatusText" Grid.Row="3" Margin="2,2,2,0" Text="准备就绪" Opacity="0.75" />
+    </Grid>
+</Window>

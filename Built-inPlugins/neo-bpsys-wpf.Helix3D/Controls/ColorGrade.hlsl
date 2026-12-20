@@ -1,4 +1,5 @@
 sampler2D inputTexture : register(s0);
+sampler2D curveTexture : register(s1);
 float exposure : register(c0);
 float contrast : register(c1);
 float saturation : register(c2);
@@ -12,6 +13,8 @@ float sepia : register(c9);
 float scanline : register(c10);
 float gamma : register(c11);
 float phase : register(c12);
+float hue : register(c13);
+float highlight : register(c14);
 
 float4 main(float2 uv : TEXCOORD0) : COLOR0
 {
@@ -26,10 +29,25 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0
     c.rgb = (c.rgb - 0.5) * contrast + 0.5;
     float l = dot(c.rgb, float3(0.2126, 0.7152, 0.0722));
     c.rgb = lerp(float3(l, l, l), c.rgb, saturation);
+    float hr = hue * 0.01745329252;
+    float ch = cos(hr), sh = sin(hr);
+    float3 hueShifted = float3(
+        c.r * (0.299 + 0.701 * ch + 0.168 * sh) + c.g * (0.587 - 0.587 * ch + 0.330 * sh) + c.b * (0.114 - 0.114 * ch - 0.497 * sh),
+        c.r * (0.299 - 0.299 * ch - 0.328 * sh) + c.g * (0.587 + 0.413 * ch + 0.035 * sh) + c.b * (0.114 - 0.114 * ch + 0.292 * sh),
+        c.r * (0.299 - 0.300 * ch + 1.250 * sh) + c.g * (0.587 - 0.588 * ch - 1.050 * sh) + c.b * (0.114 + 0.886 * ch - 0.203 * sh));
+    c.rgb = hueShifted;
+    float lum2 = dot(c.rgb, float3(0.2126, 0.7152, 0.0722));
+    c.rgb += (highlight - 1.0) * smoothstep(0.55, 1.0, lum2) * c.rgb;
     c.r += temperature * 0.18 * (1.0 + l);
     c.b -= temperature * 0.22 * (1.0 + l);
     c.g += tint * 0.18;
     c.r -= tint * 0.08;
+    float cr = saturate(c.r);
+    float cg = saturate(c.g);
+    float cb = saturate(c.b);
+    c.r = tex2D(curveTexture, float2(cr, 0.5)).r;
+    c.g = tex2D(curveTexture, float2(cg, 0.5)).g;
+    c.b = tex2D(curveTexture, float2(cb, 0.5)).b;
     float3 warm = float3(l * 1.07, l * 0.97, l * 0.78);
     c.rgb = lerp(c.rgb, warm, saturate(sepia));
     c.rgb = lerp(c.rgb, 1.0 - c.rgb, saturate(invert));

@@ -1,6 +1,7 @@
 <Window x:Class="neo_bpsys_wpf.Helix3D.Views.Helix3DEditorWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         xmlns:h3d="clr-namespace:neo_bpsys_wpf.Helix3D.Controls"
         Title="Helix3D 编辑器" Width="1440" Height="900" MinWidth="1024" MinHeight="640"
         Background="{DynamicResource ApplicationBackgroundBrush}"
@@ -41,6 +42,9 @@
                     <MenuItem Header="透视 (数字键 5)" Click="OnViewPerspective" />
                 </MenuItem>
             </Menu>
+            <Button Grid.Column="1" HorizontalAlignment="Left" Margin="8,0,0,0" Padding="9,3"
+                    Content="关键帧" Click="OnOpenKeyframeEditor"
+                    ToolTip="打开关键帧编辑器（相机、光源、模型与骨骼）" />
             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0">
                 <TextBlock Text="渲染器" VerticalAlignment="Center" Margin="0,0,6,0" />
                 <ComboBox x:Name="CmbActiveShader" Width="150" SelectionChanged="OnActiveShaderChanged"
@@ -70,13 +74,19 @@
             <Grid x:Name="LeftPane" Grid.Column="0" Margin="0,0,8,0">
                 <DockPanel>
                 <TextBlock DockPanel.Dock="Top" Text="场景" FontWeight="SemiBold" Margin="2,4,2,8" />
+                <WrapPanel x:Name="ActionBar" DockPanel.Dock="Bottom" Margin="2,8,2,2" />
                 <TabControl x:Name="NavTabs" SelectionChanged="OnNavigationChanged">
                     <TabItem x:Name="ModelsTab" Header="模型">
                         <DockPanel Margin="2">
                             <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
                                 <Button Content="导入" Click="OnImportAsset" Margin="0,0,4,6" />
                                 <Button Content="动作" Click="OnAddAnimation" Margin="0,0,4,6" />
-                                <Button Content="分组" Click="OnNewGroup" Margin="0,0,4,6" />
+                                <Button Click="OnNewGroup" Margin="0,0,4,6" ToolTip="将选中的项目新建分组">
+                                    <StackPanel Orientation="Horizontal">
+                                        <ui:SymbolIcon Symbol="FolderAdd24" FontSize="14" VerticalAlignment="Center" />
+                                        <TextBlock Text="分组" Margin="4,0,0,0" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
                                 <Button Content="删除" Click="OnDeleteSelected" Margin="0,0,4,6" />
                             </StackPanel>
                             <Grid>
@@ -97,7 +107,12 @@
                         <DockPanel Margin="2">
                             <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
                                 <Button Content="添加光源" Click="OnAddLight" Margin="0,0,4,6" />
-                                <Button Content="分组" Click="OnNewGroup" Margin="0,0,4,6" />
+                                <Button Click="OnNewGroup" Margin="0,0,4,6" ToolTip="将选中的项目新建分组">
+                                    <StackPanel Orientation="Horizontal">
+                                        <ui:SymbolIcon Symbol="FolderAdd24" FontSize="14" VerticalAlignment="Center" />
+                                        <TextBlock Text="分组" Margin="4,0,0,0" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
                                 <Button Content="删除" Click="OnDeleteSelected" Margin="0,0,4,6" />
                             </StackPanel>
                             <ListBox x:Name="LstLights" DisplayMemberPath="Label" SelectionMode="Extended"
@@ -108,7 +123,12 @@
                         <DockPanel Margin="2">
                             <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
                                 <Button Content="添加镜头" Click="OnAddCamera" Margin="0,0,4,6" />
-                                <Button Content="分组" Click="OnNewGroup" Margin="0,0,4,6" />
+                                <Button Click="OnNewGroup" Margin="0,0,4,6" ToolTip="将选中的项目新建分组">
+                                    <StackPanel Orientation="Horizontal">
+                                        <ui:SymbolIcon Symbol="FolderAdd24" FontSize="14" VerticalAlignment="Center" />
+                                        <TextBlock Text="分组" Margin="4,0,0,0" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
                                 <Button Content="删除" Click="OnDeleteSelected" Margin="0,0,4,6" />
                             </StackPanel>
                             <ListBox x:Name="LstShots" DisplayMemberPath="Label" SelectionMode="Extended"
@@ -119,10 +139,26 @@
                         <DockPanel Margin="2">
                             <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
                                 <Button Content="添加着色器" Click="OnAddShader" Margin="0,0,4,6" />
-                                <Button Content="分组" Click="OnNewGroup" Margin="0,0,4,6" />
+                                <Button Click="OnNewGroup" Margin="0,0,4,6" ToolTip="将选中的项目新建分组">
+                                    <StackPanel Orientation="Horizontal">
+                                        <ui:SymbolIcon Symbol="FolderAdd24" FontSize="14" VerticalAlignment="Center" />
+                                        <TextBlock Text="分组" Margin="4,0,0,0" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
                                 <Button Content="删除" Click="OnDeleteSelected" Margin="0,0,4,6" />
                             </StackPanel>
                             <ListBox x:Name="LstShaders" DisplayMemberPath="Label" SelectionMode="Extended"
+                                     SelectionChanged="OnRowSelectionChanged" />
+                        </DockPanel>
+                    </TabItem>
+                    <TabItem x:Name="RenderersTab" Header="渲染器">
+                        <DockPanel Margin="2">
+                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
+                                <Button Content="新建" Click="OnAddRenderer" Margin="0,0,4,6" />
+                                <Button Content="编辑节点" Click="OnEditSelectedRendererGraph" Margin="0,0,4,6" />
+                                <Button Content="删除" Click="OnDeleteSelected" Margin="0,0,4,6" />
+                            </StackPanel>
+                            <ListBox x:Name="LstRenderers" DisplayMemberPath="Label" SelectionMode="Extended"
                                      SelectionChanged="OnRowSelectionChanged" />
                         </DockPanel>
                     </TabItem>
@@ -152,19 +188,6 @@
             </Grid>
             <Grid x:Name="CenterPane" Grid.Column="1">
                 <h3d:HelixSceneView x:Name="Scene" />
-                <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8"
-                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1" CornerRadius="6" Padding="4">
-                    <WrapPanel Width="206">
-                        <Button Content="待机" Click="OnPreviewIdle" Margin="2" />
-                        <Button Content="出场" Click="OnPreviewEntrance" Margin="2" />
-                        <Button Content="选人开始" Click="OnPreviewSelectionStart" Margin="2" />
-                        <Button Content="选人锁定" Click="OnPreviewSelectionLock" Margin="2" />
-                        <Button Content="BP 结束" Click="OnPreviewBpEnd" Margin="2" />
-                        <Button Content="相机归位" Click="OnResetCamera" Margin="2" />
-                    </WrapPanel>
-                </Border>
                 <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="10"
                         Background="#CC0B1220" CornerRadius="4" Padding="8,4">
                     <TextBlock x:Name="AngleHud" Text="偏航 0° · 俯仰 0°" Foreground="#FFE3EAF4" FontSize="12" />
@@ -182,7 +205,7 @@
         <Grid x:Name="StatusBar" Grid.Row="2">
             <TextBlock x:Name="StatusText" Margin="2,4,2,2"
                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                        Text="中键旋转 · 右键平移 · 滚轮缩放 · 左键选择 · G/R/S 变换 · Ctrl+C/V/X · Ctrl+Z/Y · Ctrl+S" />
+                        Text="中键拖动旋转视角 · 右键拖动平移 · 滚轮缩放 · 左键单击选择 · G/R/S 变换 · Ctrl+C/V/X · Ctrl+Z/Y · Ctrl+S" />
         </Grid>
     </Grid>
 </Window>

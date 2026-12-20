@@ -70,9 +70,13 @@ public partial class App : AppBase
         Console.OutputEncoding = Encoding.UTF8;
 
         CurrentLifetime = ApplicationLifetime.Initializing;
+        // 插件（如 Helix3D 渲染故障探测）可以在宿主启动前申请一个独立的短生命周期进程；
+        // 这类进程不占用单实例互斥量，也不应因主实例正在运行而弹出提示框。
+        var skipSingleInstance = string.Equals(
+            Environment.GetEnvironmentVariable("NEO_BPSYS_SKIP_SINGLE_INSTANCE"), "1", StringComparison.Ordinal);
         //保证只运行一个实例
-        _mutex = new Mutex(true, AppConstants.AppName, out _createdNew);
-        if (!_createdNew)
+        _mutex = skipSingleInstance ? null : new Mutex(true, AppConstants.AppName, out _createdNew);
+        if (!skipSingleInstance && !_createdNew)
         {
             if (e.Args.Length == 3 && string.Equals(e.Args[0], "--install-smartbp-offline", StringComparison.Ordinal))
             {
@@ -101,24 +105,27 @@ public partial class App : AppBase
             return;
         }
 
-        // 重启会提前释放单实例锁；等待旧进程归档，避免覆盖 latest 和运行状态。
-        _diagnosticMutex = new Mutex(false, AppConstants.AppName + ".run-diagnostics");
-        try
+        if (!skipSingleInstance)
         {
-            _ownsDiagnosticMutex = _diagnosticMutex.WaitOne(TimeSpan.FromSeconds(45));
+            // 重启会提前释放单实例锁；等待旧进程归档，避免覆盖 latest 和运行状态。
+            _diagnosticMutex = new Mutex(false, AppConstants.AppName + ".run-diagnostics");
+            try
+            {
+                _ownsDiagnosticMutex = _diagnosticMutex.WaitOne(TimeSpan.FromSeconds(45));
+            }
+            catch (AbandonedMutexException)
+            {
+                _ownsDiagnosticMutex = true;
+            }
+            if (!_ownsDiagnosticMutex)
+            {
+                FileLoggerProvider.WriteDiagnostic("App", LogLevel.Warning, "Previous process still owns run diagnostics; startup canceled to preserve its logs.");
+                Current.Shutdown();
+                return;
+            }
+            _ = new FileLoggerProvider(AppConstants.LogPath, GetInitialAppLogLevel());
+            _runDiagnostics.Start();
         }
-        catch (AbandonedMutexException)
-        {
-            _ownsDiagnosticMutex = true;
-        }
-        if (!_ownsDiagnosticMutex)
-        {
-            FileLoggerProvider.WriteDiagnostic("App", LogLevel.Warning, "Previous process still owns run diagnostics; startup canceled to preserve its logs.");
-            Current.Shutdown();
-            return;
-        }
-        _ = new FileLoggerProvider(AppConstants.LogPath, GetInitialAppLogLevel());
-        _runDiagnostics.Start();
 
         IAppHost.Host = Host
             .CreateDefaultBuilder(e.Args)

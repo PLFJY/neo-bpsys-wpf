@@ -5,6 +5,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using ColorPicker;
+using neo_bpsys_wpf.Helix3D.Controls;
 using neo_bpsys_wpf.Helix3D.Services;
 using MessageBox = System.Windows.MessageBox;
 
@@ -24,9 +26,11 @@ public partial class Helix3DEditorWindow : Window
     private bool _initialized;
     private bool _updatingShaderPicker;
     private string? _activeBoneName;
+    private string? _actionModelId;
     private string? _pickedPreviewId;
     private string? _placementModelId;
     private bool _suppressNextPick;
+    private KeyframeEditorWindow? _keyframeWindow;
     private string _gizmoMode = "Move";
     private readonly Dictionary<string, (string AssetId, TransformValue Transform)> _editorPreview = new(StringComparer.Ordinal);
     private readonly Dictionary<string, TransformValue> _previewBase = new(StringComparer.Ordinal);
@@ -34,8 +38,19 @@ public partial class Helix3DEditorWindow : Window
     private readonly Stack<string> _redoStack = new();
     private string _historySnapshot = "";
     private (string Kind, string Json)? _clipboard;
+    private const string RowDragFormat = "Helix3D.Row";
+    private TreeItem? _rowDragItem;
+    private ListBox? _rowDragList;
+    private Point _rowDragStart;
+    private bool _rowDragStarted;
     private readonly List<Action> _liveFieldUpdates = new();
-    private readonly System.Windows.Threading.DispatcherTimer _angleTimer = new() { Interval = TimeSpan.FromMilliseconds(24) };
+    private readonly System.Windows.Threading.DispatcherTimer _angleTimer = new(System.Windows.Threading.DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(24) };
+    private readonly HashSet<string> _collapsedGroups = new(StringComparer.Ordinal);
+    private readonly System.Windows.Threading.DispatcherTimer _actionPreviewTimer = new(System.Windows.Threading.DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
+    private string _actionPreviewTarget = "";
+    private float _actionPreviewTime;
+    private float _actionPreviewDuration = 5f;
+    private bool _actionPreviewLoop;
 
     /// <summary>Open the editor on a package.</summary>
     public Helix3DEditorWindow(PackageService packages, AssetLibraryService assets, Helix3DSettingsService settings, Helix3DPackage package)
@@ -45,6 +60,8 @@ public partial class Helix3DEditorWindow : Window
         _settings = settings;
         _package = package;
         InitializeComponent();
+        Scene.Renderer.ContinuousKeyframePlayback = false;
+        Scene.Renderer.StaticKeyframePreview = true;
         _initialized = true;
         AttachContextMenus();
         Scene.GraphicsSettings = package.Scene.GraphicsOverride ?? settings.Settings.Graphics;
@@ -58,12 +75,24 @@ public partial class Helix3DEditorWindow : Window
             Top = area.Top + (area.Height - Height) / 2;
         };
         Closed += OnClosed;
+        Activated += (_, _) => Scene.ResetInteraction();
         PreviewKeyDown += OnPreviewKeyDown;
         Scene.ModelPicked += OnModelPicked;
+        Scene.NodePicked += OnNodePicked;
+        Scene.LightPicked += OnLightPicked;
+        Scene.CameraPicked += OnCameraPicked;
         Scene.SceneClicked += OnSceneClicked;
         Scene.GizmoDragged += OnGizmoDragged;
         Scene.GizmoDragCompleted += OnGizmoDragCompleted;
-        foreach (var list in RowLists()) list.PreviewMouseLeftButtonDown += OnRowPreviewMouseDown;
+        foreach (var list in RowLists())
+        {
+            list.PreviewMouseLeftButtonDown += OnRowPreviewMouseDown;
+            list.PreviewMouseMove += OnRowPreviewMouseMove;
+            list.PreviewMouseLeftButtonUp += OnRowPreviewMouseUp;
+            list.AllowDrop = true;
+            list.DragOver += OnRowDragOver;
+            list.Drop += OnRowDrop;
+        }
         _angleTimer.Tick += (_, _) =>
         {
             if (_closed) return;
@@ -72,6 +101,7 @@ public partial class Helix3DEditorWindow : Window
             Scene.RefreshGizmo();
         };
         _angleTimer.Start();
+        _actionPreviewTimer.Tick += OnActionPreviewTick;
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -111,6 +141,8 @@ public partial class Helix3DEditorWindow : Window
     {
         _closed = true;
         _angleTimer.Stop();
+        _actionPreviewTimer.Stop();
+        _keyframeWindow?.ForceClose();
         Scene.DisposeRenderer();
     }
 
@@ -238,6 +270,19 @@ public partial class Helix3DEditorWindow : Window
         public override string ToString() => Label;
     }
 
+    private sealed record PreviewRow(string Key)
+    {
+        public string Label
+        {
+            get
+            {
+                if (Key.EndsWith("hunter", StringComparison.OrdinalIgnoreCase)) return "角色 · 监管者";
+                var suffix = Key[(Key.LastIndexOf("sur:", StringComparison.OrdinalIgnoreCase) + 4)..];
+                return "角色 · 求生者 " + (int.TryParse(suffix, out var index) ? (index + 1).ToString() : suffix);
+            }
+        }
+    }
+
     private static List<string> SplitTags(string? value) => (value ?? "")
         .Split([',', '，', ';', '；', ' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
         .Select(x => x.Trim()).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -257,6 +302,7 @@ public partial class Helix3DEditorWindow : Window
         yield return LstLights;
         yield return LstShots;
         yield return LstShaders;
+        yield return LstRenderers;
     }
 
     private void RefreshTree(object? select = null)
@@ -266,14 +312,16 @@ public partial class Helix3DEditorWindow : Window
         {
             EnsureShaders();
             var scene = _package.Scene;
-            LstModels.ItemsSource = new List<TreeItem> { new("人物模型（BP）", scene.CharacterTransform) }
-                .Concat(GroupRows("characters"))
-                .Concat(GroupRows("models"))
-                .Concat(scene.Models.Select(m => new TreeItem("模型 · " + Display(m.Name, "未命名模型"), m))).ToList();
-            LstAnimations.ItemsSource = scene.Animations.Select(a => new TreeItem("动作 · " + Display(a.Name, "未命名动作"), a)).ToList();
-            LstLights.ItemsSource = GroupRows("lights").Concat(scene.Lights.Select(l => new TreeItem("光源 · " + Display(l.Name, "未命名光源"), l))).ToList();
-            LstShots.ItemsSource = GroupRows("cameras").Concat(scene.CameraShots.Select(c => new TreeItem("相机 · " + Display(c.Name, "未命名镜头"), c))).ToList();
-            LstShaders.ItemsSource = GroupRows("shaders").Concat(scene.Shaders.Select(s => new TreeItem("着色器 · " + Display(s.Name, "未命名着色器"), s))).ToList();
+            var characterRows = BuildGroupedRows("characters", _editorPreview.Keys
+                .Select(k => new TreeItem(new PreviewRow(k).Label, new PreviewRow(k))));
+            LstModels.ItemsSource = characterRows
+                .Concat(BuildGroupedRows("models", scene.Models.Select(m => new TreeItem("模型 · " + Display(m.Name, "未命名模型"), m))))
+                .ToList();
+            RefreshAnimationsList();
+            LstLights.ItemsSource = BuildGroupedRows("lights", scene.Lights.Select(l => new TreeItem("光源 · " + Display(l.Name, "未命名光源"), l)));
+            LstShots.ItemsSource = BuildGroupedRows("cameras", scene.CameraShots.Select(c => new TreeItem("相机 · " + Display(c.Name, "未命名镜头"), c)));
+            LstShaders.ItemsSource = BuildGroupedRows("shaders", scene.Shaders.Select(s => new TreeItem("着色器 · " + Display(s.Name, "未命名着色器"), s)));
+            LstRenderers.ItemsSource = scene.Renderers.Select(r => new TreeItem("渲染器 · " + Display(r.Name, "未命名渲染器"), r)).ToList();
             var target = select;
             foreach (var list in RowLists())
             {
@@ -281,7 +329,11 @@ public partial class Helix3DEditorWindow : Window
                 list.SelectedItems.Clear();
                 if (row is not null) list.SelectedItems.Add(row);
             }
-            if (target is not null) _selected = target;
+            if (target is not null)
+            {
+                _selected = target;
+                if (target is ModelInstance targetModel) _actionModelId = targetModel.Id;
+            }
         }
         finally { _refreshing = false; }
         RefreshShaderPicker();
@@ -324,19 +376,73 @@ public partial class Helix3DEditorWindow : Window
         };
     }
 
-    private List<TreeItem> GroupRows(string category)
+    private List<TreeItem> BuildGroupedRows(string category, IEnumerable<TreeItem> itemRows)
     {
         var groups = _package.Scene.Groups.Where(g => g.Category == category).ToList();
-        var ordered = new List<SceneGroup>();
-        void Add(SceneGroup group)
+        var items = itemRows.ToList();
+        var byId = new Dictionary<string, TreeItem>(StringComparer.Ordinal);
+        foreach (var row in items)
         {
-            ordered.Add(group);
-            foreach (var child in groups.Where(g => g.ParentId == group.Id)) Add(child);
+            var id = RowId(row.Value);
+            if (id is not null) byId.TryAdd(id, row);
         }
-        foreach (var root in groups.Where(g => string.IsNullOrEmpty(g.ParentId) || groups.All(x => x.Id != g.ParentId))) Add(root);
-        foreach (var rest in groups.Where(g => !ordered.Contains(g))) ordered.Add(rest);
-        return ordered.Select(g => new TreeItem(new string(' ', Math.Min(6, GroupDepth(g)) * 2)
-            + "▾ 分组 · " + Display(g.Name, "未命名分组") + "（" + GroupMemberCount(g) + "）", g)).ToList();
+        var groupedIds = groups.SelectMany(g => g.MemberIds).ToHashSet(StringComparer.Ordinal);
+        var emittedItems = new HashSet<string>(StringComparer.Ordinal);
+        var orderedGroups = new HashSet<string>(StringComparer.Ordinal);
+        var rows = new List<TreeItem>();
+
+        void AddMembers(SceneGroup group, int depth)
+        {
+            var indent = new string(' ', Math.Min(12, depth * 2 + 4));
+            foreach (var id in group.MemberIds)
+            {
+                if (!byId.TryGetValue(id, out var row) || !emittedItems.Add(id)) continue;
+                rows.Add(new TreeItem(indent + row.Label, row.Value));
+            }
+        }
+
+        void AddGroup(SceneGroup group, int depth)
+        {
+            if (!orderedGroups.Add(group.Id)) return;
+            var indent = new string(' ', Math.Min(8, depth * 2));
+            var collapsed = _collapsedGroups.Contains(group.Id);
+            rows.Add(new TreeItem(indent + (collapsed ? "▸" : "▾") + " 分组 · "
+                + Display(group.Name, "未命名分组") + "（" + GroupMemberCount(group) + "）", group));
+            if (collapsed) return;
+            foreach (var child in groups.Where(g => g.ParentId == group.Id)) AddGroup(child, depth + 1);
+            AddMembers(group, depth);
+        }
+
+        bool HiddenByCollapsedAncestor(SceneGroup group)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal) { group.Id };
+            var parent = group.ParentId;
+            while (!string.IsNullOrEmpty(parent) && seen.Add(parent))
+            {
+                if (_collapsedGroups.Contains(parent)) return true;
+                parent = groups.FirstOrDefault(g => g.Id == parent)?.ParentId ?? "";
+            }
+            return false;
+        }
+
+        foreach (var root in groups.Where(g => string.IsNullOrEmpty(g.ParentId) || groups.All(x => x.Id != g.ParentId)))
+            AddGroup(root, 0);
+        foreach (var rest in groups.Where(g => !orderedGroups.Contains(g.Id) && !HiddenByCollapsedAncestor(g)))
+            AddGroup(rest, GroupDepth(rest));
+        foreach (var row in items)
+        {
+            var id = RowId(row.Value);
+            if (id is not null && groupedIds.Contains(id)) continue;
+            rows.Add(row);
+        }
+        return rows;
+    }
+
+    private void ToggleGroupCollapsed(SceneGroup group)
+    {
+        if (!_package.Scene.Groups.Contains(group)) return;
+        if (!_collapsedGroups.Add(group.Id)) _collapsedGroups.Remove(group.Id);
+        RefreshTree(group);
     }
 
     private (ListBox List, string Category)? ActiveGroupList() => NavTabs.SelectedItem switch
@@ -374,12 +480,15 @@ public partial class Helix3DEditorWindow : Window
             if (ActiveGroupList() is not { } active) return;
             var picked = active.List.SelectedItems.OfType<TreeItem>().Select(i => i.Value).ToList();
             var parentGroup = picked.OfType<SceneGroup>().FirstOrDefault();
-            var isCharacters = picked.Any(v => v is TransformValue) && active.Category == "models";
+            var isCharacters = picked.Any(v => v is TransformValue or PreviewRow) && active.Category == "models";
             var category = parentGroup?.Category ?? (isCharacters ? "characters" : active.Category);
+            var selectedPreviewIds = picked.OfType<PreviewRow>().Select(p => p.Key).Where(_previewBase.ContainsKey).ToList();
             var characterMembers = isCharacters
-                ? (_pickedPreviewId is { } pickedKey && _previewBase.ContainsKey(pickedKey)
-                    ? new List<string> { pickedKey }
-                    : DefaultPreviewKeys.Where(_previewBase.ContainsKey).ToList())
+                ? (selectedPreviewIds.Count > 0
+                    ? selectedPreviewIds
+                    : _pickedPreviewId is { } pickedKey && _previewBase.ContainsKey(pickedKey)
+                        ? new List<string> { pickedKey }
+                        : DefaultPreviewKeys.Where(_previewBase.ContainsKey).ToList())
                 : new List<string>();
             var members = picked.Where(v => IdOf(v) is not null && v is not SceneGroup).ToList();
             if (members.Count == 0 && parentGroup is null && characterMembers.Count == 0)
@@ -458,7 +567,7 @@ public partial class Helix3DEditorWindow : Window
             RefreshCharacters();
             group.Transform.Position = v;
         });
-        AddVec3("旋转角度", () => group.Transform.Rotation, v =>
+        AddVec3("旋转角度(°)", () => group.Transform.Rotation, v =>
         {
             var d = VecSub(v, group.Transform.Rotation);
             foreach (var m in models) { m.Transform.Rotation = VecAdd(m.Transform.Rotation, d); ApplyModelTransformLive(m.Id); }
@@ -580,10 +689,195 @@ public partial class Helix3DEditorWindow : Window
         var hit = e.OriginalSource as DependencyObject;
         while (hit is not null and not ListBoxItem) hit = VisualTreeHelper.GetParent(hit);
         if (hit is not ListBoxItem { DataContext: TreeItem item }) return;
+        if (item.Value is SceneGroup group)
+        {
+            var indent = Math.Min(8, GroupDepth(group) * 2);
+            var onArrow = e.ClickCount >= 2 || e.GetPosition((ListBoxItem)hit).X <= 26 + indent * 4.5;
+            if (onArrow)
+            {
+                _rowDragItem = null;
+                _rowDragList = null;
+                _rowDragStarted = false;
+                ToggleGroupCollapsed(group);
+                list.Focus();
+                e.Handled = true;
+                return;
+            }
+        }
+        _rowDragItem = item;
+        _rowDragList = list;
+        _rowDragStart = e.GetPosition(list);
+        _rowDragStarted = false;
         ApplyRowSelection(list, item, false);
         list.Focus();
         e.Handled = true;
     }
+
+    private void OnRowPreviewMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_rowDragStarted) return;
+        _rowDragItem = null;
+        _rowDragList = null;
+    }
+
+    private void OnRowPreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed || _rowDragStarted || _rowDragItem is null || _rowDragList is not ListBox list)
+            return;
+        if (!ReferenceEquals(sender, list)) return;
+        var position = e.GetPosition(list);
+        if (Math.Abs(position.X - _rowDragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(position.Y - _rowDragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+        _rowDragStarted = true;
+        try
+        {
+            DragDrop.DoDragDrop(list, new DataObject(RowDragFormat, new RowDragItem(_rowDragItem)), DragDropEffects.Move);
+        }
+        finally
+        {
+            _rowDragStarted = false;
+            _rowDragItem = null;
+            _rowDragList = null;
+        }
+        e.Handled = true;
+    }
+
+    private void OnRowDragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = sender is ListBox list &&
+                    e.Data.GetData(RowDragFormat) is RowDragItem drag &&
+                    ReferenceEquals(list, FindRowList(drag.Item)) &&
+                    CanAcceptRowDrop(drag.Item, FindRowAt(list, e.GetPosition(list)))
+            ? DragDropEffects.Move
+            : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private async void OnRowDrop(object sender, DragEventArgs e)
+    {
+        if (sender is not ListBox list || e.Data.GetData(RowDragFormat) is not RowDragItem drag) return;
+        e.Handled = true;
+        if (ReferenceEquals(list, FindRowList(drag.Item)) is false) return;
+        var target = FindRowAt(list, e.GetPosition(list));
+        try
+        {
+            var message = ApplyRowDrop(drag.Item, target);
+            if (message is null) return;
+            RecordHistory();
+            await _packages.SaveAsync(_package);
+            if (_closed) return;
+            RefreshTree(_selected);
+            StatusText.Text = message;
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "调整分组失败：" + ex.Message;
+        }
+    }
+
+    private ListBox? FindRowList(TreeItem item) =>
+        RowLists().FirstOrDefault(list => list.Items.OfType<TreeItem>().Any(row => ReferenceEquals(row, item)));
+
+    private static TreeItem? FindRowAt(ListBox list, Point position)
+    {
+        var hit = list.InputHitTest(position) as DependencyObject;
+        while (hit is not null and not ListBoxItem) hit = VisualTreeHelper.GetParent(hit);
+        return hit is ListBoxItem { DataContext: TreeItem item } ? item : null;
+    }
+
+    private bool CanAcceptRowDrop(TreeItem source, TreeItem? target)
+    {
+        var sourceValue = source.Value;
+        var targetValue = target?.Value;
+        if (sourceValue is SceneGroup sourceGroup)
+        {
+            if (targetValue is null) return !string.IsNullOrEmpty(sourceGroup.ParentId);
+            return targetValue is SceneGroup targetGroup &&
+                   targetGroup.Category == sourceGroup.Category &&
+                   targetGroup != sourceGroup &&
+                   DescendantGroups(sourceGroup).All(group => group != targetGroup);
+        }
+        var category = RowCategory(sourceValue);
+        if (category is null || RowId(sourceValue) is null) return false;
+        if (targetValue is null) return IsRowGrouped(category, RowId(sourceValue)!);
+        if (targetValue is SceneGroup emptyGroup) return emptyGroup.Category == category;
+        return RowCategory(targetValue) == category && targetValue != sourceValue && RowId(targetValue) is not null;
+    }
+
+    private string? ApplyRowDrop(TreeItem source, TreeItem? target)
+    {
+        var sourceValue = source.Value;
+        var targetValue = target?.Value;
+        if (sourceValue is SceneGroup sourceGroup)
+        {
+            if (targetValue is SceneGroup targetGroup)
+            {
+                if (targetGroup.Category != sourceGroup.Category ||
+                    targetGroup == sourceGroup ||
+                    DescendantGroups(sourceGroup).Any(group => group == targetGroup))
+                {
+                    StatusText.Text = "不能把分组拖入自身或子分组";
+                    return null;
+                }
+                if (sourceGroup.ParentId == targetGroup.Id) return null;
+                sourceGroup.ParentId = targetGroup.Id;
+                return "已移入分组";
+            }
+            if (targetValue is not null || string.IsNullOrEmpty(sourceGroup.ParentId)) return null;
+            sourceGroup.ParentId = "";
+            return "已移出分组";
+        }
+        var category = RowCategory(sourceValue);
+        var id = RowId(sourceValue);
+        if (category is null || id is null) return null;
+        var groups = _package.Scene.Groups.Where(group => group.Category == category).ToList();
+        SceneGroup? destination = null;
+        string? beforeId = null;
+        if (targetValue is SceneGroup targetGroupValue)
+        {
+            if (targetGroupValue.Category != category) return null;
+            destination = targetGroupValue;
+        }
+        else if (targetValue is not null)
+        {
+            if (RowCategory(targetValue) != category) return null;
+            beforeId = RowId(targetValue);
+            if (beforeId is null || beforeId == id) return null;
+            destination = groups.Where(group => group.MemberIds.Contains(beforeId))
+                .OrderByDescending(GroupDepth)
+                .FirstOrDefault();
+        }
+        var wasGrouped = groups.Any(group => group.MemberIds.Contains(id));
+        foreach (var group in groups) group.MemberIds.Remove(id);
+        if (destination is null)
+            return wasGrouped ? "已移出分组" : null;
+        var index = beforeId is null ? -1 : destination.MemberIds.IndexOf(beforeId);
+        if (index >= 0) destination.MemberIds.Insert(index, id);
+        else destination.MemberIds.Add(id);
+        return "已移入分组";
+    }
+
+    private bool IsRowGrouped(string category, string id) =>
+        _package.Scene.Groups.Any(group => group.Category == category && group.MemberIds.Contains(id));
+
+    private static string? RowCategory(object? value) => value switch
+    {
+        SceneGroup group => group.Category,
+        PreviewRow => "characters",
+        ModelInstance => "models",
+        LightConfig => "lights",
+        CameraShotConfig => "cameras",
+        ShaderConfig => "shaders",
+        _ => null
+    };
+
+    private static string? RowId(object? value) => value switch
+    {
+        PreviewRow preview => preview.Key,
+        _ => IdOf(value)
+    };
+
+    private sealed record RowDragItem(TreeItem Item);
 
     private void ApplyRowSelection(ListBox list, TreeItem item, bool preserveSenderSelection)
     {
@@ -601,7 +895,17 @@ public partial class Helix3DEditorWindow : Window
         finally { _refreshing = false; }
         _pickedPreviewId = null;
         _activeBoneName = null;
-        _selected = item.Value;
+        if (item.Value is PreviewRow preview)
+        {
+            _pickedPreviewId = preview.Key;
+            _actionModelId = null;
+            _selected = GetCharacterOverride(preview.Key);
+        }
+        else
+        {
+            if (item.Value is ModelInstance pickedModel) _actionModelId = pickedModel.Id;
+            _selected = item.Value;
+        }
         BuildInspector();
     }
 
@@ -630,6 +934,7 @@ public partial class Helix3DEditorWindow : Window
         : NavTabs.SelectedItem == LightsTab ? LstLights
         : NavTabs.SelectedItem == CamerasTab ? LstShots
         : NavTabs.SelectedItem == ShadersTab ? LstShaders
+        : NavTabs.SelectedItem == RenderersTab ? LstRenderers
         : NavTabs.SelectedItem == TagsTab ? null
         : LstAnimations;
 
@@ -747,7 +1052,9 @@ public partial class Helix3DEditorWindow : Window
         {
             Id = Guid.NewGuid().ToString("N"), Name = shot.Name + " 副本", Mode = shot.Mode, Position = Copy(shot.Position),
             Target = Copy(shot.Target), Fov = shot.Fov, Speed = shot.Speed, Amplitude = shot.Amplitude, Trigger = shot.Trigger,
-            Duration = shot.Duration, Enabled = shot.Enabled
+            Duration = shot.Duration, Enabled = shot.Enabled,
+            FocalLength = shot.FocalLength, Exposure = shot.Exposure, WhiteBalance = shot.WhiteBalance,
+            Aperture = shot.Aperture, Magnification = shot.Magnification
         };
         copy.Position = new Vec3Value(shot.Position.X + 0.5f, shot.Position.Y, shot.Position.Z);
         _package.Scene.CameraShots.Add(copy);
@@ -830,7 +1137,9 @@ public partial class Helix3DEditorWindow : Window
         }
         ListBox? active = NavTabs.SelectedItem == ModelsTab ? LstModels
             : NavTabs.SelectedItem == LightsTab ? LstLights
-            : NavTabs.SelectedItem == CamerasTab ? LstShots : LstShaders;
+            : NavTabs.SelectedItem == CamerasTab ? LstShots
+            : NavTabs.SelectedItem == ShadersTab ? LstShaders
+            : NavTabs.SelectedItem == RenderersTab ? LstRenderers : null;
         if (active?.Items.Count > 0)
             ApplyRowSelection(active, (TreeItem)active.Items[0], false);
         else
@@ -838,6 +1147,15 @@ public partial class Helix3DEditorWindow : Window
             _selected = null;
             _activeBoneName = null;
             BuildInspector();
+        }
+        if (NavTabs.SelectedItem == CamerasTab)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_closed) return;
+                Scene.Renderer.FrameCameras();
+                Scene.RefreshGizmo();
+            }));
         }
     }
 
@@ -950,6 +1268,7 @@ public partial class Helix3DEditorWindow : Window
     private void OnModelPicked(string modelId)
     {
         if (_suppressNextPick) { _suppressNextPick = false; return; }
+        if (NavTabs.SelectedItem != ModelsTab) return;
         if (string.IsNullOrEmpty(modelId))
         {
             ClearSelection();
@@ -962,7 +1281,6 @@ public partial class Helix3DEditorWindow : Window
             _refreshing = true;
             try
             {
-                NavTabs.SelectedItem = ModelsTab;
                 foreach (var list in RowLists()) list.SelectedItems.Clear();
             }
             finally { _refreshing = false; }
@@ -975,7 +1293,6 @@ public partial class Helix3DEditorWindow : Window
         _refreshing = true;
         try
         {
-            NavTabs.SelectedItem = ModelsTab;
             foreach (var list in RowLists()) if (!ReferenceEquals(list, LstModels)) list.SelectedItems.Clear();
             LstModels.SelectedItems.Clear();
             var row = (LstModels.ItemsSource as IEnumerable<TreeItem>)?.FirstOrDefault(i => ReferenceEquals(i.Value, model));
@@ -986,6 +1303,64 @@ public partial class Helix3DEditorWindow : Window
         _pickedPreviewId = null;
         _activeBoneName = null;
         BuildInspector();
+    }
+
+    private void OnNodePicked(string modelId, string nodeName)
+    {
+        if (_suppressNextPick) { _suppressNextPick = false; return; }
+        if (NavTabs.SelectedItem != ModelsTab) return;
+        var model = _package.Scene.Models.FirstOrDefault(m => m.Id == modelId);
+        if (model is null)
+        {
+            if (!_editorPreview.ContainsKey(modelId)) return;
+            _refreshing = true;
+            try { foreach (var list in RowLists()) list.SelectedItems.Clear(); }
+            finally { _refreshing = false; }
+            _selected = GetCharacterOverride(modelId);
+            _pickedPreviewId = modelId;
+            _activeBoneName = nodeName;
+            BuildInspector();
+            StatusText.Text = "已选中角色预览节点：" + nodeName;
+            return;
+        }
+        _refreshing = true;
+        try
+        {
+            foreach (var list in RowLists()) if (!ReferenceEquals(list, LstModels)) list.SelectedItems.Clear();
+            LstModels.SelectedItems.Clear();
+            var row = (LstModels.ItemsSource as IEnumerable<TreeItem>)?.FirstOrDefault(i => ReferenceEquals(i.Value, model));
+            if (row is not null) LstModels.SelectedItems.Add(row);
+            _selected = model;
+        }
+        finally { _refreshing = false; }
+        _pickedPreviewId = null;
+        _activeBoneName = nodeName;
+        BuildInspector();
+        StatusText.Text = "已选中节点：" + nodeName;
+    }
+
+    private void OnLightPicked(LightConfig light)
+    {
+        if (_suppressNextPick) { _suppressNextPick = false; return; }
+        if (NavTabs.SelectedItem != LightsTab) return;
+        _refreshing = true;
+        try
+        {
+            foreach (var list in RowLists()) list.SelectedItems.Clear();
+            _selected = light;
+        }
+        finally { _refreshing = false; }
+        _pickedPreviewId = null;
+        _activeBoneName = null;
+        BuildInspector();
+        StatusText.Text = "已选中光源：" + light.Name;
+    }
+
+    private void OnCameraPicked(string id)
+    {
+        if (NavTabs.SelectedItem != CamerasTab || _refreshing) return;
+        var row = LstShots.Items.OfType<TreeItem>().FirstOrDefault(r => r.Value is CameraShotConfig s && s.Id == id);
+        if (row is not null) ApplyRowSelection(LstShots, row, false);
     }
 
     private async void OnSceneClicked(System.Numerics.Vector2 point)
@@ -1017,8 +1392,29 @@ public partial class Helix3DEditorWindow : Window
         BuildInspector();
     }
 
+    private void RefreshAnimationsList()
+    {
+        if (LstAnimations is null) return;
+        var selected = (LstAnimations.SelectedItem as TreeItem)?.Value;
+        var prev = _refreshing;
+        _refreshing = true;
+        try
+        {
+            var rows = string.IsNullOrEmpty(_actionModelId)
+                ? new List<TreeItem>()
+                : _package.Scene.Animations
+                    .Where(a => string.IsNullOrEmpty(a.TargetId) || string.Equals(a.TargetId, _actionModelId, StringComparison.Ordinal))
+                    .Select(a => new TreeItem("动作 · " + Display(a.Name, "未命名动作"), a)).ToList();
+            LstAnimations.ItemsSource = rows;
+            var keep = rows.FirstOrDefault(r => ReferenceEquals(r.Value, selected));
+            if (keep is not null) LstAnimations.SelectedItem = keep;
+        }
+        finally { _refreshing = prev; }
+    }
+
     private void BuildInspector()
     {
+        RefreshAnimationsList();
         _liveFieldUpdates.Clear();
         InspectorPanel.Children.Clear();
         switch (_selected)
@@ -1048,11 +1444,13 @@ public partial class Helix3DEditorWindow : Window
                 modelShaderPanel.Children.Add(modelShaderButton);
                 AddRow("着色器混合", modelShaderPanel);
                 AddVec3("位置", () => model.Transform.Position, v => model.Transform.Position = v);
-                AddVec3("旋转角度", () => model.Transform.Rotation, v => model.Transform.Rotation = v);
+                AddVec3("旋转角度(°)", () => model.Transform.Rotation, v => model.Transform.Rotation = v);
                 AddVec3("缩放", () => model.Transform.Scale, v => model.Transform.Scale = v);
                 AddCheck("自发光", () => model.EmissiveEnabled, v => model.EmissiveEnabled = v);
-                AddColor("发光颜色", () => model.EmissiveColor, v => model.EmissiveColor = v);
+                AddColor("发光颜色", () => model.EmissiveColor, v => model.EmissiveColor = v,
+                    () => Scene.Renderer.RefreshAppearance());
                 AddNumber("发光强度", () => model.EmissiveStrength, v => model.EmissiveStrength = v, 0.05f);
+                AddActionButton("编辑关键帧动作", () => OpenKeyframeEditor("model:" + model.Id));
                 AddHeader("节点旋转");
                 var nodePanel = new StackPanel();
                 var nodeNames = Scene.Renderer.GetModelNodeNames(model.Id);
@@ -1076,7 +1474,7 @@ public partial class Helix3DEditorWindow : Window
                         if (!model.Nodes.TryGetValue(name, out var nodeTransform))
                             nodeTransform = new TransformValue();
                         var selected = nodeTransform;
-                        AddVec3("旋转角度", () => selected.Rotation, v => { selected.Rotation = v; model.Nodes[name] = selected; }, nodePanel);
+                        AddVec3("旋转角度(°)", () => selected.Rotation, v => { selected.Rotation = v; model.Nodes[name] = selected; }, nodePanel);
                         AddVec3("位置", () => selected.Position, v => { selected.Position = v; model.Nodes[name] = selected; }, nodePanel);
                     };
                 }
@@ -1118,7 +1516,7 @@ public partial class Helix3DEditorWindow : Window
                     AddRow("着色器混合", characterShaderPanel);
                 }
                 AddVec3("位置", () => character.Position, v => character.Position = v);
-                AddVec3("旋转角度", () => character.Rotation, v => character.Rotation = v);
+                AddVec3("旋转角度(°)", () => character.Rotation, v => character.Rotation = v);
                 AddVec3("缩放", () => character.Scale, v => character.Scale = v);
                 InspectorPanel.Children.Add(new TextBlock
                 {
@@ -1133,26 +1531,35 @@ public partial class Helix3DEditorWindow : Window
                 AddEnum("类型", () => light.Kind, v => light.Kind = v);
                 AddVec3("位置", () => light.Position, v => light.Position = v);
                 AddVec3("方向", () => light.Direction, v => light.Direction = v);
-                AddColor("颜色", () => light.Color, v => light.Color = v);
+                AddColor("颜色", () => light.Color, v => light.Color = v,
+                    () => Scene.Renderer.RefreshLight(light.Id));
                 AddNumber("强度", () => light.Intensity, v => light.Intensity = Math.Max(0, v), 0.1f);
                 AddNumber("范围", () => light.Range, v => light.Range = Math.Max(0.01f, v), 0.2f);
                 AddNumber("内锥角", () => light.InnerAngle, v => light.InnerAngle = Math.Clamp(v, 1, 89), 1);
                 AddNumber("外锥角", () => light.OuterAngle, v => light.OuterAngle = Math.Clamp(v, 1, 89), 1);
                 AddCheck("投射阴影", () => light.CastShadows, v => light.CastShadows = v);
+                AddActionButton("编辑关键帧动作", () => OpenKeyframeEditor("light:" + light.Id));
                 break;
             case CameraShotConfig shot:
                 AddHeader("相机镜头");
                 AddText("名称", () => shot.Name, v => shot.Name = v);
                 AddCheck("启用", () => shot.Enabled, v => shot.Enabled = v);
                 AddEnum("运动", () => shot.Mode, v => shot.Mode = v);
-                AddVec3("位置", () => shot.Position, v => shot.Position = v);
-                AddVec3("目标", () => shot.Target, v => shot.Target = v);
-                AddNumber("视场角", () => shot.Fov, v => shot.Fov = Math.Clamp(v, 5, 120), 1);
+                void Live(Vec3Value _) { if (NavTabs.SelectedItem == CamerasTab) Scene.RefreshGizmo(); }
+                AddVec3("位置", () => shot.Position, v => { shot.Position = v; Live(v); });
+                AddVec3("目标", () => shot.Target, v => { shot.Target = v; Live(v); });
+                AddNumber("视场角", () => shot.Fov, v => { shot.Fov = Math.Clamp(v, 5, 120); Live(default); }, 1);
+                AddNumber("焦距 (mm，0=使用视场角)", () => shot.FocalLength, v => { shot.FocalLength = Math.Clamp(v, 0, 300); Live(default); }, 1);
+                AddNumber("曝光补偿 (档)", () => shot.Exposure, v => { shot.Exposure = Math.Clamp(v, -5, 5); }, 0.1f);
+                AddNumber("白平衡 (K)", () => shot.WhiteBalance, v => { shot.WhiteBalance = Math.Clamp(v, 2000, 12000); }, 100);
+                AddNumber("光圈 F 值", () => shot.Aperture, v => { shot.Aperture = Math.Clamp(v, 0.7f, 32); }, 0.1f);
+                AddNumber("放大倍率", () => shot.Magnification, v => { shot.Magnification = Math.Clamp(v, 0.1f, 20); Live(default); }, 0.05f);
                 AddNumber("速度", () => shot.Speed, v => shot.Speed = Math.Max(0, v), 0.05f);
                 AddNumber("幅度", () => shot.Amplitude, v => shot.Amplitude = Math.Max(0, v), 1);
                 AddEnum("触发事件", () => ParseTrigger(shot.Trigger), v => shot.Trigger = v.ToString());
                 AddNumber("时长（秒）", () => shot.Duration, v => shot.Duration = Math.Max(0, v), 0.1f);
                 AddActionButton("设为当前镜头", () => { _package.Scene.ActiveCameraShotId = shot.Id; Scene.Renderer.SetShot(shot); });
+                AddActionButton("编辑关键帧动作", () => OpenKeyframeEditor("camera:" + shot.Id));
                 break;
             case AnimationActionConfig action:
                 AddHeader("动作");
@@ -1192,18 +1599,45 @@ public partial class Helix3DEditorWindow : Window
                 foreach (var name in action.NodeRotations.Keys.ToArray())
                 {
                     var key = name;
-                    AddVec3("摆幅 " + key, () => action.NodeRotations[key], v => action.NodeRotations[key] = v);
+                    AddVec3("摆幅(°) " + key, () => action.NodeRotations[key], v => action.NodeRotations[key] = v);
                 }
                 AddActionButton("在编辑器中预览", () => Scene.Renderer.Trigger(action.Trigger));
+                AddActionButton("编辑关键帧", () => OpenKeyframeEditor("model:" + action.TargetId));
                 break;
             case ShaderConfig shader:
+                if (_package.Scene.Renderers.Contains(shader))
+                {
+                    AddHeader("画面渲染器");
+                    AddText("名称", () => shader.Name, v => shader.Name = v);
+                    AddCheck("启用", () => shader.Enabled, v => shader.Enabled = v);
+                    AddActionButton("编辑节点图", () => OpenShaderGraph(shader));
+                    AddActionButton("设为当前渲染器", () =>
+                    {
+                        _package.Scene.ActiveRendererId = shader.Id;
+                        RefreshShaderPicker();
+                    });
+                    AddNumber("亮度", () => shader.Brightness, v => shader.Brightness = Math.Clamp(v, 0f, 3f), 0.05f);
+                    AddNumber("对比度", () => shader.Contrast, v => shader.Contrast = Math.Clamp(v, 0f, 3f), 0.05f);
+                    AddNumber("饱和度", () => shader.Saturation, v => shader.Saturation = Math.Clamp(v, 0f, 3f), 0.05f);
+                    AddNumber("色相偏移（度）", () => shader.HueShift, v => shader.HueShift = Math.Clamp(v, -180f, 180f), 5f);
+                    AddNumber("高光", () => shader.Highlight, v => shader.Highlight = Math.Clamp(v, 0f, 3f), 0.05f);
+                    AddCurveEditor(shader.Curve, () => Scene.Renderer.RefreshRendererEffect());
+                    break;
+                }
                 AddHeader("着色器");
                 AddText("名称", () => shader.Name, v => shader.Name = v);
                 AddActionButton("编辑节点图", () => OpenShaderGraph(shader));
-                AddColor("主色", () => shader.Tint, v => shader.Tint = v);
+                AddColor("主色", () => shader.Tint, v => shader.Tint = v,
+                    () => Scene.Renderer.RefreshAppearance());
                 AddNumber("金属度", () => shader.Metallic, v => shader.Metallic = Math.Clamp(v, 0, 1), 0.05f);
                 AddNumber("粗糙度", () => shader.Roughness, v => shader.Roughness = Math.Clamp(v, 0, 1), 0.05f);
                 AddNumber("环境光", () => shader.Ambient, v => shader.Ambient = Math.Max(0, v), 0.05f);
+                AddNumber("色相偏移（度）", () => shader.HueShift, v => shader.HueShift = Math.Clamp(v, -180f, 180f), 5f);
+                AddNumber("对比度", () => shader.Contrast, v => shader.Contrast = Math.Clamp(v, 0f, 3f), 0.05f);
+                AddNumber("高光", () => shader.Highlight, v => shader.Highlight = Math.Clamp(v, 0f, 3f), 0.05f);
+                AddNumber("饱和度", () => shader.Saturation, v => shader.Saturation = Math.Clamp(v, 0f, 3f), 0.05f);
+                AddNumber("亮度", () => shader.Brightness, v => shader.Brightness = Math.Clamp(v, 0f, 3f), 0.05f);
+                AddCurveEditor(shader.Curve, () => Scene.Renderer.RefreshAppearance());
                 AddText("文件名", () => shader.FileName, v => shader.FileName = v);
                 AddText("贴图资产 ID", () => shader.TextureAssetId, v => shader.TextureAssetId = v);
                 InspectorPanel.Children.Add(new TextBlock { Text = "片段着色器", Margin = new Thickness(0, 9, 0, 3) });
@@ -1231,6 +1665,7 @@ public partial class Helix3DEditorWindow : Window
                 break;
         }
         SyncGizmoTarget();
+        BuildActionBar();
     }
 
     private void AddHeader(string text)
@@ -1342,17 +1777,44 @@ public partial class Helix3DEditorWindow : Window
         {
             var updated = get();
             for (var j = 0; j < 3; j++)
-                boxes[j].Text = Component(updated, j).ToString("0.###", CultureInfo.InvariantCulture);
+            {
+                var text = Component(updated, j).ToString("0.###", CultureInfo.InvariantCulture);
+                if (!string.Equals(boxes[j].Text, text, StringComparison.Ordinal)) boxes[j].Text = text;
+            }
         });
     }
 
     private static float Component(Vec3Value v, int axis) => axis == 0 ? v.X : axis == 1 ? v.Y : v.Z;
 
-    private void AddColor(string label, Func<ColorValue> get, Action<ColorValue> set)
+    private void AddColor(string label, Func<ColorValue> get, Action<ColorValue> set, Action? live = null)
     {
         var box = new TextBox { Text = FormatColor(get()) };
-        void Commit()
+        var swatch = new Border
         {
+            Width = 24, Height = 24, Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+            CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1),
+            Background = new SolidColorBrush(ToMediaColor(get())), Cursor = Cursors.Hand,
+            ToolTip = "打开颜色选择器"
+        };
+        ShaderUiTheme.UseTheme(swatch, Border.BorderBrushProperty, "ControlStrokeColorDefaultBrush", Color.FromRgb(66, 80, 100));
+        var changed = false;
+        var syncing = false;
+
+        void Apply(ColorValue color)
+        {
+            var current = get();
+            if (Math.Abs(current.R - color.R) < 0.0001f && Math.Abs(current.G - color.G) < 0.0001f &&
+                Math.Abs(current.B - color.B) < 0.0001f) return;
+            set(color);
+            box.Text = FormatColor(get());
+            swatch.Background = new SolidColorBrush(ToMediaColor(get()));
+            changed = true;
+            live?.Invoke();
+        }
+
+        void CommitText()
+        {
+            if (syncing) return;
             var text = box.Text.Trim().TrimStart('#');
             if (text.Length is not (6 or 8) || !uint.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var value))
             {
@@ -1361,21 +1823,45 @@ public partial class Helix3DEditorWindow : Window
             }
             byte a = 255, r, g, b;
             if (text.Length == 8) a = (byte)(value >> 24);
-            r = (byte)(value >> (text.Length == 8 ? 16 : 16));
+            r = (byte)(value >> 16);
             g = (byte)(value >> 8);
             b = (byte)value;
-            var current = get();
-            if (current.R == r / 255f && current.G == g / 255f && current.B == b / 255f && bytes(current.A) == a) return;
-            set(new ColorValue(r / 255f, g / 255f, b / 255f, a / 255f));
-            box.Text = FormatColor(get());
-            _ = CommitAsync("已更新");
+            Apply(new ColorValue(r / 255f, g / 255f, b / 255f, a / 255f));
+            if (changed)
+            {
+                changed = false;
+                _ = CommitAsync("已更新");
+            }
         }
-        box.LostFocus += (_, _) => Commit();
-        box.KeyDown += (_, e) => { if (e.Key == Key.Enter) { Commit(); box.SelectAll(); } };
-        AddRow(label, box);
 
-        static byte bytes(float f) => (byte)Math.Clamp((int)MathF.Round(f * 255f), 0, 255);
+        swatch.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            _ = new ColorPickerPopup(get(), Apply, () =>
+            {
+                if (!changed) return;
+                changed = false;
+                _ = CommitAsync("已更新");
+            })
+            {
+                PlacementTarget = swatch,
+                IsOpen = true
+            };
+        };
+        box.LostFocus += (_, _) => CommitText();
+        box.KeyDown += (_, e) => { if (e.Key == Key.Enter) { CommitText(); box.SelectAll(); } };
+        var panel = new Grid();
+        panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        panel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(box, 0);
+        Grid.SetColumn(swatch, 1);
+        panel.Children.Add(box);
+        panel.Children.Add(swatch);
+        AddRow(label, panel);
     }
+
+    private static Color ToMediaColor(ColorValue c) =>
+        Color.FromArgb(ToByte(c.A), ToByte(c.R), ToByte(c.G), ToByte(c.B));
 
     private static string FormatColor(ColorValue c) =>
         $"#{ToByte(c.R):X2}{ToByte(c.G):X2}{ToByte(c.B):X2}";
@@ -1411,6 +1897,16 @@ public partial class Helix3DEditorWindow : Window
         var button = new Button { Content = text, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 8, 0, 0) };
         button.Click += (_, _) => { action(); StatusText.Text = text; };
         InspectorPanel.Children.Add(button);
+    }
+
+    private void AddCurveEditor(ColorCurveConfig curve, Action livePreview)
+    {
+        AddHeader("颜色曲线");
+        var editor = new ColorCurveEditor(curve, livePreview, () => _ = CommitAsync("已更新颜色曲线"))
+        {
+            Margin = new Thickness(0, 2, 0, 4)
+        };
+        InspectorPanel.Children.Add(editor);
     }
 
     private static AnimationTrigger ParseTrigger(string? value) =>
@@ -1591,9 +2087,19 @@ public partial class Helix3DEditorWindow : Window
     private void SyncGizmoTarget()
     {
         if (!_initialized || _closed) return;
+        var lightPage = NavTabs.SelectedItem == LightsTab;
+        var cameraPage = NavTabs.SelectedItem == CamerasTab;
+        Scene.PickMode = NavTabs.SelectedItem == ModelsTab ? "model"
+            : lightPage ? "light"
+            : cameraPage ? "camera"
+            : "none";
+        Scene.ShowLightMarkers = lightPage;
+        Scene.ShowCameraMarkers = cameraPage;
+        Scene.SelectedCameraId = cameraPage && _selected is CameraShotConfig selectedShot ? selectedShot.Id : null;
+        Scene.SelectedLightId = lightPage && _selected is LightConfig selectedLight ? selectedLight.Id : null;
         if (_selected is ModelInstance model)
         {
-            if (model.Visible)
+            if (NavTabs.SelectedItem == ModelsTab && model.Visible)
             {
                 Scene.GizmoMode = _gizmoMode;
                 Scene.SetGizmoTarget(model.Id, _activeBoneName);
@@ -1607,16 +2113,29 @@ public partial class Helix3DEditorWindow : Window
         }
         else if (_selected is TransformValue)
         {
-            if (_pickedPreviewId is { } previewId && _editorPreview.ContainsKey(previewId))
+            if (NavTabs.SelectedItem == ModelsTab && _pickedPreviewId is { } previewId && _editorPreview.ContainsKey(previewId))
             {
+                Scene.GizmoMode = _gizmoMode;
                 Scene.SetGizmoTarget(previewId, null);
                 Scene.SetOutlineTargets([previewId]);
             }
             else
             {
                 Scene.SetGizmoTarget(null, null);
-                Scene.SetOutlineTargets(_editorPreview.Keys);
+                Scene.SetOutlineTargets(NavTabs.SelectedItem == ModelsTab ? _editorPreview.Keys : null);
             }
+        }
+        else if (_selected is LightConfig light && lightPage)
+        {
+            Scene.GizmoMode = _gizmoMode;
+            Scene.SetGizmoTarget("light:" + light.Id, null);
+            Scene.SetOutlineTargets(null);
+        }
+        else if (_selected is CameraShotConfig shot && cameraPage)
+        {
+            Scene.GizmoMode = _gizmoMode;
+            Scene.SetGizmoTarget("camera:" + shot.Id, null);
+            Scene.SetOutlineTargets(null);
         }
         else
         {
@@ -1627,11 +2146,69 @@ public partial class Helix3DEditorWindow : Window
 
     private void OnGizmoDragged(string modelId, string? nodeName, int axis, float amount)
     {
+        if (modelId.StartsWith("camera:", StringComparison.Ordinal))
+        {
+            if (_selected is not CameraShotConfig shot || "camera:" + shot.Id != modelId) return;
+            if (_gizmoMode == "Move")
+            {
+                shot.Position = AddAxis(shot.Position, axis, amount);
+            }
+            else if (_gizmoMode == "Rotate")
+            {
+                var radians = amount * MathF.PI / 180f;
+                var cos = MathF.Cos(radians);
+                var sin = MathF.Sin(radians);
+                var offset = new Vec3Value(shot.Target.X - shot.Position.X, shot.Target.Y - shot.Position.Y, shot.Target.Z - shot.Position.Z);
+                var rotated = axis switch
+                {
+                    0 => new Vec3Value(offset.X, offset.Y * cos - offset.Z * sin, offset.Y * sin + offset.Z * cos),
+                    1 => new Vec3Value(offset.X * cos + offset.Z * sin, offset.Y, -offset.X * sin + offset.Z * cos),
+                    _ => new Vec3Value(offset.X * cos - offset.Y * sin, offset.X * sin + offset.Y * cos, offset.Z)
+                };
+                shot.Target = new Vec3Value(shot.Position.X + rotated.X, shot.Position.Y + rotated.Y, shot.Position.Z + rotated.Z);
+            }
+            else
+            {
+                shot.Fov = Math.Clamp(shot.Fov * MathF.Exp(amount), 5f, 140f);
+            }
+            Scene.RefreshGizmo();
+            RefreshLiveFields();
+            return;
+        }
+        if (modelId.StartsWith("light:", StringComparison.Ordinal))
+        {
+            if (_selected is not LightConfig light || "light:" + light.Id != modelId) return;
+            if (_gizmoMode == "Move")
+            {
+                light.Position = AddAxis(light.Position, axis, amount);
+            }
+            else if (_gizmoMode == "Rotate")
+            {
+                var radians = amount * MathF.PI / 180f;
+                var cos = MathF.Cos(radians);
+                var sin = MathF.Sin(radians);
+                var d = light.Direction;
+                light.Direction = axis switch
+                {
+                    0 => new Vec3Value(d.X, d.Y * cos - d.Z * sin, d.Y * sin + d.Z * cos),
+                    1 => new Vec3Value(d.X * cos + d.Z * sin, d.Y, -d.X * sin + d.Z * cos),
+                    _ => new Vec3Value(d.X * cos - d.Y * sin, d.X * sin + d.Y * cos, d.Z)
+                };
+            }
+            else
+            {
+                light.Range = Math.Clamp(light.Range * MathF.Exp(amount), 0.2f, 500f);
+            }
+            Scene.Renderer.RefreshLight(light.Id);
+            Scene.RefreshGizmo();
+            RefreshLiveFields();
+            return;
+        }
         if (_pickedPreviewId is { } previewId && previewId == modelId && _editorPreview.ContainsKey(previewId)
             && _selected is TransformValue preview)
         {
             if (_gizmoMode == "Move") preview.Position = AddAxis(preview.Position, axis, amount);
-            else if (_gizmoMode == "Rotate") preview.Rotation = AddAxis(preview.Rotation, axis, amount);
+            else if (_gizmoMode == "Rotate") preview.Rotation = RotateWorldAxis(preview.Rotation, axis, amount);
             else
             {
                 var current = AxisValue(preview.Scale, axis);
@@ -1666,7 +2243,10 @@ public partial class Helix3DEditorWindow : Window
             return;
         }
         if (_gizmoMode == "Move") model.Transform.Position = AddAxis(model.Transform.Position, axis, amount);
-        else if (_gizmoMode == "Rotate") model.Transform.Rotation = AddAxis(model.Transform.Rotation, axis, amount);
+        else if (_gizmoMode == "Rotate")
+        {
+            model.Transform.Rotation = RotateWorldAxis(model.Transform.Rotation, axis, amount);
+        }
         else
         {
             var current = AxisValue(model.Transform.Scale, axis);
@@ -1695,6 +2275,14 @@ public partial class Helix3DEditorWindow : Window
         _ => new Vec3Value(value.X, value.Y, value.Z + amount)
     };
     private static float AxisValue(Vec3Value value, int axis) => axis switch { 0 => value.X, 1 => value.Y, _ => value.Z };
+
+    private static Vec3Value RotateWorldAxis(Vec3Value rotation, int axis, float degrees)
+    {
+        var worldAxis = axis == 0 ? System.Numerics.Vector3.UnitX
+            : axis == 1 ? System.Numerics.Vector3.UnitY
+            : System.Numerics.Vector3.UnitZ;
+        return TransformValue.RotateWorld(rotation, worldAxis, degrees);
+    }
 
     private void OnGizmoDragCompleted()
     {
@@ -1783,6 +2371,53 @@ public partial class Helix3DEditorWindow : Window
     }
 
     private async void OnSavePackage(object sender, RoutedEventArgs e) => await CommitAsync("已保存");
+
+    private void OnOpenKeyframeEditor(object sender, RoutedEventArgs e)
+    {
+        OpenKeyframeEditor(null);
+    }
+
+    private void OpenKeyframeEditor(string? target)
+    {
+        // Drop any capture owned by the main viewport before the child window takes focus.
+        Scene.ResetInteraction();
+        if (_keyframeWindow is null)
+        {
+            _keyframeWindow = new KeyframeEditorWindow(_packages, _assets, _settings, _package,
+                async () => await CommitAsync("关键帧已保存"), target)
+            {
+                Owner = this
+            };
+            _keyframeWindow.Closed += (_, _) =>
+            {
+                _keyframeWindow = null;
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (_closed) return;
+                    Scene.ResetInteraction();
+                    Scene.RefreshGizmo();
+                    Activate();
+                }));
+            };
+            _keyframeWindow.IsVisibleChanged += (_, _) =>
+            {
+                if (_keyframeWindow is not { IsVisible: false }) return;
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (_closed) return;
+                    Scene.ResetInteraction();
+                    Scene.RefreshGizmo();
+                    Activate();
+                }));
+            };
+        }
+        else if (!string.IsNullOrEmpty(target))
+        {
+            _keyframeWindow.SelectTarget(target);
+        }
+        _keyframeWindow.Show();
+        _keyframeWindow.Activate();
+    }
 
     private async void OnExportPackage(object sender, RoutedEventArgs e)
     {
@@ -1873,7 +2508,16 @@ public partial class Helix3DEditorWindow : Window
     {
         try
         {
-            var action = new AnimationActionConfig { Name = "新动作", Trigger = AnimationTrigger.SelectionStart, Loop = false };
+            var targetModel = _package.Scene.Models.FirstOrDefault(m => m.Id == _actionModelId);
+            if (targetModel is null)
+            {
+                StatusText.Text = "请先在模型页选中一个模型";
+                return;
+            }
+            var action = new AnimationActionConfig
+            {
+                Name = "新动作", TargetId = targetModel.Id, Trigger = AnimationTrigger.SelectionStart, Loop = false
+            };
             _package.Scene.Animations.Add(action);
             await CommitAsync("已添加动作");
             if (_closed) return;
@@ -1910,6 +2554,8 @@ public partial class Helix3DEditorWindow : Window
                 LightConfig light => _package.Scene.Lights.Remove(light),
                 CameraShotConfig shot => _package.Scene.CameraShots.Remove(shot),
                 AnimationActionConfig action => _package.Scene.Animations.Remove(action),
+                ShaderConfig renderer when _package.Scene.Renderers.Contains(renderer) && _package.Scene.Renderers.Count > 1
+                    => RemoveRenderer(renderer),
                 ShaderConfig shader when _package.Scene.Shaders.Count > 1 => _package.Scene.Shaders.Remove(shader),
                 _ => false
             };
@@ -1924,6 +2570,54 @@ public partial class Helix3DEditorWindow : Window
         catch (Exception ex) { StatusText.Text = "删除失败：" + ex.Message; }
     }
 
+    private bool RemoveRenderer(ShaderConfig renderer)
+    {
+        if (!_package.Scene.Renderers.Remove(renderer)) return false;
+        if (_package.Scene.ActiveRendererId == renderer.Id)
+            _package.Scene.ActiveRendererId = _package.Scene.Renderers.FirstOrDefault()?.Id ?? "";
+        return true;
+    }
+
+    private async void OnAddRenderer(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var scene = _package.Scene;
+            var renderer = new ShaderConfig
+            {
+                Name = "渲染器 " + (scene.Renderers.Count + 1),
+                Nodes =
+                [
+                    new ShaderNode
+                    {
+                        Type = ShaderNodeType.Output, X = 550, Y = 120,
+                        InputValues = new(StringComparer.Ordinal)
+                        {
+                            ["Exposure"] = 0f, ["Contrast"] = 1f, ["Saturation"] = 1f, ["Temperature"] = 0f,
+                            ["Tint"] = 0f, ["Vignette"] = 0f, ["Grain"] = 0f, ["Pixelate"] = 0f,
+                            ["Invert"] = 0f, ["Scanline"] = 0f, ["Sepia"] = 0f, ["Gamma"] = 1f
+                        }
+                    }
+                ]
+            };
+            scene.Renderers.Add(renderer);
+            scene.ActiveRendererId = renderer.Id;
+            await CommitAsync("已新建渲染器");
+            if (_closed) return;
+            RefreshTree(renderer);
+            StatusText.Text = "已新建渲染器";
+        }
+        catch (Exception ex) { StatusText.Text = "新建渲染器失败：" + ex.Message; }
+    }
+
+    private void OnEditSelectedRendererGraph(object sender, RoutedEventArgs e)
+    {
+        if (_selected is ShaderConfig renderer && _package.Scene.Renderers.Contains(renderer))
+            OpenShaderGraph(renderer);
+        else
+            StatusText.Text = "请先选择一个渲染器";
+    }
+
     private void OnResetCamera(object sender, RoutedEventArgs e) => Scene.Renderer.ResetCamera();
     private void OnViewFront(object sender, RoutedEventArgs e) => Scene.Renderer.SetEditorView(1);
     private void OnViewSide(object sender, RoutedEventArgs e) => Scene.Renderer.SetEditorView(3);
@@ -1934,6 +2628,99 @@ public partial class Helix3DEditorWindow : Window
     private void OnPreviewSelectionStart(object sender, RoutedEventArgs e) => Scene.Renderer.Trigger(AnimationTrigger.SelectionStart);
     private void OnPreviewSelectionLock(object sender, RoutedEventArgs e) => Scene.Renderer.Trigger(AnimationTrigger.SelectionLock);
     private void OnPreviewBpEnd(object sender, RoutedEventArgs e) => Scene.Renderer.Trigger(AnimationTrigger.BpEnd);
+
+    private void BuildActionBar()
+    {
+        if (ActionBar is null) return;
+        StopActionPreview();
+        ActionBar.Children.Clear();
+        if (_package?.Scene is null || NavTabs.SelectedItem is null) return;
+        if (NavTabs.SelectedItem == ModelsTab)
+        {
+            var modelId = (_selected as ModelInstance)?.Id ?? _pickedPreviewId;
+            var actions = _package.Scene.Animations
+                .Where(a => a.Enabled && (string.IsNullOrEmpty(a.TargetId) || (modelId is not null && string.Equals(a.TargetId, modelId, StringComparison.OrdinalIgnoreCase))))
+                .ToList();
+            foreach (var action in actions)
+            {
+                var item = action;
+                AddActionBarButton(item.Name, () =>
+                {
+                    Scene.Renderer.SetAction(item, true);
+                    StatusText.Text = "正在预览动作：" + item.Name;
+                });
+            }
+            if (actions.Count > 0)
+                AddActionBarButton("停止", () =>
+                {
+                    Scene.Renderer.SetAction(null);
+                    StatusText.Text = "已停止动作预览";
+                });
+            return;
+        }
+        var kind = NavTabs.SelectedItem == LightsTab ? "light:" : NavTabs.SelectedItem == CamerasTab ? "camera:" : null;
+        if (kind is null) return;
+        var selectedId = kind == "light:"
+            ? (_selected as LightConfig)?.Id
+            : (_selected as CameraShotConfig)?.Id;
+        var clips = _package.Scene.Keyframes
+            .Where(k => k.Enabled && k.Tracks.Count > 0
+                && k.Target.StartsWith(kind, StringComparison.OrdinalIgnoreCase)
+                && (selectedId is null || string.Equals(k.Target, kind + selectedId, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+        foreach (var clip in clips)
+        {
+            var item = clip;
+            AddActionBarButton("预览 " + Display(item.Name, "关键帧动画"), () => StartActionPreview(item));
+        }
+        if (clips.Count > 0)
+            AddActionBarButton("停止", StopActionPreview);
+        if (NavTabs.SelectedItem == CamerasTab)
+            AddActionBarButton("相机归位", () => Scene.Renderer.ResetCamera());
+    }
+
+    private void AddActionBarButton(string text, Action clicked)
+    {
+        var button = new Button { Content = text, Margin = new Thickness(0, 0, 4, 4) };
+        button.Click += (_, _) => clicked();
+        ActionBar.Children.Add(button);
+    }
+
+    private void StartActionPreview(KeyframeClip clip)
+    {
+        StopActionPreview();
+        if (clip.Target.IndexOf(':') < 0) return;
+        _actionPreviewTarget = clip.Target;
+        _actionPreviewDuration = MathF.Max(0.01f, clip.Duration);
+        _actionPreviewLoop = clip.Loop;
+        _actionPreviewTime = 0f;
+        Scene.Renderer.PreviewKeyframeClip(_actionPreviewTarget, 0f);
+        Scene.RefreshGizmo();
+        RefreshLiveFields();
+        _actionPreviewTimer.Start();
+        StatusText.Text = "正在预览动画：" + Display(clip.Name, "关键帧动画");
+    }
+
+    private void StopActionPreview()
+    {
+        _actionPreviewTimer.Stop();
+        _actionPreviewTarget = "";
+    }
+
+    private void OnActionPreviewTick(object? sender, EventArgs e)
+    {
+        if (_closed || string.IsNullOrEmpty(_actionPreviewTarget)) { StopActionPreview(); return; }
+        _actionPreviewTime += 0.033f;
+        if (_actionPreviewTime > _actionPreviewDuration)
+        {
+            if (_actionPreviewLoop) _actionPreviewTime %= _actionPreviewDuration;
+            else _actionPreviewTime = _actionPreviewDuration;
+        }
+        Scene.Renderer.PreviewKeyframeClip(_actionPreviewTarget, _actionPreviewTime);
+        Scene.RefreshGizmo();
+        RefreshLiveFields();
+        if (!_actionPreviewLoop && _actionPreviewTime >= _actionPreviewDuration) StopActionPreview();
+    }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {

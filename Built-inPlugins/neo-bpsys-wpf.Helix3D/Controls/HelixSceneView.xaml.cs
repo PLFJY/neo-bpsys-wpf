@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using neo_bpsys_wpf.Helix3D.Services;
 using System.Numerics;
 
@@ -12,9 +13,16 @@ namespace neo_bpsys_wpf.Helix3D.Controls;
 public partial class HelixSceneView : UserControl
 {
     private SceneRenderer _renderer = new();
+    private readonly HelixRendererEffect _rendererEffect = new();
+    private readonly DispatcherTimer _axesTimer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
+    private string _axesKey = "";
+    private readonly List<(Point Center, Vector3 Direction)> _viewAxisTargets = [];
+    private bool _axesDragging;
+    private Point _axesLast;
     private bool _initialized;
     private bool _disposed;
     private int _dragMode;
+    private bool _leftDragMoved;
     private Point _downPoint;
     private Point _lastPoint;
     private string? _gizmoModelId;
@@ -22,12 +30,20 @@ public partial class HelixSceneView : UserControl
     private string _gizmoMode = "Move";
     private string _gizmoBuiltKey = "";
     private Vector2 _gizmoBuiltCenter;
+    private Vector2 _gizmoScreenCenter;
     private int _gizmoDragAxis = -1;
     private Vector2 _gizmoDragDirection;
     private Point _gizmoDragStart;
     private float _gizmoApplied;
+    private float _gizmoLastAngle;
+    private bool _gizmoUseScreenAngle;
+    private float _gizmoAngularRadius = 60f;
     private readonly HashSet<string> _outlineTargets = new(StringComparer.Ordinal);
     private string _outlineSignature = "";
+    private string _lightOverlaySignature = "";
+    private string? _selectedLightId;
+    private string _cameraOverlaySignature = "";
+    private string? _selectedCameraId;
 
     /// <summary>The active renderer, used by the editor for camera and action controls.</summary>
     public SceneRenderer Renderer => _renderer;
@@ -54,8 +70,17 @@ public partial class HelixSceneView : UserControl
 
     /// <summary>Raised when the user clicks a model in the editor viewport.</summary>
     public event Action<string>? ModelPicked;
+    /// <summary>Raised when the user clicks an editable node (such as a bone) of the selected model.</summary>
+    public event Action<string, string>? NodePicked;
+    /// <summary>Raised when the user clicks a light position marker in the viewport.</summary>
+    public event Action<LightConfig>? LightPicked;
+    /// <summary>Raised when the user clicks a camera marker in the viewport.</summary>
+    public event Action<string>? CameraPicked;
     /// <summary>Raised for a click on the viewport with coordinates in viewport pixels.</summary>
     public event Action<Vector2>? SceneClicked;
+
+    /// <summary>Which object family the current page allows selecting: model, light, camera or none.</summary>
+    public string PickMode { get; set; } = "model";
 
     /// <summary>Raised while a transform gizmo axis is dragged: model id, node name, axis index, incremental amount.</summary>
     public event Action<string, string?, int, float>? GizmoDragged;
@@ -83,6 +108,8 @@ public partial class HelixSceneView : UserControl
     {
         UpdateOutline();
         UpdateGizmo();
+        UpdateLightOverlay();
+        UpdateCameraOverlay();
     }
 
     /// <summary>Sets which scene models receive the cyan selection outline. An empty set clears it.</summary>
@@ -91,6 +118,323 @@ public partial class HelixSceneView : UserControl
         _outlineTargets.Clear();
         if (modelIds is not null) foreach (var id in modelIds) if (!string.IsNullOrWhiteSpace(id)) _outlineTargets.Add(id);
         UpdateOutline();
+    }
+
+    /// <summary>Shows light markers on the viewport when the light page is active.</summary>
+    public bool ShowLightMarkers
+    {
+        get => _showLightMarkers;
+        set { _showLightMarkers = value; _lightOverlaySignature = ""; UpdateLightOverlay(); }
+    }
+
+    private bool _showLightMarkers;
+
+    /// <summary>Light id drawn with the selection highlight, or null for none.</summary>
+    public string? SelectedLightId
+    {
+        get => _selectedLightId;
+        set { _selectedLightId = value; _lightOverlaySignature = ""; UpdateLightOverlay(); }
+    }
+
+    /// <summary>Shows authored camera bodies, frustums and animation paths on the viewport.</summary>
+    public bool ShowCameraMarkers
+    {
+        get => _showCameraMarkers;
+        set { _showCameraMarkers = value; _cameraOverlaySignature = ""; UpdateCameraOverlay(); }
+    }
+
+    private bool _showCameraMarkers;
+
+    /// <summary>Camera shot id drawn with the selection highlight, or null for none.</summary>
+    public string? SelectedCameraId
+    {
+        get => _selectedCameraId;
+        set { _selectedCameraId = value; _cameraOverlaySignature = ""; UpdateCameraOverlay(); }
+    }
+
+    private void UpdateCameraOverlay()
+    {
+        if (_disposed || !IsInteractive || !_renderer.IsReady || !ShowCameraMarkers || _renderer.Scene is not { } scene)
+        {
+            if (CameraLayer.Children.Count > 0) CameraLayer.Children.Clear();
+            CameraLayer.Visibility = Visibility.Collapsed;
+            _cameraOverlaySignature = "";
+            return;
+        }
+        var width = (float)Viewport.ActualWidth;
+        var height = (float)Viewport.ActualHeight;
+        if (width <= 0 || height <= 0) return;
+        CameraLayer.Visibility = Visibility.Visible;
+        var key = new System.Text.StringBuilder(_selectedCameraId ?? "");
+        var (yaw, pitch) = _renderer.GetCameraAngles();
+        var cameraPosition = _renderer.GetCameraPosition();
+        key.Append(FormattableString.Invariant($"|{yaw:0.0}|{pitch:0.0}|{cameraPosition.X:0.###},{cameraPosition.Y:0.###},{cameraPosition.Z:0.###}|{width:0}x{height:0}|{_renderer.KeyframePreviewTime?.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) ?? ""}"));
+        foreach (var shot in scene.CameraShots)
+            key.Append(FormattableString.Invariant($"|s:{shot.Id}:{shot.Enabled}:{shot.Position.X:0.##},{shot.Position.Y:0.##},{shot.Position.Z:0.##}:{shot.Target.X:0.##},{shot.Target.Y:0.##},{shot.Target.Z:0.##}:{shot.Fov:0.##}"));
+        foreach (var clip in scene.Keyframes.Where(c => c.Target.StartsWith("camera:", StringComparison.OrdinalIgnoreCase)))
+            foreach (var track in clip.Tracks)
+                foreach (var frame in track.Keys)
+                    key.Append(FormattableString.Invariant($"|k:{clip.Target}:{track.Property}:{frame.Time:0.###}:{frame.Vector.X:0.##},{frame.Vector.Y:0.##},{frame.Vector.Z:0.##}"));
+        if (key.ToString() == _cameraOverlaySignature) return;
+        _cameraOverlaySignature = key.ToString();
+        CameraLayer.Children.Clear();
+        foreach (var shot in scene.CameraShots.Where(c => c.Enabled))
+        {
+            var selected = string.Equals(shot.Id, _selectedCameraId, StringComparison.Ordinal);
+            var color = selected ? Color.FromRgb(125, 235, 255) : Color.FromRgb(150, 170, 195);
+            var brush = new SolidColorBrush(color);
+            var position = new Vector3(shot.Position.X, shot.Position.Y, shot.Position.Z);
+            var target = new Vector3(shot.Target.X, shot.Target.Y, shot.Target.Z);
+            var clip = scene.Keyframes.FirstOrDefault(c => string.Equals(c.Target, "camera:" + shot.Id, StringComparison.OrdinalIgnoreCase));
+            var positionTrack = clip?.Tracks.FirstOrDefault(t => string.Equals(t.Property, "position", StringComparison.OrdinalIgnoreCase));
+            if (positionTrack is not null && positionTrack.Keys.Count > 0)
+            {
+                var points = new PointCollection();
+                var samples = Math.Max(24, positionTrack.Keys.Count * 12);
+                var duration = MathF.Max(0.01f, clip!.Duration);
+                for (var i = 0; i <= samples; i++)
+                {
+                    var time = duration * i / samples;
+                    var value = KeyframeEvaluator.EvaluateVector(positionTrack, time, shot.Position);
+                    if (_renderer.ProjectToScreen(new Vector3(value.X, value.Y, value.Z), width, height) is Vector2 p)
+                        points.Add(new Point(p.X, p.Y));
+                }
+                if (points.Count > 1)
+                    CameraLayer.Children.Add(new Polyline
+                    {
+                        Points = points, Stroke = new SolidColorBrush(Color.FromArgb(selected ? (byte)230 : (byte)130, color.R, color.G, color.B)),
+                        StrokeThickness = selected ? 2 : 1.3, StrokeDashArray = new DoubleCollection { 4, 3 }
+                    });
+                foreach (var frame in positionTrack.Keys)
+                {
+                    var value = frame.Vector;
+                    if (_renderer.ProjectToScreen(new Vector3(value.X, value.Y, value.Z), width, height) is not Vector2 p) continue;
+                    var size = selected ? 9 : 7;
+                    var diamond = new Polygon
+                    {
+                        Points = new PointCollection { new(p.X, p.Y - size), new(p.X + size, p.Y), new(p.X, p.Y + size), new(p.X - size, p.Y) },
+                        Fill = new SolidColorBrush(selected ? Color.FromRgb(255, 206, 94) : color),
+                        Stroke = Brushes.Black, StrokeThickness = 0.8
+                    };
+                    CameraLayer.Children.Add(diamond);
+                }
+            }
+            if (_renderer.ProjectToScreen(position, width, height) is not Vector2 screen) continue;
+            if (_renderer.ProjectToScreen(target, width, height) is not Vector2 targetScreen) continue;
+            var forward = target - position;
+            if (forward.LengthSquared() < 1e-6f) forward = -Vector3.UnitZ;
+            forward = Vector3.Normalize(forward);
+            var reference = MathF.Abs(Vector3.Dot(forward, Vector3.UnitY)) > 0.95f ? Vector3.UnitX : Vector3.UnitY;
+            var right = Vector3.Normalize(Vector3.Cross(forward, reference));
+            var up = Vector3.Normalize(Vector3.Cross(right, forward));
+            var distance = MathF.Max(0.6f, Vector3.Distance(position, target));
+            var halfHeight = MathF.Tan(shot.Fov * MathF.PI / 360f) * distance;
+            var halfWidth = halfHeight * width / MathF.Max(1f, height);
+            var corners = new[]
+            {
+                target + right * halfWidth + up * halfHeight,
+                target - right * halfWidth + up * halfHeight,
+                target - right * halfWidth - up * halfHeight,
+                target + right * halfWidth - up * halfHeight
+            };
+            PointCollection frustum = new();
+            foreach (var corner in corners)
+            {
+                if (_renderer.ProjectToScreen(corner, width, height) is { } c) frustum.Add(new Point(c.X, c.Y));
+            }
+            if (frustum.Count == 4)
+            {
+                CameraLayer.Children.Add(new Polygon
+                {
+                    Points = frustum, Stroke = brush, StrokeThickness = selected ? 1.8 : 1.1,
+                    Fill = selected ? new SolidColorBrush(Color.FromArgb(22, color.R, color.G, color.B)) : Brushes.Transparent
+                });
+                foreach (var corner in frustum)
+                    CameraLayer.Children.Add(new Line
+                    {
+                        X1 = screen.X, Y1 = screen.Y, X2 = corner.X, Y2 = corner.Y,
+                        Stroke = brush, StrokeThickness = selected ? 1.5 : 1, Opacity = selected ? 0.9 : 0.5
+                    });
+            }
+            CameraLayer.Children.Add(new Line
+            {
+                X1 = screen.X, Y1 = screen.Y, X2 = targetScreen.X, Y2 = targetScreen.Y,
+                Stroke = brush, StrokeThickness = selected ? 1.5 : 1, Opacity = selected ? 0.8 : 0.4,
+                StrokeDashArray = new DoubleCollection { 3, 3 }
+            });
+            var body = new Rectangle
+            {
+                Width = selected ? 22 : 17, Height = selected ? 14 : 11, Fill = selected ? new SolidColorBrush(Color.FromArgb(95, color.R, color.G, color.B)) : new SolidColorBrush(Color.FromArgb(55, color.R, color.G, color.B)),
+                Stroke = brush, StrokeThickness = selected ? 2 : 1.2
+            };
+            Canvas.SetLeft(body, screen.X - body.Width / 2);
+            Canvas.SetTop(body, screen.Y - body.Height / 2);
+            CameraLayer.Children.Add(body);
+            if (selected)
+            {
+                var ring = new Ellipse { Width = 30, Height = 30, Stroke = Brushes.White, StrokeThickness = 1.6, StrokeDashArray = new DoubleCollection { 2, 1.5 } };
+                Canvas.SetLeft(ring, screen.X - 15);
+                Canvas.SetTop(ring, screen.Y - 15);
+                CameraLayer.Children.Add(ring);
+            }
+        }
+    }
+
+    private void UpdateLightOverlay()
+    {
+        if (_disposed || !IsInteractive || !_renderer.IsReady || !ShowLightMarkers || _renderer.Scene is not { } scene)
+        {
+            if (LightLayer.Children.Count > 0) LightLayer.Children.Clear();
+            LightLayer.Visibility = Visibility.Collapsed;
+            _lightOverlaySignature = "";
+            return;
+        }
+        LightLayer.Visibility = Visibility.Visible;
+        var width = (float)Viewport.ActualWidth;
+        var height = (float)Viewport.ActualHeight;
+        if (width <= 0 || height <= 0) return;
+        var key = new System.Text.StringBuilder(_selectedLightId ?? "");
+        var (yaw, pitch) = _renderer.GetCameraAngles();
+        var cameraPosition = _renderer.GetCameraPosition();
+        key.Append(FormattableString.Invariant($"|{yaw:0.0}|{pitch:0.0}|{cameraPosition.X:0.###},{cameraPosition.Y:0.###},{cameraPosition.Z:0.###}|{width:0}x{height:0}"));
+        foreach (var l in scene.Lights)
+            key.Append(FormattableString.Invariant($"|{l.Id}:{l.Enabled}:{l.Kind}:{l.Position.X:0.##},{l.Position.Y:0.##},{l.Position.Z:0.##}:{l.Direction.X:0.##},{l.Direction.Y:0.##},{l.Direction.Z:0.##}:{l.OuterAngle:0.#}:{l.InnerAngle:0.#}:{l.Range:0.#}"));
+        if (key.ToString() == _lightOverlaySignature) return;
+        _lightOverlaySignature = key.ToString();
+        LightLayer.Children.Clear();
+        foreach (var light in scene.Lights.Where(l => l.Enabled))
+        {
+            var world = new Vector3(light.Position.X, light.Position.Y, light.Position.Z);
+            if (_renderer.ProjectToScreen(world, width, height) is not Vector2 screen) continue;
+            var selected = string.Equals(light.Id, _selectedLightId, StringComparison.Ordinal);
+            var color = light.Kind switch
+            {
+                LightKind.Directional => Color.FromRgb(255, 214, 102),
+                LightKind.Spot => Color.FromRgb(120, 211, 255),
+                _ => Color.FromRgb(255, 159, 110)
+            };
+            var brush = new SolidColorBrush(color);
+            if (selected)
+            {
+                var ring = new Ellipse
+                {
+                    Width = 30, Height = 30, Stroke = Brushes.White, StrokeThickness = 2,
+                    StrokeDashArray = new DoubleCollection { 2, 1.5 },
+                    Fill = new SolidColorBrush(Color.FromArgb(42, 255, 255, 255))
+                };
+                Canvas.SetLeft(ring, screen.X - 15);
+                Canvas.SetTop(ring, screen.Y - 15);
+                LightLayer.Children.Add(ring);
+            }
+            var direction = new Vector3(light.Direction.X, light.Direction.Y, light.Direction.Z);
+            if (direction.LengthSquared() < 1e-6f) direction = -Vector3.UnitY;
+            direction = Vector3.Normalize(direction);
+            if (light.Kind == LightKind.Point)
+            {
+                AddLightDisc(screen, brush, selected ? 13 : 10);
+                foreach (var radius in new[] { 15f, 23f })
+                {
+                    var halo = new Ellipse
+                    {
+                        Width = radius * 2, Height = radius * 2, Stroke = brush, StrokeThickness = 1,
+                        Opacity = 0.55, StrokeDashArray = new DoubleCollection { 3, 3 }
+                    };
+                    Canvas.SetLeft(halo, screen.X - radius);
+                    Canvas.SetTop(halo, screen.Y - radius);
+                    LightLayer.Children.Add(halo);
+                }
+                continue;
+            }
+            var basisRight = Vector3.Zero;
+            var basisUp = Vector3.Zero;
+            if (light.Kind == LightKind.Spot)
+            {
+                var reference = MathF.Abs(Vector3.Dot(direction, Vector3.UnitY)) > 0.95f ? Vector3.UnitX : Vector3.UnitY;
+                basisRight = Vector3.Normalize(Vector3.Cross(direction, reference));
+                basisUp = Vector3.Normalize(Vector3.Cross(basisRight, direction));
+            }
+            var rayLength = light.Kind == LightKind.Spot ? Math.Clamp(light.Range, 0.2f, 500f) : 1.1f;
+            var sides = light.Kind == LightKind.Spot
+                ? new[] { light.OuterAngle * 0.5f, -light.OuterAngle * 0.5f, light.InnerAngle * 0.5f, -light.InnerAngle * 0.5f }
+                : [0f];
+            for (var i = 0; i < sides.Length; i++)
+            {
+                var radians = sides[i] * MathF.PI / 180f;
+                var side = direction;
+                if (light.Kind == LightKind.Spot)
+                {
+                    side = Vector3.Normalize(direction * MathF.Cos(radians) + basisUp * MathF.Sin(radians));
+                }
+                if (_renderer.ProjectToScreen(world + side * rayLength, width, height) is not Vector2 rayEnd) continue;
+                var line = new Line
+                {
+                    X1 = screen.X, Y1 = screen.Y, X2 = rayEnd.X, Y2 = rayEnd.Y,
+                    Stroke = brush, StrokeThickness = selected ? 2 : 1.4, Opacity = i >= 2 ? 0.85 : 0.65
+                };
+                LightLayer.Children.Add(line);
+                if (i == 0)
+                {
+                    var dx = rayEnd.X - screen.X;
+                    var dy = rayEnd.Y - screen.Y;
+                    if (dx * dx + dy * dy > 25f)
+                    {
+                        var angle = MathF.Atan2(dy, dx);
+                        foreach (var spread in new[] { 2.6f, -2.6f })
+                        {
+                            var head = new Line
+                            {
+                                X1 = rayEnd.X, Y1 = rayEnd.Y,
+                                X2 = rayEnd.X + MathF.Cos(angle + spread) * 8f,
+                                Y2 = rayEnd.Y + MathF.Sin(angle + spread) * 8f,
+                                Stroke = brush, StrokeThickness = selected ? 2 : 1.4
+                            };
+                            LightLayer.Children.Add(head);
+                        }
+                    }
+                }
+            }
+            if (light.Kind == LightKind.Spot)
+            {
+                // Draw the outer and inner cone circles at the light's range, like Blender's
+                // spot light gizmo, so range and both cone angles are visible at a glance.
+                foreach (var (angle, dashed) in new[] { (light.OuterAngle * 0.5f, false), (light.InnerAngle * 0.5f, true) })
+                {
+                    var radians = angle * MathF.PI / 180f;
+                    var radius = MathF.Tan(radians) * rayLength;
+                    var center = world + direction * rayLength;
+                    var ringPoints = new PointCollection(48);
+                    for (var step = 0; step < 48; step++)
+                    {
+                        var theta = MathF.Tau * step / 48;
+                        var point3 = center + (basisRight * MathF.Cos(theta) + basisUp * MathF.Sin(theta)) * radius;
+                        if (_renderer.ProjectToScreen(point3, width, height) is Vector2 projected) ringPoints.Add(new Point(projected.X, projected.Y));
+                    }
+                    if (ringPoints.Count >= 3)
+                    {
+                        var ring = new Polyline
+                        {
+                            Points = ringPoints, Stroke = brush, StrokeThickness = selected ? 1.6 : 1.1,
+                            Opacity = dashed ? 0.45 : 0.65
+                        };
+                        if (dashed) ring.StrokeDashArray = new DoubleCollection { 3, 3 };
+                        LightLayer.Children.Add(ring);
+                    }
+                }
+            }
+            AddLightDisc(screen, brush, selected ? 13 : 10, light.Kind == LightKind.Directional);
+        }
+    }
+
+    private void AddLightDisc(Vector2 screen, Brush brush, double size, bool ringOnly = false)
+    {
+        var disc = new Ellipse
+        {
+            Width = size, Height = size, Stroke = brush, StrokeThickness = 2,
+            Fill = ringOnly ? new SolidColorBrush(Color.FromArgb(110, 255, 255, 255)) : brush
+        };
+        Canvas.SetLeft(disc, screen.X - size / 2);
+        Canvas.SetTop(disc, screen.Y - size / 2);
+        LightLayer.Children.Add(disc);
     }
 
     private void UpdateOutline()
@@ -110,6 +454,11 @@ public partial class HelixSceneView : UserControl
         {
             var hull = _renderer.GetModelOutlinePoints(id, width, height);
             if (hull.Count < 3) continue;
+            // Never feed a viewport-spanning hull to WPF: huge polygons clip inconsistently
+            // and leave thick accent seams around the panel border. A selection that fills the
+            // whole frame does not need an extra contour anyway.
+            if (hull.Any(p => !float.IsFinite(p.X) || !float.IsFinite(p.Y) ||
+                              p.X < -4 || p.Y < -4 || p.X > width + 4 || p.Y > height + 4)) continue;
             var points = new PointCollection(hull.Count);
             foreach (var p in hull) { points.Add(new Point(p.X, p.Y)); keyBuilder.Append((int)Math.Round(p.X * 4)).Append(',').Append((int)Math.Round(p.Y * 4)).Append(';'); }
             shapes.Add((points, id));
@@ -140,22 +489,37 @@ public partial class HelixSceneView : UserControl
 
     private void UpdateGizmo()
     {
-        if (_gizmoDragAxis >= 0) return;
         if (!IsInteractive || !_renderer.IsReady || string.IsNullOrEmpty(_gizmoModelId)
             || _renderer.GetGizmoAnchor(_gizmoModelId, _gizmoNodeName) is not Vector3 anchor)
         {
             _gizmoBuiltKey = "";
+            _gizmoScreenCenter = default;
             GizmoLayer.Visibility = Visibility.Collapsed;
             return;
         }
         var width = (float)Viewport.ActualWidth;
         var height = (float)Viewport.ActualHeight;
-        if (_renderer.ProjectToScreen(anchor, width, height) is not Vector2 projected) { _gizmoBuiltKey = ""; GizmoLayer.Visibility = Visibility.Collapsed; return; }
+        if (_renderer.ProjectToScreen(anchor, width, height) is not Vector2 projected) { _gizmoBuiltKey = ""; _gizmoScreenCenter = default; GizmoLayer.Visibility = Visibility.Collapsed; return; }
+        _gizmoScreenCenter = projected;
         var buildKey = $"{_gizmoModelId}|{_gizmoNodeName}|{_gizmoMode}|{width:0.##}x{height:0.##}";
-        // While idle, the 150 ms overlay timer only repositions when the anchor moved.
-        // Rebuilding the same three handles every tick churns WPF elements and handlers.
-        if (_gizmoBuiltKey == buildKey && (projected - _gizmoBuiltCenter).LengthSquared() < 0.0625f)
+        if (_gizmoBuiltKey == buildKey)
         {
+            // Keep the captured handle alive while dragging: move the existing
+            // handles instead of rebuilding them every frame. A render transform
+            // moves lines, polygons and labels alike, not only Canvas children.
+            var shift = projected - _gizmoBuiltCenter;
+            foreach (FrameworkElement child in GizmoLayer.Children)
+            {
+                if (child.RenderTransform is TranslateTransform translate)
+                {
+                    translate.X = shift.X;
+                    translate.Y = shift.Y;
+                }
+                else
+                {
+                    child.RenderTransform = new TranslateTransform(shift.X, shift.Y);
+                }
+            }
             GizmoLayer.Visibility = Visibility.Visible;
             return;
         }
@@ -169,24 +533,85 @@ public partial class HelixSceneView : UserControl
         var dot = new Ellipse { Width = 7, Height = 7, Fill = new SolidColorBrush(Color.FromRgb(240, 246, 255)), IsHitTestVisible = false };
         Canvas.SetLeft(dot, center.X - 3.5); Canvas.SetTop(dot, center.Y - 3.5);
         GizmoLayer.Children.Add(dot);
-        void AttachDrag(FrameworkElement handle, int axisIndex, Vector2 dir)
+        void AttachDrag(FrameworkElement handle, int axisIndex, Vector2 dir, bool angular = false, float radiusPixels = 60f)
         {
             handle.MouseLeftButtonDown += (_, e) =>
             {
                 _gizmoDragAxis = axisIndex; _gizmoDragDirection = dir; _gizmoDragStart = e.GetPosition(Viewport); _gizmoApplied = 0f;
+                var down = e.GetPosition(Viewport);
+                _gizmoUseScreenAngle = false;
+                _gizmoLastAngle = 0f;
+                if (angular)
+                {
+                    // Use the current projected centre and the pointer's angle
+                    // around it. The projected ring is an ellipse, and for axes
+                    // whose ring is nearly edge-on (for example the Y ring in the
+                    // front view) that ellipse collapses to a line: solving for
+                    // the ellipse parameter then becomes ill-conditioned and the
+                    // old fixed tangent fallback barely rotated on perpendicular
+                    // drags. A screen-space angle stays smooth for every camera
+                    // angle and keeps the handle under the pointer all the way
+                    // around a face-on ring.
+                    var dragCenter = _gizmoScreenCenter;
+                    var local = new Vector2((float)(down.X - dragCenter.X), (float)(down.Y - dragCenter.Y));
+                    if (local.LengthSquared() >= 144f)
+                    {
+                        _gizmoLastAngle = MathF.Atan2(local.Y, local.X);
+                        _gizmoUseScreenAngle = true;
+                    }
+                    if (!_gizmoUseScreenAngle)
+                    {
+                        // Grabbing within 12 DIP of the pivot: the angle is
+                        // unstable, so use linear travel perpendicular to the
+                        // grab radius.
+                        var tangent = new Vector2(-local.Y, local.X);
+                        if (tangent.LengthSquared() < 1e-6f) tangent = new Vector2(1, 0);
+                        _gizmoDragDirection = Vector2.Normalize(tangent);
+                    }
+                }
+                _gizmoAngularRadius = MathF.Max(12f, radiusPixels);
                 handle.CaptureMouse(); e.Handled = true;
             };
             handle.MouseMove += (_, e) =>
             {
                 if (_gizmoDragAxis != axisIndex || string.IsNullOrEmpty(_gizmoModelId)) return;
+                if (e.LeftButton != MouseButtonState.Pressed) return;
                 var p = e.GetPosition(Viewport);
-                var deltaVec = new Vector2((float)(p.X - _gizmoDragStart.X), (float)(p.Y - _gizmoDragStart.Y));
-                var along = Vector2.Dot(deltaVec, _gizmoDragDirection);
-                var incremental = along - _gizmoApplied;
-                if (MathF.Abs(incremental) < 0.01f) return;
-                _gizmoApplied = along;
-                var worldDelta = incremental * _renderer.ScreenScaleAt(anchor, height);
-                var amount = _gizmoMode == "Move" ? worldDelta : _gizmoMode == "Rotate" ? incremental * 0.6f : incremental * 0.01f;
+                float amount;
+                if (angular)
+                {
+                    if (_gizmoUseScreenAngle)
+                    {
+                        var dragCenter = _gizmoScreenCenter;
+                        var local = new Vector2((float)(p.X - dragCenter.X), (float)(p.Y - dragCenter.Y));
+                        if (local.LengthSquared() < 9f) return;
+                        var theta = MathF.Atan2(local.Y, local.X);
+                        var delta = MathF.IEEERemainder(theta - _gizmoLastAngle, MathF.Tau);
+                        _gizmoLastAngle = theta;
+                        amount = delta * 180f / MathF.PI;
+                        if (MathF.Abs(amount) < 0.01f) return;
+                    }
+                    else
+                    {
+                        var dragVector = new Vector2((float)(p.X - _gizmoDragStart.X), (float)(p.Y - _gizmoDragStart.Y));
+                        var along = Vector2.Dot(dragVector, _gizmoDragDirection);
+                        var incremental = along - _gizmoApplied;
+                        if (MathF.Abs(incremental) < 0.01f) return;
+                        _gizmoApplied = along;
+                        amount = incremental / _gizmoAngularRadius * 180f / MathF.PI;
+                        if (MathF.Abs(amount) < 0.01f) return;
+                    }
+                }
+                else
+                {
+                    var deltaVec = new Vector2((float)(p.X - _gizmoDragStart.X), (float)(p.Y - _gizmoDragStart.Y));
+                    var along = Vector2.Dot(deltaVec, _gizmoDragDirection);
+                    var incremental = along - _gizmoApplied;
+                    if (MathF.Abs(incremental) < 0.01f) return;
+                    _gizmoApplied = along;
+                    var worldDelta = incremental * _renderer.ScreenScaleAt(anchor, height);
+                    amount = _gizmoMode == "Move" ? worldDelta : _gizmoMode == "Rotate" ? incremental * 0.6f : incremental * 0.01f;
+                }
                 GizmoDragged?.Invoke(_gizmoModelId, _gizmoNodeName, axisIndex, amount);
                 e.Handled = true;
             };
@@ -215,30 +640,36 @@ public partial class HelixSceneView : UserControl
                 // Trace each ring around its actual rotation axis so it lies in the
                 // same plane as the rotation it produces. Perspective turns the
                 // circles into ellipses naturally when the camera orbits.
-                var e1 = axis == 0 ? Vector3.UnitY : Vector3.UnitX;
-                var e2 = axis == 2 ? Vector3.UnitY : Vector3.UnitZ;
-                const float radius = 0.72f;
+                // Rings are built in screen space with a fixed pixel radius: a world
+                // sized ring becomes enormous when the target is the active camera
+                // itself (the ring centre sits almost on the near plane).
+                var e1 = axis == 0 ? Vector3.UnitY : axis == 1 ? Vector3.UnitZ : Vector3.UnitX;
+                var e2 = axis == 0 ? Vector3.UnitZ : axis == 1 ? Vector3.UnitX : Vector3.UnitY;
+                const float ringRadiusPixels = 64f;
                 const int segments = 48;
+                var cameraBasis = _renderer.GetCameraBasis();
+                var ellipseA = new Vector2(Vector3.Dot(e1, cameraBasis.Right), -Vector3.Dot(e1, cameraBasis.Up));
+                var ellipseB = new Vector2(Vector3.Dot(e2, cameraBasis.Right), -Vector3.Dot(e2, cameraBasis.Up));
                 var points = new PointCollection(segments + 1);
-                var visible = true;
                 for (var i = 0; i <= segments; i++)
                 {
                     var angle = MathF.Tau * i / segments;
-                    var worldPoint = anchor + (e1 * MathF.Cos(angle) + e2 * MathF.Sin(angle)) * radius;
-                    if (_renderer.ProjectToScreen(worldPoint, width, height) is not Vector2 projectedPoint)
-                    {
-                        visible = false;
-                        break;
-                    }
-                    points.Add(new Point(projectedPoint.X, projectedPoint.Y));
+                    var point = center + (ellipseA * MathF.Cos(angle) + ellipseB * MathF.Sin(angle)) * ringRadiusPixels;
+                    points.Add(new Point(point.X, point.Y));
                 }
-                if (!visible || points.Count < 4) continue;
+                var hit = new Polygon
+                {
+                    Points = points, Stroke = Brushes.Transparent, StrokeThickness = 18,
+                    Fill = null, Cursor = Cursors.Hand
+                };
                 var ring = new Polygon
                 {
                     Points = points, Stroke = new SolidColorBrush(color), StrokeThickness = 3.2,
-                    StrokeLineJoin = PenLineJoin.Round, Fill = Brushes.Transparent, Cursor = Cursors.Hand
+                    StrokeLineJoin = PenLineJoin.Round, Fill = null, Cursor = Cursors.Hand,
+                    IsHitTestVisible = false
                 };
-                AttachDrag(ring, axis, direction);
+                AttachDrag(hit, axis, direction, true, ringRadiusPixels);
+                GizmoLayer.Children.Add(hit);
                 GizmoLayer.Children.Add(ring);
                 var label = new TextBlock { Text = labels[axis], Foreground = new SolidColorBrush(color), FontWeight = FontWeights.Bold, IsHitTestVisible = false };
                 var anchorLabel = points.OrderByDescending(p => p.X).First();
@@ -278,10 +709,18 @@ public partial class HelixSceneView : UserControl
     public HelixSceneView()
     {
         InitializeComponent();
-        Viewport.PreviewMouseDown += OnViewportMouseDown;
-        Viewport.PreviewMouseMove += OnViewportMouseMove;
-        Viewport.PreviewMouseUp += OnViewportMouseUp;
-        Viewport.PreviewMouseWheel += OnViewportMouseWheel;
+        // Handle input at the control root and with handled-events-too so the
+        // embedded viewport cannot swallow the wheel or drag gestures.
+        AddHandler(PreviewMouseDownEvent, new MouseButtonEventHandler(OnViewportMouseDown), true);
+        AddHandler(PreviewMouseMoveEvent, new MouseEventHandler(OnViewportMouseMove), true);
+        AddHandler(PreviewMouseUpEvent, new MouseButtonEventHandler(OnViewportMouseUp), true);
+        AddHandler(PreviewMouseWheelEvent, new MouseWheelEventHandler(OnViewportMouseWheel), true);
+        LostMouseCapture += (_, _) => { if (!IsMouseCaptured) { _dragMode = 0; _leftDragMoved = false; } };
+        _axesTimer.Tick += (_, _) => UpdateViewAxes();
+        _axesTimer.Tick += (_, _) => UpdateLightOverlay();
+        _axesTimer.Tick += (_, _) => UpdateCameraOverlay();
+        _axesTimer.Tick += (_, _) => UpdateGizmo();
+        _axesTimer.Start();
     }
 
     private bool EnsureInitialized()
@@ -302,8 +741,12 @@ public partial class HelixSceneView : UserControl
             Viewport.ViewportClient = _renderer.ViewportClient;
             Viewport.CameraController = null;
             Viewport.IsHitTestVisible = IsInteractive;
+            _renderer.RendererChanged -= ApplyRendererEffect;
+            _renderer.RendererChanged += ApplyRendererEffect;
+            ViewportHost.Effect = _rendererEffect;
             StatusPanel.Visibility = ShowStatusOverlay ? Visibility.Visible : Visibility.Collapsed;
-            if (ShowStatusOverlay) StatusText.Text = "左键旋转 · 右键平移 · 滚轮缩放";
+            if (ShowStatusOverlay) StatusText.Text = "中键拖动旋转视角 · 右键拖动平移 · 滚轮缩放 · 左键单击选择";
+            UpdateViewAxes();
             return true;
         }
         catch (Exception ex)
@@ -320,18 +763,36 @@ public partial class HelixSceneView : UserControl
     private void OnViewportMouseDown(object sender, MouseButtonEventArgs e)
     {
         if (!IsInteractive || !_renderer.IsReady) return;
+        // Left clicks on the view widget/overlay controls belong to those controls;
+        // navigation buttons work anywhere on the canvas.
+        if (IsOverlaySource(e.OriginalSource) && e.ChangedButton == MouseButton.Left) return;
         var point = e.GetPosition(Viewport);
         _downPoint = point;
         _lastPoint = point;
+        // Middle drag orbits the view, right drag pans, and a left click selects.
+        // Plain left drag on the canvas does not navigate; object handles use the left button.
         if (e.ChangedButton == MouseButton.Middle)
-            _dragMode = (Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? 2 : 1;
+            _dragMode = 1;
         else if (e.ChangedButton == MouseButton.Right)
             _dragMode = 2;
         else if (e.ChangedButton == MouseButton.Left)
+        {
             _dragMode = 3;
+            _leftDragMoved = false;
+        }
         else return;
-        Viewport.CaptureMouse();
+        CaptureMouse();
         e.Handled = true;
+    }
+
+    private bool IsOverlaySource(object? source)
+    {
+        for (var current = source as DependencyObject; current is not null && !ReferenceEquals(current, this);
+             current = VisualTreeHelper.GetParent(current))
+        {
+            if (ReferenceEquals(current, ViewAxes) || ReferenceEquals(current, GizmoLayer)) return true;
+        }
+        return false;
     }
 
     private void OnViewportMouseMove(object sender, MouseEventArgs e)
@@ -342,32 +803,175 @@ public partial class HelixSceneView : UserControl
         var dy = (float)(point.Y - _lastPoint.Y);
         if (_dragMode == 1) _renderer.OrbitCamera(dx * 0.25f, dy * 0.25f);
         else if (_dragMode == 2) _renderer.PanCamera(dx, dy, (float)Viewport.ActualHeight);
+        else if (_dragMode == 3)
+        {
+            if (!_leftDragMoved && Math.Abs(point.X - _downPoint.X) + Math.Abs(point.Y - _downPoint.Y) > 5)
+                _leftDragMoved = true;
+        }
         _lastPoint = point;
+        UpdateViewAxes();
+        UpdateLightOverlay();
+        UpdateCameraOverlay();
+        UpdateGizmo();
+        UpdateOutline();
         e.Handled = true;
     }
 
     private void OnViewportMouseUp(object sender, MouseButtonEventArgs e)
     {
+        if (_dragMode == 0) return;
         if (_dragMode == 3 && _renderer.IsReady)
         {
             var point = e.GetPosition(Viewport);
-            if (Math.Abs(point.X - _downPoint.X) + Math.Abs(point.Y - _downPoint.Y) < 6)
+            if (!_leftDragMoved && Math.Abs(point.X - _downPoint.X) + Math.Abs(point.Y - _downPoint.Y) < 6)
             {
                 var clicked = new Vector2((float)point.X, (float)point.Y);
                 SceneClicked?.Invoke(clicked);
-                var hit = _renderer.PickModelAt(clicked, (float)Viewport.ActualWidth, (float)Viewport.ActualHeight);
-                ModelPicked?.Invoke(hit);
+                var width = (float)Viewport.ActualWidth;
+                var height = (float)Viewport.ActualHeight;
+                if (PickMode == "model")
+                {
+                    var picked = _renderer.PickModelAt(clicked, width, height);
+                    if (!string.IsNullOrEmpty(picked) && string.Equals(picked, _gizmoModelId, StringComparison.Ordinal)
+                        && _renderer.PickNodeAt(picked, clicked, width, height, 18f) is { } node)
+                    {
+                        NodePicked?.Invoke(node.ModelId, node.NodeName);
+                    }
+                    else
+                    {
+                        ModelPicked?.Invoke(picked);
+                    }
+                }
+                else if (PickMode == "light")
+                {
+                    if (_renderer.PickLightAt(clicked, width, height) is { } light) LightPicked?.Invoke(light);
+                }
+                else if (PickMode == "camera" && _renderer.Scene is { } scene)
+                {
+                    string? picked = null;
+                    var best = 20f;
+                    foreach (var shot in scene.CameraShots.Where(c => c.Enabled))
+                    {
+                        if (_renderer.ProjectToScreen(new Vector3(shot.Position.X, shot.Position.Y, shot.Position.Z), width, height) is not Vector2 screen) continue;
+                        var distance = Vector2.Distance(clicked, screen);
+                        if (distance <= best) { best = distance; picked = shot.Id; }
+                    }
+                    if (picked is not null) CameraPicked?.Invoke(picked);
+                }
             }
         }
         _dragMode = 0;
-        if (Viewport.IsMouseCaptured) Viewport.ReleaseMouseCapture();
+        if (IsMouseCaptured) ReleaseMouseCapture();
         e.Handled = true;
     }
 
     private void OnViewportMouseWheel(object sender, MouseWheelEventArgs e)
     {
         if (!IsInteractive || !_renderer.IsReady) return;
+        if (IsOverlaySource(e.OriginalSource)) return;
         _renderer.ZoomCamera(e.Delta > 0 ? 0.9f : 1.1f);
+        UpdateViewAxes();
+        UpdateLightOverlay();
+        UpdateCameraOverlay();
+        UpdateGizmo();
+        e.Handled = true;
+    }
+
+    private void UpdateViewAxes()
+    {
+        if (_disposed || !_renderer.IsReady || !IsInteractive)
+        {
+            ViewAxes.Visibility = Visibility.Collapsed;
+            return;
+        }
+        ViewAxes.Visibility = Visibility.Visible;
+        var (yaw, pitch) = _renderer.GetCameraAngles();
+        var key = FormattableString.Invariant($"{yaw:0.0}|{pitch:0.0}");
+        if (key == _axesKey && ViewAxes.Children.Count > 0) return;
+        _axesKey = key;
+        ViewAxes.Children.Clear();
+        _viewAxisTargets.Clear();
+        var basis = _renderer.GetCameraBasis();
+        const float cx = 48, cy = 48, length = 25;
+        var axes = new (Vector3 Dir, string Label, Color Color)[]
+        {
+            (Vector3.UnitX, "X", Color.FromRgb(247, 96, 96)),
+            (-Vector3.UnitX, "-X", Color.FromRgb(247, 96, 96)),
+            (Vector3.UnitY, "Y", Color.FromRgb(82, 222, 128)),
+            (-Vector3.UnitY, "-Y", Color.FromRgb(82, 222, 128)),
+            (Vector3.UnitZ, "Z", Color.FromRgb(96, 165, 250))
+            , (-Vector3.UnitZ, "-Z", Color.FromRgb(96, 165, 250))
+        };
+        foreach (var (dir, label, color) in axes.OrderByDescending(a => Vector3.Dot(a.Dir, basis.Forward)))
+        {
+            var dx = Vector3.Dot(dir, basis.Right) * length;
+            var dy = -Vector3.Dot(dir, basis.Up) * length;
+            var brush = new SolidColorBrush(color);
+            var isNegative = label.StartsWith("-", StringComparison.Ordinal);
+            ViewAxes.Children.Add(new Line
+            {
+                X1 = cx, Y1 = cy, X2 = cx + dx, Y2 = cy + dy,
+                Stroke = brush, StrokeThickness = isNegative ? 1.8 : 2.4, Opacity = isNegative ? 0.65 : 1,
+                StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round
+            });
+            var dot = new Ellipse { Width = 18, Height = 18, Fill = brush, Stroke = Brushes.Black, StrokeThickness = 0.7 };
+            Canvas.SetLeft(dot, cx + dx - 9);
+            Canvas.SetTop(dot, cy + dy - 9);
+            ViewAxes.Children.Add(dot);
+            var text = new TextBlock { Text = label, FontSize = 10, FontWeight = FontWeights.Bold, Foreground = Brushes.White };
+            Canvas.SetLeft(text, cx + dx - 4);
+            Canvas.SetTop(text, cy + dy - 7);
+            ViewAxes.Children.Add(text);
+            _viewAxisTargets.Add((new Point(cx + dx, cy + dy), dir));
+        }
+        var center = new Ellipse { Width = 7, Height = 7, Fill = Brushes.White };
+        Canvas.SetLeft(center, cx - 3.5);
+        Canvas.SetTop(center, cy - 3.5);
+        ViewAxes.Children.Add(center);
+    }
+
+    private void OnViewAxesDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!IsInteractive || !_renderer.IsReady) return;
+        var p = e.GetPosition(ViewAxes);
+        foreach (var target in _viewAxisTargets)
+        {
+            if ((p - target.Center).Length > 11) continue;
+            _renderer.SetEditorViewDirection(target.Direction);
+            _axesKey = "";
+            UpdateViewAxes();
+            e.Handled = true;
+            return;
+        }
+        if ((p - new Point(48, 48)).Length <= 13)
+        {
+            _renderer.SnapToNearestAxisView();
+            _axesKey = "";
+            UpdateViewAxes();
+            e.Handled = true;
+            return;
+        }
+        _axesDragging = true;
+        _axesLast = p;
+        ViewAxes.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void OnViewAxesMove(object sender, MouseEventArgs e)
+    {
+        if (!_axesDragging || !_renderer.IsReady) return;
+        var p = e.GetPosition(ViewAxes);
+        var dx = (float)(p.X - _axesLast.X);
+        var dy = (float)(p.Y - _axesLast.Y);
+        if (Math.Abs(dx) + Math.Abs(dy) > 0.01f) _renderer.OrbitCamera(dx * 0.35f, dy * 0.35f);
+        _axesLast = p;
+        e.Handled = true;
+    }
+
+    private void OnViewAxesUp(object sender, MouseEventArgs e)
+    {
+        _axesDragging = false;
+        if (ViewAxes.IsMouseCaptured) ViewAxes.ReleaseMouseCapture();
         e.Handled = true;
     }
 
@@ -417,8 +1021,24 @@ public partial class HelixSceneView : UserControl
     private void ApplyRendererEffect(RendererEffectParameters p)
     {
         if (_disposed) return;
-        // Color grading is rendered by the native Nex post-effect; the WPF host stays unmodified.
-        ViewportHost.Effect = null;
+        _rendererEffect.Apply(p.Exposure, p.Contrast, p.Saturation, p.Temperature, p.Tint,
+            p.Vignette, p.Grain, p.Pixelate, p.Invert, p.Sepia, p.Scanline, p.Gamma, 0f, p.Hue, p.Highlight, p.Curve);
+    }
+
+    /// <summary>Releases any drag capture so a closed editor cannot leave the mouse stuck.</summary>
+    public void ResetInteraction()
+    {
+        _dragMode = 0;
+        _leftDragMoved = false;
+        _axesDragging = false;
+        _gizmoDragAxis = -1;
+        if (Viewport.IsMouseCaptured) Viewport.ReleaseMouseCapture();
+        if (ViewAxes.IsMouseCaptured) ViewAxes.ReleaseMouseCapture();
+        foreach (UIElement child in GizmoLayer.Children)
+            if (child.IsMouseCaptured) child.ReleaseMouseCapture();
+        if (GizmoLayer.IsMouseCaptured) GizmoLayer.ReleaseMouseCapture();
+        if (Mouse.Captured is DependencyObject captured && (ReferenceEquals(captured, this) || IsAncestorOf(captured)))
+            Mouse.Capture(null);
     }
 
     /// <summary>Release the viewport before its engine and world.</summary>
@@ -426,6 +1046,8 @@ public partial class HelixSceneView : UserControl
     {
         if (_disposed) return;
         _disposed = true;
+        _axesTimer.Stop();
+        ResetInteraction();
         // Let the viewport release its WPF interop resources while it still owns a live
         // render context (the same order as the upstream WPF sample). Detaching the engine
         // first rebuilds the viewport session during WPF shutdown and can deadlock the GPU.

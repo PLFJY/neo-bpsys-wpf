@@ -5,16 +5,20 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using neo_bpsys_wpf.Helix3D.Controls;
 using Path = System.Windows.Shapes.Path;
+using SymbolIcon = Wpf.Ui.Controls.SymbolIcon;
+using SymbolRegular = Wpf.Ui.Controls.SymbolRegular;
 
 namespace neo_bpsys_wpf.Helix3D.Views;
 
-/// <summary>Edits the procedural material graph stored in a shader.</summary>
+/// <summary>Edits the node graph stored in a shader or in a post-process renderer.</summary>
 public partial class ShaderGraphWindow : Window
 {
     private readonly ShaderConfig _shader;
     private readonly List<ShaderNode> _nodes;
     private readonly List<ShaderLink> _links;
+    private readonly ColorCurveConfig _curve;
     private readonly Dictionary<string, Border> _nodeBorders = new();
     private readonly List<Path> _edgePaths = new();
     private readonly Dictionary<string, ShaderNode> _byId = new();
@@ -22,7 +26,8 @@ public partial class ShaderGraphWindow : Window
     private readonly Dictionary<(string Node, string Port), FrameworkElement> _inputAnchors = new();
     private readonly Dictionary<string, Point> _outputOffsets = new();
     private readonly Dictionary<(string Node, string Port), Point> _inputOffsets = new();
-    private readonly Dictionary<(string Node, string Port), TextBox> _defaultEditors = new();
+    private readonly Dictionary<(string Node, string Key), List<Action<object?>>> _inlineFields = new();
+    private readonly Dictionary<(string Node, string Key), List<Action<object?>>> _inspectorFields = new();
     private Canvas? _edgeCanvas;
     private Path? _linkPreview;
     private ShaderNode? _selected;
@@ -39,17 +44,29 @@ public partial class ShaderGraphWindow : Window
     private double _zoom = 1;
     private readonly SceneConfig _scene;
     private readonly bool _isRenderer;
+    private float _rendererBrightness;
+    private float _rendererContrast;
+    private float _rendererSaturation;
+    private float _rendererHueShift;
+    private float _rendererHighlight;
+    private static readonly ShaderNode RendererSettingsNode = new() { Id = "__renderer__" };
 
-    private sealed record PortSpec(string Id, string Label);
     private sealed record InputPortRef(ShaderNode Node, string Port);
 
-    /// <summary>Creates a graph editor for a copy of the shader's nodes.</summary>
+    /// <summary>Creates a graph editor for a copy of the shader's nodes and curves.</summary>
     /// <param name="shader">Shader whose graph is edited.</param>
+    /// <param name="scene">Scene used to determine whether the shader is a post-process renderer.</param>
     public ShaderGraphWindow(ShaderConfig shader, SceneConfig? scene = null)
     {
         _shader = shader;
         _scene = scene ?? new SceneConfig();
         _isRenderer = _scene.Renderers.Any(r => r.Id == shader.Id);
+        _rendererBrightness = shader.Brightness;
+        _rendererContrast = shader.Contrast;
+        _rendererSaturation = shader.Saturation;
+        _rendererHueShift = shader.HueShift;
+        _rendererHighlight = shader.Highlight;
+        _curve = CloneCurve(shader.Curve);
         _nodes = shader.Nodes.Select(n => new ShaderNode
         {
             Id = n.Id, Type = n.Type, X = n.X, Y = n.Y, Value = n.Value,
@@ -59,14 +76,14 @@ public partial class ShaderGraphWindow : Window
             InputColors = new Dictionary<string, ColorValue>(n.InputColors, StringComparer.OrdinalIgnoreCase)
         }).ToList();
         _links = shader.Links.Select(l => new ShaderLink { FromNode = l.FromNode, ToNode = l.ToNode, ToPort = l.ToPort }).ToList();
-        foreach (var node in _nodes)
-        {
-            node.X = Math.Clamp(node.X, 0, 980);
-            node.Y = Math.Clamp(node.Y, 0, 700);
-        }
         if (_nodes.Count == 0) _nodes.Add(new ShaderNode { Type = ShaderNodeType.Output, X = 550, Y = 120 });
         _spawnIndex = _nodes.Count;
         InitializeComponent();
+        Title = _isRenderer ? "画面渲染节点图" : "着色器节点图";
+        HeaderTitle.Text = Title;
+        HeaderSubtitle.Text = _isRenderer ? "画面渲染器" : "程序化材质";
+        RendererNote.Visibility = _isRenderer ? Visibility.Visible : Visibility.Collapsed;
+        BuildPalette();
         GraphCanvas.MouseMove += OnLinkMouseMove;
         GraphCanvas.MouseLeftButtonUp += OnLinkMouseUp;
         GraphScroll.PreviewMouseDown += OnGraphPanStart;
@@ -79,6 +96,65 @@ public partial class ShaderGraphWindow : Window
             _selected = _nodes.FirstOrDefault(n => n.Type == ShaderNodeType.Output) ?? _nodes[0];
             RenderGraph();
         };
+    }
+
+    private static ColorCurveConfig CloneCurve(ColorCurveConfig? source)
+    {
+        source ??= new ColorCurveConfig();
+        return new ColorCurveConfig
+        {
+            Master = ClonePoints(source.Master),
+            Red = ClonePoints(source.Red),
+            Green = ClonePoints(source.Green),
+            Blue = ClonePoints(source.Blue)
+        };
+    }
+
+    private static List<CurvePoint> ClonePoints(List<CurvePoint>? points)
+    {
+        if (points is null)
+            return [new() { X = 0, Y = 0 }, new() { X = 0.5f, Y = 0.5f }, new() { X = 1, Y = 1 }];
+        return points.Select(p => new CurvePoint { X = p.X, Y = p.Y }).ToList();
+    }
+
+    private void BuildPalette()
+    {
+        PalettePanel.Children.Clear();
+        var definitions = ShaderNodeCatalog.All.ToList();
+        var known = definitions.Select(d => d.Type).ToHashSet();
+        definitions.AddRange(Enum.GetValues<ShaderNodeType>().Where(t => !known.Contains(t)).Select(ShaderNodeCatalog.Get));
+        foreach (var group in definitions.GroupBy(d => d.Category))
+        {
+            var header = new TextBlock
+            {
+                Text = group.Key, FontSize = 11, FontWeight = FontWeights.SemiBold,
+                Margin = new Thickness(2, group.Key == ShaderNodeCatalog.CategoryInput ? 0 : 10, 0, 6)
+            };
+            ShaderUiTheme.ThemeText(header, secondary: true);
+            PalettePanel.Children.Add(header);
+            var grid = new UniformGrid { Columns = 2 };
+            foreach (var def in group)
+            {
+                var icon = new SymbolIcon
+                {
+                    Symbol = def.Icon, FontSize = 15, Foreground = new SolidColorBrush(def.Accent),
+                    Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center
+                };
+                var label = new TextBlock { Text = def.Label, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center };
+                ShaderUiTheme.ThemeText(label);
+                var content = new StackPanel { Orientation = Orientation.Horizontal };
+                content.Children.Add(icon);
+                content.Children.Add(label);
+                var button = new Button
+                {
+                    Content = content, Style = (Style)FindResource("PaletteButton"), Tag = def.Type,
+                    ToolTip = def.Description, Margin = new Thickness(0, 0, 0, 4)
+                };
+                button.Click += (_, _) => AddNode(def.Type);
+                grid.Children.Add(button);
+            }
+            PalettePanel.Children.Add(grid);
+        }
     }
 
     private void OnGraphPanStart(object sender, MouseButtonEventArgs e)
@@ -94,8 +170,8 @@ public partial class ShaderGraphWindow : Window
     {
         if (!_panning || e.MiddleButton != MouseButtonState.Pressed) return;
         var p = e.GetPosition(GraphScroll);
-        GraphScroll.ScrollToHorizontalOffset(GraphScroll.HorizontalOffset - (p.X - _panStart.X));
-        GraphScroll.ScrollToVerticalOffset(GraphScroll.VerticalOffset - (p.Y - _panStart.Y));
+        GraphPan.X += p.X - _panStart.X;
+        GraphPan.Y += p.Y - _panStart.Y;
         _panStart = p;
         e.Handled = true;
     }
@@ -110,105 +186,68 @@ public partial class ShaderGraphWindow : Window
 
     private void OnGraphWheel(object sender, MouseWheelEventArgs e)
     {
-        var anchor = e.GetPosition(GraphCanvas);
+        var anchor = e.GetPosition(GraphScroll);
         var viewport = e.GetPosition(GraphScroll);
         var next = Math.Clamp(_zoom * (e.Delta > 0 ? 1.1 : 1 / 1.1), 0.35, 2.5);
         if (Math.Abs(next - _zoom) < 0.0001) return;
+        var world = new Point((anchor.X - GraphPan.X) / _zoom, (anchor.Y - GraphPan.Y) / _zoom);
         _zoom = next;
         GraphZoom.ScaleX = _zoom;
         GraphZoom.ScaleY = _zoom;
-        GraphScroll.UpdateLayout();
-        GraphScroll.ScrollToHorizontalOffset(anchor.X * _zoom - viewport.X);
-        GraphScroll.ScrollToVerticalOffset(anchor.Y * _zoom - viewport.Y);
+        // Keep the scene point under the cursor fixed while zooming.
+        GraphPan.X = viewport.X - world.X * _zoom;
+        GraphPan.Y = viewport.Y - world.Y * _zoom;
         e.Handled = true;
     }
 
-    private static string TypeLabel(ShaderNodeType type) => type switch
-    {
-        ShaderNodeType.Color => "颜色", ShaderNodeType.Scalar => "数值", ShaderNodeType.Ramp => "渐变",
-        ShaderNodeType.Multiply => "相乘", ShaderNodeType.Mix => "混合", ShaderNodeType.Add => "相加",
-        ShaderNodeType.Subtract => "相减", ShaderNodeType.Power => "幂运算", ShaderNodeType.Sine => "正弦", _ => "输出"
-    };
+    private static string TypeLabel(ShaderNodeType type) => ShaderNodeCatalog.Get(type).Label;
 
     private static string NodeLabel(ShaderNode node) => TypeLabel(node.Type);
 
-    private static void UseTheme(FrameworkElement element, DependencyProperty property, string key, Color fallback)
+    private static float EffectiveScalar(ShaderNode node, ShaderPortSpec port)
     {
-        try
+        if (node.InputValues.TryGetValue(port.Id, out var value)) return value;
+        if (port.UsesNodeValue) return node.Value;
+        if (node.Type == ShaderNodeType.If)
         {
-            if (Application.Current?.TryFindResource(key) is Brush) element.SetResourceReference(property, key);
-            else element.SetValue(property, new SolidColorBrush(fallback));
+            var legacy = port.Id switch { "True" => "A", "False" => "B", _ => null };
+            if (legacy is not null && node.InputValues.TryGetValue(legacy, out var legacyValue)) return legacyValue;
         }
-        catch (InvalidOperationException)
+        return port.DefaultScalar;
+    }
+
+    private static ColorValue EffectiveColor(ShaderNode node, ShaderPortSpec port)
+    {
+        if (node.InputColors.TryGetValue(port.Id, out var value)) return value;
+        return port.ColorFallback switch
         {
-            element.SetValue(property, new SolidColorBrush(fallback));
-        }
+            ShaderColorFallback.NodeColor => node.Color,
+            ShaderColorFallback.NodeColor2 => node.Color2,
+            _ => port.DefaultColor
+        };
     }
 
-    private static void ThemeText(TextBlock text, bool secondary = false, bool selected = false)
+    private static Color PortAccent(ShaderPortValueKind kind, bool active) => kind == ShaderPortValueKind.Color
+        ? (active ? Color.FromRgb(255, 184, 107) : Color.FromRgb(190, 135, 78))
+        : (active ? Color.FromRgb(121, 214, 190) : Color.FromRgb(86, 146, 134));
+
+    private static string KindName(ShaderPortValueKind kind) => kind == ShaderPortValueKind.Color ? "颜色" : "数值";
+
+    private void RegisterField(Dictionary<(string Node, string Key), List<Action<object?>>> registry, ShaderNode node, string key, Action<object?> refresh)
     {
-        UseTheme(text, TextBlock.ForegroundProperty,
-            selected ? "TextOnAccentFillColorPrimaryBrush" : secondary ? "TextFillColorSecondaryBrush" : "TextFillColorPrimaryBrush",
-            selected ? Color.FromRgb(255, 255, 255) : secondary ? Color.FromRgb(156, 166, 184) : Color.FromRgb(238, 243, 250));
+        var mapKey = (node.Id, key);
+        if (!registry.TryGetValue(mapKey, out var list)) registry[mapKey] = list = [];
+        list.Add(refresh);
     }
 
-    private static void ThemeInput(TextBox box)
+    private void NotifyFieldChanged(ShaderNode node, string key, object? source)
     {
-        UseTheme(box, Control.BackgroundProperty, "ControlFillColorDefaultBrush", Color.FromRgb(32, 39, 51));
-        UseTheme(box, Control.ForegroundProperty, "TextFillColorPrimaryBrush", Color.FromRgb(238, 243, 250));
-        UseTheme(box, Control.BorderBrushProperty, "ControlStrokeColorDefaultBrush", Color.FromRgb(66, 80, 100));
-        UseTheme(box, TextBox.CaretBrushProperty, "TextFillColorPrimaryBrush", Color.FromRgb(238, 243, 250));
-        box.BorderThickness = new Thickness(1);
-        box.Padding = new Thickness(4, 1, 4, 1);
-        box.FontSize = 11;
+        var mapKey = (node.Id, key);
+        if (_inlineFields.TryGetValue(mapKey, out var inline))
+            foreach (var refresh in inline) refresh(source);
+        if (_inspectorFields.TryGetValue(mapKey, out var inspector))
+            foreach (var refresh in inspector) refresh(source);
     }
-
-    private IReadOnlyList<PortSpec> InputsFor(ShaderNodeType type) => type switch
-    {
-        ShaderNodeType.Ramp => [new("Factor", "系数")],
-        ShaderNodeType.Multiply => [new("A", "A"), new("B", "B")],
-        ShaderNodeType.Mix => [new("A", "A"), new("B", "B"), new("Factor", "系数")],
-        ShaderNodeType.Add => [new("A", "A"), new("B", "B")],
-        ShaderNodeType.Subtract => [new("A", "A"), new("B", "B")],
-        ShaderNodeType.Power => [new("A", "底数"), new("B", "指数")],
-        ShaderNodeType.Sine => [new("A", "角度")],
-        ShaderNodeType.Output when _isRenderer =>
-        [
-            new("Exposure", "曝光"), new("Contrast", "对比度"), new("Saturation", "饱和度"),
-            new("Temperature", "色温"), new("Tint", "色调"), new("Vignette", "暗角"),
-            new("Grain", "颗粒"), new("Pixelate", "像素化"), new("Invert", "反色"),
-            new("Sepia", "怀旧"), new("Scanline", "扫描线"), new("Gamma", "伽马")
-        ],
-        ShaderNodeType.Output =>
-        [
-            new("BaseColor", "底色"), new("Metallic", "金属度"), new("Roughness", "粗糙度"),
-            new("Ambient", "环境光"), new("Opacity", "透明度"), new("Emissive", "自发光")
-        ],
-        _ => []
-    };
-
-    private static bool IsColorInput(ShaderNodeType type, string port) =>
-        type == ShaderNodeType.Output && (port == "BaseColor" || port == "Emissive");
-
-    private static float FallbackScalar(ShaderNode node, string port) => (node.Type, port) switch
-    {
-        (ShaderNodeType.Output, "Metallic") => 0.05f,
-        (ShaderNodeType.Output, "Roughness") => 0.55f,
-        (ShaderNodeType.Output, "Ambient") => 0.35f,
-        (ShaderNodeType.Output, "Opacity") => 1f,
-        (ShaderNodeType.Multiply, _) => 1f,
-        (ShaderNodeType.Mix, "B") => 1f,
-        (ShaderNodeType.Add, _) => 0f,
-        (ShaderNodeType.Subtract, "B") => 0f,
-        (ShaderNodeType.Power, _) => 1f,
-        _ => node.Value
-    };
-
-    private static (float Min, float Max) ScalarRange(ShaderNodeType type, string port) => (type, port) switch
-    {
-        (_, "Opacity") or (_, "Metallic") or (_, "Roughness") or (_, "Ambient") or (_, "Factor") => (0f, 1f),
-        _ => (0f, 4f)
-    };
 
     private void RenderGraph()
     {
@@ -219,8 +258,9 @@ public partial class ShaderGraphWindow : Window
         _inputOffsets.Clear();
         _outputAnchors.Clear();
         _inputAnchors.Clear();
-        _defaultEditors.Clear();
         _byId.Clear();
+        _inlineFields.Clear();
+        _inspectorFields.Clear();
         _edgeCanvas = null;
         _linkPreview = null;
         foreach (var n in _nodes) _byId[n.Id] = n;
@@ -229,10 +269,17 @@ public partial class ShaderGraphWindow : Window
         GraphCanvas.Children.Add(_edgeCanvas);
         foreach (var link in _links)
         {
-            if (!_byId.ContainsKey(link.FromNode) || !_byId.TryGetValue(link.ToNode, out var to) ||
-                !InputsFor(to.Type).Any(p => p.Id == link.ToPort)) continue;
-            var edge = new Path { Tag = link, StrokeThickness = 2.5, IsHitTestVisible = false, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
-            UseTheme(edge, Shape.StrokeProperty, "AccentFillColorDefaultBrush", Color.FromRgb(98, 160, 255));
+            if (!_byId.TryGetValue(link.FromNode, out var from) || from.Type == ShaderNodeType.Output) continue;
+            if (!_byId.TryGetValue(link.ToNode, out var to)) continue;
+            var port = ShaderNodeCatalog.Inputs(to.Type, _isRenderer)
+                .FirstOrDefault(p => string.Equals(p.Id, link.ToPort, StringComparison.OrdinalIgnoreCase));
+            if (port is null) continue;
+            var edge = new Path
+            {
+                Tag = link, StrokeThickness = 2.5, IsHitTestVisible = false,
+                StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round
+            };
+            edge.Stroke = new SolidColorBrush(PortAccent(ShaderNodeCatalog.OutputKind(from.Type), true));
             _edgePaths.Add(edge);
             _edgeCanvas.Children.Add(edge);
         }
@@ -247,15 +294,23 @@ public partial class ShaderGraphWindow : Window
             Canvas.SetTop(border, node.Y);
             _nodeBorders[node.Id] = border;
             ApplyNodeBorder(border, node == _selected);
+            Panel.SetZIndex(border, node == _selected ? 10 : 1);
             border.PreviewMouseLeftButtonDown += (_, _) => SelectNode(node);
             border.Child = BuildNodeContent(node);
             GraphCanvas.Children.Add(border);
         }
         CountText.Text = $"{_nodes.Count} 个节点 · {_links.Count} 条连线";
         GraphCanvas.UpdateLayout();
+        GraphCanvas.UpdateLayout();
         CaptureAnchorOffsets();
         UpdateEdges();
         UpdateInspector();
+    }
+
+    private void FitCanvasToNodes()
+    {
+        // The node canvas is an unbounded plane rendered through GraphCanvas.RenderTransform;
+        // nodes may live at negative coordinates and are reachable by panning.
     }
 
     private void ApplyNodeBorder(Border border, bool selected)
@@ -272,7 +327,7 @@ public partial class ShaderGraphWindow : Window
         }
         // Nodes are layered canvases: an opaque fill keeps the underlay from showing through on overlap.
         border.Background = new SolidColorBrush(fallback);
-        UseTheme(border, Border.BorderBrushProperty, selected ? "AccentFillColorDefaultBrush" : "ControlStrokeColorDefaultBrush",
+        ShaderUiTheme.UseTheme(border, Border.BorderBrushProperty, selected ? "AccentFillColorDefaultBrush" : "ControlStrokeColorDefaultBrush",
             selected ? Color.FromRgb(111, 166, 255) : Color.FromRgb(67, 78, 94));
         border.BorderThickness = new Thickness(selected ? 2 : 1);
     }
@@ -330,55 +385,174 @@ public partial class ShaderGraphWindow : Window
 
     private string OutgoingSummary(ShaderNode node)
     {
-        var targets = _links.Where(l => l.FromNode == node.Id && _byId.TryGetValue(l.ToNode, out var to) && _byId.ContainsKey(l.FromNode))
-            .Select(l => _byId[l.ToNode] is var to && TypeLabel(to.Type) == "输出"
-                ? InputsFor(ShaderNodeType.Output).FirstOrDefault(p => p.Id == l.ToPort)?.Label ?? l.ToPort
-                : TypeLabel(to.Type) + "." + (InputsFor(to.Type).FirstOrDefault(p => p.Id == l.ToPort)?.Label ?? l.ToPort))
-            .Distinct(StringComparer.Ordinal).ToList();
+        var targets = new List<string>();
+        foreach (var link in _links)
+        {
+            if (link.FromNode != node.Id || !_byId.TryGetValue(link.ToNode, out var to)) continue;
+            var portLabel = ShaderNodeCatalog.Inputs(to.Type, _isRenderer)
+                .FirstOrDefault(p => string.Equals(p.Id, link.ToPort, StringComparison.OrdinalIgnoreCase))?.Label ?? link.ToPort;
+            targets.Add(to.Type == ShaderNodeType.Output ? portLabel : $"{TypeLabel(to.Type)}.{portLabel}");
+        }
+        targets = targets.Distinct(StringComparer.Ordinal).ToList();
         return targets.Count == 0 ? "输出尚未连接。" : "输出去向：" + string.Join("、", targets);
     }
 
     private void UpdateInspector()
     {
+        _inspectorFields.Clear();
+        InspectorParams.Children.Clear();
         if (_selected is null)
         {
+            if (_isRenderer)
+            {
+                InspectorKind.Text = "画面渲染器";
+                InspectorTitle.Text = string.IsNullOrWhiteSpace(_shader.Name) ? "渲染器" : _shader.Name;
+                InspectorSummary.Text = "选择节点可编辑节点参数；以下全局调整作用于最终画面。";
+                AppendRendererGlobals();
+                return;
+            }
             InspectorKind.Text = "未选择";
             InspectorTitle.Text = "选择一个节点";
-            InspectorId.Text = "点击节点查看连接与生效范围。";
+            InspectorSummary.Text = "点击画布上的节点，查看参数、输入端口与连线。";
             return;
         }
-        InspectorKind.Text = TypeLabel(_selected.Type) + "节点";
-        InspectorTitle.Text = NodeLabel(_selected);
-        InspectorId.Text = _selected.Type == ShaderNodeType.Output
-            ? (_isRenderer ? "前台画面渲染输出，包含 12 个调节通道。" : "最终材质输出，包含 6 个通道。")
-            : OutgoingSummary(_selected);
+        var node = _selected;
+        var def = ShaderNodeCatalog.Get(node.Type);
+        InspectorKind.Text = def.Category + "节点";
+        InspectorTitle.Text = def.Label;
+        InspectorSummary.Text = node.Type == ShaderNodeType.Output
+            ? (_isRenderer ? "画面渲染器的最终输出，包含 12 个调节通道。" : "最终材质输出，包含 6 个通道。")
+            : def.Description + "\n" + OutgoingSummary(node);
+
+        var hasNodeFields = def.HasValueField || def.HasColorField || def.HasColor2Field;
+        if (hasNodeFields)
+        {
+            InspectorParams.Children.Add(new TextBlock { Text = "节点参数", Style = (Style)FindResource("SectionLabel") });
+            if (def.HasValueField)
+                InspectorParams.Children.Add(BuildValueField(node, "数值", inline: false, _inspectorFields));
+            if (def.HasColorField)
+                InspectorParams.Children.Add(BuildColorField(node, second: false, "起始色", inline: false, _inspectorFields));
+            if (def.HasColor2Field)
+                InspectorParams.Children.Add(BuildColorField(node, second: true, "结束色", inline: false, _inspectorFields));
+        }
+
+        var ports = ShaderNodeCatalog.Inputs(node.Type, _isRenderer);
+        if (ports.Count > 0)
+        {
+            var section = new TextBlock
+            {
+                Text = node.Type == ShaderNodeType.Output ? "输出通道" : "输入端口",
+                Style = (Style)FindResource("SectionLabel"),
+                Margin = new Thickness(2, hasNodeFields ? 8 : 0, 0, 6)
+            };
+            InspectorParams.Children.Add(section);
+            foreach (var port in ports)
+            {
+                var link = _links.FirstOrDefault(l => l.ToNode == node.Id && string.Equals(l.ToPort, port.Id, StringComparison.OrdinalIgnoreCase));
+                InspectorParams.Children.Add(link is null ? BuildPortEditorRow(node, port) : BuildConnectedRow(node, port, link));
+            }
+        }
+
+        if (def.HasCurveEditor)
+        {
+            var curveHeader = new TextBlock
+            {
+                Text = "颜色曲线", Style = (Style)FindResource("SectionLabel"),
+                Margin = new Thickness(2, hasNodeFields || ports.Count > 0 ? 8 : 0, 0, 4)
+            };
+            InspectorParams.Children.Add(curveHeader);
+            var curveNote = new TextBlock
+            {
+                Text = "白、红、绿、蓝四条曲线由节点图中的所有颜色曲线节点共用。",
+                FontSize = 11, TextWrapping = TextWrapping.Wrap, LineHeight = 16, Margin = new Thickness(1, 0, 0, 8)
+            };
+            ShaderUiTheme.ThemeText(curveNote, secondary: true);
+            InspectorParams.Children.Add(curveNote);
+            var curveButton = new Button
+            {
+                Content = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Children =
+                    {
+                        new SymbolIcon { Symbol = SymbolRegular.DataLine24, FontSize = 14, VerticalAlignment = VerticalAlignment.Center },
+                        new TextBlock { Text = "打开颜色曲线编辑器", Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }
+                    }
+                },
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Padding = new Thickness(14, 8, 14, 8),
+                Margin = new Thickness(0, 0, 0, 6),
+                ToolTip = "在独立窗口中编辑亮度、红、绿、蓝四条颜色曲线"
+            };
+            ShaderUiTheme.UseTheme(curveButton, Control.BackgroundProperty, "ControlFillColorSecondaryBrush", Color.FromRgb(46, 56, 72));
+            ShaderUiTheme.UseTheme(curveButton, Control.ForegroundProperty, "TextFillColorPrimaryBrush", Color.FromRgb(238, 243, 250));
+            ShaderUiTheme.UseTheme(curveButton, Control.BorderBrushProperty, "ControlStrokeColorDefaultBrush", Color.FromRgb(66, 80, 100));
+            curveButton.Click += (_, _) => new ColorCurveWindow(_curve, this).ShowDialog();
+            InspectorParams.Children.Add(curveButton);
+        }
+
+        if (_isRenderer && node.Type == ShaderNodeType.Output) AppendRendererGlobals();
     }
 
-    private static Color NodeAccent(ShaderNodeType type) => type switch
+    private void AppendRendererGlobals()
     {
-        ShaderNodeType.Color => Color.FromRgb(164, 137, 255),
-        ShaderNodeType.Scalar => Color.FromRgb(83, 205, 194),
-        ShaderNodeType.Ramp => Color.FromRgb(255, 165, 92),
-        ShaderNodeType.Multiply => Color.FromRgb(97, 190, 255),
-        ShaderNodeType.Mix => Color.FromRgb(211, 134, 255),
-        _ => Color.FromRgb(255, 184, 133)
-    };
+        InspectorParams.Children.Add(new TextBlock
+        {
+            Text = "渲染器全局调整", Style = (Style)FindResource("SectionLabel"),
+            Margin = new Thickness(2, 8, 0, 6)
+        });
+        AddRendererGlobalRow("亮度倍率", "Brightness", () => _rendererBrightness, v => _rendererBrightness = v, 0.1f, 4f);
+        AddRendererGlobalRow("对比度倍率", "Contrast", () => _rendererContrast, v => _rendererContrast = v, 0.1f, 4f);
+        AddRendererGlobalRow("饱和度倍率", "Saturation", () => _rendererSaturation, v => _rendererSaturation = v, 0.1f, 4f);
+        AddRendererGlobalRow("色相偏移", "HueShift", () => _rendererHueShift, v => _rendererHueShift = v, -180f, 180f);
+        AddRendererGlobalRow("高光倍率", "Highlight", () => _rendererHighlight, v => _rendererHighlight = v, 0f, 4f);
+    }
 
-    private UIElement BuildNodeContent(ShaderNode node)
+    private void AddRendererGlobalRow(string label, string key, Func<float> getter, Action<float> setter, float min, float max)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8), MinHeight = 26 };
+        var caption = new TextBlock
+        {
+            Text = label, Width = 80, VerticalAlignment = VerticalAlignment.Center, FontSize = 11,
+            TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = label
+        };
+        ShaderUiTheme.ThemeText(caption, secondary: true);
+        row.Children.Add(caption);
+        row.Children.Add(CreateScalarEditor(RendererSettingsNode, key, getter, setter, min, max, 92, inline: false, _inspectorFields));
+        InspectorParams.Children.Add(row);
+    }
+
+    private FrameworkElement BuildNodeContent(ShaderNode node)
     {
         var panel = new StackPanel();
-        var accent = NodeAccent(node.Type);
+        var def = ShaderNodeCatalog.Get(node.Type);
+        var accent = def.Accent;
         var header = new Grid { Background = Brushes.Transparent, Cursor = Cursors.SizeAll, Margin = new Thickness(0, 0, 0, 7) };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var titlePanel = new StackPanel { Orientation = Orientation.Horizontal };
-        var dot = new Border { Width = 6, Height = 16, CornerRadius = new CornerRadius(3), Background = new SolidColorBrush(accent), Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
+        var iconBadge = new Border
+        {
+            Width = 20, Height = 20, CornerRadius = new CornerRadius(5),
+            Background = new SolidColorBrush(Color.FromArgb(42, accent.R, accent.G, accent.B)),
+            Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center,
+            Child = new SymbolIcon
+            {
+                Symbol = def.Icon, FontSize = 12, Foreground = new SolidColorBrush(accent),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            }
+        };
         var title = new TextBlock { Text = NodeLabel(node), FontWeight = FontWeights.SemiBold, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-        ThemeText(title);
-        titlePanel.Children.Add(dot);
+        ShaderUiTheme.ThemeText(title);
+        titlePanel.Children.Add(iconBadge);
         titlePanel.Children.Add(title);
-        var remove = new Button { Content = "×", Width = 22, Height = 22, Padding = new Thickness(0), BorderThickness = new Thickness(0), Background = Brushes.Transparent, Focusable = false, ToolTip = "删除节点" };
-        UseTheme(remove, Control.ForegroundProperty, "TextFillColorSecondaryBrush", Color.FromRgb(168, 181, 203));
+        var remove = new Button
+        {
+            Content = new SymbolIcon { Symbol = SymbolRegular.Dismiss24, FontSize = 12 }, Width = 22, Height = 22,
+            Padding = new Thickness(0), BorderThickness = new Thickness(0), Background = Brushes.Transparent,
+            Focusable = false, ToolTip = "删除节点"
+        };
+        ShaderUiTheme.UseTheme(remove, Control.ForegroundProperty, "TextFillColorSecondaryBrush", Color.FromRgb(168, 181, 203));
         remove.Click += (_, e) => { e.Handled = true; RemoveNode(node); };
         Grid.SetColumn(remove, 1);
         header.Children.Add(titlePanel);
@@ -392,12 +566,13 @@ public partial class ShaderGraphWindow : Window
         {
             if (_dragNode != node || e.LeftButton != MouseButtonState.Pressed) return;
             var p = e.GetPosition(GraphCanvas);
-            var maxX = Math.Max(0, GraphCanvas.ActualWidth - 200 - 10);
-            var maxY = Math.Max(0, GraphCanvas.ActualHeight - (node.Y + 0) - 10);
-            if (_nodeBorders.TryGetValue(node.Id, out var dragged)) maxY = Math.Max(0, GraphCanvas.ActualHeight - dragged.ActualHeight - 10);
-            node.X = Math.Clamp((float)(_dragOrigin.X + p.X - _dragStart.X), 0, (float)maxX);
-            node.Y = Math.Clamp((float)(_dragOrigin.Y + p.Y - _dragStart.Y), 0, (float)maxY);
-            if (_nodeBorders.TryGetValue(node.Id, out var b)) { Canvas.SetLeft(b, node.X); Canvas.SetTop(b, node.Y); }
+            node.X = (float)(_dragOrigin.X + p.X - _dragStart.X);
+            node.Y = (float)(_dragOrigin.Y + p.Y - _dragStart.Y);
+            if (_nodeBorders.TryGetValue(node.Id, out var b))
+            {
+                Canvas.SetLeft(b, node.X);
+                Canvas.SetTop(b, node.Y);
+            }
             UpdateEdges();
             e.Handled = true;
         };
@@ -412,15 +587,17 @@ public partial class ShaderGraphWindow : Window
         if (node.Type != ShaderNodeType.Output)
         {
             var pending = node == _pendingSource;
+            var outputKind = ShaderNodeCatalog.OutputKind(node.Type);
             var outRow = new Grid { Height = 25, Margin = new Thickness(0, 0, 0, 5), Cursor = Cursors.Cross, Background = Brushes.Transparent };
-            UseTheme(outRow, Panel.BackgroundProperty, "ControlFillColorDefaultBrush", Color.FromRgb(30, 38, 51));
+            ShaderUiTheme.UseTheme(outRow, Panel.BackgroundProperty, "ControlFillColorDefaultBrush", Color.FromRgb(30, 38, 51));
             outRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             outRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var outLabel = new TextBlock { Text = pending ? "输出 · 请选择输入" : "输出", FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
-            ThemeText(outLabel, secondary: !pending);
+            ShaderUiTheme.ThemeText(outLabel, secondary: !pending);
             var outDot = new Ellipse { Width = 12, Height = 12, StrokeThickness = 2, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 1, 0) };
-            UseTheme(outDot, Shape.FillProperty, "AccentFillColorDefaultBrush", Color.FromRgb(103, 174, 255));
-            UseTheme(outDot, Shape.StrokeProperty, "AccentFillColorDefaultBrush", Color.FromRgb(103, 174, 255));
+            outDot.Fill = new SolidColorBrush(PortAccent(outputKind, true));
+            outDot.Stroke = new SolidColorBrush(PortAccent(outputKind, true));
+            outRow.ToolTip = $"输出 · {KindName(outputKind)}";
             Grid.SetColumn(outDot, 1);
             outRow.Children.Add(outLabel);
             outRow.Children.Add(outDot);
@@ -435,39 +612,37 @@ public partial class ShaderGraphWindow : Window
             _outputAnchors[node.Id] = outDot;
         }
 
-        foreach (var input in InputsFor(node.Type))
+        foreach (var input in ShaderNodeCatalog.Inputs(node.Type, _isRenderer))
         {
             var link = _links.FirstOrDefault(l => l.ToNode == node.Id && string.Equals(l.ToPort, input.Id, StringComparison.OrdinalIgnoreCase));
             panel.Children.Add(BuildInputRow(node, input, link));
         }
 
-        switch (node.Type)
+        if (def.HasValueField)
+            panel.Children.Add(BuildValueField(node, "数值", inline: true, _inlineFields));
+        if (def.HasColorField)
+            panel.Children.Add(BuildColorField(node, second: false, "起始色", inline: true, _inlineFields));
+        if (def.HasColor2Field)
+            panel.Children.Add(BuildColorField(node, second: true, "结束色", inline: true, _inlineFields));
+        if (def.HasCurveEditor)
         {
-            case ShaderNodeType.Color:
-                panel.Children.Add(ColorField(node, false, "颜色"));
-                break;
-            case ShaderNodeType.Ramp:
-                panel.Children.Add(ValueField(node, "系数"));
-                panel.Children.Add(ColorField(node, false, "起始色"));
-                panel.Children.Add(ColorField(node, true, "结束色"));
-                break;
-            case ShaderNodeType.Scalar:
-                panel.Children.Add(ValueField(node, "数值"));
-                break;
+            var hint = new TextBlock { Text = "曲线在右侧属性面板编辑。", FontSize = 10.5, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
+            ShaderUiTheme.ThemeText(hint, secondary: true);
+            panel.Children.Add(hint);
         }
         return panel;
     }
 
-    private FrameworkElement BuildInputRow(ShaderNode node, PortSpec input, ShaderLink? link)
+    private FrameworkElement BuildInputRow(ShaderNode node, ShaderPortSpec input, ShaderLink? link)
     {
         var frame = new Border
         {
             Height = 26, CornerRadius = new CornerRadius(5), Padding = new Thickness(4, 2, 4, 2),
             Margin = new Thickness(0, 2, 0, 0), Tag = new InputPortRef(node, input.Id), Cursor = Cursors.Hand
         };
-        UseTheme(frame, Border.BackgroundProperty, link is null ? "ControlFillColorDefaultBrush" : "ControlFillColorSecondaryBrush",
+        ShaderUiTheme.UseTheme(frame, Border.BackgroundProperty, link is null ? "ControlFillColorDefaultBrush" : "ControlFillColorSecondaryBrush",
             link is null ? Color.FromRgb(28, 35, 46) : Color.FromRgb(48, 67, 93));
-        UseTheme(frame, Border.BorderBrushProperty, link is null ? "ControlStrokeColorDefaultBrush" : "AccentFillColorDefaultBrush",
+        ShaderUiTheme.UseTheme(frame, Border.BorderBrushProperty, link is null ? "ControlStrokeColorDefaultBrush" : "AccentFillColorDefaultBrush",
             link is null ? Color.FromRgb(62, 77, 98) : Color.FromRgb(104, 162, 245));
         frame.BorderThickness = new Thickness(link is null ? 1 : 1.5);
         var grid = new Grid();
@@ -476,10 +651,8 @@ public partial class ShaderGraphWindow : Window
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var portDot = new Ellipse { Width = 10, Height = 10, StrokeThickness = 1.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0) };
-        UseTheme(portDot, Shape.FillProperty, link is null ? "ControlFillColorSecondaryBrush" : "AccentFillColorDefaultBrush",
-            link is null ? Color.FromRgb(33, 43, 57) : Color.FromRgb(104, 162, 245));
-        UseTheme(portDot, Shape.StrokeProperty, link is null ? "ControlStrokeColorDefaultBrush" : "AccentFillColorDefaultBrush",
-            link is null ? Color.FromRgb(113, 132, 159) : Color.FromRgb(104, 162, 245));
+        portDot.Fill = new SolidColorBrush(PortAccent(input.Kind, link is not null));
+        portDot.Stroke = new SolidColorBrush(PortAccent(input.Kind, link is not null));
         grid.Children.Add(portDot);
         _inputAnchors[(node.Id, input.Id)] = portDot;
 
@@ -489,15 +662,20 @@ public partial class ShaderGraphWindow : Window
         {
             Text = source is null ? input.Label : $"{input.Label}  ←  {NodeLabel(source)}",
             FontSize = 11, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
-            FontWeight = link is null ? FontWeights.Normal : FontWeights.SemiBold
+            FontWeight = link is null ? FontWeights.Normal : FontWeights.SemiBold,
+            ToolTip = $"{input.Label} · {KindName(input.Kind)}"
         };
-        ThemeText(label);
+        ShaderUiTheme.ThemeText(label);
         Grid.SetColumn(label, 1);
         grid.Children.Add(label);
 
         if (link is null)
         {
-            var editor = CreateDefaultEditor(node, input);
+            var editor = input.Kind == ShaderPortValueKind.Color
+                ? CreateColorEditor(node, "InputColors:" + input.Id, () => EffectiveColor(node, input), v => node.InputColors[input.Id] = v,
+                    68, showSwatch: true, inline: true, _inlineFields)
+                : CreateScalarEditor(node, "InputValues:" + input.Id, () => EffectiveScalar(node, input), v => node.InputValues[input.Id] = v,
+                    input.Min, input.Max, 46, inline: true, _inlineFields);
             Grid.SetColumn(editor, 2);
             grid.Children.Add(editor);
         }
@@ -506,63 +684,198 @@ public partial class ShaderGraphWindow : Window
         return frame;
     }
 
-    private FrameworkElement CreateDefaultEditor(ShaderNode node, PortSpec input)
+    private FrameworkElement BuildPortEditorRow(ShaderNode node, ShaderPortSpec port)
     {
-        if (IsColorInput(node.Type, input.Id))
-        {
-            var fallback = input.Id == "Emissive" ? new ColorValue(0, 0, 0, 1) : ColorValue.White;
-            var current = node.InputColors.TryGetValue(input.Id, out var c) ? c : fallback;
-            string Format(ColorValue value) => $"#{ToByte(value.R):X2}{ToByte(value.G):X2}{ToByte(value.B):X2}";
-            var box = new TextBox { Width = 68, Text = Format(current), ToolTip = "未连接时使用此颜色" };
-            ThemeInput(box);
-            box.TextChanged += (_, _) =>
-            {
-                var text = box.Text.Trim().TrimStart('#');
-                if (text.Length != 6 || !uint.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var value)) return;
-                node.InputColors[input.Id] = new ColorValue(((value >> 16) & 0xFF) / 255f, ((value >> 8) & 0xFF) / 255f, (value & 0xFF) / 255f, 1f);
-            };
-            box.LostFocus += (_, _) =>
-            {
-                var value = node.InputColors.TryGetValue(input.Id, out var saved) ? saved : fallback;
-                box.Text = Format(value);
-            };
-            _defaultEditors[(node.Id, input.Id)] = box;
-            return box;
-        }
-        var scalarFallback = FallbackScalar(node, input.Id);
-        var range = ScalarRange(node.Type, input.Id);
-        var value0 = node.InputValues.TryGetValue(input.Id, out var savedValue) ? savedValue : scalarFallback;
-        var numeric = new TextBox { Width = 46, Text = value0.ToString("0.###", CultureInfo.InvariantCulture), ToolTip = "未连接时使用此数值（双击可编辑）" };
-        ThemeInput(numeric);
-        numeric.TextChanged += (_, _) =>
-        {
-            if (float.TryParse(numeric.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var v))
-                node.InputValues[input.Id] = Math.Clamp(v, range.Min, range.Max);
-        };
-        numeric.LostFocus += (_, _) =>
-        {
-            var value = node.InputValues.TryGetValue(input.Id, out var saved) ? saved : scalarFallback;
-            numeric.Text = value.ToString("0.###", CultureInfo.InvariantCulture);
-        };
-        _defaultEditors[(node.Id, input.Id)] = numeric;
-        return numeric;
-
-        static byte ToByte(float f) => (byte)Math.Clamp((int)MathF.Round(f * 255f), 0, 255);
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8), MinHeight = 26 };
+        var caption = new TextBlock { Text = port.Label, Width = 80, VerticalAlignment = VerticalAlignment.Center, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = port.Label };
+        ShaderUiTheme.ThemeText(caption, secondary: true);
+        row.Children.Add(caption);
+        row.Children.Add(port.Kind == ShaderPortValueKind.Color
+            ? CreateColorEditor(node, "InputColors:" + port.Id, () => EffectiveColor(node, port), v => node.InputColors[port.Id] = v,
+                92, showSwatch: true, inline: false, _inspectorFields)
+            : CreateScalarEditor(node, "InputValues:" + port.Id, () => EffectiveScalar(node, port), v => node.InputValues[port.Id] = v,
+                port.Min, port.Max, 92, inline: false, _inspectorFields));
+        return row;
     }
 
-    private static bool IsInsideTextBox(DependencyObject? source)
+    private FrameworkElement BuildConnectedRow(ShaderNode node, ShaderPortSpec port, ShaderLink link)
+    {
+        _byId.TryGetValue(link.FromNode, out var source);
+        var row = new Grid { Margin = new Thickness(0, 0, 0, 8), MinHeight = 26 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(80) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var caption = new TextBlock { Text = port.Label, VerticalAlignment = VerticalAlignment.Center, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = port.Label };
+        ShaderUiTheme.ThemeText(caption, secondary: true);
+        row.Children.Add(caption);
+        var sourceLabel = new TextBlock
+        {
+            Text = "← " + (source is null ? "未知节点" : NodeLabel(source)), VerticalAlignment = VerticalAlignment.Center,
+            FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 4, 0),
+            ToolTip = "已连接，点击右侧按钮断开"
+        };
+        ShaderUiTheme.ThemeText(sourceLabel);
+        Grid.SetColumn(sourceLabel, 1);
+        row.Children.Add(sourceLabel);
+        var unlink = new Button
+        {
+            Content = new SymbolIcon { Symbol = SymbolRegular.LinkDismiss24, FontSize = 13 }, Width = 24, Height = 24,
+            Padding = new Thickness(0), BorderThickness = new Thickness(0), Background = Brushes.Transparent,
+            Focusable = false, ToolTip = $"断开 {port.Label}"
+        };
+        ShaderUiTheme.UseTheme(unlink, Control.ForegroundProperty, "TextFillColorSecondaryBrush", Color.FromRgb(168, 181, 203));
+        unlink.Click += (_, e) =>
+        {
+            e.Handled = true;
+            _links.RemoveAll(l => l.ToNode == node.Id && string.Equals(l.ToPort, port.Id, StringComparison.OrdinalIgnoreCase));
+            HintText.Text = $"已断开 {port.Label}。";
+            RenderGraph();
+        };
+        Grid.SetColumn(unlink, 2);
+        row.Children.Add(unlink);
+        return row;
+    }
+
+    private FrameworkElement CreateScalarEditor(ShaderNode node, string key, Func<float> getter, Action<float> setter,
+        float min, float max, double boxWidth, bool inline, Dictionary<(string Node, string Key), List<Action<object?>>> registry)
+    {
+        var box = new TextBox
+        {
+            Width = boxWidth, Text = getter().ToString("0.###", CultureInfo.InvariantCulture),
+            VerticalAlignment = VerticalAlignment.Center, ToolTip = inline ? "未连接时使用此数值" : null
+        };
+        ShaderUiTheme.ThemeInput(box);
+        var syncing = false;
+        box.TextChanged += (_, _) =>
+        {
+            if (syncing) return;
+            if (!float.TryParse(box.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)) return;
+            setter(Math.Clamp(value, min, max));
+            NotifyFieldChanged(node, key, box);
+        };
+        box.LostFocus += (_, _) =>
+        {
+            if (float.TryParse(box.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+            {
+                setter(Math.Clamp(value, min, max));
+                NotifyFieldChanged(node, key, box);
+            }
+            Refresh(null);
+        };
+        void Refresh(object? source)
+        {
+            if (ReferenceEquals(box, source) || box.IsKeyboardFocused) return;
+            var text = getter().ToString("0.###", CultureInfo.InvariantCulture);
+            if (box.Text == text) return;
+            syncing = true;
+            try { box.Text = text; }
+            finally { syncing = false; }
+        }
+        RegisterField(registry, node, key, Refresh);
+        return box;
+    }
+
+    private FrameworkElement CreateColorEditor(ShaderNode node, string key, Func<ColorValue> getter, Action<ColorValue> setter,
+        double boxWidth, bool showSwatch, bool inline, Dictionary<(string Node, string Key), List<Action<object?>>> registry)
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        Border? swatch = null;
+        if (showSwatch)
+        {
+            swatch = new Border
+            {
+                Width = 18, Height = 18, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 6, 0),
+                BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center,
+                Background = new SolidColorBrush(ShaderUiTheme.ToMediaColor(getter()))
+            };
+            ShaderUiTheme.UseTheme(swatch, Border.BorderBrushProperty, "ControlStrokeColorDefaultBrush", Color.FromRgb(66, 80, 100));
+            panel.Children.Add(swatch);
+            swatch.Cursor = Cursors.Hand;
+            swatch.ToolTip = "点击打开颜色选择器";
+            swatch.MouseLeftButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                ColorPickerPopup? picker = null;
+                picker = new ColorPickerPopup(getter(), value =>
+                {
+                    setter(value);
+                    NotifyFieldChanged(node, key, picker);
+                })
+                {
+                    PlacementTarget = swatch,
+                    IsOpen = true
+                };
+            };
+        }
+        var box = new TextBox
+        {
+            Width = boxWidth, Text = ShaderUiTheme.ToHex(getter()), VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = inline ? "未连接时使用此颜色" : null
+        };
+        ShaderUiTheme.ThemeInput(box);
+        var syncing = false;
+        box.TextChanged += (_, _) =>
+        {
+            if (syncing) return;
+            if (!ShaderUiTheme.TryParseHex(box.Text, out var parsed)) return;
+            setter(parsed);
+            if (swatch is not null) swatch.Background = new SolidColorBrush(ShaderUiTheme.ToMediaColor(parsed));
+            NotifyFieldChanged(node, key, box);
+        };
+        box.LostFocus += (_, _) => Refresh(null);
+        void Refresh(object? source)
+        {
+            var current = getter();
+            if (swatch is not null) swatch.Background = new SolidColorBrush(ShaderUiTheme.ToMediaColor(current));
+            if (ReferenceEquals(box, source) || box.IsKeyboardFocused) return;
+            var text = ShaderUiTheme.ToHex(current);
+            if (box.Text == text) return;
+            syncing = true;
+            try { box.Text = text; }
+            finally { syncing = false; }
+        }
+        RegisterField(registry, node, key, Refresh);
+        panel.Children.Add(box);
+        return panel;
+    }
+
+    private FrameworkElement BuildValueField(ShaderNode node, string label, bool inline, Dictionary<(string Node, string Key), List<Action<object?>>> registry)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = inline ? new Thickness(0, 5, 0, 0) : new Thickness(0, 0, 0, 8) };
+        var caption = new TextBlock { Text = label, Width = inline ? 48 : 80, VerticalAlignment = VerticalAlignment.Center, FontSize = 11 };
+        ShaderUiTheme.ThemeText(caption, secondary: true);
+        row.Children.Add(caption);
+        row.Children.Add(CreateScalarEditor(node, "Value", () => node.Value, v => node.Value = v, -10f, 10f,
+            inline ? 108 : 92, inline, registry));
+        return row;
+    }
+
+    private FrameworkElement BuildColorField(ShaderNode node, bool second, string label, bool inline, Dictionary<(string Node, string Key), List<Action<object?>>> registry)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = inline ? new Thickness(0, 5, 0, 0) : new Thickness(0, 0, 0, 8) };
+        var caption = new TextBlock { Text = label, Width = inline ? 48 : 80, VerticalAlignment = VerticalAlignment.Center, FontSize = 11 };
+        ShaderUiTheme.ThemeText(caption, secondary: true);
+        row.Children.Add(caption);
+        row.Children.Add(CreateColorEditor(node, second ? "Color2" : "Color",
+            () => second ? node.Color2 : node.Color,
+            v => { if (second) node.Color2 = v; else node.Color = v; },
+            inline ? 108 : 92, showSwatch: true, inline, registry));
+        return row;
+    }
+
+    private static bool IsEditingControl(DependencyObject? source)
     {
         for (var current = source; current is not null; current = current is Visual or System.Windows.Media.Media3D.Visual3D
                      ? VisualTreeHelper.GetParent(current) : LogicalTreeHelper.GetParent(current))
         {
-            if (current is TextBoxBase) return true;
+            if (current is TextBoxBase or ComboBox or ComboBoxItem or ColorCurveEditor) return true;
         }
         return false;
     }
 
-    private void OnInputRowClick(ShaderNode node, PortSpec input, ShaderLink? link, MouseButtonEventArgs e)
+    private void OnInputRowClick(ShaderNode node, ShaderPortSpec input, ShaderLink? link, MouseButtonEventArgs e)
     {
-        if (IsInsideTextBox(e.OriginalSource as DependencyObject)) return;
+        if (IsEditingControl(e.OriginalSource as DependencyObject)) return;
         e.Handled = true;
         if (_pendingSource is not null) { TryConnect(_pendingSource, node, input.Id); return; }
         if (link is not null)
@@ -593,7 +906,7 @@ public partial class ShaderGraphWindow : Window
         if (_linkPreview is null)
         {
             _linkPreview = new Path { StrokeThickness = 2, IsHitTestVisible = false, StrokeDashArray = new DoubleCollection { 4, 3 } };
-            UseTheme(_linkPreview, Shape.StrokeProperty, "AccentFillColorDefaultBrush", Color.FromRgb(104, 162, 245));
+            _linkPreview.Stroke = new SolidColorBrush(PortAccent(ShaderNodeCatalog.OutputKind(_dragLinkFrom.Type), true));
             _edgeCanvas.Children.Add(_linkPreview);
         }
         _linkPreview.Tag = point;
@@ -645,10 +958,21 @@ public partial class ShaderGraphWindow : Window
     {
         if (from.Id == to.Id) { HintText.Text = "节点不能连接自身。"; _pendingSource = null; return; }
         if (from.Type == ShaderNodeType.Output) { HintText.Text = "输出节点没有可用输出端。"; _pendingSource = null; return; }
-        _links.RemoveAll(l => l.ToNode == to.Id && string.Equals(l.ToPort, port, StringComparison.OrdinalIgnoreCase));
-        _links.Add(new ShaderLink { FromNode = from.Id, ToNode = to.Id, ToPort = port });
-        var label = InputsFor(to.Type).FirstOrDefault(p => p.Id == port)?.Label ?? port;
-        HintText.Text = $"已连接 {NodeLabel(from)} → {to.Type switch { ShaderNodeType.Output => label, _ => NodeLabel(to) + "." + label }}。";
+        var targetPort = ShaderNodeCatalog.Inputs(to.Type, _isRenderer)
+            .FirstOrDefault(p => string.Equals(p.Id, port, StringComparison.OrdinalIgnoreCase));
+        if (targetPort is null) { HintText.Text = "目标输入端口不存在。"; _pendingSource = null; return; }
+        var outputKind = ShaderNodeCatalog.OutputKind(from.Type);
+        if (targetPort.Kind != outputKind)
+        {
+            HintText.Text = $"端口类型不匹配：{NodeLabel(from)} 输出{KindName(outputKind)}，"
+                + $"{NodeLabel(to)} 的“{targetPort.Label}”需要{KindName(targetPort.Kind)}。";
+            _pendingSource = null;
+            RenderGraph();
+            return;
+        }
+        _links.RemoveAll(l => l.ToNode == to.Id && string.Equals(l.ToPort, targetPort.Id, StringComparison.OrdinalIgnoreCase));
+        _links.Add(new ShaderLink { FromNode = from.Id, ToNode = to.Id, ToPort = targetPort.Id });
+        HintText.Text = $"已连接 {NodeLabel(from)} → {(to.Type == ShaderNodeType.Output ? targetPort.Label : NodeLabel(to) + "." + targetPort.Label)}。";
         _pendingSource = null;
         _selected = to;
         RenderGraph();
@@ -660,92 +984,69 @@ public partial class ShaderGraphWindow : Window
         {
             _pendingSource = null;
             _dragLinkFrom = null;
+            _dragNode = null;
             GraphCanvas.ReleaseMouseCapture();
             HintText.Text = "已取消连接。";
             RenderGraph();
             e.Handled = true;
         }
-        else if (e.Key == Key.Delete && e.OriginalSource is not TextBoxBase && _selected is not null)
+        else if (e.Key == Key.Delete && !IsEditingControl(e.OriginalSource as DependencyObject) && _selected is not null)
         {
             RemoveNode(_selected);
             e.Handled = true;
         }
     }
 
-    private UIElement ValueField(ShaderNode node, string label)
-    {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 5, 0, 0) };
-        var caption = new TextBlock { Text = label, Width = 48, VerticalAlignment = VerticalAlignment.Center, FontSize = 11 };
-        ThemeText(caption, true);
-        row.Children.Add(caption);
-        var box = new TextBox { Width = 108, Text = node.Value.ToString("0.###", CultureInfo.InvariantCulture) };
-        ThemeInput(box);
-        box.LostFocus += (_, _) =>
-        {
-            if (float.TryParse(box.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
-                node.Value = Math.Clamp(value, 0, 4);
-            else box.Text = node.Value.ToString("0.###", CultureInfo.InvariantCulture);
-        };
-        box.TextChanged += (_, _) =>
-        {
-            if (float.TryParse(box.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
-                node.Value = Math.Clamp(value, 0, 4);
-        };
-        row.Children.Add(box);
-        return row;
-    }
-
-    private UIElement ColorField(ShaderNode node, bool second, string label)
-    {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 5, 0, 0) };
-        var color = second ? node.Color2 : node.Color;
-        string Hex(ColorValue c) => $"#{ToByte(c.R):X2}{ToByte(c.G):X2}{ToByte(c.B):X2}";
-        var caption = new TextBlock { Text = label, Width = 48, VerticalAlignment = VerticalAlignment.Center, FontSize = 11 };
-        ThemeText(caption, true);
-        row.Children.Add(caption);
-        var box = new TextBox { Width = 108, Text = Hex(color) };
-        ThemeInput(box);
-        box.LostFocus += (_, _) =>
-        {
-            var text = box.Text.Trim().TrimStart('#');
-            if (text.Length != 6 || !uint.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var value))
-            { box.Text = Hex(second ? node.Color2 : node.Color); return; }
-            var parsed = new ColorValue(((value >> 16) & 0xFF) / 255f, ((value >> 8) & 0xFF) / 255f, (value & 0xFF) / 255f, 1f);
-            if (second) node.Color2 = parsed; else node.Color = parsed;
-            box.Text = Hex(parsed);
-        };
-        box.TextChanged += (_, _) =>
-        {
-            var text = box.Text.Trim().TrimStart('#');
-            if (text.Length != 6 || !uint.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var value)) return;
-            var parsed = new ColorValue(((value >> 16) & 0xFF) / 255f, ((value >> 8) & 0xFF) / 255f, (value & 0xFF) / 255f, 1f);
-            if (second) node.Color2 = parsed; else node.Color = parsed;
-        };
-        row.Children.Add(box);
-        return row;
-        static byte ToByte(float f) => (byte)Math.Clamp((int)MathF.Round(f * 255f), 0, 255);
-    }
-
     private void SelectNode(ShaderNode node)
     {
         _selected = node;
-        foreach (var pair in _nodeBorders) ApplyNodeBorder(pair.Value, pair.Key == node.Id);
+        foreach (var pair in _nodeBorders)
+        {
+            ApplyNodeBorder(pair.Value, pair.Key == node.Id);
+            Panel.SetZIndex(pair.Value, pair.Key == node.Id ? 10 : 1);
+        }
         UpdateInspector();
+    }
+
+    private double EstimateNodeHeight(ShaderNodeType type)
+    {
+        var def = ShaderNodeCatalog.Get(type);
+        var ports = ShaderNodeCatalog.Inputs(type, _isRenderer).Count;
+        var fields = (def.HasValueField ? 1 : 0) + (def.HasColorField ? 1 : 0) + (def.HasColor2Field ? 1 : 0);
+        return 42 + (type == ShaderNodeType.Output ? 0 : 30) + ports * 28 + fields * 30 + (def.HasCurveEditor ? 24 : 0) + 18;
+    }
+
+    private Point NextSpawnPoint(ShaderNodeType type)
+    {
+        var height = EstimateNodeHeight(type);
+        for (var attempt = 0; attempt < 200; attempt++)
+        {
+            var index = _spawnIndex + attempt;
+            var x = 24 + (index % 4) * 224;
+            var y = 24 + (index / 4) * 150;
+            var candidate = new Rect(x, y, 200, height);
+            if (!_nodes.Any(n => new Rect(n.X, n.Y, 200, EstimateNodeHeight(n.Type)).IntersectsWith(candidate)))
+                return new Point(x, y);
+        }
+        return new Point(24 + (_spawnIndex % 4) * 224, 24 + (_spawnIndex / 4) * 150);
     }
 
     private void AddNode(ShaderNodeType type)
     {
+        var def = ShaderNodeCatalog.Get(type);
+        var position = NextSpawnPoint(type);
         var node = new ShaderNode
         {
             Type = type,
-            X = 24 + (_spawnIndex % 2) * 230,
-            Y = 24 + ((_spawnIndex / 2) % 4) * 155
+            X = (float)position.X,
+            Y = (float)position.Y,
+            Value = def.DefaultValue
         };
         _spawnIndex++;
         _nodes.Add(node);
         _selected = node;
         _pendingSource = null;
-        HintText.Text = $"已添加{TypeLabel(type)}节点。";
+        HintText.Text = $"已添加{def.Label}节点。";
         RenderGraph();
     }
 
@@ -763,17 +1064,6 @@ public partial class ShaderGraphWindow : Window
         RenderGraph();
     }
 
-    private void OnAddColor(object sender, RoutedEventArgs e) => AddNode(ShaderNodeType.Color);
-    private void OnAddScalar(object sender, RoutedEventArgs e) => AddNode(ShaderNodeType.Scalar);
-    private void OnAddRamp(object sender, RoutedEventArgs e) => AddNode(ShaderNodeType.Ramp);
-    private void OnAddMultiply(object sender, RoutedEventArgs e) => AddNode(ShaderNodeType.Multiply);
-    private void OnAddMix(object sender, RoutedEventArgs e) => AddNode(ShaderNodeType.Mix);
-    private void OnAddAdd(object sender, RoutedEventArgs e) => AddNode(ShaderNodeType.Add);
-    private void OnAddSubtract(object sender, RoutedEventArgs e) => AddNode(ShaderNodeType.Subtract);
-    private void OnAddPower(object sender, RoutedEventArgs e) => AddNode(ShaderNodeType.Power);
-    private void OnAddSine(object sender, RoutedEventArgs e) => AddNode(ShaderNodeType.Sine);
-    private void OnAddOutput(object sender, RoutedEventArgs e) => AddNode(ShaderNodeType.Output);
-
     private void OnDeleteSelected(object sender, RoutedEventArgs e)
     {
         if (_selected is null) { HintText.Text = "请先点击一个节点。"; return; }
@@ -790,6 +1080,15 @@ public partial class ShaderGraphWindow : Window
         _links.RemoveAll(l => !ids.Contains(l.FromNode) || !ids.Contains(l.ToNode) || l.FromNode == l.ToNode);
         _shader.Nodes = _nodes;
         _shader.Links = _links;
+        _shader.Curve = _curve;
+        if (_isRenderer)
+        {
+            _shader.Brightness = _rendererBrightness;
+            _shader.Contrast = _rendererContrast;
+            _shader.Saturation = _rendererSaturation;
+            _shader.HueShift = _rendererHueShift;
+            _shader.Highlight = _rendererHighlight;
+        }
         DialogResult = true;
         Close();
     }

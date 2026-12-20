@@ -172,19 +172,8 @@ public sealed class AssetLibraryService
             if (kind == AssetKind.Model && !ext.Equals(".glb", StringComparison.OrdinalIgnoreCase))
             {
                 // External buffers, material libraries and textures keep their relative paths.
-                var sourceDir = Path.GetDirectoryName(sourcePath)!;
-                foreach (var file in Directory.EnumerateFiles(sourceDir, "*", SearchOption.AllDirectories))
-                {
-                    if (!IsModelCompanion(Path.GetExtension(file))) continue;
-                    var info = new FileInfo(file);
-                    if (info.Length > 128L * 1024 * 1024) continue;
-                    var relative = Helix3DUtils.ToRelative(sourceDir, file);
-                    var destination = Helix3DUtils.EnsureUnder(folder, Path.Combine(folder, relative));
-                    Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                    File.Copy(file, destination, true);
-                }
+                await Task.Run(() => CopyModelFiles(sourcePath, folder, ext), ct);
                 main = Path.Combine(folder, Path.GetFileName(sourcePath));
-                File.Copy(sourcePath, main, true);
             }
             else
             {
@@ -211,6 +200,57 @@ public sealed class AssetLibraryService
     private static bool IsModelCompanion(string extension) => extension.ToLowerInvariant() is
         ".bin" or ".mtl" or ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" or ".tga" or ".gif" or
         ".tif" or ".tiff" or ".dds" or ".ktx" or ".ktx2" or ".exr" or ".hdr" or ".pfm";
+
+    /// <summary>Copies a model and the companion files it references without walking unrelated folders on the UI thread.</summary>
+    private static void CopyModelFiles(string sourcePath, string folder, string extension)
+    {
+        var sourceDir = Path.GetDirectoryName(sourcePath)!;
+        var sourceRoot = Path.EndsInDirectorySeparator(sourceDir) ? sourceDir : sourceDir + Path.DirectorySeparatorChar;
+        File.Copy(sourcePath, Path.Combine(folder, Path.GetFileName(sourcePath)), true);
+        if (extension.Equals(".gltf", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                using var stream = File.OpenRead(sourcePath);
+                using var document = JsonDocument.Parse(stream);
+                foreach (var collection in new[] { "buffers", "images" })
+                {
+                    if (!document.RootElement.TryGetProperty(collection, out var items) || items.ValueKind != JsonValueKind.Array) continue;
+                    foreach (var item in items.EnumerateArray())
+                    {
+                        if (!item.TryGetProperty("uri", out var uriElement)) continue;
+                        var uri = uriElement.GetString();
+                        if (string.IsNullOrWhiteSpace(uri) || uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (Uri.TryCreate(uri, UriKind.Absolute, out var absolute) && absolute.Scheme is "http" or "https") continue;
+                        var relative = Uri.UnescapeDataString(uri.Replace('\\', '/')).TrimStart('/');
+                        if (relative.Length == 0) continue;
+                        var source = Path.GetFullPath(Path.Combine(sourceDir, relative));
+                        if (!source.StartsWith(sourceRoot, StringComparison.OrdinalIgnoreCase) || !File.Exists(source)) continue;
+                        var info = new FileInfo(source);
+                        if (info.Length > 128L * 1024 * 1024) continue;
+                        var destination = Helix3DUtils.EnsureUnder(folder, Path.Combine(folder, relative));
+                        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                        File.Copy(source, destination, true);
+                    }
+                }
+                return;
+            }
+            catch (JsonException)
+            {
+                // An unreadable glTF is reported by the importer; still copy its companions.
+            }
+        }
+        foreach (var file in Directory.EnumerateFiles(sourceDir, "*", SearchOption.AllDirectories))
+        {
+            if (!IsModelCompanion(Path.GetExtension(file))) continue;
+            var info = new FileInfo(file);
+            if (info.Length > 128L * 1024 * 1024) continue;
+            var relative = Helix3DUtils.ToRelative(sourceDir, file);
+            var destination = Helix3DUtils.EnsureUnder(folder, Path.Combine(folder, relative));
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.Copy(file, destination, true);
+        }
+    }
 
     /// <summary>将文本保存为新资产（例如着色器或场景片段）。</summary>
     public async Task<AssetEntry> CreateTextAssetAsync(string name, AssetKind kind, string extension, string text, CancellationToken ct = default)

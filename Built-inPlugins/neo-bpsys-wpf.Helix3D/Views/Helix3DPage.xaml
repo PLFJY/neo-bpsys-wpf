@@ -20,7 +20,7 @@
                 </WrapPanel>
                 <WrapPanel>
                     <TextBlock Margin="0,0,10,8" VerticalAlignment="Center" Text="渲染精度" />
-                    <ComboBox x:Name="CmbQuality" Width="118" Margin="0,0,20,8" /><TextBlock Margin="0,0,10,8" VerticalAlignment="Center" Text="抗锯齿" /><ComboBox x:Name="CmbAntiAliasing" Width="118" Margin="0,0,20,8" /><CheckBox x:Name="ChkShadows" Margin="0,0,18,8" VerticalAlignment="Center" Content="阴影" /><CheckBox x:Name="ChkSsao" Margin="0,0,18,8" Content="环境光遮蔽" /><CheckBox x:Name="ChkBloom" Content="辉光" />
+                    <ComboBox x:Name="CmbQuality" Width="118" Margin="0,0,20,8" /><TextBlock Margin="0,0,10,8" VerticalAlignment="Center" Text="抗锯齿" /><ComboBox x:Name="CmbAntiAliasing" Width="118" Margin="0,0,20,8" /><TextBlock Margin="0,0,10,8" VerticalAlignment="Center" Text="阴影" /><ComboBox x:Name="CmbShadows" Width="126" Margin="0,0,20,8" /><CheckBox x:Name="ChkSsao" Margin="0,0,18,8" Content="环境光遮蔽" /><CheckBox x:Name="ChkBloom" Content="辉光" />
                 </WrapPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,4,0,12">
                     <TextBlock VerticalAlignment="Center" Margin="0,0,10,0" Text="曝光" /><Slider x:Name="SldExposure" Width="230" Minimum="0.2" Maximum="2.5" TickFrequency="0.05" IsSnapToTickEnabled="True" /><TextBlock x:Name="TxtExposureValue" Margin="10,0,0,0" VerticalAlignment="Center" />
@@ -60,21 +60,33 @@
         </TabItem>
         <TabItem Header="3D 包管理">
             <Grid Margin="18,14">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="300" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                <StackPanel>
-                    <TextBlock FontSize="20" FontWeight="SemiBold" Text="3D 包" Margin="0,0,0,8" />
-                    <ListBox x:Name="LstPackages" MinHeight="260" DisplayMemberPath="Name" />
-                    <UniformGrid Columns="2" Margin="0,8,0,0">
-                        <Button x:Name="BtnNewPackage" Margin="0,0,4,6" Padding="8,5" Content="新建" Click="OnNewPackage" />
-                        <Button x:Name="BtnOpenEditor" Margin="4,0,0,6" Padding="8,5" Content="打开编辑器" Click="OnOpenEditor" />
-                        <Button x:Name="BtnActivate" Margin="0,0,4,6" Padding="8,5" Content="设为当前" Click="OnActivate" />
-                        <Button x:Name="BtnDeletePackage" Margin="4,0,0,6" Padding="8,5" Content="删除" Click="OnDeletePackage" />
-                        <Button x:Name="BtnExport" Margin="0,0,4,6" Padding="8,5" Content="导出 .bp3d" Click="OnExport" />
-                        <Button x:Name="BtnImport" Margin="4,0,0,6" Padding="8,5" Content="导入 .bp3d" Click="OnImport" />
-                    </UniformGrid>
-                    <Button x:Name="BtnFront" Margin="0,8,0,0" Padding="8,7" Content="启动前台 3D 窗口" Click="OnFront" />
-                </StackPanel>
-                <TextBlock x:Name="TxtPackageStatus" Grid.Column="2" Margin="24,42,0,0" TextWrapping="Wrap" Text="选择一个3D包进行编辑。" />
+                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                <WrapPanel Grid.Row="0" Margin="0,0,0,10">
+                    <Button x:Name="BtnNewPackage" Margin="0,0,6,0" Padding="12,5" Content="新建" Click="OnNewPackage" />
+                    <Button x:Name="BtnImport" Margin="0,0,6,0" Padding="12,5" Content="导入 .bp3d" Click="OnImport" />
+                    <Button x:Name="BtnExport" Margin="0,0,6,0" Padding="12,5" Content="导出 .bp3d" Click="OnExport" />
+                    <Button x:Name="BtnDeletePackage" Margin="0,0,6,0" Padding="12,5" Content="删除" Click="OnDeletePackage" />
+                    <Button x:Name="BtnFront" Padding="12,5" Content="启动前台 3D 窗口" Click="OnFront" />
+                </WrapPanel>
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="300" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                    <TextBlock x:Name="TxtPackageCount" Grid.Row="0" Margin="0,0,0,6" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="3D 包" />
+                    <ListBox x:Name="LstPackages" Grid.Row="1" DisplayMemberPath="Name" VerticalContentAlignment="Top"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto" SelectionChanged="OnPackageSelectionChanged" />
+                    <ScrollViewer Grid.Row="0" Grid.RowSpan="2" Grid.Column="1" Margin="18,0,0,0" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <TextBlock x:Name="TxtPackageName" FontSize="20" FontWeight="SemiBold" Text="未选择 3D 包" TextWrapping="Wrap" />
+                            <TextBlock x:Name="TxtPackageMeta" Margin="0,4,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="TxtPackageSummary" Margin="0,12,0,0" TextWrapping="Wrap" LineHeight="22" />
+                            <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                                <Button x:Name="BtnOpenEditor" Margin="0,0,6,0" Padding="12,5" Content="打开编辑器" Click="OnOpenEditor" />
+                                <Button x:Name="BtnActivate" Padding="12,5" Content="设为当前" Click="OnActivate" />
+                            </StackPanel>
+                            <TextBlock x:Name="TxtPackageStatus" Margin="0,10,0,0" TextWrapping="Wrap" Text="选择一个 3D 包后在此查看内容。" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
             </Grid>
         </TabItem>
         <TabItem Header="高级渲染">

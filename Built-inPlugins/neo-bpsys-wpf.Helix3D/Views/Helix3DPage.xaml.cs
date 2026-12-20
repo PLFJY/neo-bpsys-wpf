@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Diagnostics;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Attributes;
+using neo_bpsys_wpf.Core.Models.FrontedLayout.Registrations;
 using neo_bpsys_wpf.Helix3D.Services;
 using Wpf.Ui.Controls;
 using Button = System.Windows.Controls.Button;
@@ -22,6 +23,7 @@ public partial class Helix3DPage : Page
     private readonly AssetLibraryService _assets;
     private readonly PackageService _packages;
     private readonly IFrontedWindowService _windows;
+    private readonly IFrontedWindowRegistry _windowRegistry;
     private CharacterCatalog? _catalog;
     private bool _loaded;
     private bool _advancedReady;
@@ -30,14 +32,17 @@ public partial class Helix3DPage : Page
     private AssetEntry? _selectedAsset;
     private bool _assetsHooked;
     private bool _characterBusy;
+    private bool _updatingPackageSelection;
 
     /// <summary>Create the page from plugin services.</summary>
-    public Helix3DPage(Helix3DSettingsService settings, AssetLibraryService assets, PackageService packages, IFrontedWindowService windows)
+    public Helix3DPage(Helix3DSettingsService settings, AssetLibraryService assets, PackageService packages, IFrontedWindowService windows,
+        IFrontedWindowRegistry windowRegistry)
     {
         _settings = settings;
         _assets = assets;
         _packages = packages;
         _windows = windows;
+        _windowRegistry = windowRegistry;
         InitializeComponent();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -61,6 +66,7 @@ public partial class Helix3DPage : Page
         CmbFps.ItemsSource = new[] { 24, 30, 60, 120 };
         CmbQuality.ItemsSource = new[] { "低", "中", "高", "超高" };
         CmbAntiAliasing.ItemsSource = new[] { "关闭", "FXAA", "SMAA" };
+        CmbShadows.ItemsSource = new[] { "低（无阴影）", "中（HARD）", "高（PCF）", "超高（SOFT）" };
         CmbAssetKind.ItemsSource = new AssetFilter[]
         {
             new("全部", null), new("模型", AssetKind.Model), new("场景", AssetKind.Scene), new("着色器", AssetKind.Shader),
@@ -98,7 +104,7 @@ public partial class Helix3DPage : Page
         if (CmbFps.SelectedItem is null) CmbFps.SelectedItem = 60;
         CmbQuality.SelectedIndex = (int)s.Graphics.Quality;
         CmbAntiAliasing.SelectedIndex = (int)s.Graphics.AntiAliasing;
-        ChkShadows.IsChecked = s.ShadowEnabled;
+        CmbShadows.SelectedIndex = ShadowIndex(s.Graphics.Shadows);
         ChkSsao.IsChecked = s.Graphics.SsaoEnabled;
         ChkBloom.IsChecked = s.Graphics.BloomEnabled;
         SldExposure.Value = Math.Clamp(s.Graphics.Exposure, SldExposure.Minimum, SldExposure.Maximum);
@@ -122,7 +128,52 @@ public partial class Helix3DPage : Page
     private async Task RefreshPackagesAsync()
     {
         var packages = await _packages.ListAsync();
+        var selectedId = (LstPackages.SelectedItem as Helix3DPackage)?.Id;
+        _updatingPackageSelection = true;
         LstPackages.ItemsSource = packages;
+        TxtPackageCount.Text = $"3D 包 · {packages.Count}";
+        if (selectedId is not null)
+            LstPackages.SelectedItem = packages.FirstOrDefault(p => p.Id == selectedId);
+        _updatingPackageSelection = false;
+        UpdatePackageDetails();
+    }
+
+    private void OnPackageSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        UpdatePackageDetails();
+        if (!_updatingPackageSelection && LstPackages.SelectedItem is Helix3DPackage package)
+            TxtPackageStatus.Text = "已选择 " + package.Name;
+    }
+
+    private void SelectPackage(string id)
+    {
+        LstPackages.SelectedItem = (LstPackages.ItemsSource as IEnumerable<Helix3DPackage>)?.FirstOrDefault(p => p.Id == id);
+    }
+
+    private void UpdatePackageDetails()
+    {
+        if (LstPackages.SelectedItem is not Helix3DPackage package)
+        {
+            TxtPackageName.Text = "未选择 3D 包";
+            TxtPackageMeta.Text = "";
+            TxtPackageSummary.Text = "";
+            BtnOpenEditor.IsEnabled = false;
+            BtnActivate.IsEnabled = false;
+            return;
+        }
+        var scene = package.Scene;
+        var isActive = string.Equals(_settings.Settings.ActivePackageId, package.Id, StringComparison.Ordinal);
+        TxtPackageName.Text = package.Name;
+        TxtPackageMeta.Text = $"ID：{package.Id} · 更新于 {package.UpdatedUtc.ToLocalTime():yyyy-MM-dd HH:mm}"
+            + (isActive ? " · 当前使用" : "")
+            + (string.IsNullOrWhiteSpace(package.Description) ? "" : "\n" + package.Description);
+        TxtPackageSummary.Text =
+            $"模型 {scene.Models.Count} · 光源 {scene.Lights.Count} · 相机 {scene.CameraShots.Count}\n"
+            + $"着色器 {scene.Shaders.Count} · 画面渲染器 {scene.Renderers.Count}\n"
+            + $"动作 {scene.Animations.Count} · 关键帧片段 {scene.Keyframes.Count} · 分组 {scene.Groups.Count}\n"
+            + $"附带资产 {package.AssetIds.Count} 项";
+        BtnOpenEditor.IsEnabled = true;
+        BtnActivate.IsEnabled = true;
     }
 
     private async Task RefreshGraphicsScopesAsync(string? preferPackageId = null)
@@ -261,7 +312,7 @@ public partial class Helix3DPage : Page
                 await _settings.SaveAsync();
                 CmbQuality.SelectedIndex = (int)s.Graphics.Quality;
                 CmbAntiAliasing.SelectedIndex = (int)s.Graphics.AntiAliasing;
-                ChkShadows.IsChecked = s.ShadowEnabled;
+                CmbShadows.SelectedIndex = ShadowIndex(s.Graphics.Shadows);
                 ChkSsao.IsChecked = s.Graphics.SsaoEnabled;
                 ChkBloom.IsChecked = s.Graphics.BloomEnabled;
                 SldExposure.Value = Math.Clamp(s.Graphics.Exposure, SldExposure.Minimum, SldExposure.Maximum);
@@ -474,15 +525,17 @@ public partial class Helix3DPage : Page
         if (selected != previous) s.Graphics.Apply(selected);
         s.Graphics.AntiAliasing = (AntiAliasingMode)Math.Max(0, CmbAntiAliasing.SelectedIndex);
         s.Graphics.Exposure = (float)SldExposure.Value;
-        s.ShadowEnabled = ChkShadows.IsChecked == true;
-        if (s.ShadowEnabled && s.Graphics.Shadows == ShadowQuality.Off) s.Graphics.Shadows = ShadowQuality.High;
-        if (!s.ShadowEnabled) s.Graphics.Shadows = ShadowQuality.Off;
+        s.Graphics.Shadows = (ShadowQuality)Math.Clamp(CmbShadows.SelectedIndex + 1, 1, 4);
+        s.ShadowEnabled = s.Graphics.Shadows != ShadowQuality.Off;
         s.Graphics.SsaoEnabled = ChkSsao.IsChecked == true;
         s.Graphics.BloomEnabled = ChkBloom.IsChecked == true;
         await _settings.SaveAsync();
         LoadGraphicsScope();
         TxtStatus.Text = "设置已保存，重新打开3D窗口后生效。";
     }
+
+    private static int ShadowIndex(ShadowQuality quality) =>
+        Math.Clamp((int)quality - (int)ShadowQuality.Low, 0, 3);
 
     private void UpdateCharacterRows(string? preferredId = null, IReadOnlyDictionary<string, string>? statuses = null)
     {
@@ -670,7 +723,7 @@ public partial class Helix3DPage : Page
         await RefreshPackagesAsync();
         await RefreshGraphicsScopesAsync(package.Id);
         LoadGraphicsScope();
-        LstPackages.SelectedItem = package;
+        SelectPackage(package.Id);
         TxtPackageStatus.Text = $"已创建 {package.Name}";
     }
 
@@ -678,6 +731,7 @@ public partial class Helix3DPage : Page
     {
         if (LstPackages.SelectedItem is not Helix3DPackage package) return;
         await _packages.SetActiveAsync(package.Id);
+        await RefreshPackagesAsync();
         TxtPackageStatus.Text = $"当前3D包：{package.Name}";
     }
 
@@ -702,7 +756,16 @@ public partial class Helix3DPage : Page
     {
         var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Helix3D 包 (*.bp3d)|*.bp3d" };
         if (dialog.ShowDialog() != true) return;
-        try { var package = await _packages.ImportAsync(dialog.FileName); await RefreshPackagesAsync(); await RefreshGraphicsScopesAsync(package.Id); LoadGraphicsScope(); await RefreshAssetsAsync(); LstPackages.SelectedItem = package; TxtPackageStatus.Text = "已导入并存入资产库。"; }
+        try
+        {
+            var package = await _packages.ImportAsync(dialog.FileName);
+            await RefreshPackagesAsync();
+            await RefreshGraphicsScopesAsync(package.Id);
+            LoadGraphicsScope();
+            await RefreshAssetsAsync();
+            SelectPackage(package.Id);
+            TxtPackageStatus.Text = "已导入并存入资产库。";
+        }
         catch (Exception ex) { MessageBox.Show(ex.Message, "导入失败", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
@@ -723,9 +786,15 @@ public partial class Helix3DPage : Page
 
     private void OnFront(object sender, RoutedEventArgs e)
     {
-        var key = _windows.FrontedWindows.Keys.FirstOrDefault(k => k.Contains("Helix3D", StringComparison.OrdinalIgnoreCase));
-        if (key is null) { TxtPackageStatus.Text = "前台 3D 窗口尚未注册。"; return; }
-        _windows.ShowWindow(key);
+        var registration = _windowRegistry.GetWindows()
+            .OfType<FrontedXamlWindowRegistration>()
+            .FirstOrDefault(r => r.WindowType == typeof(Helix3DFrontWindow));
+        if (registration is null)
+        {
+            TxtPackageStatus.Text = "前台 3D 窗口尚未注册。";
+            return;
+        }
+        _windows.ShowWindow(registration.Id);
         TxtPackageStatus.Text = "前台 3D 窗口已显示。";
     }
 }

@@ -34,6 +34,7 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
     private bool _entranceRequested;
     private bool _timerActive;
     private bool _wasCountingDown;
+    private int _countdownMilestoneIndex;
     private float? _lastSurvivorFocusX;
     private RenderQualitySettings _graphics = new();
     private SceneConfig? _scene;
@@ -104,7 +105,12 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
             _sharedData.IsBo3ModeChanged += OnModeChanged;
             _sharedData.PickedMapChanged += OnMapPickedChanged;
             _sharedData.MapV2BannedChanged += OnMapV2Changed;
+            _sharedData.IsMapV2BreathingChanged += OnMapV2BreathingChanged;
+            _sharedData.MapV2PickingBorderStateChanged += OnMapV2PickingBorderChanged;
+            _sharedData.IsMapV2CampVisibleChanged += OnMapV2CampVisibilityChanged;
             _selection.CharacterSelected += OnCharacterSelected;
+            _selection.CharacterBanned += OnCharacterBanned;
+            _packages.ActiveSaved += OnActivePackageSaved;
             _subscribed = true;
         }
         try
@@ -147,12 +153,44 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
             _sharedData.IsBo3ModeChanged -= OnModeChanged;
             _sharedData.PickedMapChanged -= OnMapPickedChanged;
             _sharedData.MapV2BannedChanged -= OnMapV2Changed;
+            _sharedData.IsMapV2BreathingChanged -= OnMapV2BreathingChanged;
+            _sharedData.MapV2PickingBorderStateChanged -= OnMapV2PickingBorderChanged;
+            _sharedData.IsMapV2CampVisibleChanged -= OnMapV2CampVisibilityChanged;
             _selection.CharacterSelected -= OnCharacterSelected;
+            _selection.CharacterBanned -= OnCharacterBanned;
+            _packages.ActiveSaved -= OnActivePackageSaved;
             DetachPlayers();
             _subscribed = false;
         }
         _lifetime.Dispose();
         Scene.DisposeRenderer();
+    }
+
+    private void OnActivePackageSaved(Helix3DPackage package)
+    {
+        if (_closed || !_loaded) return;
+        Dispatcher.BeginInvoke(async () =>
+        {
+            if (_closed) return;
+            try
+            {
+                await _syncGate.WaitAsync();
+                try
+                {
+                    if (_closed) return;
+                    _scene = package.Scene;
+                    _graphics = package.Scene.GraphicsOverride?.Clone() ?? _settings.Settings.Graphics.Clone();
+                    ApplyResolution();
+                    Scene.ApplyBackground(package.Scene.BackgroundMode);
+                    await Scene.LoadSceneAsync(package.Scene, _assets, _graphics);
+                    _appliedSlots.Clear();
+                    _lastSurvivorFocusX = null;
+                    await SyncCharactersCoreAsync(false);
+                }
+                finally { _syncGate.Release(); }
+            }
+            catch (Exception ex) { Log("live package refresh failed: " + ex); }
+        });
     }
 
     private void AttachPlayers()
@@ -188,11 +226,18 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
 
     private void OnCharacterSelected(object? sender, CharacterSelectedEventArgs e) => RequestSync(false);
 
+    private void OnCharacterBanned(object? sender, CharacterBannedEventArgs e) =>
+        Dispatcher.BeginInvoke(() => TriggerUi(AnimationTrigger.CharacterBanned));
+
     private void OnGameProgressChanged(object? sender, EventArgs e)
     {
         Dispatcher.BeginInvoke(() =>
         {
-            if (!_closed && Scene.Renderer.IsReady) Scene.Renderer.Trigger(AnimationTrigger.BpEnd);
+            if (!_closed && Scene.Renderer.IsReady)
+            {
+                Scene.Renderer.Trigger(AnimationTrigger.GameProgressChanged);
+                Scene.Renderer.Trigger(AnimationTrigger.BpEnd);
+            }
         });
     }
 
@@ -203,9 +248,24 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
         var stopped = !active && _wasCountingDown;
         _wasCountingDown = active;
         if (started)
+        {
+            _countdownMilestoneIndex = 0;
             Dispatcher.BeginInvoke(() => TriggerUi(AnimationTrigger.CountdownStart));
+        }
         else if (stopped)
             Dispatcher.BeginInvoke(() => TriggerUi(AnimationTrigger.CountdownEnd));
+        if (!active) _countdownMilestoneIndex = 0;
+        if (active && _sharedData.CountDownTotalSeconds > 0)
+        {
+            int remaining = _sharedData.CountDownRemainingSeconds;
+            int[] thresholds = [10, 5, 3];
+            AnimationTrigger[] milestones = [AnimationTrigger.Countdown10, AnimationTrigger.Countdown5, AnimationTrigger.Countdown3];
+            while (_countdownMilestoneIndex < thresholds.Length && remaining <= thresholds[_countdownMilestoneIndex])
+            {
+                var milestone = milestones[_countdownMilestoneIndex++];
+                Dispatcher.BeginInvoke(() => TriggerUi(milestone));
+            }
+        }
         if (active && !_timerActive)
             Dispatcher.BeginInvoke(() =>
             {
@@ -241,6 +301,15 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
     private void OnMapV2Changed(object? sender, EventArgs e) =>
         Dispatcher.BeginInvoke(() => TriggerUi(AnimationTrigger.MapV2Changed));
 
+    private void OnMapV2BreathingChanged(object? sender, EventArgs e) =>
+        Dispatcher.BeginInvoke(() => TriggerUi(AnimationTrigger.MapV2BreathingChanged));
+
+    private void OnMapV2PickingBorderChanged(object? sender, MapV2PickingBorderStateChangedEventArgs e) =>
+        Dispatcher.BeginInvoke(() => TriggerUi(AnimationTrigger.MapV2PickingBorderChanged));
+
+    private void OnMapV2CampVisibilityChanged(object? sender, EventArgs e) =>
+        Dispatcher.BeginInvoke(() => TriggerUi(AnimationTrigger.MapV2CampVisibilityChanged));
+
     private void RequestSync(bool entrance)
     {
         if (!_loaded || _closed) return;
@@ -275,32 +344,23 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
             .GroupBy(c => c.CharacterId, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         var changed = false;
-        var active = new List<int>();
-        for (var i = 0; i < 4; i++)
-        {
-            var player = i < game.SurPlayerList.Count ? game.SurPlayerList[i] : null;
-            if (player?.Character is { ImageFileName: not null and not "" }) active.Add(i);
-        }
-        var hasHunter = game.HunPlayer?.Character is { ImageFileName: not null and not "" };
-        var spacing = active.Count <= 1 ? 0f : hasHunter ? (active.Count >= 4 ? 1.05f : 1.8f) : (active.Count >= 4 ? 2f : 2.2f);
-        var fullLineup = active.Count >= 4 && hasHunter;
         var hunterChanged = false;
         var survivorChanged = false;
         float? survivorFocusX = null;
         float? hunterFocusX = null;
-        for (var rank = 0; rank < active.Count; rank++)
+        // Keep the same fixed slots and override keys as the editor preview so both views
+        // place every character identically regardless of how many players are selected.
+        for (var i = 0; i < 4; i++)
         {
-            var x = -(fullLineup
-                ? -4.15f + rank * 1.05f
-                : 1.3f + (hasHunter ? -1.8f : 0f) + (active.Count - 1) * spacing * 0.5f - rank * spacing);
-            var player = game.SurPlayerList[active[rank]];
-            var applied = await ApplyCharacterAsync("bp:sur:" + active[rank], player?.Character, false, x, catalog, entries);
+            var x = 4.15f - i * 1.05f;
+            var player = i < game.SurPlayerList.Count ? game.SurPlayerList[i] : null;
+            var applied = await ApplyCharacterAsync("bp:sur:" + i, player?.Character, false, x, "editor-preview:sur:" + i, catalog, entries);
             changed |= applied;
             survivorChanged |= applied;
             if (applied) survivorFocusX = x + _scene?.CharacterTransform?.Position.X ?? x;
         }
-        var hunterX = hasHunter && active.Count > 0 ? (fullLineup ? -0.55f : -2.4f) : -1.3f;
-        var hunterApplied = await ApplyCharacterAsync("bp:hunter", game.HunPlayer?.Character, true, hunterX, catalog, entries);
+        var hunterX = -0.55f;
+        var hunterApplied = await ApplyCharacterAsync("bp:hunter", game.HunPlayer?.Character, true, hunterX, "editor-preview:hunter", catalog, entries);
         changed |= hunterApplied;
         hunterChanged |= hunterApplied;
         if (hunterApplied) hunterFocusX = hunterX + _scene?.CharacterTransform?.Position.X ?? hunterX;
@@ -317,7 +377,7 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
         }
     }
 
-    private async Task<bool> ApplyCharacterAsync(string key, Character? character, bool isHunter, float x,
+    private async Task<bool> ApplyCharacterAsync(string key, Character? character, bool isHunter, float x, string overrideKey,
         CharacterCatalog catalog, Dictionary<string, CharacterCatalogEntry> entries)
     {
         var changed = false;
@@ -339,7 +399,6 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
             StartAutoDownload(entry);
             return changed;
         }
-        if (_appliedSlots.TryGetValue(key, out var shown) && shown == asset.Id) return false;
         catalog.Calibrations.TryGetValue(entry.CharacterId, out var calibration);
         var template = _scene?.CharacterTransform ?? new TransformValue();
         var extra = isHunter ? 1.35f : 1f;
@@ -353,9 +412,21 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
                 template.Rotation.Z),
             Scale = new Vec3Value(template.Scale.X * extra, template.Scale.Y * extra, template.Scale.Z * extra)
         };
+        if (_scene?.CharacterOverrides.TryGetValue(overrideKey, out var offset) == true && offset is not null)
+        {
+            transform.Position = new Vec3Value(transform.Position.X + offset.Position.X,
+                transform.Position.Y + offset.Position.Y, transform.Position.Z + offset.Position.Z);
+            transform.Rotation = new Vec3Value(transform.Rotation.X + offset.Rotation.X,
+                transform.Rotation.Y + offset.Rotation.Y, transform.Rotation.Z + offset.Rotation.Z);
+            transform.Scale = new Vec3Value(transform.Scale.X * offset.Scale.X,
+                transform.Scale.Y * offset.Scale.Y, transform.Scale.Z * offset.Scale.Z);
+        }
+        var signature = FormattableString.Invariant(
+            $"{asset.Id}|{transform.Position.X:R}|{transform.Position.Y:R}|{transform.Position.Z:R}|{transform.Rotation.X:R}|{transform.Rotation.Y:R}|{transform.Rotation.Z:R}|{transform.Scale.X:R}|{transform.Scale.Y:R}|{transform.Scale.Z:R}");
+        if (_appliedSlots.TryGetValue(key, out var shown) && shown == signature) return false;
         if (await Scene.Renderer.SetRuntimeCharacterAsync(key, asset.Id, transform, true))
         {
-            _appliedSlots[key] = asset.Id;
+            _appliedSlots[key] = signature;
             changed = true;
             Log($"character {key} -> {entry.CharacterId}");
         }
