@@ -1,603 +1,69 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using neo_bpsys_wpf.Core;
 using neo_bpsys_wpf.Core.Abstractions.Services;
-using neo_bpsys_wpf.Core.Enums;
-using neo_bpsys_wpf.Core.Helpers;
-using neo_bpsys_wpf.Core.Models;
+using neo_bpsys_wpf.Core.Extensions.Registry;
 using neo_bpsys_wpf.Core.Services.FrontedLayout;
-using neo_bpsys_wpf.Helpers;
-using neo_bpsys_wpf.Logging;
-using neo_bpsys_wpf.ProductTour;
-using neo_bpsys_wpf.Services.Abstractions;
-using neo_bpsys_wpf.Services.SmartBpModule;
-using neo_bpsys_wpf.Themes;
-using neo_bpsys_wpf.Tutorial;
+using neo_bpsys_wpf.Services;
+using neo_bpsys_wpf.ViewModels.Pages;
+using neo_bpsys_wpf.ViewModels.Windows;
+using neo_bpsys_wpf.Views.Pages;
 using neo_bpsys_wpf.Views.Windows;
 using System.Diagnostics;
-using System.IO;
-using System.Text.Json;
-using System.Text;
 using System.Windows;
-using System.Windows.Markup;
-using System.Windows.Media.Animation;
-using System.Windows.Threading;
 using Wpf.Ui.Appearance;
 using WPFLocalizeExtension.Engine;
-using Wpf.Ui;
-using Wpf.Ui.Controls;
 
 namespace neo_bpsys_wpf;
 
-/// <summary>
-/// App.xaml 的交互逻辑。
-/// </summary>
 public partial class App : AppBase
 {
-    /// <summary>
-    /// 互斥锁
-    /// </summary>
-    private static Mutex? _mutex;
-
-    private bool _createdNew;
-    private Mutex? _diagnosticMutex;
-    private bool _ownsDiagnosticMutex;
-    private readonly ApplicationRunDiagnostics _runDiagnostics = new(AppConstants.LogPath);
-
-    /// <summary>在 WPF 启动和 Host 构建之前安装同步异常诊断入口。</summary>
-    public App()
-    {
-        AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
-        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
-    }
-
-    private void OnDomainUnhandledException(object sender, UnhandledExceptionEventArgs e)
-        => _runDiagnostics.DomainException(e);
-
-    private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
-        => _runDiagnostics.UnobservedTaskException(e);
+    private void OnDispatcherUnhandledException(object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)
+        => Debug.WriteLine(e.Exception);
 
     protected override async void OnStartup(StartupEventArgs e)
     {
-        if (!Environment.Is64BitProcess)
-        {
-            throw new PlatformNotSupportedException(
-                "neo-bpsys-wpf requires an x64 process. The current process is not 64-bit.");
-        }
-
-        //Log编码修正
-        Console.OutputEncoding = Encoding.UTF8;
-
-        CurrentLifetime = ApplicationLifetime.Initializing;
-        //保证只运行一个实例
-        _mutex = new Mutex(true, AppConstants.AppName, out _createdNew);
-        if (!_createdNew)
-        {
-            if (e.Args.Length == 3 && string.Equals(e.Args[0], "--install-smartbp-offline", StringComparison.Ordinal))
-            {
-                Current.Shutdown(24);
-                return;
-            }
-
-            var startupPackagePath = FindStartupBpuiPackagePath(e.Args);
-            if (!string.IsNullOrWhiteSpace(startupPackagePath)
-                && await TryForwardStartupBpuiPathAsync(startupPackagePath))
-            {
-                Current.Shutdown();
-                return;
-            }
-
-            _ = MessageBoxHelper.ShowInfoAsync("程序已在运行\nThe program is already running",
-                "Warning");
-            Current.Shutdown();
-            return;
-        }
-
-        if (e.Args.Length == 3 && string.Equals(e.Args[0], "--install-smartbp-offline", StringComparison.Ordinal))
-        {
-            var exitCode = await InstallSmartBpArchiveAsync(e.Args[1], e.Args[2]);
-            Current.Shutdown(exitCode);
-            return;
-        }
-
-        // 重启会提前释放单实例锁；等待旧进程归档，避免覆盖 latest 和运行状态。
-        _diagnosticMutex = new Mutex(false, AppConstants.AppName + ".run-diagnostics");
-        try
-        {
-            _ownsDiagnosticMutex = _diagnosticMutex.WaitOne(TimeSpan.FromSeconds(45));
-        }
-        catch (AbandonedMutexException)
-        {
-            _ownsDiagnosticMutex = true;
-        }
-        if (!_ownsDiagnosticMutex)
-        {
-            FileLoggerProvider.WriteDiagnostic("App", LogLevel.Warning, "Previous process still owns run diagnostics; startup canceled to preserve its logs.");
-            Current.Shutdown();
-            return;
-        }
-        _ = new FileLoggerProvider(AppConstants.LogPath, GetInitialAppLogLevel());
-        _runDiagnostics.Start();
-
-        IAppHost.Host = Host
-            .CreateDefaultBuilder(e.Args)
-            .ConfigureLogging(loggingBuilder =>
-            {
-                loggingBuilder.ClearProviders();
-                // Host 不过滤；由 provider 控制普通日志，保证 Error/Critical 可达。
-                loggingBuilder.AddFilter<FileLoggerProvider>(null, LogLevel.Trace);
-                // 自定义文件日志：当前运行始终写入 latest.txt，正常退出时按启动时间归档为 log-{时间}.txt
-                loggingBuilder.AddProvider(new FileLoggerProvider(AppConstants.LogPath, GetInitialAppLogLevel()));
-            })
-            .ConfigureServices(ConfigureServices)
-            .Build();
-
         base.OnStartup(e);
-        // ColorPicker 的颜色条类型是内部类型，无法在 XAML 中按类型写样式，启动时按实际类型注册。
-        ColorPickerSliderStyleInitializer.EnsureInitialized();
-        //设置动画帧率
-        Timeline.DesiredFrameRateProperty.OverrideMetadata(
-            typeof(Timeline),
-            new FrameworkPropertyMetadata { DefaultValue = 100 }
-        );
-
-        //启动初始化log
-        var logger = IAppHost.Host.Services.GetRequiredService<ILogger<App>>();
-        logger.LogInformation("Application Started");
-
-        CurrentLifetime = ApplicationLifetime.StartingOffline;
-        //读取设置
-        var settingsHostService = IAppHost.Host.Services.GetRequiredService<ISettingsHostService>();
-        await settingsHostService.LoadConfig();
-        Core.Rendering.FrontedRenderPolicy.ConfigureHardwareAlphaSetting(
-            () => settingsHostService.Settings.IsHardwareAlphaFrontedEnabled);
-        IAppHost.Host.Services
-            .GetRequiredService<IBpuiFileAssociationService>()
-            .EnsureAssociationState(settingsHostService.Settings.AssociateBpuiFiles);
-        ApplyLogLevel(settingsHostService.Settings.LogLevel);
-        SyncProductTourDebugState(settingsHostService.Settings);
-        settingsHostService.SettingsChanged += (_, settings) => Dispatcher.Invoke(() =>
+        IAppHost.Host = Host.CreateDefaultBuilder(e.Args).ConfigureServices(ConfigureServices).Build();
+        var services = IAppHost.Host.Services;
+        var settings = services.GetRequiredService<ISettingsHostService>();
+        await settings.LoadConfig();
+        LocalizeDictionary.Instance.Culture = settings.Settings.CultureInfo;
+        Application.Current.Resources["CurrentLanguage"] = System.Windows.Markup.XmlLanguage.GetLanguage(settings.Settings.CultureInfo.Name);
+        ApplicationThemeManager.Changed += (theme, _) =>
         {
-            ApplyLogLevel(settings.LogLevel);
-            SyncProductTourDebugState(settings);
-            LocalizeDictionary.Instance.Culture = settings.CultureInfo;
-            Current.Resources["CurrentLanguage"] = XmlLanguage.GetLanguage(settings.CultureInfo.Name);
-            ProductTourFontResourceHelper.Apply(settings.CultureInfo);
-        });
-        IAppHost.Host.Services.GetRequiredService<FrontedSharedDataBehaviorEventBridge>().Start();
-        _ = IAppHost.Host.Services.GetRequiredService<IFrontedBehaviorEventDebugService>();
-        // 提前订阅地图引导事件，不依赖地图页面是否已打开。
-        _ = IAppHost.Host.Services.GetRequiredService<ViewModels.Pages.MapBpPageViewModel>();
-
-        CurrentLifetime = ApplicationLifetime.StartingOnline;
-        //添加不同颜色的icon到resources里面
-        Current.Resources["scoreGlobal_surIcon"] = ImageHelper.GetUiImageSource("surIcon");
-        Current.Resources["scoreGlobal_hunIcon"] = ImageHelper.GetUiImageSource("hunIcon");
-        Current.Resources["mapBpV2_surIcon"] = ImageHelper.GetUiImageSource("surIcon");
-        Current.Resources["mapBpV2_hunIcon"] = ImageHelper.GetUiImageSource("hunIcon");
-        //设置图标切换跟随主题
-        ApplicationThemeManager.Changed += (currentApplicationTheme, _) =>
-        {
-            foreach (var dict in Current.Resources.MergedDictionaries)
-            {
-                if (dict is not IconThemesDictionary iconThemesDictionary) continue;
-                iconThemesDictionary.Theme = currentApplicationTheme;
-                break;
-            }
+            foreach (var dictionary in Application.Current.Resources.MergedDictionaries)
+                if (dictionary is Themes.IconThemesDictionary icons) icons.Theme = theme;
         };
-        //主题初始化为深色
-        ApplicationThemeManager.Apply(ApplicationTheme.Dark, Wpf.Ui.Controls.WindowBackdropType.Mica);
-        //性能诊断开启时启动 UI 线程心跳，便于定位主题切换/批量开窗的卡顿
-        neo_bpsys_wpf.Core.Rendering.FrontedRenderDiagnostics.StartUiHeartbeat();
-
-        //设置语言
-        var settingService = IAppHost.Host.Services.GetRequiredService<ISettingsHostService>();
-        LocalizeDictionary.Instance.Culture = settingService.Settings.CultureInfo;
-        Application.Current.Resources["CurrentLanguage"] = XmlLanguage.GetLanguage(settingService.Settings.CultureInfo.Name);
-        ProductTourFontResourceHelper.Apply(settingService.Settings.CultureInfo);
-
-        // 3D 业务联动在工作台打开之前就需要接收选角和引导事件。
-        if (settingService.Settings.IsScene3DEnabled)
-        {
-            try { _ = IAppHost.Host.Services.GetRequiredService<Services.Scene3D.Scene3DGuideCameraService>(); }
-            catch (Exception ex) { logger.LogError(ex, "Failed to initialize Scene3D integration"); }
-        }
-
-        //启动host
+        ApplicationThemeManager.Apply(ApplicationTheme.Dark);
         await IAppHost.Host.StartAsync();
-        await IAppHost.Host.Services
-            .GetRequiredService<FrontedCustomWindowRegistrySynchronizer>()
-            .RefreshAsync();
-        var bpuiFileActivationService = IAppHost.Host.Services.GetRequiredService<IBpuiFileActivationService>();
-        bpuiFileActivationService.StartListening();
-        var initialPackagePath = FindStartupBpuiPackagePath(e.Args);
-        if (!string.IsNullOrWhiteSpace(initialPackagePath))
-        {
-            _ = bpuiFileActivationService.OpenPackageAsync(initialPackagePath);
-        }
-
-        MainWindow = IAppHost.Host.Services.GetRequiredService<MainWindow>();
-
-        _ = RunRemoteAnnouncementStartupAsync(
-            IAppHost.Host.Services.GetRequiredService<IRemoteAnnouncementService>(), logger);
-
+        MainWindow = services.GetRequiredService<MainWindow>();
+        MainWindow.Show();
+        services.GetRequiredService<IBackendNavigationService>().Navigate(typeof(HomePage));
+        CurrentLifetime = neo_bpsys_wpf.Core.Enums.ApplicationLifetime.Running;
         AppStarted?.Invoke(this, EventArgs.Empty);
-
-        CurrentLifetime = ApplicationLifetime.Running;
-
-#if !DEBUG && !PREVIEW
-        logger.LogInformation("Update checking on start up");
-        await IAppHost.Host.Services.GetRequiredService<IUpdaterService>().UpdateCheck(true);
-#endif
     }
-
-    private static async Task RunRemoteAnnouncementStartupAsync(
-        IRemoteAnnouncementService service, ILogger<App> logger)
-    {
-        try
-        {
-            await service.InitializeFromCacheAsync();
-            await service.RefreshAsync();
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Remote announcements could not be initialized; application startup continues.");
-        }
-    }
-
-    private static async Task<int> InstallSmartBpArchiveAsync(string archivePath, string targetRoot)
-    {
-        IHost? host = null;
-        try
-        {
-            host = Host.CreateDefaultBuilder(Array.Empty<string>())
-                .ConfigureServices(ConfigureServices)
-                .Build();
-            IAppHost.Host = host;
-            var manager = host.Services.GetRequiredService<SmartBpModuleManager>();
-            if (await manager.ImportArchiveAsync(archivePath, targetRoot, "FullInstaller"))
-                return 0;
-
-            Console.Error.WriteLine(string.IsNullOrWhiteSpace(manager.LastFailureMessage)
-                ? "SmartBP module installation failed."
-                : manager.LastFailureMessage);
-            return 1;
-        }
-        catch (Exception exception)
-        {
-            Console.Error.WriteLine($"SmartBP module installation failed: {exception.Message}");
-            return 1;
-        }
-        finally
-        {
-            if (host is not null)
-            {
-                host.Dispose();
-                if (ReferenceEquals(IAppHost.Host, host))
-                    IAppHost.Host = null;
-            }
-        }
-    }
-
-
 
     protected override void OnExit(ExitEventArgs e)
     {
-        if (!_ownsDiagnosticMutex)
+        AppStopping?.Invoke(this, EventArgs.Empty);
+        if (IAppHost.Host is { } host)
         {
-            base.OnExit(e);
-            _diagnosticMutex?.Dispose();
-            return;
+            host.StopAsync().GetAwaiter().GetResult();
+            host.Dispose();
+            IAppHost.Host = null;
         }
-        _runDiagnostics.ShutdownRequested();
-        CurrentLifetime = ApplicationLifetime.Stopping;
-        try
-        {
-            AppStopping?.Invoke(this, EventArgs.Empty);
-            var host = IAppHost.Host;
-            if (host is not null)
-            {
-                try
-                {
-                    host.Services.GetService<IBpuiFileActivationService>()?.StopListening();
-                    // WPF 不等待 async void OnExit。Dispatcher 已进入关闭流程，
-                    // 不让停止 continuation 捕获 UI context；有期限地同步收口。
-                    var context = SynchronizationContext.Current;
-                    try
-                    {
-                        SynchronizationContext.SetSynchronizationContext(null);
-                        using var stopping = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-                        host.StopAsync(stopping.Token).WaitAsync(stopping.Token).GetAwaiter().GetResult();
-                    }
-                    catch (Exception ex)
-                    {
-                        // Dispose 也可能失败；先保存停止异常，避免它被二次异常覆盖。
-                        FileLoggerProvider.WriteDiagnostic("App", LogLevel.Error, "Host shutdown failed or exceeded its deadline.", ex);
-                        throw;
-                    }
-                    finally
-                    {
-                        SynchronizationContext.SetSynchronizationContext(context);
-                    }
-                }
-                finally
-                {
-                    host.Dispose();
-                    if (ReferenceEquals(IAppHost.Host, host)) IAppHost.Host = null;
-                }
-            }
-            base.OnExit(e);
-            if (_runDiagnostics.ShutdownCompleted())
-            {
-                FileLoggerProvider.WriteDiagnostic("App", LogLevel.Information, "Application Closed. Shutdown work completed.");
-                FileLoggerProvider.FinalizeRun();
-            }
-        }
-        catch (Exception ex)
-        {
-            FileLoggerProvider.WriteDiagnostic("App", LogLevel.Error, "Application shutdown failed; clean shutdown was not recorded.", ex);
-            throw;
-        }
-        finally
-        {
-            if (_ownsDiagnosticMutex)
-            {
-                _diagnosticMutex?.ReleaseMutex();
-                _ownsDiagnosticMutex = false;
-            }
-            _diagnosticMutex?.Dispose();
-        }
+        base.OnExit(e);
     }
 
-    /// <inheritdoc/>
-    public override void Restart() => Restart(null);
-
-    /// <summary>
-    /// 重启应用程序，可附加额外的命令行参数。
-    /// </summary>
-    /// <param name="additionalArgs">要附加到新进程的命令行参数；为 <see langword="null"/> 时不附加额外参数，直接用当前进程参数重启。</param>
-    public void Restart(string[]? additionalArgs)
+    public override void Restart()
     {
-        FileLoggerProvider.WriteDiagnostic("App", LogLevel.Information, "Application Restart requested.");
-        var exePath = ResourceAssembly.Location.Replace(".dll", ".exe");
-
-        // 保留当前进程的命令行参数（跳过可执行文件路径）
-        var args = new List<string>(Environment.GetCommandLineArgs().Skip(1));
-
-        if (additionalArgs is not null)
-        {
-            foreach (var arg in additionalArgs)
-            {
-                args.Add(arg);
-            }
-        }
-
-        // 释放互斥锁，允许新进程获取单实例锁
-        _mutex?.Close();
-
-        // 启动新进程；UseShellExecute=false 与 CreateNoWindow=true 确保 WPF 进程不创建控制台窗口
-        var startInfo = new ProcessStartInfo(exePath)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
-        foreach (var arg in args)
-        {
-            startInfo.ArgumentList.Add(arg);
-        }
-        Process.Start(startInfo);
-
-        Current.Shutdown();
+        var path = Environment.ProcessPath;
+        if (path is not null) Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        ShutDown();
     }
 
-    /// <summary>
-    /// 以管理员权限（UAC 提升）重启应用程序。
-    /// </summary>
-    /// <remarks>
-    /// 通过 ShellExecute 配合 <c>Verb=runas</c> 唤起 UAC 提权提示。
-    /// 若用户在 UAC 提示中拒绝，将抛出 <see cref="System.ComponentModel.Win32Exception"/>
-    /// （错误码 <c>ERROR_CANCELLED</c> = 1223），调用方应捕获并提示用户。
-    /// 重启流程与 <see cref="Restart()"/> 一致：释放单实例互斥锁后启动新进程，再关闭当前进程。
-    /// </remarks>
-    /// <exception cref="System.ComponentModel.Win32Exception">
-    /// 用户拒绝 UAC 提权，或系统无法启动提升后的进程。
-    /// </exception>
-    public void RestartAsAdmin()
-    {
-        FileLoggerProvider.WriteDiagnostic("App", LogLevel.Information, "Application RestartAsAdmin requested.");
-        var exePath = ResourceAssembly.Location.Replace(".dll", ".exe");
-
-        // 保留当前进程的命令行参数（跳过可执行文件路径）
-        var args = Environment.GetCommandLineArgs().Skip(1);
-
-        // 释放互斥锁，允许新进程获取单实例锁
-        _mutex?.Close();
-
-        // UseShellExecute=true 配合 Verb=runas 唤起 UAC 提权提示；
-        // 此时 ArgumentList 不可用，必须手动拼装并转义参数到 Arguments
-        var startInfo = new ProcessStartInfo(exePath)
-        {
-            UseShellExecute = true,
-            Verb = "runas",
-            Arguments = string.Join(' ', args.Select(QuoteArgument))
-        };
-
-        Process.Start(startInfo);
-
-        Current.Shutdown();
-    }
-
-    /// <summary>
-    /// 对命令行参数进行转义，使其经 <see cref="ProcessStartInfo.Arguments"/> 传递后仍保持原义。
-    /// 实现遵循 <c>CommandLineToArgvW</c> 的解析规则：把参数用双引号包裹，
-    /// 并对引号前的反斜杠与参数结尾的反斜杠按 2n / 2n+1 规则成倍转义。
-    /// </summary>
-    /// <param name="arg">原始参数。</param>
-    /// <returns>转义后的参数文本。</returns>
-    private static string QuoteArgument(string arg)
-    {
-        if (arg.Length == 0) return "\"\"";
-        if (arg.IndexOfAny([' ', '\t', '\n', '\v', '"']) < 0) return arg;
-
-        var builder = new StringBuilder(arg.Length + 2);
-        builder.Append('"');
-        var backslashes = 0;
-        foreach (var character in arg)
-        {
-            if (character == '\\')
-            {
-                backslashes++;
-                continue;
-            }
-
-            if (character == '"')
-            {
-                builder.Append('\\', (backslashes * 2) + 1);
-                builder.Append('"');
-            }
-            else
-            {
-                builder.Append('\\', backslashes);
-                builder.Append(character);
-            }
-
-            backslashes = 0;
-        }
-
-        builder.Append('\\', backslashes * 2);
-        builder.Append('"');
-        return builder.ToString();
-    }
-
-    /// <summary>
-    /// 当应用抛出异常但未被处理时发生。
-    /// </summary>
-    private void OnDispatcherUnhandledException(
-        object sender,
-        DispatcherUnhandledExceptionEventArgs e
-    )
-    {
-        // 不做异步 UI 操作、不设置 Handled，保持原有异常传播语义。
-        _runDiagnostics.DispatcherException(e.Exception);
-    }
-
-    /// <inheritdoc/>
-    public override void ShutDown()
-    {
-        Current.Shutdown();
-    }
-
-    /// <inheritdoc/>
+    public override void ShutDown() => Shutdown();
     public override event EventHandler? AppStarted;
-
-    /// <inheritdoc/>
     public override event EventHandler? AppStopping;
-
-    /// <summary>
-    /// 立即应用新的日志级别。
-    /// </summary>
-    public static void ApplyLogLevel(AppLogLevel logLevel)
-    {
-        FileLoggerProvider.SetLevel(GetEffectiveLogLevel(logLevel));
-    }
-
-    /// <summary>
-    /// 将 <see cref="Settings.IsProductTourDebugEnabled"/> 同步到运行期的 <see cref="ProductTourOptions.IsDebugWindowEnabled"/>。
-    /// 设置加载完成或用户在设置页切换后均调用此方法，使产品导览调试窗口的启停以 Settings 为准。
-    /// </summary>
-    /// <param name="settings">当前生效的应用设置。</param>
-    public static void SyncProductTourDebugState(Settings settings)
-    {
-        IAppHost.Host?.Services.GetService<ProductTourOptions>()?.IsDebugWindowEnabled =
-            settings.IsProductTourDebugEnabled;
-    }
-
-    /// <summary>
-    /// 获取当前构建实际使用的日志级别。
-    /// </summary>
-    /// <param name="configuredLevel">用户配置的日志级别。</param>
-    /// <returns>当前构建实际生效的日志级别。</returns>
-    public static AppLogLevel GetEffectiveLogLevel(AppLogLevel configuredLevel)
-    {
-#if DEBUG || PREVIEW
-        return AppLogLevel.Information;
-#else
-        return configuredLevel;
-#endif
-    }
-
-    /// <summary>
-    /// 获取当前构建是否允许用户修改日志级别。
-    /// </summary>
-    public static bool IsLogLevelUserConfigurable
-    {
-        get
-        {
-#if DEBUG || PREVIEW
-            return false;
-#else
-            return true;
-#endif
-        }
-    }
-
-    /// <summary>
-    /// 从 <see cref="AppConstants.ConfigFilePath"/> 读取持久化的日志级别；读取失败时返回 <see cref="AppLogLevel.Warning"/>。
-    /// </summary>
-    /// <returns>持久化的应用日志级别。</returns>
-    private static AppLogLevel GetInitialAppLogLevel()
-    {
-        try
-        {
-            if (!File.Exists(AppConstants.ConfigFilePath))
-            {
-                return GetEffectiveLogLevel(AppLogLevel.Warning);
-            }
-
-            using var stream = File.OpenRead(AppConstants.ConfigFilePath);
-            using var document = JsonDocument.Parse(stream);
-            if (!document.RootElement.TryGetProperty("LogLevel", out var levelElement))
-            {
-                return GetEffectiveLogLevel(AppLogLevel.Warning);
-            }
-
-            var levelText = levelElement.GetString();
-            return GetEffectiveLogLevel(
-                Enum.TryParse<AppLogLevel>(levelText, ignoreCase: true, out var logLevel)
-                    ? logLevel
-                    : AppLogLevel.Warning);
-        }
-        catch
-        {
-            return GetEffectiveLogLevel(AppLogLevel.Warning);
-        }
-    }
-
-    private static string? FindStartupBpuiPackagePath(IEnumerable<string> args)
-    {
-        return args
-            .Select(arg => arg.Trim().Trim('"'))
-            .FirstOrDefault(arg => string.Equals(Path.GetExtension(arg), ".bpui", StringComparison.OrdinalIgnoreCase));
-    }
-
-    private static async Task<bool> TryForwardStartupBpuiPathAsync(string packagePath)
-    {
-        try
-        {
-            await using var pipe = new System.IO.Pipes.NamedPipeClientStream(
-                ".",
-                AppConstants.AppName + ".bpui-open",
-                System.IO.Pipes.PipeDirection.Out,
-                System.IO.Pipes.PipeOptions.Asynchronous);
-            await pipe.ConnectAsync(1500);
-            await using var writer = new StreamWriter(pipe) { AutoFlush = true };
-            await writer.WriteLineAsync(packagePath);
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or TimeoutException)
-        {
-            return false;
-        }
-    }
 }

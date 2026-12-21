@@ -10,7 +10,6 @@ using neo_bpsys_wpf.Core.Models.FrontedLayout;
 using neo_bpsys_wpf.Core.Models.FrontedLayout.Binding;
 using neo_bpsys_wpf.Core.Models.FrontedLayout.Packages;
 using neo_bpsys_wpf.Core.Models.Legacy;
-using neo_bpsys_wpf.Core.Models.ScoreSystem;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
@@ -183,8 +182,8 @@ public sealed partial class FrontedLayoutPackageLegacyConverter
                      .ThenBy(cell => cell.IsOvertime)
                      .ThenBy(cell => cell.Half == "SecondHalf" ? 1 : 0))
         {
-            var gameKind = legacy.IsOvertime ? ScoreGameKind.Overtime : ScoreGameKind.Normal;
-            var halfKind = legacy.Half == "SecondHalf" ? ScoreHalfKind.SecondHalf : ScoreHalfKind.FirstHalf;
+            var gameKind = legacy.IsOvertime ? GlobalScoreGameKind.Overtime : GlobalScoreGameKind.Normal;
+            var halfKind = legacy.Half == "SecondHalf" ? GlobalScoreHalfKind.SecondHalf : GlobalScoreHalfKind.FirstHalf;
             var key = (legacy.Game, gameKind, halfKind);
             if (!existingCells.TryGetValue(key, out var cell))
             {

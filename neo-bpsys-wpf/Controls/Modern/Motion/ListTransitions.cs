@@ -6,7 +6,6 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
-using neo_bpsys_wpf.Models.Plugins;
 using neo_bpsys_wpf.Core.Models;
 using neo_bpsys_wpf.Core.Models.FrontedLayout.Packages;
 
@@ -192,9 +191,6 @@ public static class ListTransitions
         }
         private static string? Key(object item) => item switch
         {
-            PluginMarketItem row => row.Id,
-            PluginDownloadQueueItem row => row.QueueId,
-            PluginInfo row => row.Manifest.Id,
             FrontedLayoutPackageInfo row => row.PackageId,
             _ => null
         };

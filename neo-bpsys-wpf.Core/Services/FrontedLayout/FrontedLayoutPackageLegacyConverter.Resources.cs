@@ -10,7 +10,6 @@ using neo_bpsys_wpf.Core.Models.FrontedLayout;
 using neo_bpsys_wpf.Core.Models.FrontedLayout.Binding;
 using neo_bpsys_wpf.Core.Models.FrontedLayout.Packages;
 using neo_bpsys_wpf.Core.Models.Legacy;
-using neo_bpsys_wpf.Core.Models.ScoreSystem;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;

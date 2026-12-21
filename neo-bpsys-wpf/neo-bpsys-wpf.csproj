@@ -76,11 +76,11 @@
     </PropertyGroup>
 
     <!-- 1) Build plugins before main Build. Restore;Build ensures plugin dependencies are restored inline. -->
-    <Target Name="BuildBuiltinPlugins" BeforeTargets="Build" Condition="@(BuiltinPlugin) != ''">
+    <Target Name="BuildBuiltinPlugins" BeforeTargets="Build" Condition="'$(BuildV4PeripheralProjects)' == 'true' And @(BuiltinPlugin) != ''">
         <MSBuild Projects="@(BuiltinPlugin)" Targets="Restore;Build" BuildInParallel="false" Properties="Configuration=$(Configuration)" />
     </Target>
 
-    <Target Name="BuildSmartBpModuleForDebug" BeforeTargets="Build" Condition="'$(Configuration)'=='Debug'">
+    <Target Name="BuildSmartBpModuleForDebug" BeforeTargets="Build" Condition="'$(BuildV4PeripheralProjects)' == 'true' And '$(Configuration)'=='Debug'">
         <MSBuild Projects="..\neo-bpsys-wpf.SmartBp.Module\neo-bpsys-wpf.SmartBp.Module.csproj" Targets="Build" Properties="Configuration=Debug" />
     </Target>
 
@@ -144,7 +144,7 @@
     </Target>
 
     <!-- Build and Publish keep independent copy lists for the remaining built-in plugins. -->
-    <Target Name="CopyBuiltinPluginsToOutput_Build" AfterTargets="Build" Condition="@(BuiltinPlugin) != ''">
+    <Target Name="CopyBuiltinPluginsToOutput_Build" AfterTargets="Build" Condition="'$(BuildV4PeripheralProjects)' == 'true' And @(BuiltinPlugin) != ''">
         <PropertyGroup><PluginsOutDir>$(TargetDir)Plugins\</PluginsOutDir></PropertyGroup>
         <ItemGroup>
             <_BuiltinPluginsToCopy Remove="@(_BuiltinPluginsToCopy)" />
@@ -164,7 +164,7 @@
         </ItemGroup>
         <Copy SourceFiles="@(_PluginFiles)" DestinationFiles="@(_PluginFiles->'$(PluginsOutDir)%(FolderName)\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     </Target>
-    <Target Name="CopyBuiltinPluginsToOutput_Publish" AfterTargets="Publish" Condition="@(BuiltinPlugin) != ''">
+    <Target Name="CopyBuiltinPluginsToOutput_Publish" AfterTargets="Publish" Condition="'$(BuildV4PeripheralProjects)' == 'true' And @(BuiltinPlugin) != ''">
         <PropertyGroup><PluginsOutDir>$(PublishDir)Plugins\</PluginsOutDir></PropertyGroup>
         <ItemGroup>
             <_BuiltinPluginsToCopy Remove="@(_BuiltinPluginsToCopy)" />
@@ -341,7 +341,7 @@
   <ItemGroup>
         <ProjectReference Include="..\neo-bpsys-wpf.Core\neo-bpsys-wpf.Core.csproj" />
         <ProjectReference Include="..\neo-bpsys-wpf.ProductTour\neo-bpsys-wpf.ProductTour.csproj" />
-        <ProjectReference Include="..\neo-bpsys-wpf.SmartBp.Module\neo-bpsys-wpf.SmartBp.Module.csproj" ReferenceOutputAssembly="false" OutputItemType="SmartBpModuleBuildOnly" PrivateAssets="all" Condition="'$(Configuration)'=='Debug'" />
+        <ProjectReference Include="..\neo-bpsys-wpf.SmartBp.Module\neo-bpsys-wpf.SmartBp.Module.csproj" ReferenceOutputAssembly="false" OutputItemType="SmartBpModuleBuildOnly" PrivateAssets="all" Condition="'$(BuildV4PeripheralProjects)' == 'true' And '$(Configuration)'=='Debug'" />
     </ItemGroup>
 
     <!-- Split feature-owned resource families: culture files nest under neutral for IDE. -->
@@ -409,4 +409,274 @@
         <Copy SourceFiles="@(_Scene3DHostPublishFiles)" DestinationFiles="@(_Scene3DHostPublishFiles->'$(PublishDir)Scene3DHost\%(RecursiveDir)%(Filename)%(Extension)')" />
         <Error Condition="!Exists('$(PublishDir)Scene3DHost\wwwroot\index.html')" Text="Scene3D Host client is missing from publish output." />
     </Target>
+    <!-- V4 尚未迁移的模块保留源码。新增页面和代码继续使用 SDK 默认编译项。 -->
+    <ItemGroup Label="V4 pending modules">
+        <Compile Remove="Models\**\*.cs" />
+        <Compile Remove="Logging\**\*.cs" />
+        <Compile Remove="Messages\**\*.cs" />
+        <Compile Remove="Tutorial\**\*.cs" />
+        <Compile Remove="Exceptions\**\*.cs" />
+        <Compile Remove="Properties\**\*.cs" />
+        <Compile Remove="Services\Spout2\**\*.cs" />
+        <Compile Remove="Services\Scene3D\**\*.cs" />
+        <Compile Remove="Views\FrontedDesigner\**\*.cs" />
+        <Compile Remove="Services\Abstractions\**\*.cs" />
+        <Compile Remove="Services\SmartBpModule\**\*.cs" />
+        <Compile Remove="Controls\FrontedLayout\**\*.cs" />
+        <Compile Remove="Services\FrontedDesigner\**\*.cs" />
+        <Compile Remove="ViewModels\FrontedDesigner\**\*.cs" />
+        <Compile Remove="Views\Pages\Plugin\**\*.cs" />
+        <Compile Remove="Views\Pages\FrontManage\**\*.cs" />
+        <Compile Remove="App.Services.V4Pending.cs" />
+        <Compile Remove="App.Tour.xaml.cs" />
+        <Compile Remove="App.V4Pending.cs" />
+        <Compile Remove="AttachedBehaviors\CommitTextEdit.cs" />
+        <Compile Remove="Controls\AnnouncementMarkdownViewer.cs" />
+        <Compile Remove="Controls\AnnouncementOverlay.xaml.cs" />
+        <Compile Remove="Controls\CharacterChanger.cs" />
+        <Compile Remove="Controls\CharacterChangerCommandParameter.cs" />
+        <Compile Remove="Controls\CharacterSelector.cs" />
+        <Compile Remove="Controls\GameDataEditor.cs" />
+        <Compile Remove="Controls\GlobalScorePresenter.cs" />
+        <Compile Remove="Controls\HyperLinkSnackbarContent.xaml.cs" />
+        <Compile Remove="Controls\ImageCompressionMessageContent.xaml.cs" />
+        <Compile Remove="Controls\MapV2Presenter.xaml.cs" />
+        <Compile Remove="Controls\TalentPicker.cs" />
+        <Compile Remove="Controls\TextSettingsEditControl.xaml.cs" />
+        <Compile Remove="Converters\BooleanMultiConverter.cs" />
+        <Compile Remove="Converters\BooleanToEnumConverter.cs" />
+        <Compile Remove="Converters\CampHunToVisibilityConverter.cs" />
+        <Compile Remove="Converters\CampSurToVisibilityConverter.cs" />
+        <Compile Remove="Converters\CampToStringConverter.cs" />
+        <Compile Remove="Converters\CharacterChangerCommandParameterConverter.cs" />
+        <Compile Remove="Converters\ComboBoxItemIsEnabledConverter.cs" />
+        <Compile Remove="Converters\DesignerControlTypeDisplayConverter.cs" />
+        <Compile Remove="Converters\DoubleToThicknessConverter.cs" />
+        <Compile Remove="Converters\GameProgressToStringConverter.cs" />
+        <Compile Remove="Converters\IndexFormatConverter.cs" />
+        <Compile Remove="Converters\IndexToButtonContentConverter.cs" />
+        <Compile Remove="Converters\IntPlusOneConverter.cs" />
+        <Compile Remove="Converters\InverseBooleanConverter.cs" />
+        <Compile Remove="Converters\LatencyToBrushConverter.cs" />
+        <Compile Remove="Converters\MapV2BorderBrushConverter.cs" />
+        <Compile Remove="Converters\MemberDeleteConfirmationTextConverter.cs" />
+        <Compile Remove="Converters\MultiCommandParameterConverter.cs" />
+        <Compile Remove="Converters\NullObjectToReverseVisibilityConverter.cs" />
+        <Compile Remove="Converters\NullObjectToVisibilityConverter.cs" />
+        <Compile Remove="Converters\ObjectToBooleanConverter.cs" />
+        <Compile Remove="Converters\StringToDoubleConverter.cs" />
+        <Compile Remove="Helpers\BackendPresentation.cs" />
+        <Compile Remove="Helpers\BasicCapture.cs" />
+        <Compile Remove="Helpers\CaptureHelper.cs" />
+        <Compile Remove="Helpers\ColorPickerSliderDragBehavior.cs" />
+        <Compile Remove="Helpers\ColorPickerSliderStyleInitializer.cs" />
+        <Compile Remove="Helpers\CompositionHelper.cs" />
+        <Compile Remove="Helpers\CoreMessagingHelper.cs" />
+        <Compile Remove="Helpers\Direct3D11Helper.cs" />
+        <Compile Remove="Helpers\DownloadMirrorPresets.cs" />
+        <Compile Remove="Helpers\GameProgressDisplayHelper.cs" />
+        <Compile Remove="Helpers\GameProgressDisplayParts.cs" />
+        <Compile Remove="Helpers\LocalTabNavigation.cs" />
+        <Compile Remove="Helpers\MapNameDisplayHelper.cs" />
+        <Compile Remove="Helpers\PluginApiVersionHelper.cs" />
+        <Compile Remove="Helpers\PluginIconPathResolver.cs" />
+        <Compile Remove="Helpers\PresentationCollection.cs" />
+        <Compile Remove="Helpers\Win32.cs" />
+        <Compile Remove="Helpers\WindowBackdropThemeHelper.cs" />
+        <Compile Remove="Helpers\WindowEnumerationHelper.cs" />
+        <Compile Remove="Services\ApplicationHostService.cs" />
+        <Compile Remove="Services\BpuiFileActivationService.cs" />
+        <Compile Remove="Services\BpuiFileAssociationService.cs" />
+        <Compile Remove="Services\BpuiPackageImportState.cs" />
+        <Compile Remove="Services\CharacterSelectionService.cs" />
+        <Compile Remove="Services\ContentDialogService.cs" />
+        <Compile Remove="Services\ElevationService.cs" />
+        <Compile Remove="Services\FilePickerService.cs" />
+        <Compile Remove="Services\FrontedCharacterTransitionQueue.cs" />
+        <Compile Remove="Services\FrontedDesignerI18nLocalizationService.cs" />
+        <Compile Remove="Services\FrontedPluginMetadataProvider.cs" />
+        <Compile Remove="Services\FrontedWindowService.cs" />
+        <Compile Remove="Services\GameGuidanceService.cs" />
+        <Compile Remove="Services\GitHubDownloadUrlResolver.cs" />
+        <Compile Remove="Services\GlobalRestartService.cs" />
+        <Compile Remove="Services\InfoBarService.cs" />
+        <Compile Remove="Services\MessageBoxService.cs" />
+        <Compile Remove="Services\PluginInstallService.cs" />
+        <Compile Remove="Services\PluginMarketCatalogCache.cs" />
+        <Compile Remove="Services\PluginMarketService.cs" />
+        <Compile Remove="Services\PluginService.cs" />
+        <Compile Remove="Services\ReleaseAssetUrlBuilder.cs" />
+        <Compile Remove="Services\RemoteAnnouncementService.cs" />
+        <Compile Remove="Services\SharedDataService.V4Pending.cs" />
+        <Compile Remove="Services\SnackbarService.cs" />
+        <Compile Remove="Services\TextSettingsNavigationService.cs" />
+        <Compile Remove="Services\UpdaterService.cs" />
+        <Compile Remove="Services\WindowCaptureService.Bitblt.cs" />
+        <Compile Remove="Services\WindowCaptureService.cs" />
+        <Compile Remove="Services\WindowCaptureService.Platform.cs" />
+        <Compile Remove="Services\WindowCaptureService.Wgc.cs" />
+        <Compile Remove="Services\WpfUiNavigationServiceAdapter.cs" />
+        <Compile Remove="ViewModels\AnnouncementCenterViewModel.cs" />
+        <Compile Remove="ViewModels\CharaSelectViewModelBase.cs" />
+        <Compile Remove="ViewModels\Pages\BanHunPageViewModel.cs" />
+        <Compile Remove="ViewModels\Pages\BanSurPageViewModel.cs" />
+        <Compile Remove="ViewModels\Pages\FrontedWindowManageGroup.cs" />
+        <Compile Remove="ViewModels\Pages\FrontedWindowManageItem.cs" />
+        <Compile Remove="ViewModels\Pages\FrontManagePageViewModel.cs" />
+        <Compile Remove="ViewModels\Pages\FrontManagePageViewModel.DesignerCustomWindows.cs" />
+        <Compile Remove="ViewModels\Pages\FrontManagePageViewModel.Packages.cs" />
+        <Compile Remove="ViewModels\Pages\FrontManagePageViewModel.WindowVisibility.cs" />
+        <Compile Remove="ViewModels\Pages\GameDataPageViewModel.cs" />
+        <Compile Remove="ViewModels\Pages\MapBpPageViewModel.cs" />
+        <Compile Remove="ViewModels\Pages\PickPageViewModel.cs" />
+        <Compile Remove="ViewModels\Pages\PluginPageViewModel.cs" />
+        <Compile Remove="ViewModels\Pages\PluginPageViewModel.Market.cs" />
+        <Compile Remove="ViewModels\Pages\Scene3DPageViewModel.CameraEditor.cs" />
+        <Compile Remove="ViewModels\Pages\Scene3DPageViewModel.cs" />
+        <Compile Remove="ViewModels\Pages\Scene3DPageViewModel.DirectorBindings.cs" />
+        <Compile Remove="ViewModels\Pages\Scene3DPageViewModel.Environment.cs" />
+        <Compile Remove="ViewModels\Pages\Scene3DPageViewModel.LiveCamera.cs" />
+        <Compile Remove="ViewModels\Pages\Scene3DPageViewModel.ModelDownloads.cs" />
+        <Compile Remove="ViewModels\Pages\Scene3DPageViewModel.ShotPreview.cs" />
+        <Compile Remove="ViewModels\Pages\Scene3DPageViewModel.WebOutput.cs" />
+        <Compile Remove="ViewModels\Pages\ScorePageViewModel.cs" />
+        <Compile Remove="ViewModels\Pages\SettingPageViewModel.cs" />
+        <Compile Remove="ViewModels\Pages\SettingPageViewModel.Language.cs" />
+        <Compile Remove="ViewModels\Pages\SettingPageViewModel.SmartBp.cs" />
+        <Compile Remove="ViewModels\Pages\SettingPageViewModel.Update.cs" />
+        <Compile Remove="ViewModels\Pages\SmartBpPageViewModel.cs" />
+        <Compile Remove="ViewModels\Pages\Spout2WindowBridgePageViewModel.cs" />
+        <Compile Remove="ViewModels\Pages\TalentPageViewModel.cs" />
+        <Compile Remove="ViewModels\Pages\TeamInfoPageViewModel.cs" />
+        <Compile Remove="ViewModels\Pages\TeamInfoViewModel.cs" />
+        <Compile Remove="ViewModels\Windows\FrontedAnimationPartEditorViewModel.cs" />
+        <Compile Remove="ViewModels\Windows\FrontedBehaviorEventDebuggerViewModel.cs" />
+        <Compile Remove="ViewModels\Windows\FrontedBindingBrowserWindowViewModel.cs" />
+        <Compile Remove="ViewModels\Windows\FrontedDesignerModels.cs" />
+        <Compile Remove="ViewModels\Windows\FrontedDesignerWindowViewModel.AnimationParts.cs" />
+        <Compile Remove="ViewModels\Windows\FrontedDesignerWindowViewModel.Behaviors.cs" />
+        <Compile Remove="ViewModels\Windows\FrontedDesignerWindowViewModel.CanvasAndWindowOptions.cs" />
+        <Compile Remove="ViewModels\Windows\FrontedDesignerWindowViewModel.ControlsAndTemplates.cs" />
+        <Compile Remove="ViewModels\Windows\FrontedDesignerWindowViewModel.cs" />
+        <Compile Remove="ViewModels\Windows\FrontedDesignerWindowViewModel.DocumentState.cs" />
+        <Compile Remove="ViewModels\Windows\FrontedDesignerWindowViewModel.Geometry.cs" />
+        <Compile Remove="ViewModels\Windows\FrontedDesignerWindowViewModel.History.cs" />
+        <Compile Remove="ViewModels\Windows\FrontedDesignerWindowViewModel.LayoutLifecycle.cs" />
+        <Compile Remove="ViewModels\Windows\FrontedDesignerWindowViewModel.PropertyEditing.cs" />
+        <Compile Remove="ViewModels\Windows\FrontedDesignerWindowViewModel.Resources.cs" />
+        <Compile Remove="ViewModels\Windows\FrontedDesignerWindowViewModel.SelectionAndLayers.cs" />
+        <Compile Remove="ViewModels\Windows\FrontedDesignerWindowViewModel.Utilities.cs" />
+        <Compile Remove="ViewModels\Windows\FrontedDesignerWindowViewModel.ValidationAndPreview.cs" />
+        <Compile Remove="ViewModels\Windows\FrontedDesignerWindowViewModel.Zoom.cs" />
+        <Compile Remove="ViewModels\Windows\FrontedLayoutPackageExportWindowViewModel.cs" />
+        <Compile Remove="ViewModels\Windows\FrontedPackageFontManagerWindowViewModel.cs" />
+        <Compile Remove="ViewModels\Windows\FrontedResourceBrowserWindowViewModel.cs" />
+        <Compile Remove="Views\Pages\BanHunPage.Tutorials.cs" />
+        <Compile Remove="Views\Pages\BanHunPage.xaml.cs" />
+        <Compile Remove="Views\Pages\BanSurPage.Tutorials.cs" />
+        <Compile Remove="Views\Pages\BanSurPage.xaml.cs" />
+        <Compile Remove="Views\Pages\FrontManagePage.Tutorials.cs" />
+        <Compile Remove="Views\Pages\FrontManagePage.xaml.cs" />
+        <Compile Remove="Views\Pages\GameDataPage.xaml.cs" />
+        <Compile Remove="Views\Pages\HomePage.V4Pending.cs" />
+        <Compile Remove="Views\Pages\MapBpPage.xaml.cs" />
+        <Compile Remove="Views\Pages\PickPage.Tutorials.cs" />
+        <Compile Remove="Views\Pages\PickPage.xaml.cs" />
+        <Compile Remove="Views\Pages\PluginPage.xaml.cs" />
+        <Compile Remove="Views\Pages\Scene3DPage.Environment.cs" />
+        <Compile Remove="Views\Pages\Scene3DPage.xaml.cs" />
+        <Compile Remove="Views\Pages\ScorePage.Tutorials.cs" />
+        <Compile Remove="Views\Pages\ScorePage.xaml.cs" />
+        <Compile Remove="Views\Pages\SettingPage.xaml.cs" />
+        <Compile Remove="Views\Pages\SmartBpPage.xaml.cs" />
+        <Compile Remove="Views\Pages\Spout2WindowBridgePage.xaml.cs" />
+        <Compile Remove="Views\Pages\TalentPage.Tutorials.cs" />
+        <Compile Remove="Views\Pages\TalentPage.xaml.cs" />
+        <Compile Remove="Views\Pages\TeamInfoPage.Tutorials.cs" />
+        <Compile Remove="Views\Pages\TeamInfoPage.xaml.cs" />
+        <Compile Remove="Views\Windows\ClassicBackendWindow.xaml.cs" />
+        <Compile Remove="Views\Windows\ClassicPageHostWindow.xaml.cs" />
+        <Compile Remove="Views\Windows\DebugSharedDataWindow.xaml.cs" />
+        <Compile Remove="Views\Windows\FreeGlobalScoreEditorWindow.xaml.cs" />
+        <Compile Remove="Views\Windows\FreeInGameScoreEditorWindow.xaml.cs" />
+        <Compile Remove="Views\Windows\FrontedBehaviorAnimationEditorWindow.Tutorials.cs" />
+        <Compile Remove="Views\Windows\FrontedBehaviorAnimationEditorWindow.xaml.cs" />
+        <Compile Remove="Views\Windows\FrontedBehaviorAnimationHelpWindow.xaml.cs" />
+        <Compile Remove="Views\Windows\FrontedBehaviorEventDebuggerWindow.xaml.cs" />
+        <Compile Remove="Views\Windows\FrontedBindingBrowserWindow.xaml.cs" />
+        <Compile Remove="Views\Windows\FrontedDesignerHelpWindow.xaml.cs" />
+        <Compile Remove="Views\Windows\FrontedDesignerWindow.AuxiliaryWindows.cs" />
+        <Compile Remove="Views\Windows\FrontedDesignerWindow.Catalog.cs" />
+        <Compile Remove="Views\Windows\FrontedDesignerWindow.Commands.cs" />
+        <Compile Remove="Views\Windows\FrontedDesignerWindow.DesignSurface.cs" />
+        <Compile Remove="Views\Windows\FrontedDesignerWindow.Interaction.cs" />
+        <Compile Remove="Views\Windows\FrontedDesignerWindow.LayerDropPreview.cs" />
+        <Compile Remove="Views\Windows\FrontedDesignerWindow.LayerPanel.cs" />
+        <Compile Remove="Views\Windows\FrontedDesignerWindow.Preview.cs" />
+        <Compile Remove="Views\Windows\FrontedDesignerWindow.PropertyEditors.cs" />
+        <Compile Remove="Views\Windows\FrontedDesignerWindow.TutorialRuntime.cs" />
+        <Compile Remove="Views\Windows\FrontedDesignerWindow.Tutorials.cs" />
+        <Compile Remove="Views\Windows\FrontedDesignerWindow.ViewModelBinding.cs" />
+        <Compile Remove="Views\Windows\FrontedDesignerWindow.xaml.cs" />
+        <Compile Remove="Views\Windows\FrontedDesignerWindow.Zoom.cs" />
+        <Compile Remove="Views\Windows\FrontedLayoutPackageExportWindow.xaml.cs" />
+        <Compile Remove="Views\Windows\FrontedPackageFontManagerWindow.xaml.cs" />
+        <Compile Remove="Views\Windows\FrontedResourceBrowserWindow.xaml.cs" />
+        <Compile Remove="Views\Windows\FrontedTextBindingEditorWindow.xaml.cs" />
+        <Compile Remove="Views\Windows\MainWindow.Tutorials.cs" />
+        <Compile Remove="Views\Windows\MainWindow.V4Pending.cs" />
+        <Compile Remove="Views\Windows\Scene3DDirectorWindow.xaml.cs" />
+        <Compile Remove="Views\Windows\Scene3DWorkbenchWindow.xaml.cs" />
+        <Compile Remove="Views\Windows\ValidationDetailsWindow.xaml.cs" />
+        <Page Remove="Views\FrontedDesigner\**\*.xaml" />
+        <Page Remove="Views\Pages\Plugin\**\*.xaml" />
+        <Page Remove="Views\Pages\FrontManage\**\*.xaml" />
+        <Page Remove="Controls\AnnouncementOverlay.xaml" />
+        <Page Remove="Controls\CharacterChangerStyle.xaml" />
+        <Page Remove="Controls\CharacterSelectorStyle.xaml" />
+        <Page Remove="Controls\CustomControlsStyleDictionary.xaml" />
+        <Page Remove="Controls\DeleteConfirmationButtonStyle.xaml" />
+        <Page Remove="Controls\GameDataEditorStyle.xaml" />
+        <Page Remove="Controls\GlobalScorePresenterStyle.xaml" />
+        <Page Remove="Controls\HyperLinkSnackbarContent.xaml" />
+        <Page Remove="Controls\ImageCompressionMessageContent.xaml" />
+        <Page Remove="Controls\MapV2Presenter.xaml" />
+        <Page Remove="Controls\TalentPickerStyle.xaml" />
+        <Page Remove="Controls\TextSettingsEditControl.xaml" />
+        <Page Remove="Views\Pages\BanHunPage.xaml" />
+        <Page Remove="Views\Pages\BanSurPage.xaml" />
+        <Page Remove="Views\Pages\FrontManagePage.xaml" />
+        <Page Remove="Views\Pages\GameDataPage.xaml" />
+        <Page Remove="Views\Pages\MapBpPage.xaml" />
+        <Page Remove="Views\Pages\PickPage.xaml" />
+        <Page Remove="Views\Pages\PluginPage.xaml" />
+        <Page Remove="Views\Pages\Scene3DPage.xaml" />
+        <Page Remove="Views\Pages\ScorePage.xaml" />
+        <Page Remove="Views\Pages\SettingPage.xaml" />
+        <Page Remove="Views\Pages\SmartBpPage.xaml" />
+        <Page Remove="Views\Pages\Spout2WindowBridgePage.xaml" />
+        <Page Remove="Views\Pages\TalentPage.xaml" />
+        <Page Remove="Views\Pages\TeamInfoPage.xaml" />
+        <Page Remove="Views\Windows\ClassicBackendWindow.xaml" />
+        <Page Remove="Views\Windows\ClassicPageHostWindow.xaml" />
+        <Page Remove="Views\Windows\DebugSharedDataWindow.xaml" />
+        <Page Remove="Views\Windows\FreeGlobalScoreEditorWindow.xaml" />
+        <Page Remove="Views\Windows\FreeInGameScoreEditorWindow.xaml" />
+        <Page Remove="Views\Windows\FrontedBehaviorAnimationEditorWindow.xaml" />
+        <Page Remove="Views\Windows\FrontedBehaviorAnimationHelpWindow.xaml" />
+        <Page Remove="Views\Windows\FrontedBehaviorEventDebuggerWindow.xaml" />
+        <Page Remove="Views\Windows\FrontedBindingBrowserWindow.xaml" />
+        <Page Remove="Views\Windows\FrontedDesignerHelpWindow.xaml" />
+        <Page Remove="Views\Windows\FrontedDesignerWindow.xaml" />
+        <Page Remove="Views\Windows\FrontedLayoutPackageExportWindow.xaml" />
+        <Page Remove="Views\Windows\FrontedPackageFontManagerWindow.xaml" />
+        <Page Remove="Views\Windows\FrontedResourceBrowserWindow.xaml" />
+        <Page Remove="Views\Windows\FrontedTextBindingEditorWindow.xaml" />
+        <Page Remove="Views\Windows\Scene3DDirectorWindow.xaml" />
+        <Page Remove="Views\Windows\Scene3DWorkbenchWindow.xaml" />
+        <Page Remove="Views\Windows\ValidationDetailsWindow.xaml" />
+        <Compile Remove="ViewModels\Windows\MainWindowViewModel.V4Pending.cs" />
+        <Compile Remove="ViewModels\Pages\HomePageViewModel.V4Pending.cs" />
+    </ItemGroup>
+
 </Project>

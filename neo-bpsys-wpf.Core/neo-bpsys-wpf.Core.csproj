@@ -30,4 +30,8 @@
         <PackageReference Include="WPF-UI" Version="4.3.0" />
     </ItemGroup>
 
+    <ItemGroup Label="V4 pending global score display">
+        <Compile Remove="Models\FrontedLayout\GlobalScoreRowDisplay.cs" />
+    </ItemGroup>
+
 </Project>

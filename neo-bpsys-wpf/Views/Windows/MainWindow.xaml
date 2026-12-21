@@ -112,13 +112,14 @@
                 Grid.Row="0"
                 Icon="/Assets/icon.png"
                 IsRestartRequired="{Binding IsRestartRequired}"
-                IsThemeChangeChecked="{Binding ApplicationTheme, Converter={StaticResource ApplicationThemeToBooleanConverter}, Mode=TwoWay}"
+                IsThemeChangeChecked="{Binding ApplicationTheme, Converter={StaticResource ApplicationThemeToBooleanConverter}, Mode=OneWay}"
                 ThemeChangeCommand="{Binding ThemeSwitchCommand}" />
             <!--  Body  -->
 
             <!--  Global menu  -->
             <WrapPanel
                 Grid.Row="1"
+                IsEnabled="False"
                 Margin="10,10,0,0"
                 Orientation="Horizontal">
                 <!--  current team  -->
@@ -134,7 +135,7 @@
                         </Grid.RowDefinitions>
                         <StackPanel Grid.Row="0" Orientation="Horizontal">
                             <TextBlock Text="{lex:Loc CurrentSurvivorTeamColon}" />
-                            <TextBlock Margin="20,0,0,0" Text="{Binding CurrentGame.SurTeam.Name}" />
+                            <TextBlock Margin="20,0,0,0" Text="{Binding CurrentGame.SurTeam.TeamInfo.Name}" />
                         </StackPanel>
                         <ui:Button
                             x:Name="TeamSwapButton"
@@ -155,7 +156,7 @@
                         </ui:Button>
                         <StackPanel Grid.Row="2" Orientation="Horizontal">
                             <TextBlock Text="{lex:Loc CurrentHunterTeamColon}" />
-                            <TextBlock Margin="20,0,0,0" Text="{Binding CurrentGame.HunTeam.Name}" />
+                            <TextBlock Margin="20,0,0,0" Text="{Binding CurrentGame.HunTeam.TeamInfo.Name}" />
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -358,7 +359,6 @@
                 </modernNavigation:ModernNavigationView>
             </Grid>
         </Grid>
-        <controls:AnnouncementOverlay Panel.ZIndex="4" DataContext="{Binding AnnouncementCenter}" />
         <!--  主题切换相关的东西  -->
         <Border
             x:Name="themeMask"
