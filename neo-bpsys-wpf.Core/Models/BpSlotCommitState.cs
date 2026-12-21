@@ -47,12 +47,6 @@ public sealed class BpSlotCommitStateSet
         HunterPick = hunterPick;
     }
 
-    /// <summary>获取所属对局标识。</summary>
-    public Guid GameGuid { get; }
-
-    /// <summary>获取所属对局进度。</summary>
-    public GameProgress GameProgress { get; }
-
     /// <summary>获取求生者 Ban 槽位提交状态。</summary>
     public BpSlotCommitState[] SurvivorBans { get; }
 

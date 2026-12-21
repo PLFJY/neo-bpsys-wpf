@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using neo_bpsys_wpf.Core.Abstractions;
 using neo_bpsys_wpf.Core.Enums;
@@ -47,7 +48,18 @@ public partial class ScoreSnapshot : ObservableObjectBase
         _previous = previous ?? Empty;
         _game = game;
         previous?.StateChanged += OnStateChanged;
+        _game.PropertyChanged += OnGamePropertyChanged;
         Update();
+    }
+
+    private void OnGamePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is
+            nameof(Game.Result) or
+            nameof(Game.HomeTeamCamp))
+        {
+            Update();
+        }
     }
 
     private ScoreSnapshot()
@@ -86,14 +98,20 @@ public partial class ScoreSnapshot : ObservableObjectBase
         Set(ref _homeTotalMinorPoint, _previous.HomeTotalMinorPoint + _homeHalfMinorPoint, nameof(HomeTotalMinorPoint));
         Set(ref _awayTotalMinorPoint, _previous.AwayTotalMinorPoint + _awayHalfMinorPoint, nameof(AwayTotalMinorPoint));
 
-        Set(ref _surHalfMinorPoint, _game.HomeTeamCamp == Camp.Sur ? _homeHalfMinorPoint : _awayHalfMinorPoint, nameof(SurHalfMinorPoint));
-        Set(ref _hunHalfMinorPoint, _game.HomeTeamCamp == Camp.Sur ? _awayHalfMinorPoint : _homeHalfMinorPoint, nameof(HunHalfMinorPoint));
+        Set(ref _surHalfMinorPoint, _game.HomeTeamCamp == Camp.Sur ? _homeHalfMinorPoint : _awayHalfMinorPoint,
+            nameof(SurHalfMinorPoint));
+        Set(ref _hunHalfMinorPoint, _game.HomeTeamCamp == Camp.Sur ? _awayHalfMinorPoint : _homeHalfMinorPoint,
+            nameof(HunHalfMinorPoint));
 
-        Set(ref _surMinorPoint, _game.HomeTeamCamp == Camp.Sur ? _homeMinorPoint : _awayMinorPoint, nameof(SurMinorPoint));
-        Set(ref _hunMinorPoint, _game.HomeTeamCamp == Camp.Sur ? _awayMinorPoint : _homeMinorPoint, nameof(HunMinorPoint));
+        Set(ref _surMinorPoint, _game.HomeTeamCamp == Camp.Sur ? _homeMinorPoint : _awayMinorPoint,
+            nameof(SurMinorPoint));
+        Set(ref _hunMinorPoint, _game.HomeTeamCamp == Camp.Sur ? _awayMinorPoint : _homeMinorPoint,
+            nameof(HunMinorPoint));
 
-        Set(ref _surTotalMinorPoint, _game.HomeTeamCamp == Camp.Sur ? _homeTotalMinorPoint : _awayTotalMinorPoint, nameof(SurTotalMinorPoint));
-        Set(ref _hunTotalMinorPoint, _game.HomeTeamCamp == Camp.Sur ? _awayTotalMinorPoint : _homeTotalMinorPoint, nameof(HunTotalMinorPoint));
+        Set(ref _surTotalMinorPoint, _game.HomeTeamCamp == Camp.Sur ? _homeTotalMinorPoint : _awayTotalMinorPoint,
+            nameof(SurTotalMinorPoint));
+        Set(ref _hunTotalMinorPoint, _game.HomeTeamCamp == Camp.Sur ? _awayTotalMinorPoint : _homeTotalMinorPoint,
+            nameof(HunTotalMinorPoint));
 
         Set(ref _homeMajorWin,
             isSecondHalf
@@ -122,13 +140,21 @@ public partial class ScoreSnapshot : ObservableObjectBase
 
         Set(ref _surMajorTie, _game.HomeTeamCamp == Camp.Sur ? _homeMajorTie : _awayMajorTie, nameof(SurMajorTie));
         Set(ref _hunMajorTie, _game.HomeTeamCamp == Camp.Sur ? _awayMajorTie : _homeMajorTie, nameof(HunMajorTie));
-        
+
         if (changedProperties == null) return;
+        
+        var oldHasResult = _hasResult;
+        _hasResult = _game.Result.HasValue;
 
-        StateChanged?.Invoke(this, EventArgs.Empty);
+        if (changedProperties != null || oldHasResult != _hasResult)
+            StateChanged?.Invoke(this, EventArgs.Empty);
 
-        foreach (var propertyName in changedProperties)
-            OnPropertyChanged(propertyName);
+        if (changedProperties != null)
+        {
+            foreach (var propertyName in changedProperties)
+                OnPropertyChanged(propertyName);
+        }
+        
         return;
 
         void Set(ref int field, int value, string propertyName)
@@ -284,7 +310,7 @@ public partial class ScoreSnapshot : ObservableObjectBase
     public int HunMajorTie => _hunMajorTie;
 
     #endregion
-    
+
     internal event EventHandler? StateChanged;
 
     protected virtual void OnStateChanged(object? sender, EventArgs args) => Update();

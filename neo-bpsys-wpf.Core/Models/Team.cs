@@ -128,35 +128,15 @@ public partial class Team : ObservableObjectBase, IReadonlyTeam
     }
 
 
-    private ObservableCollection<Member> _surMemberList = [];
-
-    /// <summary>
-    /// 求生者队员列表
-    /// </summary>
-    [FrontedBindingIgnore]
-    public ObservableCollection<Member> SurMemberList
-    {
-        get => _surMemberList;
-        private set => SetProperty(ref _surMemberList, value);
-    }
+    private readonly ObservableCollection<Member> _surMemberList;
 
     /// <inheritdoc/>
-    IReadOnlyList<IReadonlyMember> IReadonlyTeam.SurMemberList => SurMemberList;
+    public IReadOnlyList<IReadonlyMember> SurMemberList => _surMemberList;
 
-    private ObservableCollection<Member> _hunMemberList = [];
-
-    /// <summary>
-    /// 监管者队员列表
-    /// </summary>
-    [FrontedBindingIgnore]
-    public ObservableCollection<Member> HunMemberList
-    {
-        get => _hunMemberList;
-        private set => SetProperty(ref _hunMemberList, value);
-    }
+    private readonly ObservableCollection<Member> _hunMemberList = [];
 
     /// <inheritdoc/>
-    IReadOnlyList<IReadonlyMember> IReadonlyTeam.HunMemberList => HunMemberList;
+    public IReadOnlyList<IReadonlyMember> HunMemberList => _hunMemberList;
 
     /// <summary>
     /// 构造函数
@@ -167,8 +147,8 @@ public partial class Team : ObservableObjectBase, IReadonlyTeam
         ColorHex = GetRandomColorHex();
 
         _colorHex = GetRandomColorHex();
-        SurMemberList = [.. Enumerable.Range(0, 4).Select(_ => new Member(Enums.Camp.Sur))];
-        HunMemberList.Add(new Member(Enums.Camp.Hun));
+        _surMemberList = [.. Enumerable.Range(0, 4).Select(_ => new Member(Camp.Sur))];
+        _hunMemberList.Add(new Member(Camp.Hun));
     }
 
     /// <summary>
@@ -189,15 +169,15 @@ public partial class Team : ObservableObjectBase, IReadonlyTeam
         Guid teamId = default,
         TeamType teamType = TeamType.HomeTeam)
     {
-        TeamId = TeamId = teamId == Guid.Empty
+        TeamId = teamId == Guid.Empty
             ? Guid.NewGuid()
             : teamId;
         TeamType = teamType;
-        _colorHex = ColorHelper.NormalizeHexOrDefault(colorHex, GetRandomColorHex());
+        ColorHex = colorHex ?? ColorHelper.NormalizeHexOrDefault(colorHex, GetRandomColorHex());
         Name = name;
         ImageUri = imageUri;
-        SurMemberList = surMemberList ?? [.. Enumerable.Range(0, 4).Select(_ => new Member(Enums.Camp.Sur))];
-        HunMemberList = hunMemberList ?? [new Member(Camp.Hun)];
+        _surMemberList = surMemberList ?? [.. Enumerable.Range(0, 4).Select(_ => new Member(Enums.Camp.Sur))];
+        _hunMemberList = hunMemberList ?? [new Member(Camp.Hun)];
     }
 
     private static readonly List<string> ColorCandidate =
@@ -220,5 +200,5 @@ public partial class Team : ObservableObjectBase, IReadonlyTeam
     /// </summary>
     /// <returns></returns>
     private static string GetRandomColorHex() =>
-        ColorCandidate[Random.Shared.Next(ColorCandidate.Count - 1)];
+        ColorCandidate[Random.Shared.Next(ColorCandidate.Count)];
 }
