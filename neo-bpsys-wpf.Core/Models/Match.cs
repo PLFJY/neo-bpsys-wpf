@@ -81,26 +81,28 @@ public partial class Match : ObservableObjectBase
         MatchFormat = matchFormat;
         GameProgress = gameProgress ?? GameProgress.Game1FirstHalf;
 
-        //比分
-        MatchScoreV3 = matchScoreV3 ?? new MatchScoreV3();
-
         //初始化队伍
         HomeTeam = homeTeam ?? new GameTeam(new Team(), TeamType.HomeTeam);
         AwayTeam = awayTeam ?? new GameTeam(new Team(), TeamType.AwayTeam);
 
         GameDictionary = gameDictionary ?? [];
-        // 初始化 GameDictionary
-        foreach (var progress in Enum.GetValues<GameProgress>())
+        if(GameDictionary.Count == 0)
         {
-            var newGame = new Game(HomeTeam, AwayTeam, progress);
-            newGame.AttachTeams(HomeTeam, AwayTeam);
-            GameDictionary[progress] = newGame;
-            
+            // 初始化 GameDictionary
+            foreach (var progress in Enum.GetValues<GameProgress>().Distinct())
+            {
+                var newGame = new Game(HomeTeam, AwayTeam, progress);
+                newGame.AttachTeams(HomeTeam, AwayTeam);
+                GameDictionary[progress] = newGame;
+            }
         }
+
+        //比分
+        MatchScoreV3 = matchScoreV3 ?? new MatchScoreV3(GameDictionary);
 
         //初始化 MapV2
         MapV2Dictionary = mapV2Dictionary ?? [];
-        
+
         if (MapV2Dictionary.Count == 0)
         {
             //如果地图V2的字典为空则添加地图信息

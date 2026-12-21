@@ -9,57 +9,35 @@ namespace neo_bpsys_wpf.Core.Models.ScoreV3;
 /// <summary>
 /// 此类用于存储整场 <see cref="Match"/> 的权威比分数据
 /// </summary>
-public partial class MatchScoreV3 : ObservableObjectBase
+public class MatchScoreV3
 {
-
-    /// <summary>
-    /// 对局结果字典，这里存的是最权威的原始数据
-    /// </summary>
-    public Dictionary<GameProgress, GameScoreV3> GameResultDict { get; }
-
     /// <summary>
     /// JSON 恢复用的构造
     /// </summary>
-    /// <param name="gameResultDict">对局结果字典，用于恢复数据</param>
     [JsonConstructor]
-    public MatchScoreV3(
-        Dictionary<GameProgress, GameScoreV3>? gameResultDict = null)
+    public MatchScoreV3(Dictionary<GameProgress, Game> games)
     {
-        GameResultDict = gameResultDict ?? [];
-
-        foreach (var progress in Enum.GetValues<GameProgress>().Distinct())
+        _scoreSnapshotDictionary = new Dictionary<GameProgress, ScoreSnapshot>();
+        foreach (var value in Enum.GetValues<GameProgress>().Distinct())
         {
-            if (progress == GameProgress.Free)
+            if (value == GameProgress.Game1FirstHalf)
+            {
+                if (_scoreSnapshotDictionary.ContainsKey(value))
+                    _scoreSnapshotDictionary[value] = new ScoreSnapshot(null, games[value]);
+
                 continue;
+            }
 
-            if (!GameResultDict.ContainsKey(progress))
-                GameResultDict.Add(progress, new GameScoreV3());
+            if (_scoreSnapshotDictionary.ContainsKey(value))
+                _scoreSnapshotDictionary[value] = new ScoreSnapshot(_scoreSnapshotDictionary[value - 1], games[value]);
         }
-
-        ScoreSnapshots = new Dictionary<GameProgress, ScoreSnapshot>();
-
-        foreach (var score in GameResultDict.Values)
-            score.PropertyChanged += OnGameScoreChanged;
     }
 
+    private readonly Dictionary<GameProgress, ScoreSnapshot>
+        _scoreSnapshotDictionary;
 
     /// <summary>
     /// 使用 dp 计算的比分快照
     /// </summary>
-    public IReadOnlyDictionary<GameProgress, ScoreSnapshot> ScoreSnapshots;
-
-
-    private void OnGameScoreChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName is
-            nameof(GameScoreV3.Result) or
-            nameof(GameScoreV3.HomeTeamCamp))
-        {
-            RefreshScore();
-        }
-    }
-
-    private void RefreshScore()
-    {
-    }
+    public IReadOnlyDictionary<GameProgress, ScoreSnapshot> ScoreSnapshotDictionary => _scoreSnapshotDictionary;
 }

@@ -1,13 +1,9 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using neo_bpsys_wpf.Core.Abstractions;
 using neo_bpsys_wpf.Core.Enums;
-using neo_bpsys_wpf.Core.Helpers;
 using System.Collections.ObjectModel;
 using System.Text.Json.Serialization;
-using System.Windows.Media;
-using neo_bpsys_wpf.Core.Models.ScoreSystem;
 using neo_bpsys_wpf.Core.Models.FrontedLayout.Binding;
-using neo_bpsys_wpf.Core.Extensions;
 
 namespace neo_bpsys_wpf.Core.Models;
 
@@ -42,31 +38,37 @@ public partial class Game : ObservableObjectBase
     [NotifyPropertyChangedFor(nameof(AwayTeamCamp))]
     [NotifyPropertyChangedFor(nameof(SurTeam))]
     [NotifyPropertyChangedFor(nameof(HunTeam))]
-    public partial Camp HomeTeamCamp { get; set; } = Camp.Sur;
+    public partial Camp HomeTeamCamp { get; set; }
 
     /// <summary>
     /// 客队队伍阵营，派生属性，请操作 <see cref="HomeTeamCamp"/>
     /// </summary>
-    public Camp AwayTeamCamp => (Camp)((int)HomeTeamCamp^1);
+    public Camp AwayTeamCamp => (Camp)((int)HomeTeamCamp ^ 1);
 
     /// <summary>
     /// 求生者队伍
     /// </summary>
     [JsonIgnore]
-    public GameTeam SurTeam => 
+    public GameTeam SurTeam =>
         HomeTeamCamp == Camp.Sur ? _homeTeam : _awayTeam;
 
     /// <summary>
     /// 监管者队伍
     /// </summary>
     [JsonIgnore]
-    public GameTeam HunTeam => 
+    public GameTeam HunTeam =>
         HomeTeamCamp == Camp.Hun ? _homeTeam : _awayTeam;
 
     /// <summary>
     /// 对局进度
     /// </summary>
     public GameProgress GameProgress { get; }
+
+    /// <summary>
+    /// 对局结果
+    /// </summary>
+    [ObservableProperty]
+    public partial GameResult? Result { get; set; }
 
     #endregion
 
@@ -77,13 +79,12 @@ public partial class Game : ObservableObjectBase
     /// </summary>
     [ObservableProperty]
     [FrontedBindingCollection(FixedCount = AppConstants.CurrentBanSurCount)]
-    public partial ObservableCollection<Character?> CurrentSurBannedList { get; set; } = [];
+    public partial ObservableCollection<Character?> CurrentSurBannedList { get; set; }
 
     /// <summary>
     /// 当局监管者禁用列表
     /// </summary>
-    [ObservableProperty]
-    [property: FrontedBindingCollection(FixedCount = AppConstants.CurrentBanHunCount)]
+    [ObservableProperty] [property: FrontedBindingCollection(FixedCount = AppConstants.CurrentBanHunCount)]
     private ObservableCollection<Character?> _currentHunBannedList = [];
 
     /// <summary>
@@ -106,6 +107,7 @@ public partial class Game : ObservableObjectBase
     /// <param name="currentSurBannedList">求生者禁用列表(用于恢复记录)</param>
     /// <param name="currentHunBannedList">监管者禁用列表(用于恢复记录)</param>
     /// <param name="bpSlotCommitState">当前上下文的 BP 槽位提交状态；旧存档缺失时全部为 Pending。</param>
+    /// <param name="gameResult">对局结果</param>
     [JsonConstructor]
     public Game(
         GameProgress gameProgress,
@@ -115,7 +117,8 @@ public partial class Game : ObservableObjectBase
         Player? hunPlayerData = null,
         ObservableCollection<Character?>? currentSurBannedList = null,
         ObservableCollection<Character?>? currentHunBannedList = null,
-        BpSlotCommitStateSet? bpSlotCommitState = null)
+        BpSlotCommitStateSet? bpSlotCommitState = null,
+        GameResult? gameResult = null)
         : this(new(new Team(), TeamType.HomeTeam), new(new Team(), TeamType.AwayTeam), gameProgress)
     {
         //基本信息初始化
@@ -127,6 +130,8 @@ public partial class Game : ObservableObjectBase
         GameProgress = gameProgress;
 
         BpSlotCommitState = bpSlotCommitState ?? BpSlotCommitState;
+
+        Result = gameResult;
 
         //恢复Player数据
         if (surPlayersData != null)
@@ -233,7 +238,8 @@ public partial class Game : ObservableObjectBase
     /// <summary>
     /// 上场选手(监管者)
     /// </summary>
-    [JsonIgnore] public Player HunPlayer { get; }
+    [JsonIgnore]
+    public Player HunPlayer { get; }
 
     #endregion
 
@@ -295,5 +301,7 @@ public partial class Game : ObservableObjectBase
     /// <param name="HunTeam">监管者队伍</param>
     /// <param name="Game">对局详情</param>
     public record GameExport(
-        GameTeam SurTeam, GameTeam HunTeam, Game Game);
+        GameTeam SurTeam,
+        GameTeam HunTeam,
+        Game Game);
 }
