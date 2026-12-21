@@ -12,7 +12,6 @@ namespace neo_bpsys_wpf.Core.Models;
 /// </summary>
 public partial class GameTeam : ObservableObjectBase
 {
-
     private Team _team;
 
     /// <summary>
@@ -59,19 +58,22 @@ public partial class GameTeam : ObservableObjectBase
 
         // 全局禁用列表初始化和恢复
         GlobalBannedHunList = globalBannedHunList ??
-            [
-                .. Enumerable.Range(0, AppConstants.GlobalBanHunCount).Select(_ => new Character(Camp.Hun))
-            ];
+        [
+            .. Enumerable.Range(0, AppConstants.GlobalBanHunCount).Select(_ => new Character(Camp.Hun))
+        ];
         GlobalBannedSurList = globalBannedSurList ??
-            [
-                .. Enumerable.Range(0, AppConstants.GlobalBanSurCount).Select(_ => new Character(Camp.Sur))
-            ];
+        [
+            .. Enumerable.Range(0, AppConstants.GlobalBanSurCount).Select(_ => new Character(Camp.Sur))
+        ];
 
         GlobalBannedHunRecordList = globalBannedHunRecordList ??
-            [.. Enumerable.Range(0, AppConstants.GlobalBanHunCount).Select<int, Character?>(_ => null)];
+        [
+            .. Enumerable.Range(0, AppConstants.GlobalBanHunCount).Select<int, Character?>(_ => null)
+        ];
         GlobalBannedSurRecordList = globalBannedSurRecordList ??
-            [.. Enumerable.Range(0, AppConstants.GlobalBanSurCount).Select<int, Character?>(_ => null)];
-
+        [
+            .. Enumerable.Range(0, AppConstants.GlobalBanSurCount).Select<int, Character?>(_ => null)
+        ];
 
 
         //上场选手列表初始化
@@ -111,17 +113,14 @@ public partial class GameTeam : ObservableObjectBase
                 : null;
 
             _surMemberOnFieldCollection[i] =
-                _team.SurMemberList.FirstOrDefault(
-                    member => member.Guid == id);
+                _team.SurMemberListData.FirstOrDefault(member => member.Guid == id);
         }
 
-      HunMemberOnField =
-                  _team.HunMemberList.FirstOrDefault(
-                      member => member.Guid == hunMemberOnFieldId);  
+        HunMemberOnField =
+            _team.HunMemberListData.FirstOrDefault(member => member.Guid == hunMemberOnFieldId);
     }
 
     #region 全局禁选
-
 
     /// <summary>
     /// 全局被禁用的求生者列表
@@ -208,6 +207,7 @@ public partial class GameTeam : ObservableObjectBase
             collection.RemoveAt(collection.Count - 1);
         }
     }
+
     #endregion
 
     #region 选手上场状态处理
@@ -224,9 +224,9 @@ public partial class GameTeam : ObservableObjectBase
     [JsonInclude]
     [FrontedBindingIgnore]
     internal Guid?[] SurMemberOnFieldIds =>
-    _surMemberOnFieldCollection
-        .Select(member => member?.Guid)
-        .ToArray();
+        _surMemberOnFieldCollection
+            .Select(member => member?.Guid)
+            .ToArray();
 
     /// <summary>
     /// 正在场上的监管者队员
@@ -239,13 +239,13 @@ public partial class GameTeam : ObservableObjectBase
     [JsonInclude]
     [FrontedBindingIgnore]
     internal Guid? HunMemberOnFieldId =>
-    HunMemberOnField?.Guid;
+        HunMemberOnField?.Guid;
 
     /// <summary>
     /// 当前在场上的求生者数量
     /// </summary>
     private int OnFieldSurPlayerCount =>
-    _surMemberOnFieldCollection.Count(m => m != null);
+        _surMemberOnFieldCollection.Count(m => m != null);
 
     /// <summary>
     /// 查询选手是否已经上场
@@ -253,8 +253,8 @@ public partial class GameTeam : ObservableObjectBase
     /// <param name="member"></param>
     /// <returns></returns>
     public bool IsOnField(IReadonlyMember member) =>
-    _surMemberOnFieldCollection.Contains(member)
-    || ReferenceEquals(HunMemberOnField, member);
+        _surMemberOnFieldCollection.Contains(member)
+        || ReferenceEquals(HunMemberOnField, member);
 
     /// <summary>
     /// 检查是否允许队员上场
@@ -283,7 +283,7 @@ public partial class GameTeam : ObservableObjectBase
 
         if (IsOnField(member))
             return false;
-        
+
         if (member.Camp == Enums.Camp.Hun)
         {
             HunMemberOnField = member;
@@ -332,5 +332,4 @@ public partial class GameTeam : ObservableObjectBase
     public event EventHandler? MemberOnFieldChanged;
 
     #endregion
-
 }
