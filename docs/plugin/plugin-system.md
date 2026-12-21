@@ -1,5 +1,7 @@
 # 插件宿主系统
 
+本文中的宿主集成描述适用于保留的 V3 实现。当前 V4 主程序接入范围见[模块总览](../architecture/module-overview.md)。
+
 本文面向宿主维护者，负责发现、加载、DI、目录、市场和信任边界。插件作者的 manifest、公开构造函数兼容、V3 控件/Part/Options、窗口与事件示例以 [Plugin SDK](plugin-development.md) 为准；不在此复制第二套开发教程。
 
 源码入口：[PluginService](../../neo-bpsys-wpf/Services/PluginService.cs)、[PluginBase](../../neo-bpsys-wpf.Core/Abstractions/PluginBase.cs)、[注册扩展](../../neo-bpsys-wpf.Core/Extensions/Registry)、[SDK 打包目标](../../neo-bpsys-wpf.PluginSdk/neo-bpsys-wpf.PluginSdk.targets)。

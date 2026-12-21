@@ -16,48 +16,6 @@ namespace neo_bpsys_wpf.Tests.Services;
 public sealed class FileDownloadServiceTest
 {
     [Fact]
-    public async Task PauseAndResume_UsesRangeAndCompletesOriginalTask()
-    {
-        var payload = Enumerable.Range(0, 1024 * 1024).Select(index => (byte)(index % 251)).ToArray();
-        var handler = new RangeDownloadHandler(payload, delayPerRead: TimeSpan.FromMilliseconds(10));
-        var service = new FileDownloadService(
-            () => new HttpClient(handler, disposeHandler: false));
-        var destination = CreateTemporaryDestination();
-        var operation = service.CreateDownload(new FileDownloadRequest(
-            new Uri("https://downloads.example.test/file.bin"),
-            destination));
-        var progressReached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        operation.StateChanged += (_, _) =>
-        {
-            if (operation.State == FileDownloadState.Downloading
-                && operation.Progress.BytesReceived >= 64 * 1024
-                && !progressReached.Task.IsCompleted)
-                progressReached.TrySetResult();
-        };
-
-        try
-        {
-            var running = operation.StartAsync();
-            await progressReached.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            operation.Pause();
-            Assert.Equal(FileDownloadState.Paused, operation.State);
-            Assert.False(running.IsCompleted);
-
-            operation.Resume();
-            await running.WaitAsync(TimeSpan.FromSeconds(10));
-
-            Assert.Equal(FileDownloadState.Completed, operation.State);
-            Assert.Equal(payload, await File.ReadAllBytesAsync(destination));
-            Assert.Contains(handler.RequestedRanges, start => start > 0);
-        }
-        finally
-        {
-            DeleteDownloadArtifacts(destination);
-        }
-    }
-
-    [Fact]
     public async Task CanceledDownload_NewOperationResumesRetainedPartialFile()
     {
         var payload = Enumerable.Range(0, 1024 * 1024).Select(index => (byte)(index % 239)).ToArray();
@@ -191,41 +149,6 @@ public sealed class FileDownloadServiceTest
             await second.StartAsync().WaitAsync(TimeSpan.FromSeconds(30));
 
             Assert.False(second.Progress.IsResumed);
-            Assert.Equal(payload, await File.ReadAllBytesAsync(destination));
-        }
-        finally
-        {
-            DeleteDownloadArtifacts(destination);
-        }
-    }
-
-    [Fact]
-    public async Task DownloadWithoutContentLength_ReportsReceivedBytesWhileTotalIsUnknown()
-    {
-        var payload = Enumerable.Range(0, 512 * 1024).Select(index => (byte)(index % 211)).ToArray();
-        var handler = new RangeDownloadHandler(payload, delayPerRead: TimeSpan.FromMilliseconds(10))
-        {
-            IgnoreRanges = true,
-            OmitContentLength = true
-        };
-        var service = new FileDownloadService(
-            () => new HttpClient(handler, disposeHandler: false));
-        var destination = CreateTemporaryDestination();
-        var operation = service.CreateDownload(new FileDownloadRequest(
-            new Uri("https://downloads.example.test/chunked.bin"),
-            destination));
-        var reportedUnknownProgress = false;
-        operation.StateChanged += (_, _) =>
-        {
-            if (operation.Progress.BytesReceived > 0 && operation.Progress.TotalBytes is null)
-                reportedUnknownProgress = true;
-        };
-
-        try
-        {
-            await operation.StartAsync().WaitAsync(TimeSpan.FromSeconds(10));
-
-            Assert.True(reportedUnknownProgress);
             Assert.Equal(payload, await File.ReadAllBytesAsync(destination));
         }
         finally

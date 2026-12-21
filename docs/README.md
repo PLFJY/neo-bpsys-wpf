@@ -2,12 +2,14 @@
 
 本目录面向维护者与 Coding Agent，记录当前实现、稳定契约和代码入口；普通用户说明见根 README。术语和全局安全约束以 [AGENTS.md](../AGENTS.md) 为准。
 
+V4 当前运行入口与保留的 V3 模块范围见[模块地图](architecture/module-overview.md)。
+
 ## 按需读取
 
 1. 先读 AGENTS，再定位任务对应的源码与接口；不预读整个 docs。
 2. 从下表选择该模块的一份主维护文档。
 3. 触及格式、公开 ABI、迁移、持久化或安全时，再读对应规范。
-4. 源码 Tour、历史审计表和专项诊断仅按需查。文档与代码不一致时检查合法兼容路径，不能猜测后删除旧契约。
+4. 专项诊断与历史参考按需查阅。V4 阶段以当前编译和注册入口确认模块状态。
 
 ## 架构与业务
 
@@ -15,11 +17,11 @@
 | --- | --- |
 | 项目与源码定位 | [模块地图](architecture/module-overview.md)；[项目定位与术语](architecture/project-positioning.md)供初次了解 |
 | Host / DI / 启停 / 日志 | [运行时架构](architecture/runtime-architecture.md) |
-| CurrentGame / Team / Ban / Pick / 状态传播 | [共享数据与状态流](architecture/shared-data-and-state.md)，含数据流图与引用替换 |
+| Match / Game / 队伍与选手 / JSON 引用恢复 | [共享数据与状态流](architecture/shared-data-and-state.md)，含数据流图与引用替换 |
 | Dispatcher / 下载回调 / 捕获 / 异步清理 | [线程与异步](architecture/threading-dispatcher-and-async.md) |
 | 远程公告 | [公告同步与缓存](architecture/remote-announcements.md) |
 | SmartBP / OCR / Provider / 追赶与应用 | [SmartBP](business/smartbp-and-ocr.md) |
-| 比分计算 / Free 隔离 / 旧记录兼容 | [ScoreV2](business/score-system-v2.md) |
+| 物理半场索引 / 普通和自由比分 / 旧格式参考 | [V4 比分](business/match-score-v3.md) |
 | 当前能力与真实缺口 | [已知边界](known-limitations-and-roadmap.md) |
 
 ## 前台与 Designer
@@ -38,7 +40,7 @@
 
 ## 3D 资源
 
-用户操作见 [3D 场景导入教程](user/scene3d-import.md)，渲染环境配置契约见 [Scene3D 渲染环境](scene3d/rendering.md)，维护与下载契约见 [更新与下载](build/updater-and-downloads.md#3d-角色模型与场景资源)。
+宿主与工作台见 [3D 模块](handover-3d-scene-and-startup.md)。用户操作见 [3D 场景导入教程](user/scene3d-import.md)，渲染环境配置契约见 [Scene3D 渲染环境](scene3d/rendering.md)，维护与下载契约见 [更新与下载](build/updater-and-downloads.md#3d-角色模型与场景资源)。
 
 ## 后台、插件与资源
 
@@ -66,7 +68,7 @@
 | 需要做什么 | 文档 |
 | --- | --- |
 | 构建产物 / 发布 / 版本体系 | [构建与版本](build/build-release-and-versioning.md) |
-| 永久测试准入、临时验证清理、WPF 测试约束 | [测试资产政策](build/testing-guidelines.md) |
+| 测试资产准入、构建范围与 WPF 实际验证 | [测试资产政策](build/testing-guidelines.md) |
 | runner 命令 / 日志 / native 依赖 / 实际调试 | [验证与调试](build/testing-and-debugging.md) |
 | 更新、下载、校验和重启机制 | [Updater](build/updater-and-downloads.md) |
 | 维护者手动分支工作流 / 提交格式 | [仓库管理](build/repository-management.md) / [Commit 约定](build/commit-convention.md)；不授予 Agent Git 写操作许可 |

@@ -1,5 +1,7 @@
 # 异常退出与本地 Dump 收集
 
+本文中的宿主集成描述适用于保留的 V3 实现。当前 V4 主程序接入范围见[模块总览](../architecture/module-overview.md)。
+
 ## 先收集日志
 
 关闭应用后复制 `%APPDATA%\neo-bpsys-wpf\Log` 中的 `latest.txt`、对应时间的 `log-*.txt` 和 `run-state.json`。正常退出会归档 `latest.txt`；中断退出保留它，下次启动先归档上次日志，再创建本次日志。归档保留最近 10 次运行，因此请及时复制。

@@ -1,5 +1,7 @@
 # Fronted Behavior System
 
+本文中的宿主集成描述适用于保留的 V3 实现。当前 V4 主程序接入范围见[模块总览](../architecture/module-overview.md)。
+
 本文描述 Designer v3 前台行为动画的当前架构。行为文档属于活动布局包，正常运行时只读取活动包中的 v3 behavior 文件。
 
 源码入口：[HostManager](../../neo-bpsys-wpf.Core/Services/FrontedLayout/FrontedBehaviorRuntimeHostManager.cs)、[Host](../../neo-bpsys-wpf.Core/Services/FrontedLayout/FrontedBehaviorRuntimeHost.cs)、[动画 runtime](../../neo-bpsys-wpf.Core/Services/FrontedLayout/FrontedAnimationRuntime.cs)、[行为模型](../../neo-bpsys-wpf.Core/Models/FrontedLayout/Behaviors)。插件注册与 publisher 示例统一见 [SDK](../plugin/plugin-development.md)，本文负责事件消费、图与生命周期。

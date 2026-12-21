@@ -1,5 +1,7 @@
 # SmartBP 与 OCR
 
+本文中的宿主集成描述适用于保留的 V3 实现。当前 V4 主程序接入范围见[模块总览](../architecture/module-overview.md)。
+
 线程和后台任务注意事项见 [threading-dispatcher-and-async.md](../architecture/threading-dispatcher-and-async.md)。SmartBP 默认配置和资源文件见 [resources-localization-and-assets.md](../resources/resources-localization-and-assets.md)。
 
 本文负责 OCR/识别、状态协调与应用契约；模块资产发布见[构建发布](../build/build-release-and-versioning.md)，用户目录见[设置路径](../resources/settings-paths-and-data.md)。源码入口：[模块服务](../../neo-bpsys-wpf.SmartBp.Module/Services)、[模块加载器](../../neo-bpsys-wpf/Services/SmartBpModule)、[共享角色操作接口](../../neo-bpsys-wpf.Core/Abstractions/Services/ICharacterSelectionService.cs)。

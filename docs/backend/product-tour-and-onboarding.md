@@ -1,5 +1,7 @@
 # 教程与导览系统
 
+本文中的宿主集成描述适用于保留的 V3 实现。当前 V4 主程序接入范围见[模块总览](../architecture/module-overview.md)。
+
 `neo-bpsys-wpf.ProductTour` 是 solution 内的 WPF 控件库，用于承载首次启动导览、页面教程包、NPC 对话框式引导和聚焦控件式 Product Tour。它不是 `GameGuidanceService` 的替代品；对局内 BP 步骤、计时器、页面切换和高亮规则仍由 `GameGuidanceService` 负责。
 
 ## 项目边界
@@ -302,7 +304,7 @@ Layer A（`Tour.resx`）和 Layer B（`TourContent.resx`）均通过 `WPFLocaliz
 
 ### 迁移审计排除
 
-`TourContent` 资源族排除出 i18n 迁移审计：不更新 `key-map.csv`，不加入 `I18nResourceAuditTest` 的 `HostFamilyNames` / `HostDictionaryNames`。`AppI18nDictionaries.AllDictionaries` 包含 `TourContent`（用于全量查找回退），但审计范围以 `HostFamilyNames` 为准。
+TourContent 专用于教程和导览。AppI18nDictionaries.AllDictionaries 包含它用于全量查找回退。
 
 ## 页面接入
 

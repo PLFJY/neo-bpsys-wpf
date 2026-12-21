@@ -12,6 +12,8 @@
 
 构建前需要 .NET 10 SDK。安装包脚本中会检查并安装 .NET 10 Desktop Runtime，当前依赖脚本阈值是 10.0.9。SmartBP 模块打包工具同样运行在 .NET 10 下。
 
+V4 日常开发按改动选择[构建入口](testing-and-debugging.md)。以下发布流程描述产物契约，待迁移模块的编译状态见[模块总览](../architecture/module-overview.md)。
+
 ## 手动 publish
 
 README 中的基础构建命令：
@@ -20,7 +22,7 @@ README 中的基础构建命令：
 dotnet publish ".\neo-bpsys-wpf\neo-bpsys-wpf.csproj" -c Release -o ".\build\neo-bpsys-wpf"
 ```
 
-主项目 csproj 会在 Build/Publish 后构建并复制内置插件到输出目录的 `Plugins\...`。发布目录不保留 PDB 和 XML 文档，避免调试符号与 API 文档进入安装包；本地 Build 输出仍保留这些文件。SmartBP 模块发布时同时移除仅用于 32 位 Tesseract 的 `x86` 目录与 PDB，模块仍只支持 x64。
+主项目设置 BuildV4PeripheralProjects=true 时，构建并复制内置插件到输出目录的 `Plugins\...`。发布目录不保留 PDB 和 XML 文档，避免调试符号与 API 文档进入安装包；本地 Build 输出仍保留这些文件。SmartBP 模块发布时同时移除仅用于 32 位 Tesseract 的 `x86` 目录与 PDB，模块仍只支持 x64。
 
 ## 3D 工作台前端构建
 
@@ -129,7 +131,7 @@ build/neo-bpsys-wpf_Installer_full.exe
 | Preview | 定义 `PREVIEW`，产品版本使用 `preview-` 前缀和 Git 短提交号，优化关闭、调试符号开启 |
 | Debug | 开发调试 |
 
-`App.xaml.cs` 的启动更新检查条件为 `#if !DEBUG && !PREVIEW`，与项目定义的 `PREVIEW` 一致。Debug 和 Preview 不编译该检查分支。
+保留的 V3 启动源码 `App.V4Pending.cs` 的更新检查条件为 `#if !DEBUG && !PREVIEW`，与项目定义的 `PREVIEW` 一致。Debug 和 Preview 不编译该检查分支。
 
 ## 版本概念
 

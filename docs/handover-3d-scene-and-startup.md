@@ -34,7 +34,7 @@ Web 的角色实例、模型加载及释放集中在 `characters.ts`，骨骼与
 
 ## 运行时边界
 
-服务通过 `App.Services.xaml.cs` 以单例注册，页面使用 `AddBackendPage`。工作台与 OBS 输出接收相同业务状态，各自运行 GPU 渲染实例；业务编辑由 C# 校验和应用。
+保留的 V3 服务注册在 [App.Services.V4Pending.cs](../neo-bpsys-wpf/App.Services.V4Pending.cs)。V4 宿主集成范围见[模块总览](architecture/module-overview.md)。工作台与 OBS 输出接收相同业务状态，各自运行 GPU 渲染实例；业务编辑由 C# 校验和应用。
 
 `Settings.IsScene3DEnabled` 控制功能启用，不依赖角色资源是否已下载。首次启用即显示默认地面，角色为空时仍能使用相机、灯光与运镜。角色只在用户主动操作时下载，BP 流程不发起网络请求，模型缺失或加载失败只影响对应槽位。
 

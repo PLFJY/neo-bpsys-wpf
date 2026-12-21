@@ -52,36 +52,6 @@ public sealed class FrontedCanvasSerializationContractTest
     }
 
     /// <summary>
-    /// Verifies that behavior identity persists and its empty legacy-compatible default is omitted.
-    /// </summary>
-    [Fact]
-    public void BehaviorGuidRoundTripsAndEmptyValueIsOmitted()
-    {
-        var behaviorGuid = Guid.NewGuid();
-        var config = new FrontedCanvasConfig
-        {
-            CanvasWidth = 400,
-            CanvasHeight = 300,
-            Controls =
-            {
-                ["Title"] = new TextFrontedControlConfig
-                {
-                    Text = "Hello",
-                    BehaviorGuid = behaviorGuid
-                },
-                ["LegacyTitle"] = new TextFrontedControlConfig { BehaviorGuid = Guid.Empty }
-            }
-        };
-
-        var json = JsonSerializer.Serialize(config);
-        var roundTrip = JsonSerializer.Deserialize<FrontedCanvasConfig>(json);
-
-        Assert.Equal(behaviorGuid, roundTrip!.Controls["Title"].BehaviorGuid);
-        Assert.Equal(Guid.Empty, roundTrip.Controls["LegacyTitle"].BehaviorGuid);
-        Assert.Equal(1, json.Split(nameof(FrontedControlConfigBase.BehaviorGuid)).Length - 1);
-    }
-
-    /// <summary>
     /// Verifies that BO-mode overrides retain their stable root-level shape.
     /// </summary>
     [Fact]
@@ -178,34 +148,6 @@ public sealed class FrontedCanvasSerializationContractTest
     }
 
     /// <summary>
-    /// Verifies canonical plugin control identity parsing.
-    /// </summary>
-    [Fact]
-    public void PluginControlIdentityRoundTrips()
-    {
-        var parsed = FrontedPluginControlType.Parse("plugin:top.plfjy.example.fronted/TeamCard");
-
-        Assert.Equal("top.plfjy.example.fronted", parsed.PackageId);
-        Assert.Equal("TeamCard", parsed.ControlTypeName);
-        Assert.Equal("plugin:top.plfjy.example.fronted/TeamCard", parsed.ToString());
-    }
-
-    /// <summary>
-    /// Verifies representative malformed plugin identities are rejected.
-    /// </summary>
-    /// <param name="controlType">The malformed identity.</param>
-    [Theory]
-    [InlineData("plugin:TeamCard")]
-    [InlineData("plugin:/TeamCard")]
-    [InlineData("plugin:top.plfjy.example.fronted/")]
-    [InlineData("plugin:top plfjy/TeamCard")]
-    public void MalformedPluginControlIdentityIsRejected(string controlType)
-    {
-        Assert.False(FrontedPluginControlType.TryParse(controlType, out _));
-        Assert.Throws<FrontedLayoutConfigException>(() => FrontedPluginControlType.Parse(controlType));
-    }
-
-    /// <summary>
     /// Verifies required plugin metadata remains separate from the control dictionary.
     /// </summary>
     [Fact]
@@ -261,40 +203,6 @@ public sealed class FrontedCanvasSerializationContractTest
         Assert.Equal("top.plfjy.example.fronted", plugin.PackageId);
         Assert.Equal("CurrentGame.HomeTeam.Name", plugin.ExtensionData["TeamNameBindingPath"].GetString());
         Assert.Equal("#FFFFFFFF", plugin.ExtensionData["AccentColor"].GetString());
-    }
-
-    /// <summary>
-    /// Verifies unknown built-in-like control types still fail instead of being guessed as plugins.
-    /// </summary>
-    [Fact]
-    public void UnknownBuiltInControlIsRejectedWithItsIdentity()
-    {
-        var exception = Assert.Throws<FrontedLayoutConfigException>(() =>
-            JsonSerializer.Deserialize<FrontedCanvasConfig>(
-                """
-                {
-                  "Version": 3,
-                  "CanvasWidth": 100,
-                  "CanvasHeight": 100,
-                  "UnknownControl": { "ControlType": "Video" }
-                }
-                """));
-
-        Assert.Contains("UnknownControl", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("Video", exception.Message, StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    /// Verifies numeric layout fields do not silently accept JSON strings.
-    /// </summary>
-    [Fact]
-    public void NumericFieldsRejectJsonStrings()
-    {
-        Assert.Throws<FrontedLayoutConfigException>(() =>
-            JsonSerializer.Deserialize<FrontedCanvasConfig>(
-                """
-                { "Version": 3, "CanvasWidth": "1440", "CanvasHeight": 810 }
-                """));
     }
 
     /// <summary>

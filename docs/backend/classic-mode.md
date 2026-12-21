@@ -1,5 +1,7 @@
 # Classic Mode 维护说明
 
+本文中的宿主集成描述适用于保留的 V3 实现。当前 V4 主程序接入范围见[模块总览](../architecture/module-overview.md)。
+
 Classic Mode 是操作密集型的导播台后台 Shell。它只重排现有后台 View 和控件，不复制业务状态，不新增 Pick / Ban / Score 专用业务 ViewModel，也不重写 Team、GameData、Fronted Designer v3 或前台窗口逻辑。
 
 源码入口：[ClassicBackendWindow](../../neo-bpsys-wpf/Views/Windows/ClassicBackendWindow.xaml.cs)、[ApplicationHostService](../../neo-bpsys-wpf/Services/ApplicationHostService.cs)、[NavigationService](../../neo-bpsys-wpf/Services/NavigationService.cs)。
