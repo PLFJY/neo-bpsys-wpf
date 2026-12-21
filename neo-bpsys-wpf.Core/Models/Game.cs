@@ -245,7 +245,7 @@ public partial class Game : ObservableObjectBase
             .FirstOrDefault(x => x.Guid == player.Member.Guid);
 
         if (member != null)
-            player.Member = member;
+            player.ChangeMember(member);
     }
 
     #region 上场选手
@@ -297,8 +297,9 @@ public partial class Game : ObservableObjectBase
     /// <param name="target">目标</param>
     public void SwapMembersInPlayers(int source, int target)
     {
-        (SurPlayersData[source].Member, SurPlayersData[target].Member) =
-            (SurPlayersData[target].Member, SurPlayersData[source].Member);
+        var tmp = SurPlayersData[source].MemberData;
+        SurPlayersData[source].ChangeMember(SurPlayersData[target].MemberData);
+        SurPlayersData[target].ChangeMember(tmp);
     }
 
     /// <summary>

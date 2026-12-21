@@ -16,10 +16,10 @@ public partial class Player : ObservableObjectBase
     /// <summary>
     /// 构造函数
     /// </summary>
-    /// <param name="member">选手</param>
-    public Player(Member member)
+    /// <param name="memberData">选手</param>
+    public Player(Member memberData)
     {
-        _member = member;
+        _member = memberData;
     }
 
     private Member _member;
@@ -39,6 +39,9 @@ public partial class Player : ObservableObjectBase
     /// <param name="member"></param>
     public void ChangeMember(Member member)
     {
+        if (ReferenceEquals(_member, member))
+            return;
+        
         UnsubscribeMember(MemberData);
         _member = member;
         SubscribeMember(MemberData);
@@ -124,7 +127,10 @@ public partial class Player : ObservableObjectBase
 
     private void SubscribeMember(Member? member)
     {
-        
+        if (member is not null)
+        {
+            member.PropertyChanged += OnMemberPropertyChanged;
+        }
     }
 
     private void UnsubscribeMember(Member? member)

@@ -91,27 +91,25 @@ public partial class Match : ObservableObjectBase
         AwayTeam = awayTeam ?? new GameTeam(new Team(), TeamType.AwayTeam);
 
         GameDictionary = gameDictionary ?? [];
-        if (GameDictionary.Count == 0)
+        // 初始化 GameDictionary
+        foreach (var progress in Enum.GetValues<GameProgress>().Distinct())
         {
-            // 初始化 GameDictionary
-            foreach (var progress in Enum.GetValues<GameProgress>().Distinct())
+            if (GameDictionary.TryGetValue(progress, out var game))
             {
-                if (GameDictionary.TryGetValue(progress, out var game))
-                {
-                    game.AttachTeams(HomeTeam, AwayTeam);
-                }
-                else
-                {
-                    GameDictionary.Add(
-                        progress,
-                        new Game(HomeTeam, AwayTeam, progress));
-                }
+                game.AttachTeams(HomeTeam, AwayTeam);
+            }
+            else
+            {
+                GameDictionary.Add(
+                    progress,
+                    new Game(HomeTeam, AwayTeam, progress));
             }
         }
 
         //比分
         MatchScoreV3 = new MatchScoreV3(GameDictionary);
         FreeScore = freeScore ?? new FreeScoreV3();
+        FreeScore.AttachMatch(this);
 
         //初始化 MapV2
         MapV2Dictionary = mapV2Dictionary ?? [];

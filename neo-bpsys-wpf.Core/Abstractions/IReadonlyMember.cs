@@ -1,6 +1,7 @@
 using neo_bpsys_wpf.Core.Enums;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Text;
 using System.Windows.Media;
 
@@ -9,7 +10,7 @@ namespace neo_bpsys_wpf.Core.Abstractions;
 /// <summary>
 /// 只读选手信息接口
 /// </summary>
-public interface IReadonlyMember
+public interface IReadonlyMember : INotifyPropertyChanged
 {
     /// <summary>
     /// 唯一 GUID

@@ -60,11 +60,11 @@ public partial class GameTeam : ObservableObjectBase
         // 全局禁用列表初始化和恢复
         GlobalBannedHunList = globalBannedHunList ??
             [
-                .. Enumerable.Range(0, AppConstants.GlobalBanHunCount).Select(_ => new Character(Enums.Camp.Hun))
+                .. Enumerable.Range(0, AppConstants.GlobalBanHunCount).Select(_ => new Character(Camp.Hun))
             ];
         GlobalBannedSurList = globalBannedSurList ??
             [
-                .. Enumerable.Range(0, AppConstants.GlobalBanSurCount).Select(_ => new Character(Enums.Camp.Hun))
+                .. Enumerable.Range(0, AppConstants.GlobalBanSurCount).Select(_ => new Character(Camp.Sur))
             ];
 
         GlobalBannedHunRecordList = globalBannedHunRecordList ??
@@ -115,9 +115,9 @@ public partial class GameTeam : ObservableObjectBase
                     member => member.Guid == id);
         }
 
-        HunMemberOnField =
-            _team.HunMemberList.FirstOrDefault(
-                member => member.Guid == hunMemberOnFieldId);
+      HunMemberOnField =
+                  _team.HunMemberList.FirstOrDefault(
+                      member => member.Guid == hunMemberOnFieldId);  
     }
 
     #region 全局禁选
@@ -281,6 +281,9 @@ public partial class GameTeam : ObservableObjectBase
         if (!CanMemberOnField(member.Camp))
             return false;
 
+        if (IsOnField(member))
+            return false;
+        
         if (member.Camp == Enums.Camp.Hun)
         {
             HunMemberOnField = member;
