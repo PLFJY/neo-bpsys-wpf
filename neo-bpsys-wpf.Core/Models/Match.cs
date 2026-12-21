@@ -48,8 +48,14 @@ public partial class Match : ObservableObjectBase
     [JsonIgnore]
     public Game CurrentGame => GameDictionary[GameProgress];
 
+    /// <summary>
+    /// 主场队伍
+    /// </summary>
     public GameTeam HomeTeam { get; }
 
+    /// <summary>
+    /// 客场队伍
+    /// </summary>
     public GameTeam AwayTeam { get; }
 
     /// <summary>
@@ -90,7 +96,7 @@ public partial class Match : ObservableObjectBase
         Dictionary<string, MapV2>? mapV2Dictionary = null)
     {
         //初始化基本信息
-        Guid = guid == default ? Guid.NewGuid() : guid;
+        Guid = guid == Guid.Empty ? Guid.NewGuid() : guid;
         StartTime = startTime == default ? DateTime.Now : startTime;
 
         //赛制
