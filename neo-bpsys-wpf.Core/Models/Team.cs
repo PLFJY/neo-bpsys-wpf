@@ -21,7 +21,7 @@ public partial class Team : ObservableObjectBase, IReadonlyTeam
     /// 创建队伍时生成的唯一 GUID
     /// </summary>
     public Guid TeamId { get; }
-    
+
     /// <summary>
     /// 默认主队颜色
     /// </summary>
@@ -179,14 +179,19 @@ public partial class Team : ObservableObjectBase, IReadonlyTeam
     /// <param name="surMemberList">求生者队员列表</param>
     /// <param name="hunMemberList">监管者队员列表</param>
     /// <param name="colorHex">队伍颜色Hex值</param>
+    /// <param name="teamId">队伍ID</param>
     /// <param name="teamType">队伍类型</param>
     [JsonConstructor]
     internal Team(string name, string imageUri,
-        ObservableCollection<Member>? surMemberList, 
+        ObservableCollection<Member>? surMemberList,
         ObservableCollection<Member>? hunMemberList,
         string? colorHex = null,
+        Guid teamId = default,
         TeamType teamType = TeamType.HomeTeam)
     {
+        TeamId = TeamId = teamId == Guid.Empty
+            ? Guid.NewGuid()
+            : teamId;
         TeamType = teamType;
         _colorHex = ColorHelper.NormalizeHexOrDefault(colorHex, GetRandomColorHex());
         Name = name;
@@ -195,7 +200,7 @@ public partial class Team : ObservableObjectBase, IReadonlyTeam
         HunMemberList = hunMemberList ?? [new Member(Camp.Hun)];
     }
 
-    private static readonly List<string> ColorCandidate = 
+    private static readonly List<string> ColorCandidate =
     [
         "#FF278EA0",
         "#FFE2809C",
@@ -214,8 +219,6 @@ public partial class Team : ObservableObjectBase, IReadonlyTeam
     /// 获取一个随机队伍主题色，颜色取自 2026 秋季赛各职业战队的主题色
     /// </summary>
     /// <returns></returns>
-    private static string GetRandomColorHex() => 
+    private static string GetRandomColorHex() =>
         ColorCandidate[Random.Shared.Next(ColorCandidate.Count - 1)];
-
-
 }

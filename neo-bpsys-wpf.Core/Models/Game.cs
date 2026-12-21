@@ -79,7 +79,7 @@ public partial class Game : ObservableObjectBase
     /// </summary>
     [ObservableProperty]
     [FrontedBindingCollection(FixedCount = AppConstants.CurrentBanSurCount)]
-    public partial ObservableCollection<Character?> CurrentSurBannedList { get; set; }
+    public partial ObservableCollection<Character?> CurrentSurBannedList { get; set; } = [];
 
     /// <summary>
     /// 当局监管者禁用列表
@@ -107,7 +107,7 @@ public partial class Game : ObservableObjectBase
     /// <param name="currentSurBannedList">求生者禁用列表(用于恢复记录)</param>
     /// <param name="currentHunBannedList">监管者禁用列表(用于恢复记录)</param>
     /// <param name="bpSlotCommitState">当前上下文的 BP 槽位提交状态；旧存档缺失时全部为 Pending。</param>
-    /// <param name="gameResult">对局结果</param>
+    /// <param name="result">对局结果</param>
     [JsonConstructor]
     public Game(
         GameProgress gameProgress,
@@ -118,8 +118,8 @@ public partial class Game : ObservableObjectBase
         ObservableCollection<Character?>? currentSurBannedList = null,
         ObservableCollection<Character?>? currentHunBannedList = null,
         BpSlotCommitStateSet? bpSlotCommitState = null,
-        GameResult? gameResult = null)
-        : this(new(new Team(), TeamType.HomeTeam), new(new Team(), TeamType.AwayTeam), gameProgress)
+        GameResult? result = null)
+        : this(new GameTeam(new Team(), TeamType.HomeTeam), new GameTeam(new Team(), TeamType.AwayTeam), gameProgress)
     {
         //基本信息初始化
         Guid = guid == Guid.Empty ? Guid : guid;
@@ -131,7 +131,7 @@ public partial class Game : ObservableObjectBase
 
         BpSlotCommitState = bpSlotCommitState ?? BpSlotCommitState;
 
-        Result = gameResult;
+        Result = result;
 
         //恢复Player数据
         if (surPlayersData != null)
@@ -142,6 +142,7 @@ public partial class Game : ObservableObjectBase
                 SurPlayerList[i].Character = savedData.Character;
                 SurPlayerList[i].Talent = savedData.Talent;
                 SurPlayerList[i].Trait = savedData.Trait;
+                SurPlayerList[i].ChangeMember(savedData.MemberData);
                 SurPlayerList[i].Statistics = savedData.Statistics;
             }
         }
@@ -151,6 +152,7 @@ public partial class Game : ObservableObjectBase
             HunPlayer.Character = hunPlayerData.Character;
             HunPlayer.Talent = hunPlayerData.Talent;
             HunPlayer.Trait = hunPlayerData.Trait;
+            HunPlayer.ChangeMember(hunPlayerData.MemberData);
             HunPlayer.Statistics = hunPlayerData.Statistics;
         }
 
@@ -197,11 +199,11 @@ public partial class Game : ObservableObjectBase
         //新建角色禁用列表
         CurrentSurBannedList =
         [
-            .. Enumerable.Range(0, AppConstants.GlobalBanSurCount).Select(_ => new Character(Camp.Sur))
+            .. Enumerable.Range(0, AppConstants.CurrentBanSurCount).Select(_ => new Character(Camp.Sur))
         ];
         CurrentHunBannedList =
         [
-            .. Enumerable.Range(0, AppConstants.GlobalBanHunCount).Select(_ => new Character(Camp.Hun))
+            .. Enumerable.Range(0, AppConstants.CurrentBanHunCount).Select(_ => new Character(Camp.Hun))
         ];
 
         //填充全局禁选列表
@@ -218,8 +220,32 @@ public partial class Game : ObservableObjectBase
     {
         _homeTeam = homeTeam;
         _awayTeam = awayTeam;
+
+        foreach (var player in SurPlayerList) 
+        {
+            ResolvePlayerMember(player, SurTeam);
+        }
+        
+        ResolvePlayerMember(HunPlayer, HunTeam);
+        
         OnPropertyChanged(nameof(SurTeam));
         OnPropertyChanged(nameof(HunTeam));
+    }
+    
+    /// <summary>
+    /// 解析成员并填充进选手
+    /// </summary>
+    /// <param name="player"></param>
+    /// <param name="gameTeam"></param>
+    private static void ResolvePlayerMember(
+        Player player, GameTeam gameTeam)
+    {
+        var member = gameTeam.TeamData.SurMemberList
+            .Concat(gameTeam.TeamData.HunMemberList)
+            .FirstOrDefault(x => x.Guid == player.Member.Guid);
+
+        if (member != null)
+            player.Member = member;
     }
 
     #region 上场选手

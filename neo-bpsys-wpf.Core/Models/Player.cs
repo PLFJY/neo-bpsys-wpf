@@ -19,17 +19,34 @@ public partial class Player : ObservableObjectBase
     /// <param name="member">选手</param>
     public Player(Member member)
     {
-        Member = member;
+        _member = member;
     }
+
+    private Member _member;
 
     /// <summary>
     /// 操控的选手
     /// </summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PictureShown))]
-    [NotifyPropertyChangedFor(nameof(PictureShownWithFullCharacter))]
-    [NotifyPropertyChangedFor(nameof(PictureShownHeader))]
-    public partial Member Member { get; set; }
+    [JsonIgnore] public IReadonlyMember Member => _member;
+
+    [JsonInclude]
+    [JsonPropertyName(nameof(Member))]
+    internal Member MemberData => _member;
+
+    /// <summary>
+    /// 更换选手
+    /// </summary>
+    /// <param name="member"></param>
+    public void ChangeMember(Member member)
+    {
+        UnsubscribeMember(MemberData);
+        _member = member;
+        SubscribeMember(MemberData);
+        OnPropertyChanged(nameof(Member));
+        OnPropertyChanged(nameof(PictureShown));
+        OnPropertyChanged(nameof(PictureShownWithFullCharacter));
+        OnPropertyChanged(nameof(PictureShownHeader));
+    }
 
     /// <summary>
     /// 选手所选的角色
@@ -61,27 +78,20 @@ public partial class Player : ObservableObjectBase
     /// <summary>
     /// 显示的图片
     /// </summary>
-    [JsonIgnore] public ImageSource? PictureShown => Character == null ? Member.Image : Character?.HalfImage;
+    [JsonIgnore]
+    public ImageSource? PictureShown => Character == null ? Member.Image : Character?.HalfImage;
 
     /// <summary>
     /// 显示的图片，角色存在时使用全身立绘。
     /// </summary>
-    [JsonIgnore] public ImageSource? PictureShownWithFullCharacter => Character == null ? Member.Image : Character?.BigImage;
+    [JsonIgnore]
+    public ImageSource? PictureShownWithFullCharacter => Character == null ? Member.Image : Character?.BigImage;
 
     /// <summary>
     /// 显示的图片，角色存在时使用头像。
     /// </summary>
-    [JsonIgnore] public ImageSource? PictureShownHeader => Character == null ? Member.Image : Character?.HeaderImage;
-
-    partial void OnMemberChanging(Member value)
-    {
-        UnsubscribeMember(Member);
-    }
-
-    partial void OnMemberChanged(Member value)
-    {
-        SubscribeMember(value);
-    }
+    [JsonIgnore]
+    public ImageSource? PictureShownHeader => Character == null ? Member.Image : Character?.HeaderImage;
 
     partial void OnCharacterChanging(Character? value)
     {
@@ -102,7 +112,8 @@ public partial class Player : ObservableObjectBase
     private void OnCharacterPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (string.IsNullOrEmpty(args.PropertyName)
-            || args.PropertyName is nameof(Character.HalfImage) or nameof(Character.BigImage) or nameof(Character.HeaderImage))
+            || args.PropertyName is nameof(Character.HalfImage) or nameof(Character.BigImage)
+                or nameof(Character.HeaderImage))
         {
             // 立绘在后台解码完成后通过 Character 通知刷新 Player.PictureShown 系列绑定。
             OnPropertyChanged(nameof(PictureShown));
@@ -113,10 +124,7 @@ public partial class Player : ObservableObjectBase
 
     private void SubscribeMember(Member? member)
     {
-        if (member is not null)
-        {
-            member.PropertyChanged += OnMemberPropertyChanged;
-        }
+        
     }
 
     private void UnsubscribeMember(Member? member)

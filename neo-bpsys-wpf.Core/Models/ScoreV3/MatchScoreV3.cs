@@ -12,24 +12,24 @@ namespace neo_bpsys_wpf.Core.Models.ScoreV3;
 public class MatchScoreV3
 {
     /// <summary>
-    /// JSON 恢复用的构造
+    /// 初始化 DP 表
     /// </summary>
-    [JsonConstructor]
+    /// <param name="games"></param>
     public MatchScoreV3(Dictionary<GameProgress, Game> games)
     {
-        _scoreSnapshotDictionary = new Dictionary<GameProgress, ScoreSnapshot>();
-        foreach (var value in Enum.GetValues<GameProgress>().Distinct())
+        _scoreSnapshotDictionary = [];
+        ScoreSnapshot? previous = null;
+
+        foreach (var progress in Enum.GetValues<GameProgress>()
+                     .Distinct()
+                     .Where(x => x != GameProgress.Free)
+                     .OrderBy(x => (int)x))
         {
-            if (value == GameProgress.Game1FirstHalf)
-            {
-                if (_scoreSnapshotDictionary.ContainsKey(value))
-                    _scoreSnapshotDictionary[value] = new ScoreSnapshot(null, games[value]);
+            var snapshot = new ScoreSnapshot(previous, games[progress]);
 
-                continue;
-            }
+            _scoreSnapshotDictionary.Add(progress, snapshot);
 
-            if (_scoreSnapshotDictionary.ContainsKey(value))
-                _scoreSnapshotDictionary[value] = new ScoreSnapshot(_scoreSnapshotDictionary[value - 1], games[value]);
+            previous = snapshot;
         }
     }
 

@@ -2,7 +2,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using neo_bpsys_wpf.Core.Abstractions;
 using neo_bpsys_wpf.Core.Enums;
 using neo_bpsys_wpf.Core.Models.FrontedLayout.Binding;
-using neo_bpsys_wpf.Core.Models.ScoreSystem;
 using System.IO;
 using System.Text.Json.Serialization;
 using System.Windows.Media;
@@ -35,6 +34,7 @@ public partial class Match : ObservableObjectBase
     /// 对局进度
     /// </summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CurrentGame))]
     public partial GameProgress GameProgress { get; set; }
 
     /// <summary>
@@ -48,14 +48,19 @@ public partial class Match : ObservableObjectBase
     [JsonIgnore]
     public Game CurrentGame => GameDictionary[GameProgress];
 
-    [ObservableProperty] public partial GameTeam HomeTeam { get; set; }
+    public GameTeam HomeTeam { get; }
 
-    [ObservableProperty] public partial GameTeam AwayTeam { get; set; }
+    public GameTeam AwayTeam { get; }
 
     /// <summary>
     /// 比分状态
     /// </summary>
     public MatchScoreV3 MatchScoreV3 { get; }
+
+    /// <summary>
+    /// 自由比分状态
+    /// </summary>
+    public FreeScoreV3 FreeScore { get; }
 
     /// <summary>
     /// 地图V2字典
@@ -65,40 +70,48 @@ public partial class Match : ObservableObjectBase
 
     [JsonConstructor]
     public Match(GameTeam? homeTeam = null, GameTeam? awayTeam = null,
-        Guid? guid = null, DateTime? startTime = null,
+        Guid guid = default, DateTime startTime = default,
         MatchFormat matchFormat = MatchFormat.Bo5,
         Dictionary<GameProgress, Game>? gameDictionary = null,
         Game? currentGame = null,
-        GameProgress? gameProgress = null,
-        MatchScoreV3? matchScoreV3 = null,
+        GameProgress gameProgress = GameProgress.Game1FirstHalf,
+        FreeScoreV3? freeScore = null,
         Dictionary<string, MapV2>? mapV2Dictionary = null)
     {
         //初始化基本信息
-        Guid = guid ?? Guid.NewGuid();
-        StartTime = startTime ?? DateTime.Now;
+        Guid = guid == default ? Guid.NewGuid() : guid;
+        StartTime = startTime == default ? DateTime.Now : startTime;
 
         //赛制
         MatchFormat = matchFormat;
-        GameProgress = gameProgress ?? GameProgress.Game1FirstHalf;
+        GameProgress = gameProgress == GameProgress.Game1FirstHalf ? GameProgress.Game1FirstHalf : gameProgress;
 
         //初始化队伍
         HomeTeam = homeTeam ?? new GameTeam(new Team(), TeamType.HomeTeam);
         AwayTeam = awayTeam ?? new GameTeam(new Team(), TeamType.AwayTeam);
 
         GameDictionary = gameDictionary ?? [];
-        if(GameDictionary.Count == 0)
+        if (GameDictionary.Count == 0)
         {
             // 初始化 GameDictionary
             foreach (var progress in Enum.GetValues<GameProgress>().Distinct())
             {
-                var newGame = new Game(HomeTeam, AwayTeam, progress);
-                newGame.AttachTeams(HomeTeam, AwayTeam);
-                GameDictionary[progress] = newGame;
+                if (GameDictionary.TryGetValue(progress, out var game))
+                {
+                    game.AttachTeams(HomeTeam, AwayTeam);
+                }
+                else
+                {
+                    GameDictionary.Add(
+                        progress,
+                        new Game(HomeTeam, AwayTeam, progress));
+                }
             }
         }
 
         //比分
-        MatchScoreV3 = matchScoreV3 ?? new MatchScoreV3(GameDictionary);
+        MatchScoreV3 = new MatchScoreV3(GameDictionary);
+        FreeScore = freeScore ?? new FreeScoreV3();
 
         //初始化 MapV2
         MapV2Dictionary = mapV2Dictionary ?? [];
