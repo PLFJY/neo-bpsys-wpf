@@ -1,6 +1,6 @@
 # 前台窗口源码阅读地图
 
-本文是按需源码导航，不重复[窗口运行时契约](frontend-windows-and-layout.md)。排查具体问题时选择一条调用链，再读对应方法及测试。
+本文是按需源码导航，不重复[窗口运行时契约](frontend-windows-and-layout.md)。排查具体问题时选择一条调用链，再读对应方法。宿主调用链属于[保留的 V3 实现](../architecture/module-overview.md)。
 
 ## 依赖方向
 
@@ -19,7 +19,7 @@ flowchart LR
 
 | 调试目标 | 从哪里读 | 接着读 |
 | --- | --- | --- |
-| 内置窗口缺失 | [App DI](../../neo-bpsys-wpf/App.Services.xaml.cs) 的 AddFrontedV3LayoutWindow | [v3 注册扩展](../../neo-bpsys-wpf.Core/Extensions/Registry/FrontedV3LayoutWindowRegistryExtensions.cs) → [Registry](../../neo-bpsys-wpf.Core/Services/Registry/FrontedWindowRegistryService.cs) |
+| 内置窗口缺失 | [App DI](../../neo-bpsys-wpf/App.Services.V4Pending.cs) 的 AddFrontedV3LayoutWindow | [v3 注册扩展](../../neo-bpsys-wpf.Core/Extensions/Registry/FrontedV3LayoutWindowRegistryExtensions.cs) → [Registry](../../neo-bpsys-wpf.Core/Services/Registry/FrontedWindowRegistryService.cs) |
 | 插件 XAML 注册 / DataContext | [XAML 注册扩展](../../neo-bpsys-wpf.Core/Extensions/Registry/FrontedWindowRegistryExtensions.cs) | [插件加载](../../neo-bpsys-wpf/Services/PluginService.cs) → [身份生成](../../neo-bpsys-wpf.Core/Services/FrontedLayout/FrontedWindowIdentity.cs) |
 | 第一次显示 | [WindowService](../../neo-bpsys-wpf/Services/FrontedWindowService.cs) 的 ShowWindowCoreAsync | EnsureWindowCreated → CreateWindow → [Base](../../neo-bpsys-wpf.Core/Controls/FrontedWindowBase.cs) 的 EnsureInitialWindowSettingsAppliedAsync → Show → LoadOrReloadContentAsync |
 | 布局来源不对 | [LayoutService](../../neo-bpsys-wpf.Core/Services/FrontedLayout/FrontedLayoutService.cs) 的 LoadWindowConfigWithMetadataAsync | [PackageManager](../../neo-bpsys-wpf.Core/Services/FrontedLayout/FrontedLayoutPackageManager.cs) 的 GetActivePackageStateAsync / GetPackageLayoutPath |
@@ -35,7 +35,3 @@ flowchart LR
 - 隐藏不是销毁。真正释放走 service close；异步 attach 的完成必须再次确认窗口 lifetime 与可见性。
 - 布局路径和活动包的真实读取规则见[数据模型](fronted-layout-v3-window-centric.md)，不能从旧 loose store 或已删除的 FrontedWindowRuntimeSettings 推导。
 - XAML 插件窗口仍是合法路径，不能因内置窗口全部使用 v3 就移除它。
-
-## 对应回归入口
-
-[测试 Services](../../neo-bpsys-wpf.Tests/Services) 中的 FrontedWindowRegistryServiceTest、FrontedWindowServiceCanonicalIdTest、FrontedWindowServiceTransparencyRestartTest、FrontedLayoutPackageManagerTest、FrontedBehaviorRuntimeHostTest 分别保护注册/身份、透明度重建、包管理与异步宿主生命周期。测试执行见[验证与调试](../build/testing-and-debugging.md)。

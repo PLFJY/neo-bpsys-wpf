@@ -1,5 +1,7 @@
 # V3 控件、渲染与绑定
 
+本文记录保留的 V3 控件运行时与格式。V4 宿主接入见[模块总览](../architecture/module-overview.md)。
+
 本文负责控件运行时、内置控件语义和绑定模型。窗口配置/路径见[布局契约](fronted-layout-v3-window-centric.md)，窗口生命周期见[窗口运行时](frontend-windows-and-layout.md)，交互与持久化编辑见[独立编辑器](fronted-designer-editor.md)。插件公开 V3 Property、Part、PartCollection、Options 与 StyleTransfer API 以 [SDK 文档](../plugin/plugin-development.md)为准。
 
 ## 源码入口
@@ -31,7 +33,7 @@ v3 内置控件类型如下：
 | `LocalizedText` | 根据本地化资源 key 显示静态文本，主要用于表头、标签等不应写死在 JSON 中的用户可见文本。 |
 | `Image` | 通用图片控件，根元素是承载图片和内部 overlay 的 `Grid`，用于队伍 LOGO、地图、角色图、Ban 位、pick 图等。 |
 | `BorderedImage` | 外层 `Border` + 内层 `Image` 的图片控件，用于需要独立外框、容器裁剪或由外框承接 resize 的图片区域。 |
-| `GlobalScoreRow` | `ScoreGlobalWindow` 的全局比分行，根据 `CurrentGame.MatchScore` 生成每半场比分格和阵营图标。 |
+| `GlobalScoreRow` | `ScoreGlobalWindow` 的全局比分行，显示各半场的小分和阵营图标。V4 比分源绑定待迁移。 |
 | `TalentTraitDisplay` | `CutSceneWindow` 默认布局控件，封装求生者/监管者固定天赋图标和监管者辅助特质图标；可选颜色覆盖。 |
 | `GameProgressText` | `CutSceneWindow` 默认布局控件，集中生成 BO3/BO5 相关的对局进度文本。 |
 | `MapNameText` | `CutSceneWindow` 默认布局控件，按地图 key 生成本地化地图名。 |
@@ -112,9 +114,9 @@ Ban 位不再需要专用业务控件即可表达：当前局 Ban 绑定 `Curren
 
 ### GlobalScoreRow
 
-`GlobalScoreRow` 是 Score System v2 使用的内置控件类型。它是"父行框 + 子比分格"的复合控件：父级仍是普通 v3 顶层控件，保存 `Left`、`Top`、`Width`、`Height`、`ZIndex`、`Visibility`、`TeamType` 和默认字体/颜色/阵营图标样式；`Cells` 保存多个 `GlobalScoreCellConfig`，每个子格用相对父行的 `X`、`Y`、`Width`、`Height` 定位，并可单独设置 `Visibility`、字体、颜色、字号和 `ShowCampIcon` 覆盖值。子格样式字段为空时继承父行。
+`GlobalScoreRow` 是 V3 布局的内置比分行。它是"父行框 + 子比分格"的复合控件：父级仍是普通 v3 顶层控件，保存 `Left`、`Top`、`Width`、`Height`、`ZIndex`、`Visibility`、`TeamType` 和默认字体/颜色/阵营图标样式；`Cells` 保存多个 `GlobalScoreCellConfig`，每个子格用相对父行的 `X`、`Y`、`Width`、`Height` 定位，并可单独设置 `Visibility`、字体、颜色、字号和 `ShowCampIcon` 覆盖值。子格样式字段为空时继承父行。
 
-运行时不再用 `MajorGameGap` / `HalfGameGap` 作为 v3 主布局机制。BO5 使用 root Canvas state，BO3 使用 `BoModeStates["Bo3"]`，两者可以有独立的 `GlobalScoreRow.Cells`。
+子格以 GameNumber、GameKind、HalfKind 标识回合与半场。BO5 使用 root Canvas state，BO3 使用 `BoModeStates["Bo3"]`，两者可以有独立的 `GlobalScoreRow.Cells`。
 
 ### CutScene 业务控件
 
@@ -199,16 +201,6 @@ Foo[Bar.Index].Items[Baz.SelectedIndex].Name
 [Method()]
 ```
 
-Score System 的单半场小比分可使用：
-
-```text
-CurrentGame.MatchScore.HalfByProgress[CurrentGame.GameProgress].SurMinorScore
-CurrentGame.MatchScore.HalfByProgress[CurrentGame.GameProgress].HunMinorScore
-```
-
-`HalfByProgress` 复用比分状态的 BO3/BO5 进度解析，因此 numeric value 为 `6`/`7` 时会随当前 BO mode 正确区分 BO5 第四局与 BO3 第三局加赛；不要把 `GameProgress` numeric value 当作半场数组下标。
-
-
 ## Shape 控件
 
 Designer v3 内置 `Rectangle` 和 `Polygon`。两者共享 Shape 填充配置，支持静态或绑定的纯色填充，以及起始色、结束色可分别静态配置或绑定的双颜色线性渐变。颜色绑定值是 `#RRGGBB` 或 `#AARRGGBB` 字符串，可使用 `HomeTeam.ColorHex` / `AwayTeam.ColorHex`。渐变角度约定为 `0°` 从左到右、`90°` 从上到下，并规范化到 `0..360`。
@@ -217,7 +209,7 @@ Designer v3 内置 `Rectangle` 和 `Polygon`。两者共享 Shape 填充配置�
 
 ## 业务状态边界
 
-比分控件以 CurrentGame.MatchScore 为权威源；不回写 Team.Score，不在 WindowService 动态维护另一份全局比分。普通/自由模式与 GameProgress 映射见[比分规范](../business/score-system-v2.md)。共享状态替换、通知和 OCR 写入边界见[共享数据](../architecture/shared-data-and-state.md)。
+旧布局的 CurrentGame.MatchScore 路径随 ScoreV2 退役。V4 比分模型及旧格式线索见[比分规范](../business/match-score-v3.md)。
 
 ## 业务文本本地化
 

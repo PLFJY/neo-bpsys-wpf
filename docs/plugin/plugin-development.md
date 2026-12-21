@@ -1,5 +1,7 @@
 # neo-bpsys-wpf Plugin SDK
 
+本文中的宿主集成描述适用于保留的 V3 实现。当前 V4 主程序接入范围见[模块总览](../architecture/module-overview.md)。
+
 本项目用于开发 `neo-bpsys-wpf` 插件。v3 起 PluginSdk 不再作为 NuGet 包发布；插件作者应 clone `neo-bpsys-wpf` 仓库，并在插件项目中通过 `ProjectReference` 引用本项目源码。3.0 版本起，插件 API 版本为 `3.0.0.0`，前台窗口注册使用强类型 registration 模型，前台控件注册使用统一 V3 Control API（`FrontedV3ControlBase` + `[FrontedV3Control]` + `AddFrontedV3Control<T>()`）；旧 contributor/descriptor 注入 API 与旧控件架构（`IFrontedControl`、`IFrontedControlPluginContributor`、`FrontedPluginControlDescriptor`、`AddFrontedPluginControlContributor<T>()` 等）已移除，旧插件需要迁移到新 API。
 
 本文是插件作者的公开 SDK 契约与示例入口；宿主发现、加载与安全模型见[插件系统](plugin-system.md)。源码入口：[Core 注册扩展](../../neo-bpsys-wpf.Core/Extensions/Registry)、[V3 模型](../../neo-bpsys-wpf.Core/Models/FrontedLayout/V3)、[PluginBase](../../neo-bpsys-wpf.Core/Abstractions/PluginBase.cs)。
@@ -169,6 +171,8 @@ XAML 中通过 `fronted:FrontedV3.PartId="Logo"` 附加属性标记 Part Visual�
 派生控件**无需**在 `OnInitializeFrontedV3` 中手写几何读取代码。声明完 `FrontedV3Part` 与 XAML `fronted:FrontedV3.PartId` 后，运行时几何绑定由框架接管。
 
 ### PartCollection（模板或动态子项）
+
+创建 FrontedControlBuildContext 时应提供实际画布宽高；尺寸缺省为 0。
 
 PartCollection 系统管理模板或动态集合（如 GlobalScoreRow 的 Cells）。通过控件类上的 `public static readonly FrontedV3Parts` 字段声明：
 

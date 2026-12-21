@@ -176,6 +176,7 @@ $publishArguments = @(
     "-r", $RuntimeIdentifier,
     "--self-contained", $SelfContained,
     "/p:SmartBpModuleVersion=$SmartBpModuleVersion",
+    "/p:BuildV4PeripheralProjects=true",
     "/p:IncludeScene3D=false"
 )
 if ($Configuration -in @('Beta', 'Preview')) {

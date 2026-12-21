@@ -6,6 +6,8 @@ WPF UI 对象只能在创建它们的 UI 线程访问。包括 `Window`、`Page`
 
 后台任务、下载进度事件、OCR 推理线程、WGC 帧回调如果要更新 UI 或绑定集合，必须切回 `Application.Current.Dispatcher`。
 
+保留的 V3 插件安装及部分 OCR 状态查询仍有同步等待异步工作的入口。在 UI 线程调用前检查是否会阻塞 Dispatcher；调整公开调用方式时遵守现有 SDK 契约。
+
 ## 已有安全模式
 
 ### PluginMarketService

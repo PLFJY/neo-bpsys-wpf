@@ -1,10 +1,12 @@
 # 前台窗口运行时
 
+本文中的宿主集成描述适用于保留的 V3 实现。当前 V4 主程序接入范围见[模块总览](../architecture/module-overview.md)。
+
 本文负责注册、身份、实例管理、显示/隐藏、重载和关闭。布局 JSON 与读取路径见 [Window-centric 契约](fronted-layout-v3-window-centric.md)，编辑交互见[编辑器](fronted-designer-editor.md)，包格式见 [BPUI](bpui-package-v3.md)。前台窗口是供 OBS 捕获的 WPF Window。
 
 ## 源码入口
 
-- [App.Services.xaml.cs](../../neo-bpsys-wpf/App.Services.xaml.cs)：内置注册。
+- [App.Services.V4Pending.cs](../../neo-bpsys-wpf/App.Services.V4Pending.cs) 记录内置注册。
 - [注册扩展](../../neo-bpsys-wpf.Core/Extensions/Registry/FrontedWindowRegistryExtensions.cs)、[v3 注册扩展](../../neo-bpsys-wpf.Core/Extensions/Registry/FrontedV3LayoutWindowRegistryExtensions.cs)：DI registration。
 - [FrontedWindowRegistryService](../../neo-bpsys-wpf.Core/Services/Registry/FrontedWindowRegistryService.cs)：身份索引与可管理/可编辑集合。
 - [FrontedWindowService](../../neo-bpsys-wpf/Services/FrontedWindowService.cs)：实例字典、显示状态、重载和透明窗口重建。

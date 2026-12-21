@@ -156,29 +156,9 @@ I18nHelper.GetLocalizedStringFromAnyHostDictionary("SomeKey", culture)
 
 不再使用 `PublicResXFileCodeGenerator`、`Lang.Designer.cs` 或任何生成器条目。
 
-## 审计
+## 验证
 
-### 审计测试
-
-`neo-bpsys-wpf.Tests/Services/I18nResourceAuditTest.cs` 记录现有迁移与资源行为验证。测试准入以[测试政策](../build/testing-guidelines.md)为准，不因文档罗列而新增源码匹配或结构门禁；现有范围包括：
-
-- 迁移完整性（key-map 总数、每条 key 存在于目标字典、无本地化孤儿 key、无 key 丢失）
-- 字典归属（每个 key 仅一个宿主 owner、无空字典、Common 不重复进入功能字典）
-- 资源族结构（每个文化文件有 neutral 对应、仅支持 en-us/ja-jp 后缀、resx XML 合法）
-- 查找行为（helper 拒绝空参数、已知 key 可解析、未知 key 返回自身、neutral 回退）
-- 源码清理（无 XAML/C# 引用 `Locales.Lang`、无 `Lang.Designer` 项目引用、旧单参数 helper 已移除）
-- 模块归属（ProductTour 不依赖宿主 Lang、SmartBP 模块拥有资源、模块不解析宿主功能字典）
-
-### key-map.csv
-
-`neo-bpsys-wpf.Tests/TestData/I18nMigration/key-map.csv` 记录每个 key 的迁移映射（Key, SourceDictionary, TargetAssembly, TargetDictionary, ReferenceCount, ReferenceDomains, MappingReason, IsDynamic），是可从干净检出独立验证的归属决策基线。
-
-### 运行审计
-
-```powershell
-dotnet build .\neo-bpsys-wpf.Tests\neo-bpsys-wpf.Tests.csproj
-dotnet .\neo-bpsys-wpf.Tests\bin\Debug\net10.0-windows10.0.20348\neo-bpsys-wpf.Tests.dll -class '*I18nResourceAuditTest'
-```
+修改资源后检查实际字典归属、文化回退和使用该文本的界面。模块资源在所属模块内解析。WPF 实际验证和测试资产准入见[开发验证政策](../build/testing-guidelines.md)。
 
 ## 禁止事项
 

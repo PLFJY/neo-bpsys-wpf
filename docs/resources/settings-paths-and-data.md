@@ -4,6 +4,8 @@
 
 源码入口：[AppConstants](../../neo-bpsys-wpf.Core/AppConstants.cs)、[Settings](../../neo-bpsys-wpf.Core/Models/Settings.cs)、[SettingsHostService](../../neo-bpsys-wpf/Services/SettingsHostService.cs)。
 
+插件配置的 [ConfigureFileHelper](../../neo-bpsys-wpf.Core/Helpers/ConfigureFileHelper.cs) 使用显式 JSON 选项，初始化时还通过反射设置进程的默认选项。修改该兼容行为时需要核对依赖默认选项的宿主与插件调用方。
+
 ## AppConstants 路径
 
 | 常量 | 路径 |

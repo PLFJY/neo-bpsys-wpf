@@ -1,5 +1,7 @@
 # Fronted Designer 独立编辑器
 
+本文中的宿主集成描述适用于保留的 V3 实现。当前 V4 主程序接入范围见[模块总览](../architecture/module-overview.md)。
+
 本文负责编辑交互、属性网格、浏览器、撤销和保存安全。持久化模型以[布局契约](fronted-layout-v3-window-centric.md)为准；控件渲染/绑定语义见[运行时](fronted-designer-v3.md)，公开属性/Part API 见 [SDK](../plugin/plugin-development.md)，动画触发与图执行见 [Behavior](fronted-behavior-system.md)。
 
 ## 入口与文档所有权

@@ -1,5 +1,7 @@
 # Scene3D 渲染环境设置
 
+本文中的宿主集成描述适用于保留的 V3 实现。当前 V4 主程序接入范围见[模块总览](../architecture/module-overview.md)。
+
 Scene3D 将场景美术设置按场景身份保存在 `SceneConfigurations/<scene-id>/rendering.json`。自定义整体环境预设保存到同目录的 `environment_presets.json`，最多 32 个；其契约见 [environment-presets-v1.schema.json](environment-presets-v1.schema.json)。未带渲染文件的旧场景继续使用旧版灯光倍率、ACES Filmic 和不启用阴影的画面。渲染质量属于设备端配置，不写入场景配置或环境预设。
 
 配置模型及 JSON Schema：[`Scene3DRenderSettings.cs`](../../neo-bpsys-wpf.Core/Models/Scene3D/Scene3DRenderSettings.cs)、[rendering-settings-v1.schema.json](rendering-settings-v1.schema.json)。坐标使用 Three.js 右手 Y-up 世界坐标；位置和目标单位为场景单位，Spot 角度用度，色彩使用 sRGB 十六进制（Hemisphere 另存 `groundColor`），光源强度遵循 Three.js 对应光源类型的强度语义。

@@ -2,6 +2,12 @@
 
 本文用于快速确认“已可用什么、仍缺什么”；算法、格式和兼容规则只在模块权威文档维护，不把完成流水账或后续计划永久追加在此。
 
+## V4 开发基线
+
+当前 V4 已有核心比赛模型和比分计算、设置与布局包服务以及 Modern MainWindow / Home 启动入口。仍待确定和实现的是核心 Service 的业务编排、队伍库、比赛库、比赛生命周期、全局 BP 和业务后台 UI / ViewModel。历史记录迁移与前台比分绑定随对应迁移处理。见[模块总览](architecture/module-overview.md)与[比分模型](business/match-score-v3.md)。
+
+以下为保留的 V3 模块能力和边界。当前 V4 主程序尚未接回这些宿主入口。
+
 ## SmartBP
 
 赛后数据 OCR 自动回填可用。BP 状态识别使用用户显式选择的 Paddle/Tesseract/RapidOCR Provider，本地解析文字、区域和固定槽位，可选自动应用与 GameGuidance 逐步追赶；手动强制同步是另一条明确路径。默认预览，启用自动应用才写业务状态。
@@ -30,11 +36,9 @@ Behavior 的 Queue/AllowParallel 重入和 LoopPolicy.AutoReverse 当前未实�
 
 ## 公告网络边界
 
-[App.Services.xaml.cs](../neo-bpsys-wpf/App.Services.xaml.cs) 为 RemoteAnnouncements 配置默认 HttpClientHandler，AllowAutoRedirect 未关闭；[RemoteAnnouncementService](../neo-bpsys-wpf/Services/RemoteAnnouncementService.cs) 校验初始源相对路径并验证内容 SHA-256，但不应把初始路径限制描述成 HTTP 重定向后的同源保证。详见[公告架构](architecture/remote-announcements.md)。
+[保留的 V3 注册](../neo-bpsys-wpf/App.Services.V4Pending.cs) 为 RemoteAnnouncements 配置默认 HttpClientHandler，AllowAutoRedirect 未关闭；[RemoteAnnouncementService](../neo-bpsys-wpf/Services/RemoteAnnouncementService.cs) 校验初始源相对路径并验证内容 SHA-256，但不应把初始路径限制描述成 HTTP 重定向后的同源保证。详见[公告架构](architecture/remote-announcements.md)。
 
 ## 比分与规则
-
-ScoreV2 和自由模式各自持久化，切换不互算；Team.Score 只保留旧 JSON/DTO 兼容，不能还原不存在的半场历史。Game3Overtime 与 Game4 数值重叠，须结合 BO 上下文解析，见[比分规范](business/score-system-v2.md)。
 
 GameGuidance 不支持 Free；GameRule.json 是项目配置，不是外部权威赛事规则源。ProductTour 的教学状态与 GameGuidance 的比赛推进不可混为一套服务。
 
