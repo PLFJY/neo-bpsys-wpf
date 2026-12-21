@@ -46,6 +46,7 @@ public partial class ScoreSnapshot : ObservableObjectBase
     {
         _previous = previous ?? Empty;
         _game = game;
+        previous?.StateChanged += OnStateChanged;
         Update();
     }
 
@@ -121,8 +122,10 @@ public partial class ScoreSnapshot : ObservableObjectBase
 
         Set(ref _surMajorTie, _game.HomeTeamCamp == Camp.Sur ? _homeMajorTie : _awayMajorTie, nameof(SurMajorTie));
         Set(ref _hunMajorTie, _game.HomeTeamCamp == Camp.Sur ? _awayMajorTie : _homeMajorTie, nameof(HunMajorTie));
-
+        
         if (changedProperties == null) return;
+
+        StateChanged?.Invoke(this, EventArgs.Empty);
 
         foreach (var propertyName in changedProperties)
             OnPropertyChanged(propertyName);
@@ -281,4 +284,8 @@ public partial class ScoreSnapshot : ObservableObjectBase
     public int HunMajorTie => _hunMajorTie;
 
     #endregion
+    
+    internal event EventHandler? StateChanged;
+
+    protected virtual void OnStateChanged(object? sender, EventArgs args) => Update();
 }
