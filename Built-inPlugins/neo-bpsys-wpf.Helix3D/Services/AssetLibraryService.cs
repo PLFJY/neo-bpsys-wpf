@@ -161,8 +161,19 @@ public sealed class AssetLibraryService
     {
         await WaitReadyAsync();
         if (!File.Exists(sourcePath)) throw new FileNotFoundException("找不到要导入的文件。", sourcePath);
-        var id = Guid.NewGuid().ToString("N");
+        var normalizedSource = Path.GetFullPath(sourcePath);
+        await _gate.WaitAsync(ct);
+        AssetEntry? existing = null;
+        try
+        {
+            existing = _index.Assets.FirstOrDefault(a => a.Kind == kind && IsSameSource(a.Source, normalizedSource));
+        }
+        finally { _gate.Release(); }
+        var id = existing?.Id ?? Guid.NewGuid().ToString("N");
         var folder = Helix3DUtils.EnsureUnder(Root, Path.Combine(DirFor(kind), id));
+        var backupFolder = Helix3DUtils.EnsureUnder(Root, Path.Combine(DirFor(kind), id + ".reimport"));
+        if (existing is not null && Directory.Exists(backupFolder)) Directory.Delete(backupFolder, true);
+        if (existing is not null && Directory.Exists(folder)) Directory.Move(folder, backupFolder);
         Directory.CreateDirectory(folder);
         var ext = Path.GetExtension(sourcePath);
         var name = displayName ?? Path.GetFileNameWithoutExtension(sourcePath);
@@ -183,18 +194,44 @@ public sealed class AssetLibraryService
             await _gate.WaitAsync(ct);
             try
             {
-                var entry = new AssetEntry { Id = id, Kind = kind, Name = name, RelativePath = Helix3DUtils.ToRelative(Root, main), Source = sourcePath };
-                _index.Assets.Add(entry);
+                AssetEntry entry;
+                if (existing is not null)
+                {
+                    entry = existing;
+                    if (displayName is not null) entry.Name = name;
+                    entry.Source = normalizedSource;
+                    entry.RelativePath = Helix3DUtils.ToRelative(Root, main);
+                }
+                else
+                {
+                    entry = new AssetEntry { Id = id, Kind = kind, Name = name, RelativePath = Helix3DUtils.ToRelative(Root, main), Source = normalizedSource };
+                    _index.Assets.Add(entry);
+                }
                 await SaveIndexLockedAsync(ct);
+                if (existing is not null && Directory.Exists(backupFolder))
+                {
+                    try { Directory.Delete(backupFolder, true); } catch { }
+                }
                 return entry;
             }
             finally { _gate.Release(); }
         }
         catch
         {
-            if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            try { if (Directory.Exists(folder)) Directory.Delete(folder, true); } catch { }
+            if (existing is not null && Directory.Exists(backupFolder))
+            {
+                try { Directory.Move(backupFolder, folder); } catch { }
+            }
             throw;
         }
+    }
+
+    private static bool IsSameSource(string? a, string normalized)
+    {
+        if (string.IsNullOrWhiteSpace(a) || !Path.IsPathRooted(a)) return false;
+        try { return string.Equals(Path.GetFullPath(a), normalized, StringComparison.OrdinalIgnoreCase); }
+        catch { return false; }
     }
 
     private static bool IsModelCompanion(string extension) => extension.ToLowerInvariant() is
@@ -240,6 +277,10 @@ public sealed class AssetLibraryService
                 // An unreadable glTF is reported by the importer; still copy its companions.
             }
         }
+        // A binary glTF embeds all geometry and textures; neighbouring files in the source
+        // folder belong to other models and must not be duplicated into this asset.
+        if (extension.Equals(".glb", StringComparison.OrdinalIgnoreCase))
+            return;
         foreach (var file in Directory.EnumerateFiles(sourceDir, "*", SearchOption.AllDirectories))
         {
             if (!IsModelCompanion(Path.GetExtension(file))) continue;

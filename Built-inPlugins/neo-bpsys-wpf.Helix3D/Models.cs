@@ -55,6 +55,17 @@ public sealed class TransformValue
         return Quaternion.Normalize(Quaternion.CreateFromYawPitchRoll(d.Y * k, d.X * k, d.Z * k));
     }
 
+    /// <summary>把四元数转换为与 <see cref="ToQuaternion"/> 一致的 XYZ 欧拉角（度）。</summary>
+    public static Vec3Value FromQuaternion(Quaternion q)
+    {
+        var m = Matrix4x4.CreateFromQuaternion(Quaternion.Normalize(q));
+        var pitch = MathF.Asin(Math.Clamp(-m.M32, -1f, 1f));
+        var yaw = MathF.Atan2(m.M31, m.M33);
+        var roll = MathF.Atan2(m.M12, m.M22);
+        const float k = 180f / MathF.PI;
+        return new Vec3Value(pitch * k, yaw * k, roll * k);
+    }
+
     /// <summary>Rotates an Euler rotation around a world-space axis and converts the result back to Euler degrees.</summary>
     public static Vec3Value RotateWorld(Vec3Value euler, Vector3 worldAxis, float degrees)
     {
@@ -615,6 +626,9 @@ public sealed class SceneConfig
     public Dictionary<string, TransformValue> CharacterOverrides { get; set; } = [];
     /// <summary>Per BP slot shader mixes. Keys: survivor:0..3, hunter.</summary>
     public Dictionary<string, List<ShaderBinding>> CharacterShaderMixes { get; set; } = [];
+
+    /// <summary>Character selected for each editor preview slot (key: editor-preview:*).</summary>
+    public Dictionary<string, string> PreviewCharacters { get; set; } = [];
     /// <summary>此包专用的渲染质量覆盖；为空时使用全局设置。</summary>
     public RenderQualitySettings? GraphicsOverride { get; set; }
     /// <summary>渐变背景选项：Black、Grid、White 或 Gray。</summary>

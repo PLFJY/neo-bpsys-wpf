@@ -9,10 +9,10 @@ using System.Windows.Threading;
 using neo_bpsys_wpf.Helix3D.Controls;
 using neo_bpsys_wpf.Helix3D.Services;
 
-namespace neo_bpsys_wpf.Helix3D.Views;
+namespace neo_bpsys_wpf.Helix3D.Controls;
 
 /// <summary>Timeline editor for camera, light, model and bone keyframe clips with a live 3D preview.</summary>
-public partial class KeyframeEditorWindow : Window
+public partial class KeyframeEditorView : UserControl
 {
     private const double TimelineRowHeight = 28;
     private const double TimelineRulerHeight = 26;
@@ -23,6 +23,7 @@ public partial class KeyframeEditorWindow : Window
     private readonly AssetLibraryService _assets;
     private readonly Helix3DSettingsService _settings;
     private readonly Helix3DPackage _package;
+    private readonly HelixSceneView _scene;
     private readonly Func<Task>? _save;
     private readonly DispatcherTimer _timer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) };
     private readonly Dictionary<string, TextBox> _fields = new(StringComparer.Ordinal);
@@ -48,12 +49,16 @@ public partial class KeyframeEditorWindow : Window
     private bool _closed;
     private bool _saving;
     private bool _saveAgain;
-    private bool _allowClose;
     private string _headerSignature = "";
     private string? _initialTarget;
+    private string? _initialClipId;
+    private bool _showBones = true;
     private string _framedCameraTarget = "";
     private Keyframe? _keyClipboard;
     private string _keyClipboardProperty = "";
+
+    /// <summary>参数面板；选中动作时由编辑器停靠到右侧边栏。</summary>
+    public FrameworkElement ParamsPanel => ParamsCard;
 
     private sealed class TrackRow
     {
@@ -64,66 +69,112 @@ public partial class KeyframeEditorWindow : Window
         public KeyframeTrack? Track { get; set; }
     }
 
+    /// <summary>Raised when the user asks to collapse the embedded editor panel.</summary>
+    public event EventHandler? CloseRequested;
+
     /// <summary>Create a keyframe editor bound to a package and an optional save delegate.</summary>
-    public KeyframeEditorWindow(PackageService packages, AssetLibraryService assets,
-        Helix3DSettingsService settings, Helix3DPackage package, Func<Task>? save = null, string? initialTarget = null)
+    public KeyframeEditorView(PackageService packages, AssetLibraryService assets,
+        Helix3DSettingsService settings, Helix3DPackage package, HelixSceneView scene, Func<Task>? save = null,
+        string? initialTarget = null, string? initialClipId = null)
     {
         _packages = packages;
         _assets = assets;
         _settings = settings;
         _package = package;
+        _scene = scene;
         _save = save;
         _initialTarget = initialTarget;
+        _initialClipId = initialClipId;
         InitializeComponent();
-        Preview.Renderer.ContinuousKeyframePlayback = false;
         BuildEasingItems();
         _timer.Tick += OnTimerTick;
         Loaded += OnLoaded;
-        Closing += OnClosing;
-        Closed += OnClosed;
-        Preview.GizmoDragged += OnPreviewGizmoDragged;
-        Preview.GizmoDragCompleted += OnPreviewGizmoDragCompleted;
+        IsVisibleChanged += OnIsVisibleChanged;
+        _scene.GizmoDragged += OnPreviewGizmoDragged;
+        _scene.GizmoDragCompleted += OnPreviewGizmoDragCompleted;
     }
 
-    /// <summary>Closes the editor even when the window is reused from the main editor.</summary>
-    public void ForceClose()
+    /// <summary>Detaches the shared canvas from keyframe preview without disposing the main renderer.</summary>
+    public void Deactivate()
     {
-        _allowClose = true;
-        Close();
-    }
-
-    /// <summary>Selects the camera, light, model or action target shown in the editor.</summary>
-    public void SelectTarget(string target)
-    {
-        _initialTarget = target;
-        var item = CmbTarget.Items.OfType<ComboBoxItem>().FirstOrDefault(i => string.Equals(i.Tag as string, target, StringComparison.Ordinal));
-        if (item is not null) CmbTarget.SelectedItem = item;
-    }
-
-    private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
-    {
-        if (_allowClose) return;
-        // The main window can stay open while this window is hidden and reopened.
-        // Disposing a second Helix viewport here breaks mouse input in the first one.
-        e.Cancel = true;
         _playing = false;
         _timer.Stop();
         BtnPlay.Content = "播放";
-        Preview.ResetInteraction();
-        Hide();
+        _dragging = false;
+        _dragMode = "";
+        try
+        {
+            if (TimelineCanvas.IsMouseCaptured) TimelineCanvas.ReleaseMouseCapture();
+            if (TrackHeaderScroll.IsMouseCaptured) TrackHeaderScroll.ReleaseMouseCapture();
+            EndPan();
+        }
+        catch { }
+        try
+        {
+            _scene.ResetInteraction();
+            _scene.SetGizmoTarget(null, null);
+            _scene.SetOutlineTargets(null);
+            _scene.ShowLightMarkers = false;
+            _scene.SelectedLightId = null;
+            _scene.ShowCameraMarkers = false;
+            _scene.SelectedCameraId = null;
+            var renderer = _scene.Renderer;
+            if (renderer is not null)
+            {
+                renderer.KeyframePreviewTarget = null;
+                renderer.KeyframePreviewTime = null;
+            }
+        }
+        catch { }
     }
 
-    private async void OnLoaded(object sender, RoutedEventArgs e)
+    /// <summary>Reattaches the shared canvas to this keyframe clip.</summary>
+    public void Activate()
+    {
+        if (_closed) return;
+        UpdatePreviewTarget();
+        SetTime(_time);
+    }
+
+    /// <summary>Releases the timers and event handlers owned by this embedded editor.</summary>
+    public void Shutdown()
+    {
+        if (_closed) return;
+        _closed = true;
+        _playing = false;
+        _timer.Stop();
+        _timer.Tick -= OnTimerTick;
+        try
+        {
+            if (_selectedKey is not null && _track is not null) UpdateSelectedKeyFromFields();
+        }
+        catch { }
+        Deactivate();
+        _scene.GizmoDragged -= OnPreviewGizmoDragged;
+        _scene.GizmoDragCompleted -= OnPreviewGizmoDragCompleted;
+    }
+
+    /// <summary>Selects the edited camera, light or model and optionally one of its keyframe clips.</summary>
+    public void SelectTarget(string target, string? clipId = null)
+    {
+        _initialTarget = target;
+        _initialClipId = clipId;
+        if (!IsLoaded || _closed) return;
+        ApplyTargetSelection(target, clipId);
+    }
+
+    private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (IsVisible || _closed) return;
+        Deactivate();
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
     {
         try
         {
-            Preview.GraphicsSettings = _package.Scene.GraphicsOverride ?? _settings.Settings.Graphics;
-            await _assets.InitializeAsync();
             if (_closed) return;
-            await Preview.LoadSceneAsync(_package.Scene, _assets, _package.Scene.GraphicsOverride ?? _settings.Settings.Graphics);
-            if (_closed) return;
-            BuildTargets();
-            if (!string.IsNullOrEmpty(_initialTarget)) SelectTarget(_initialTarget);
+            InitializeTarget();
             BuildEasingItemsIfNeeded();
             UpdatePreviewTarget();
             SetPreviewGizmoMode("Move");
@@ -167,65 +218,47 @@ public partial class KeyframeEditorWindow : Window
         BuildEasingItems();
     }
 
-    private void BuildTargets()
+    private void InitializeTarget()
     {
-        var prev = _updating;
-        _updating = true;
-        try
+        var target = _initialTarget ?? "";
+        var valid = target switch
         {
-            CmbTarget.Items.Clear();
-            foreach (var camera in _package.Scene.CameraShots)
-                CmbTarget.Items.Add(new ComboBoxItem { Content = "相机 · " + Display(camera.Name, "未命名相机"), Tag = "camera:" + camera.Id });
-            foreach (var light in _package.Scene.Lights)
-                CmbTarget.Items.Add(new ComboBoxItem { Content = "光源 · " + Display(light.Name, "未命名光源"), Tag = "light:" + light.Id });
-            foreach (var model in _package.Scene.Models)
-                CmbTarget.Items.Add(new ComboBoxItem { Content = "模型 · " + Display(model.Name, "未命名模型"), Tag = "model:" + model.Id });
-            if (CmbTarget.Items.Count > 0)
-            {
-                var first = CmbTarget.Items.OfType<ComboBoxItem>().FirstOrDefault(i => string.Equals(i.Tag as string, _initialTarget, StringComparison.Ordinal))
-                    ?? CmbTarget.Items.OfType<ComboBoxItem>().First();
-                CmbTarget.SelectedItem = first;
-                _target = first.Tag as string ?? "";
-                _clip = _package.Scene.Keyframes.FirstOrDefault(k => k.Target == _target);
-                UpdateBoneOptions();
-                BuildPropertyOptions();
-                SelectTrack();
-                RefreshTracks();
-                RebuildFields();
-                UpdateTimelineLabel();
-            }
-            else
-            {
-                _target = "";
-                _clip = null;
-                _track = null;
-                _selectedKey = null;
-                RebuildRows();
-                RefreshTracks();
-                RebuildFields();
-                UpdateTimelineLabel();
-            }
-        }
-        finally
+            _ when target.StartsWith("camera:", StringComparison.Ordinal) =>
+                _package.Scene.CameraShots.Any(c => "camera:" + c.Id == target),
+            _ when target.StartsWith("light:", StringComparison.Ordinal) =>
+                _package.Scene.Lights.Any(l => "light:" + l.Id == target),
+            _ when target.StartsWith("model:", StringComparison.Ordinal) =>
+                _package.Scene.Models.Any(m => "model:" + m.Id == target),
+            _ => false
+        };
+        if (!valid)
         {
-            _updating = prev;
+            var shot = _package.Scene.CameraShots.FirstOrDefault();
+            var light = _package.Scene.Lights.FirstOrDefault();
+            var model = _package.Scene.Models.FirstOrDefault();
+            target = shot is not null ? "camera:" + shot.Id
+                : light is not null ? "light:" + light.Id
+                : model is not null ? "model:" + model.Id
+                : "";
         }
-        UpdatePreviewTarget();
+        ApplyTargetSelection(target, target == _initialTarget ? _initialClipId : null);
     }
 
-    private void OnTargetChanged(object sender, SelectionChangedEventArgs e)
+    private void ApplyTargetSelection(string target, string? clipId)
     {
-        if (_updating || CmbTarget.SelectedItem is not ComboBoxItem { Tag: string target }) return;
-        _target = target;
-        _clip = _package.Scene.Keyframes.FirstOrDefault(k => k.Target == target);
-        _track = null;
-        _selectedKey = null;
         var prev = _updating;
         _updating = true;
         try
         {
-            UpdateBoneOptions();
-            BuildPropertyOptions();
+            _target = target;
+            ChkShowBones.Visibility = target.StartsWith("model:", StringComparison.Ordinal)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            _property = PropertyOptions(TargetKind()).FirstOrDefault().Tag ?? "position";
+            _bone = "";
+            _track = null;
+            _selectedKey = null;
+            _clip = ResolveClip(target, clipId);
             SelectTrack();
             RefreshTracks();
             RebuildFields();
@@ -240,20 +273,26 @@ public partial class KeyframeEditorWindow : Window
         UpdateTimelineLabel();
     }
 
-    private void UpdateBoneOptions()
+    private KeyframeClip? ResolveClip(string target, string? clipId)
     {
-        CmbBone.Items.Clear();
-        _bone = "";
-        var model = CurrentModel();
-        if (model is null) { CmbBone.Visibility = Visibility.Collapsed; return; }
-        foreach (var name in model.Nodes.Keys.OrderBy(n => n, StringComparer.OrdinalIgnoreCase))
-            CmbBone.Items.Add(new ComboBoxItem { Content = name, Tag = name });
-        if (CmbBone.Items.Count > 0)
+        var clips = _package.Scene.Keyframes.Where(k => k.Target == target).ToList();
+        if (!string.IsNullOrEmpty(clipId))
         {
-            CmbBone.SelectedIndex = 0;
-            _bone = CmbBone.SelectedItem is ComboBoxItem { Tag: string s } ? s : "";
+            var byId = clips.FirstOrDefault(c => c.Id == clipId);
+            if (byId is not null) return byId;
         }
-        CmbBone.Visibility = _property == "boneRotation" && CmbBone.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        return clips.FirstOrDefault();
+    }
+
+    private string TargetDisplayName()
+    {
+        return TargetKind() switch
+        {
+            "camera" => "相机 · " + Display(CurrentCamera()?.Name, "未命名相机"),
+            "light" => "光源 · " + Display(CurrentLight()?.Name, "未命名光源"),
+            "model" => "模型 · " + Display(CurrentModel()?.Name, "未命名模型"),
+            _ => "关键帧动画"
+        };
     }
 
     private static List<(string Tag, string Name)> PropertyOptions(string kind) => kind switch
@@ -273,24 +312,6 @@ public partial class KeyframeEditorWindow : Window
             ("position", "位置"), ("rotation", "旋转"), ("scale", "缩放")
         ]
     };
-
-    private void BuildPropertyOptions()
-    {
-        CmbProperty.Items.Clear();
-        var kind = TargetKind();
-        var options = PropertyOptions(kind);
-        if (kind == "model" && CurrentModel() is { Nodes.Count: > 0 })
-            options.Add(("boneRotation", "骨骼旋转"));
-        foreach (var (tag, name) in options)
-            CmbProperty.Items.Add(new ComboBoxItem { Content = name, Tag = tag });
-        if (options.Count > 0)
-        {
-            CmbProperty.SelectedIndex = 0;
-            _property = options[0].Tag;
-        }
-        CmbBone.Visibility = kind == "model" && _property == "boneRotation" && CmbBone.Items.Count > 0
-            ? Visibility.Visible : Visibility.Collapsed;
-    }
 
     private string TargetKind()
     {
@@ -335,130 +356,30 @@ public partial class KeyframeEditorWindow : Window
         return true;
     }
 
-    private static void SelectComboItem(ComboBox combo, string tag)
-    {
-        foreach (var item in combo.Items.OfType<ComboBoxItem>())
-        {
-            if (string.Equals(item.Tag as string, tag, StringComparison.OrdinalIgnoreCase))
-            {
-                combo.SelectedItem = item;
-                return;
-            }
-        }
-    }
-
     private void ApplyTrackProperty(string property)
     {
-        var prev = _updating;
-        _updating = true;
-        try
+        if (TryParseBoneProperty(property, out var bone))
         {
-            if (TryParseBoneProperty(property, out var bone))
-            {
-                _property = "boneRotation";
-                _bone = bone;
-                SelectComboItem(CmbProperty, "boneRotation");
-                SelectComboItem(CmbBone, bone);
-            }
-            else
-            {
-                _property = property;
-                SelectComboItem(CmbProperty, property);
-            }
-            CmbBone.Visibility = _property == "boneRotation" && CmbBone.Items.Count > 0
-                ? Visibility.Visible : Visibility.Collapsed;
+            _property = "boneRotation";
+            _bone = bone;
         }
-        finally
+        else
         {
-            _updating = prev;
+            _property = property;
+            _bone = "";
         }
-    }
-
-    private void OnPropertyChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_updating || CmbProperty.SelectedItem is not ComboBoxItem { Tag: string property }) return;
-        _property = property;
-        CmbBone.Visibility = _property == "boneRotation" && CmbBone.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        SelectTrack();
-        RebuildFields();
-    }
-
-    private void OnBoneChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_updating || CmbBone.SelectedItem is not ComboBoxItem { Tag: string bone }) return;
-        _bone = bone;
-        SelectTrack();
-        RebuildFields();
     }
 
     private void SelectTrack()
     {
         _track = _clip?.Tracks.FirstOrDefault(t => string.Equals(t.Property, TrackProperty, StringComparison.OrdinalIgnoreCase));
         _selectedKey = _track?.Keys.FirstOrDefault(k => MathF.Abs(k.Time - _time) < 0.02f);
-        SyncTrackListSelection();
-    }
-
-    private void SyncTrackListSelection()
-    {
-        var prev = _updating;
-        _updating = true;
-        try
-        {
-            LstTracks.SelectedItem = null;
-            if (_track is not null)
-            {
-                foreach (var item in LstTracks.Items.OfType<ListBoxItem>())
-                {
-                    if (!ReferenceEquals(item.Tag, _track)) continue;
-                    LstTracks.SelectedItem = item;
-                    break;
-                }
-            }
-        }
-        finally
-        {
-            _updating = prev;
-        }
     }
 
     private void RefreshTracks()
     {
         RebuildRows();
-        var prev = _updating;
-        _updating = true;
-        try
-        {
-            LstTracks.Items.Clear();
-            if (_clip is not null)
-            {
-                foreach (var track in _clip.Tracks)
-                {
-                    var name = string.IsNullOrWhiteSpace(track.DisplayName) ? FriendlyProperty(track.Property) : track.DisplayName;
-                    var item = new ListBoxItem
-                    {
-                        Content = $"{name}（{track.Keys.Count} 帧）",
-                        Tag = track,
-                        Padding = new Thickness(4, 3, 4, 3)
-                    };
-                    LstTracks.Items.Add(item);
-                    if (ReferenceEquals(track, _track)) LstTracks.SelectedItem = item;
-                }
-            }
-        }
-        finally
-        {
-            _updating = prev;
-        }
         UpdateTimelineLabel();
-    }
-
-    private void OnTrackSelected(object sender, SelectionChangedEventArgs e)
-    {
-        if (_updating || LstTracks.SelectedItem is not ListBoxItem { Tag: KeyframeTrack track }) return;
-        _track = track;
-        ApplyTrackProperty(track.Property);
-        _selectedKey = track.Keys.FirstOrDefault(k => MathF.Abs(k.Time - _time) < 0.02f) ?? track.Keys.FirstOrDefault();
-        RebuildFields();
     }
 
     private static string FriendlyProperty(string property) => property switch
@@ -552,13 +473,15 @@ public partial class KeyframeEditorWindow : Window
 
     private KeyframeClip EnsureClip()
     {
-        var clip = _package.Scene.Keyframes.FirstOrDefault(k => k.Target == _target);
+        var clip = _clip is not null && _clip.Target == _target
+            ? _clip
+            : _package.Scene.Keyframes.FirstOrDefault(k => k.Target == _target);
         if (clip is null)
         {
             clip = new KeyframeClip
             {
                 Target = _target,
-                Name = Display(CmbTarget.SelectedItem is ComboBoxItem { Content: string n } ? n : null, "关键帧动画"),
+                Name = TargetDisplayName(),
                 Duration = MathF.Max(0.1f, ParseDuration()),
                 Loop = ChkLoop.IsChecked == true,
                 BlendWeight = Math.Clamp(ParseFloat(TxtBlend, 1f), 0f, 1f)
@@ -1055,48 +978,44 @@ public partial class KeyframeEditorWindow : Window
         if (_closed) return;
         var kind = TargetKind();
         var id = TargetId();
-        Preview.ShowLightMarkers = false;
-        Preview.SelectedLightId = null;
-        Preview.ShowCameraMarkers = false;
-        Preview.SelectedCameraId = null;
-        Preview.SetOutlineTargets(null);
-        Preview.SetGizmoTarget(null, null);
+        _scene.ShowLightMarkers = false;
+        _scene.SelectedLightId = null;
+        _scene.ShowCameraMarkers = false;
+        _scene.SelectedCameraId = null;
+        _scene.SetOutlineTargets(null);
+        _scene.SetGizmoTarget(null, null);
         switch (kind)
         {
             case "light":
                 if (_package.Scene.Lights.Any(l => l.Id == id))
                 {
-                    Preview.ShowLightMarkers = true;
-                    Preview.SelectedLightId = id;
-                    Preview.SetGizmoTarget("light:" + id, null);
+                    _scene.ShowLightMarkers = true;
+                    _scene.SelectedLightId = id;
+                    _scene.SetGizmoTarget("light:" + id, null);
                 }
-                PreviewHint.Text = "预览：光源 · " + Display(CurrentLight()?.Name, "未命名光源");
                 break;
             case "model":
                 if (_package.Scene.Models.Any(m => m.Id == id))
                 {
-                    Preview.SetOutlineTargets([id]);
-                    Preview.SetGizmoTarget(id, null);
+                    _scene.SetOutlineTargets([id]);
+                    _scene.SetGizmoTarget(id, null);
                 }
-                PreviewHint.Text = "预览：模型 · " + Display(CurrentModel()?.Name, "未命名模型");
                 break;
             case "camera":
                 if (_package.Scene.CameraShots.Any(c => c.Id == id))
                 {
-                    Preview.ShowCameraMarkers = true;
-                    Preview.SelectedCameraId = id;
-                    Preview.SetGizmoTarget("camera:" + id, null);
+                    _scene.ShowCameraMarkers = true;
+                    _scene.SelectedCameraId = id;
+                    _scene.SetGizmoTarget("camera:" + id, null);
                     if (!string.Equals(_framedCameraTarget, _target, StringComparison.Ordinal))
                     {
                         _framedCameraTarget = _target;
-                        Preview.Renderer?.FrameCameras();
-                        Preview.RefreshGizmo();
+                        _scene.Renderer?.FrameCameras();
+                        _scene.RefreshGizmo();
                     }
                 }
-                PreviewHint.Text = "预览：相机 · " + Display(CurrentCamera()?.Name, "未命名相机") + "（画布实时显示相机位置、视角与轨迹）";
                 break;
             default:
-                PreviewHint.Text = "选择目标与轨道后，在时间线上记录关键帧";
                 break;
         }
         if (kind != "camera") _framedCameraTarget = "";
@@ -1105,14 +1024,14 @@ public partial class KeyframeEditorWindow : Window
 
     private void OnPreviewGizmoDragged(string modelId, string? nodeName, int axis, float amount)
     {
-        if (_updating) return;
+        if (_updating || _closed || !IsVisible) return;
         var kind = TargetKind();
         var id = TargetId();
         if ((kind == "camera" && modelId != "camera:" + id)
             || (kind == "light" && modelId != "light:" + id)
             || (kind == "model" && modelId != id)) return;
         if (!string.IsNullOrEmpty(nodeName)) return;
-        var mode = Preview.GizmoMode;
+        var mode = _scene.GizmoMode;
         var clip = EnsureClip();
         if (kind == "camera")
         {
@@ -1146,7 +1065,7 @@ public partial class KeyframeEditorWindow : Window
                 camera.Fov = next;
                 ActivateDragTrack(track);
             }
-            Preview.RefreshGizmo();
+            _scene.RefreshGizmo();
             KeyStatus.Text = $"{(_track?.DisplayName ?? "位置")} @ {_time:0.##} 秒已更新";
             return;
         }
@@ -1179,8 +1098,8 @@ public partial class KeyframeEditorWindow : Window
                 light.Range = next;
                 ActivateDragTrack(track);
             }
-            Preview.Renderer.RefreshLight(light.Id);
-            Preview.RefreshGizmo();
+            _scene.Renderer.RefreshLight(light.Id);
+            _scene.RefreshGizmo();
             KeyStatus.Text = $"{(_track?.DisplayName ?? "位置")} @ {_time:0.##} 秒已更新";
             return;
         }
@@ -1218,14 +1137,15 @@ public partial class KeyframeEditorWindow : Window
                 model.Transform.Scale = next;
                 ActivateDragTrack(track);
             }
-            Preview.Renderer.ApplyModelTransform(model.Id);
-            Preview.RefreshGizmo();
+            _scene.Renderer.ApplyModelTransform(model.Id);
+            _scene.RefreshGizmo();
             KeyStatus.Text = $"{(_track?.DisplayName ?? "位置")} @ {_time:0.##} 秒已更新";
         }
     }
 
     private void OnPreviewGizmoDragCompleted()
     {
+        if (_closed || !IsVisible) return;
         _playing = false;
         _timer.Stop();
         BtnPlay.Content = "播放";
@@ -1250,14 +1170,7 @@ public partial class KeyframeEditorWindow : Window
 
     private void SetPreviewGizmoMode(string mode)
     {
-        Preview.GizmoMode = mode;
-        var actual = Preview.GizmoMode;
-        BtnGizmoMove.FontWeight = actual == "Move" ? FontWeights.SemiBold : FontWeights.Normal;
-        BtnGizmoRotate.FontWeight = actual == "Rotate" ? FontWeights.SemiBold : FontWeights.Normal;
-        BtnGizmoScale.FontWeight = actual == "Scale" ? FontWeights.SemiBold : FontWeights.Normal;
-        BtnGizmoMove.Opacity = actual == "Move" ? 1 : 0.7;
-        BtnGizmoRotate.Opacity = actual == "Rotate" ? 1 : 0.7;
-        BtnGizmoScale.Opacity = actual == "Scale" ? 1 : 0.7;
+        _scene.GizmoMode = mode;
     }
 
     private void ActivateDragTrack(KeyframeTrack track)
@@ -1318,7 +1231,7 @@ public partial class KeyframeEditorWindow : Window
     private void UpdateRendererPreview()
     {
         if (_closed) return;
-        var renderer = Preview.Renderer;
+        var renderer = _scene.Renderer;
         if (renderer is null) return;
         renderer.KeyframePreviewTarget = _target;
         renderer.KeyframePreviewTime = _time;
@@ -1338,23 +1251,27 @@ public partial class KeyframeEditorWindow : Window
         }
         if (kind == "model" && CurrentModel() is { } model)
         {
-            foreach (var bone in model.Nodes.Keys.OrderBy(n => n, StringComparer.OrdinalIgnoreCase))
+            if (_showBones)
             {
-                var property = $"bone:{bone}:rotation";
-                if (!handled.Add(property)) continue;
-                _rows.Add(new TrackRow
+                foreach (var bone in model.Nodes.Keys.OrderBy(n => n, StringComparer.OrdinalIgnoreCase))
                 {
-                    Property = property,
-                    DisplayName = "骨骼 " + bone + " 旋转",
-                    IsBone = true,
-                    BoneName = bone
-                });
+                    var property = $"bone:{bone}:rotation";
+                    if (!handled.Add(property)) continue;
+                    _rows.Add(new TrackRow
+                    {
+                        Property = property,
+                        DisplayName = "骨骼 " + bone + " 旋转",
+                        IsBone = true,
+                        BoneName = bone
+                    });
+                }
             }
         }
         if (_clip is not null)
         {
             foreach (var track in _clip.Tracks)
             {
+                if (TryParseBoneProperty(track.Property, out _) && !_showBones) continue;
                 if (!handled.Add(track.Property)) continue;
                 var isBone = TryParseBoneProperty(track.Property, out var bone);
                 _rows.Add(new TrackRow
@@ -1403,15 +1320,7 @@ public partial class KeyframeEditorWindow : Window
             Height = TimelineRulerHeight,
             Background = new SolidColorBrush(Color.FromRgb(20, 26, 36)),
             BorderBrush = new SolidColorBrush(Color.FromRgb(42, 51, 66)),
-            BorderThickness = new Thickness(0, 0, 0, 1),
-            Child = new TextBlock
-            {
-                Text = "属性 / 轨道",
-                FontSize = 10,
-                Foreground = new SolidColorBrush(Color.FromRgb(140, 150, 165)),
-                Margin = new Thickness(10, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center
-            }
+            BorderThickness = new Thickness(0, 0, 0, 1)
         });
         for (var i = 0; i < _rows.Count; i++)
         {
@@ -1419,7 +1328,6 @@ public partial class KeyframeEditorWindow : Window
             var selected = IsSelectedRow(row);
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.Children.Add(new TextBlock
             {
                 Text = row.DisplayName,
@@ -1431,16 +1339,6 @@ public partial class KeyframeEditorWindow : Window
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 ToolTip = row.DisplayName
             });
-            var count = new TextBlock
-            {
-                Text = row.Track is { Keys.Count: > 0 } t ? t.Keys.Count.ToString(CultureInfo.InvariantCulture) : "",
-                Margin = new Thickness(4, 0, 8, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-                FontSize = 10,
-                Foreground = new SolidColorBrush(Color.FromRgb(124, 135, 152))
-            };
-            Grid.SetColumn(count, 1);
-            grid.Children.Add(count);
             var border = new Border
             {
                 Height = TimelineRowHeight,
@@ -1451,8 +1349,7 @@ public partial class KeyframeEditorWindow : Window
                 BorderThickness = new Thickness(0, 0, 0, 1),
                 Child = grid,
                 Tag = row,
-                Cursor = Cursors.Hand,
-                ToolTip = "单击选择属性轨道，双击右侧时间线添加关键帧"
+                Cursor = Cursors.Hand
             };
             border.MouseLeftButtonDown += OnTrackHeaderMouseDown;
             TrackHeaderPanel.Children.Add(border);
@@ -1961,11 +1858,7 @@ public partial class KeyframeEditorWindow : Window
     private void UpdateTimelineLabel()
     {
         RebuildRows();
-        var name = FriendlyProperty(TrackProperty);
-        if (_clip is null)
-            TimelineLabel.Text = $"{name} · 尚无关键帧，双击时间线添加";
-        else
-            TimelineLabel.Text = $"{name} · {_clip.Tracks.Count} 条轨道 / {_rows.Count} 个属性";
+        TimelineLabel.Text = FriendlyProperty(TrackProperty);
         if (_clip is not null)
         {
             if (Math.Abs(ParseDuration() - _clip.Duration) > 0.001f)
@@ -1974,6 +1867,23 @@ public partial class KeyframeEditorWindow : Window
             TxtBlend.Text = _clip.BlendWeight.ToString("0.###", CultureInfo.InvariantCulture);
         }
     }
+
+    private void OnBonesVisibilityChanged(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        _showBones = ChkShowBones.IsChecked == true;
+        if (IsSelectedRowBone())
+        {
+            _property = PropertyOptions(TargetKind()).FirstOrDefault().Tag ?? "position";
+            _bone = "";
+            SelectTrack();
+        }
+        _headerSignature = "";
+        RefreshTracks();
+        RebuildFields();
+    }
+
+    private bool IsSelectedRowBone() => TrackProperty.StartsWith("bone:", StringComparison.OrdinalIgnoreCase);
 
     private async void OnSave(object sender, RoutedEventArgs e)
     {
@@ -1986,48 +1896,5 @@ public partial class KeyframeEditorWindow : Window
         catch (Exception ex) { if (!_closed) StatusText.Text = "保存失败：" + ex.Message; }
     }
 
-    private void OnClose(object sender, RoutedEventArgs e) => Close();
-
-    private void OnClosed(object? sender, EventArgs e)
-    {
-        _closed = true;
-        _playing = false;
-        _timer.Stop();
-        _timer.Tick -= OnTimerTick;
-        try
-        {
-            if (_selectedKey is not null && _track is not null) UpdateSelectedKeyFromFields();
-        }
-        catch { }
-        _dragging = false;
-        _dragMode = "";
-        try
-        {
-            if (TimelineCanvas.IsMouseCaptured) TimelineCanvas.ReleaseMouseCapture();
-            if (TrackHeaderScroll.IsMouseCaptured) TrackHeaderScroll.ReleaseMouseCapture();
-            EndPan();
-            if (Preview.IsMouseCaptured) Preview.ReleaseMouseCapture();
-        }
-        catch { }
-        try
-        {
-            Preview.IsInteractive = false;
-            Preview.ShowLightMarkers = false;
-            Preview.SetOutlineTargets(null);
-            Preview.SetGizmoTarget(null, null);
-            Preview.SelectedLightId = null;
-        }
-        catch { }
-        try
-        {
-            var renderer = Preview.Renderer;
-            if (renderer is not null)
-            {
-                renderer.KeyframePreviewTarget = null;
-                renderer.KeyframePreviewTime = null;
-            }
-        }
-        catch { }
-        try { Preview.DisposeRenderer(); } catch { }
-    }
+    private void OnClose(object sender, RoutedEventArgs e) => CloseRequested?.Invoke(this, EventArgs.Empty);
 }

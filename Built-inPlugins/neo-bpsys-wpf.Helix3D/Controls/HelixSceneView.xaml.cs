@@ -38,6 +38,8 @@ public partial class HelixSceneView : UserControl
     private float _gizmoLastAngle;
     private bool _gizmoUseScreenAngle;
     private float _gizmoAngularRadius = 60f;
+    private Vector2 _gizmoDragEllipseA;
+    private Vector2 _gizmoDragEllipseB;
     private readonly HashSet<string> _outlineTargets = new(StringComparer.Ordinal);
     private string _outlineSignature = "";
     private string _lightOverlaySignature = "";
@@ -76,6 +78,8 @@ public partial class HelixSceneView : UserControl
     public event Action<LightConfig>? LightPicked;
     /// <summary>Raised when the user clicks a camera marker in the viewport.</summary>
     public event Action<string>? CameraPicked;
+    /// <summary>Raised when the user clicks empty viewport space and no object is picked.</summary>
+    public event Action? SelectionCleared;
     /// <summary>Raised for a click on the viewport with coordinates in viewport pixels.</summary>
     public event Action<Vector2>? SceneClicked;
 
@@ -533,7 +537,7 @@ public partial class HelixSceneView : UserControl
         var dot = new Ellipse { Width = 7, Height = 7, Fill = new SolidColorBrush(Color.FromRgb(240, 246, 255)), IsHitTestVisible = false };
         Canvas.SetLeft(dot, center.X - 3.5); Canvas.SetTop(dot, center.Y - 3.5);
         GizmoLayer.Children.Add(dot);
-        void AttachDrag(FrameworkElement handle, int axisIndex, Vector2 dir, bool angular = false, float radiusPixels = 60f)
+        void AttachDrag(FrameworkElement handle, int axisIndex, Vector2 dir, bool angular = false, float radiusPixels = 60f, Vector2 ellipseA = default, Vector2 ellipseB = default)
         {
             handle.MouseLeftButtonDown += (_, e) =>
             {
@@ -541,35 +545,39 @@ public partial class HelixSceneView : UserControl
                 var down = e.GetPosition(Viewport);
                 _gizmoUseScreenAngle = false;
                 _gizmoLastAngle = 0f;
+                _gizmoAngularRadius = MathF.Max(12f, radiusPixels);
                 if (angular)
                 {
-                    // Use the current projected centre and the pointer's angle
-                    // around it. The projected ring is an ellipse, and for axes
-                    // whose ring is nearly edge-on (for example the Y ring in the
-                    // front view) that ellipse collapses to a line: solving for
-                    // the ellipse parameter then becomes ill-conditioned and the
-                    // old fixed tangent fallback barely rotated on perpendicular
-                    // drags. A screen-space angle stays smooth for every camera
-                    // angle and keeps the handle under the pointer all the way
-                    // around a face-on ring.
                     var dragCenter = _gizmoScreenCenter;
-                    var local = new Vector2((float)(down.X - dragCenter.X), (float)(down.Y - dragCenter.Y));
-                    if (local.LengthSquared() >= 144f)
+                    var local = new Vector2((float)(down.X - dragCenter.X), (float)(down.Y - dragCenter.Y)) / _gizmoAngularRadius;
+                    _gizmoDragEllipseA = ellipseA;
+                    _gizmoDragEllipseB = ellipseB;
+                    var det = ellipseA.X * ellipseB.Y - ellipseA.Y * ellipseB.X;
+                    if (MathF.Abs(det) >= 0.12f)
                     {
-                        _gizmoLastAngle = MathF.Atan2(local.Y, local.X);
+                        // The ring is a screen-space ellipse
+                        // centre + (A cos(theta) + B sin(theta)) * R.
+                        // Recover that parameter theta from the grabbed point
+                        // so the rotation follows the ring itself, not the
+                        // pointer's angle around the screen centre. This keeps
+                        // every ring (tilted, face-on or oblique) aligned with
+                        // the dragged handle and the rotation it produces.
+                        var cos = (local.X * ellipseB.Y - local.Y * ellipseB.X) / det;
+                        var sin = (ellipseA.X * local.Y - ellipseA.Y * local.X) / det;
+                        _gizmoLastAngle = MathF.Atan2(sin, cos);
                         _gizmoUseScreenAngle = true;
                     }
-                    if (!_gizmoUseScreenAngle)
+                    else
                     {
-                        // Grabbing within 12 DIP of the pivot: the angle is
-                        // unstable, so use linear travel perpendicular to the
-                        // grab radius.
-                        var tangent = new Vector2(-local.Y, local.X);
-                        if (tangent.LengthSquared() < 1e-6f) tangent = new Vector2(1, 0);
-                        _gizmoDragDirection = Vector2.Normalize(tangent);
+                        // Nearly edge-on ring: the ellipse collapses to a line
+                        // and solving for theta is ill-conditioned. Drag along
+                        // the ring's tangent direction and convert the travel
+                        // with the same angular radius as a normal ring.
+                        var major = ellipseA.LengthSquared() >= ellipseB.LengthSquared() ? ellipseA : ellipseB;
+                        if (major.LengthSquared() < 1e-6f) major = new Vector2(1, 0);
+                        _gizmoDragDirection = Vector2.Normalize(new Vector2(-major.Y, major.X));
                     }
                 }
-                _gizmoAngularRadius = MathF.Max(12f, radiusPixels);
                 handle.CaptureMouse(); e.Handled = true;
             };
             handle.MouseMove += (_, e) =>
@@ -583,9 +591,13 @@ public partial class HelixSceneView : UserControl
                     if (_gizmoUseScreenAngle)
                     {
                         var dragCenter = _gizmoScreenCenter;
-                        var local = new Vector2((float)(p.X - dragCenter.X), (float)(p.Y - dragCenter.Y));
-                        if (local.LengthSquared() < 9f) return;
-                        var theta = MathF.Atan2(local.Y, local.X);
+                        var local = new Vector2((float)(p.X - dragCenter.X), (float)(p.Y - dragCenter.Y)) / _gizmoAngularRadius;
+                        var det = _gizmoDragEllipseA.X * _gizmoDragEllipseB.Y - _gizmoDragEllipseA.Y * _gizmoDragEllipseB.X;
+                        if (MathF.Abs(det) < 1e-6f) return;
+                        var cos = (local.X * _gizmoDragEllipseB.Y - local.Y * _gizmoDragEllipseB.X) / det;
+                        var sin = (_gizmoDragEllipseA.X * local.Y - _gizmoDragEllipseA.Y * local.X) / det;
+                        if (cos * cos + sin * sin < 0.01f) return;
+                        var theta = MathF.Atan2(sin, cos);
                         var delta = MathF.IEEERemainder(theta - _gizmoLastAngle, MathF.Tau);
                         _gizmoLastAngle = theta;
                         amount = delta * 180f / MathF.PI;
@@ -668,7 +680,7 @@ public partial class HelixSceneView : UserControl
                     StrokeLineJoin = PenLineJoin.Round, Fill = null, Cursor = Cursors.Hand,
                     IsHitTestVisible = false
                 };
-                AttachDrag(hit, axis, direction, true, ringRadiusPixels);
+                AttachDrag(hit, axis, direction, true, ringRadiusPixels, ellipseA, ellipseB);
                 GizmoLayer.Children.Add(hit);
                 GizmoLayer.Children.Add(ring);
                 var label = new TextBlock { Text = labels[axis], Foreground = new SolidColorBrush(color), FontWeight = FontWeights.Bold, IsHitTestVisible = false };
@@ -845,6 +857,7 @@ public partial class HelixSceneView : UserControl
                 else if (PickMode == "light")
                 {
                     if (_renderer.PickLightAt(clicked, width, height) is { } light) LightPicked?.Invoke(light);
+                    else SelectionCleared?.Invoke();
                 }
                 else if (PickMode == "camera" && _renderer.Scene is { } scene)
                 {
@@ -857,6 +870,7 @@ public partial class HelixSceneView : UserControl
                         if (distance <= best) { best = distance; picked = shot.Id; }
                     }
                     if (picked is not null) CameraPicked?.Invoke(picked);
+                    else SelectionCleared?.Invoke();
                 }
             }
         }

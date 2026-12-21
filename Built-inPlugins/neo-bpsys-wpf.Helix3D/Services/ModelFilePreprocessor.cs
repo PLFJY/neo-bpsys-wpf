@@ -35,6 +35,13 @@ internal static class ModelFilePreprocessor
             if (scene is null || scene.MeshCount == 0 || !context.ExportFile(scene, temporary, "glb2") || !File.Exists(temporary))
                 throw new InvalidDataException("无法转换模型文件：" + Path.GetFileName(path));
             ct.ThrowIfCancellationRequested();
+            // Assimp preserves source vertex colors; remove them from converted files too so
+            // every model reaches Nex through the same sanitized path as native glTF files.
+            var sanitized = GltfPreprocessor.PrepareGlb(temporary, ct);
+            if (!string.Equals(sanitized, temporary, StringComparison.OrdinalIgnoreCase) && File.Exists(sanitized))
+            {
+                File.Move(sanitized, temporary, true);
+            }
             File.Move(temporary, output, true);
             return output;
         }

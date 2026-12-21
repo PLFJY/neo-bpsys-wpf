@@ -27,7 +27,7 @@
                     <Button x:Name="BtnSaveSettings" Margin="20,0,0,0" Padding="14,4" Content="保存设置" Click="OnSaveSettings" />
                 </StackPanel>
                 <Separator Margin="0,0,0,12" />
-                <TextBlock FontSize="17" FontWeight="SemiBold" Text="人物模型" />
+                <TextBlock FontSize="17" FontWeight="SemiBold" Text="角色模型" />
                 <TextBlock x:Name="TxtCharacterSummary" Margin="0,4,0,6" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                 <Grid Margin="0,0,0,4">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>

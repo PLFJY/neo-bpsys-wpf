@@ -10,10 +10,10 @@ using Path = System.Windows.Shapes.Path;
 using SymbolIcon = Wpf.Ui.Controls.SymbolIcon;
 using SymbolRegular = Wpf.Ui.Controls.SymbolRegular;
 
-namespace neo_bpsys_wpf.Helix3D.Views;
+namespace neo_bpsys_wpf.Helix3D.Controls;
 
 /// <summary>Edits the node graph stored in a shader or in a post-process renderer.</summary>
-public partial class ShaderGraphWindow : Window
+public partial class ShaderGraphView : UserControl
 {
     private readonly ShaderConfig _shader;
     private readonly List<ShaderNode> _nodes;
@@ -53,10 +53,13 @@ public partial class ShaderGraphWindow : Window
 
     private sealed record InputPortRef(ShaderNode Node, string Port);
 
+    /// <summary>Raised after the edited graph has been written back to the shader.</summary>
+    public event EventHandler? Saved;
+
     /// <summary>Creates a graph editor for a copy of the shader's nodes and curves.</summary>
     /// <param name="shader">Shader whose graph is edited.</param>
     /// <param name="scene">Scene used to determine whether the shader is a post-process renderer.</param>
-    public ShaderGraphWindow(ShaderConfig shader, SceneConfig? scene = null)
+    public ShaderGraphView(ShaderConfig shader, SceneConfig? scene = null)
     {
         _shader = shader;
         _scene = scene ?? new SceneConfig();
@@ -79,10 +82,8 @@ public partial class ShaderGraphWindow : Window
         if (_nodes.Count == 0) _nodes.Add(new ShaderNode { Type = ShaderNodeType.Output, X = 550, Y = 120 });
         _spawnIndex = _nodes.Count;
         InitializeComponent();
-        Title = _isRenderer ? "画面渲染节点图" : "着色器节点图";
-        HeaderTitle.Text = Title;
-        HeaderSubtitle.Text = _isRenderer ? "画面渲染器" : "程序化材质";
-        RendererNote.Visibility = _isRenderer ? Visibility.Visible : Visibility.Collapsed;
+        var title = _isRenderer ? "画面渲染节点图" : "着色器节点图";
+        HeaderTitle.Text = title;
         BuildPalette();
         GraphCanvas.MouseMove += OnLinkMouseMove;
         GraphCanvas.MouseLeftButtonUp += OnLinkMouseUp;
@@ -487,7 +488,10 @@ public partial class ShaderGraphWindow : Window
             ShaderUiTheme.UseTheme(curveButton, Control.BackgroundProperty, "ControlFillColorSecondaryBrush", Color.FromRgb(46, 56, 72));
             ShaderUiTheme.UseTheme(curveButton, Control.ForegroundProperty, "TextFillColorPrimaryBrush", Color.FromRgb(238, 243, 250));
             ShaderUiTheme.UseTheme(curveButton, Control.BorderBrushProperty, "ControlStrokeColorDefaultBrush", Color.FromRgb(66, 80, 100));
-            curveButton.Click += (_, _) => new ColorCurveWindow(_curve, this).ShowDialog();
+            curveButton.Click += (_, _) =>
+            {
+                if (Window.GetWindow(this) is { } owner) new ColorCurveWindow(_curve, owner).ShowDialog();
+            };
             InspectorParams.Children.Add(curveButton);
         }
 
@@ -1089,7 +1093,7 @@ public partial class ShaderGraphWindow : Window
             _shader.HueShift = _rendererHueShift;
             _shader.Highlight = _rendererHighlight;
         }
-        DialogResult = true;
-        Close();
+        Saved?.Invoke(this, EventArgs.Empty);
+        HintText.Text = "节点图已写回，可在主编辑器保存 3D 包。";
     }
 }

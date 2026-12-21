@@ -1,0 +1,141 @@
+<UserControl x:Class="neo_bpsys_wpf.Helix3D.Controls.KeyframeEditorView"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Background="{DynamicResource ApplicationBackgroundBrush}"
+        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+        UseLayoutRounding="True" Focusable="True" KeyDown="OnWindowKeyDown">
+    <UserControl.Resources>
+        <Style x:Key="EasingItemStyle" TargetType="ComboBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+    </UserControl.Resources>
+    <Grid Margin="6,4,6,4">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1"
+                CornerRadius="6" ClipToBounds="True">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="190" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="34" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0" Grid.Column="0" Background="{DynamicResource ControlFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                    <TextBlock Text="属性" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0" />
+                </Border>
+
+                <Border Grid.Row="0" Grid.Column="1" Background="{DynamicResource ControlFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                    <DockPanel LastChildFill="False">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0">
+                            <TextBlock x:Name="TimelineLabel" VerticalAlignment="Center" Opacity="0.75" Margin="0,0,6,0" />
+                            <Button Content="−" Padding="6,0" Height="22" Margin="0,0,0,0" Click="OnZoomOut" ToolTip="缩小时间线" />
+                            <Button Content="+" Padding="6,0" Height="22" Margin="3,0,0,0" Click="OnZoomIn" ToolTip="放大时间线（滚轮）" />
+                            <Button Content="适应" Padding="6,0" Height="22" Margin="3,0,0,0" Click="OnZoomFit" ToolTip="适应窗口宽度" />
+                            <CheckBox x:Name="ChkShowBones" Content="骨骼" VerticalAlignment="Center" Margin="8,0,0,0"
+                                      IsChecked="True" Checked="OnBonesVisibilityChanged" Unchecked="OnBonesVisibilityChanged" />
+                            <TextBlock Text="时间" VerticalAlignment="Center" Margin="10,0,4,0" />
+                            <TextBox x:Name="TxtTime" Width="58" VerticalAlignment="Center" Text="0.00"
+                                     ToolTip="当前时间（秒）" LostFocus="OnTimeCommitted" KeyDown="OnTimeKeyDown" />
+                            <TextBlock Text="秒" VerticalAlignment="Center" Margin="3,0,6,0" />
+                            <Button x:Name="BtnPlay" Content="播放" Padding="7,2" Click="OnPlayPause" Margin="0,0,3,0" />
+                            <Button Content="停止" Padding="7,2" Click="OnStop" Margin="0,0,3,0" />
+                            <Button Content="记录关键帧" Padding="7,2" Click="OnCaptureKey" Margin="0,0,3,0" ToolTip="在当前时间写入关键帧" />
+                            <Button Content="保存" Padding="7,2" Click="OnSave" />
+                        </StackPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
+                            <TextBlock Text="时长" VerticalAlignment="Center" Margin="0,0,4,0" />
+                            <TextBox x:Name="TxtDuration" Width="62" TextAlignment="Right" Text="5" LostFocus="OnDurationCommitted"
+                                     KeyDown="OnDurationKeyDown" ToolTip="动画时长（秒）" />
+                            <TextBlock Text="秒" VerticalAlignment="Center" Margin="4,0,8,0" />
+                            <CheckBox x:Name="ChkLoop" Content="循环" VerticalAlignment="Center" Margin="0,0,8,0"
+                                      Click="OnLoopChanged" />
+                            <Button Content="设为当前时间" Padding="8,2" Click="OnSetKeyTime" ToolTip="把选中关键帧移到当前时间" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <Border Grid.Row="1" Grid.Column="0" Background="{DynamicResource ControlFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="0,0,1,0">
+                    <ScrollViewer x:Name="TrackHeaderScroll" VerticalScrollBarVisibility="Hidden"
+                                  HorizontalScrollBarVisibility="Disabled" PreviewMouseWheel="OnHeaderMouseWheel">
+                        <StackPanel x:Name="TrackHeaderPanel" />
+                    </ScrollViewer>
+                </Border>
+
+                <ScrollViewer Grid.Row="1" Grid.Column="1" x:Name="TimelineScroll"
+                              Background="{DynamicResource ControlFillColorDefaultBrush}"
+                              HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                              CanContentScroll="False" SizeChanged="OnTimelineViewportSizeChanged"
+                              ScrollChanged="OnTimelineScrollChanged" PreviewMouseWheel="OnTimelineMouseWheel"
+                              PreviewMouseDown="OnTimelineScrollPreviewMouseDown"
+                              PreviewMouseMove="OnTimelineScrollPreviewMouseMove"
+                              PreviewMouseUp="OnTimelineScrollPreviewMouseUp">
+                    <Canvas x:Name="TimelineCanvas" Background="{DynamicResource ControlFillColorDefaultBrush}" ClipToBounds="True"
+                            MouseLeftButtonDown="OnTimelineDown" MouseRightButtonUp="OnTimelineRightButtonUp" MouseMove="OnTimelineMove"
+                            MouseLeftButtonUp="OnTimelineUp" LostMouseCapture="OnTimelineLostCapture" />
+                </ScrollViewer>
+            </Grid>
+        </Border>
+
+        <TextBlock x:Name="StatusText" Grid.Row="1" Margin="2,3,2,0" Text="准备就绪" Opacity="0.75" />
+
+        <!-- Hosted in the editor right sidebar while an action is selected. -->
+        <Border x:Name="ParamsCard" Grid.Row="0" Visibility="Collapsed"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1"
+                CornerRadius="6" Padding="6,4">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBlock Grid.Row="0" Text="关键帧参数" FontWeight="SemiBold" VerticalAlignment="Center" Margin="2,0,2,4" />
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="ValuePanel">
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="60" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="融合" VerticalAlignment="Center" />
+                            <TextBox x:Name="TxtBlend" Grid.Column="1" Text="1"
+                                     ToolTip="动画融合权重（0–1）：0 保留底层姿势，1 使用完整关键帧姿势"
+                                     LostFocus="OnBlendCommitted" KeyDown="OnBlendKeyDown" />
+                        </Grid>
+                        <TextBlock Text="时间（秒）" Margin="0,0,0,4" />
+                        <TextBox x:Name="TxtKeyTime" Margin="0,0,0,8" LostFocus="OnKeyFieldCommitted"
+                                 KeyDown="OnKeyFieldKeyDown" />
+                        <StackPanel x:Name="FieldsPanel" />
+                        <TextBlock Text="插值方式" Margin="0,10,0,4" />
+                        <ComboBox x:Name="CmbEasing" SelectionChanged="OnEasingChanged" MaxDropDownHeight="380" />
+                        <TextBlock Text="曲线预览" Margin="0,8,0,4" Opacity="0.8" />
+                        <Border Background="{DynamicResource ControlFillColorDefaultBrush}"
+                                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1"
+                                CornerRadius="4" Padding="3">
+                            <Canvas x:Name="EasingPreviewCanvas" Height="84" ClipToBounds="True"
+                                    SizeChanged="OnEasingPreviewSizeChanged" />
+                        </Border>
+                        <StackPanel x:Name="EasingPanel" Margin="0,6,0,0" />
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <Button Content="更新关键帧" Padding="9,3" Click="OnUpdateKey" Margin="0,0,6,0" />
+                            <Button Content="删除关键帧" Padding="9,3" Click="OnDeleteKey" />
+                        </StackPanel>
+                        <TextBlock x:Name="KeyStatus" Margin="0,8,0,0" TextWrapping="Wrap" Opacity="0.75" />
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

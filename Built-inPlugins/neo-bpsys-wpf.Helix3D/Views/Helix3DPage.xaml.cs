@@ -704,7 +704,7 @@ public partial class Helix3DPage : Page
     private async void OnClean(object sender, RoutedEventArgs e)
     {
         if (_characterBusy) return;
-        if (MessageBox.Show("清理全部已下载人物模型？", "Helix3D", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        if (MessageBox.Show("清理全部已下载角色模型？", "Helix3D", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         SetCharacterBusy(true);
         try
         {

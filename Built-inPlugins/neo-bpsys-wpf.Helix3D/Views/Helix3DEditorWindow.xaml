@@ -3,18 +3,52 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         xmlns:h3d="clr-namespace:neo_bpsys_wpf.Helix3D.Controls"
-        Title="Helix3D 编辑器" Width="1440" Height="900" MinWidth="1024" MinHeight="640"
+        Title="Helix3D 编辑器" Width="1440" Height="900" MinWidth="1100" MinHeight="700"
         Background="{DynamicResource ApplicationBackgroundBrush}"
         Foreground="{DynamicResource TextFillColorPrimaryBrush}"
         WindowStartupLocation="CenterOwner" UseLayoutRounding="True">
-    <Grid Margin="8">
+    <Window.Resources>
+        <Style x:Key="NavButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="11,5" />
+            <Setter Property="Margin" Value="0,0,2,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="DockTabButtonStyle" TargetType="Button" BasedOn="{StaticResource NavButtonStyle}">
+            <Setter Property="Padding" Value="12,4" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+    </Window.Resources>
+    <Grid Margin="6">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
+
         <Grid x:Name="TopBar" Grid.Row="0">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -42,16 +76,22 @@
                     <MenuItem Header="透视 (数字键 5)" Click="OnViewPerspective" />
                 </MenuItem>
             </Menu>
-            <Button Grid.Column="1" HorizontalAlignment="Left" Margin="8,0,0,0" Padding="9,3"
-                    Content="关键帧" Click="OnOpenKeyframeEditor"
-                    ToolTip="打开关键帧编辑器（相机、光源、模型与骨骼）" />
-            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0">
+            <Border Grid.Column="1" Width="1" Height="18" Margin="6,0,8,0" VerticalAlignment="Center"
+                    Background="{DynamicResource ControlStrokeColorDefaultBrush}" />
+            <StackPanel x:Name="TopNav" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="BtnNavModels" Content="模型" Tag="0" Style="{StaticResource NavButtonStyle}" Click="OnCategoryClick" />
+                <Button x:Name="BtnNavLights" Content="光照" Tag="1" Style="{StaticResource NavButtonStyle}" Click="OnCategoryClick" />
+                <Button x:Name="BtnNavCameras" Content="相机" Tag="2" Style="{StaticResource NavButtonStyle}" Click="OnCategoryClick" />
+                <Button x:Name="BtnNavShaders" Content="着色器" Tag="3" Style="{StaticResource NavButtonStyle}" Click="OnCategoryClick" />
+                <Button x:Name="BtnNavRenderers" Content="渲染器" Tag="4" Style="{StaticResource NavButtonStyle}" Click="OnCategoryClick" />
+            </StackPanel>
+            <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0">
                 <TextBlock Text="渲染器" VerticalAlignment="Center" Margin="0,0,6,0" />
                 <ComboBox x:Name="CmbActiveShader" Width="150" SelectionChanged="OnActiveShaderChanged"
                           DisplayMemberPath="Name" ToolTip="选择前台画面渲染器" />
                 <Button Content="编辑节点" Margin="6,0,0,0" Padding="8,3" Click="OnEditRendererGraph" ToolTip="编辑当前渲染器的调色与滤镜节点" />
             </StackPanel>
-            <ComboBox x:Name="CmbBackground" Grid.Column="3" VerticalAlignment="Center"
+            <ComboBox x:Name="CmbBackground" Grid.Column="4" VerticalAlignment="Center"
                       Width="130" SelectedIndex="0" SelectionChanged="OnBackgroundChanged"
                       ToolTip="背景模式">
                 <ComboBoxItem Content="背景：黑色" />
@@ -59,153 +99,226 @@
                 <ComboBoxItem Content="背景：白色" />
                 <ComboBoxItem Content="背景：灰色" />
             </ComboBox>
-            <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+            <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
                 <Button x:Name="BtnGizmoMove" Content="移动 G" Tag="Move" Click="OnGizmoModeClick" Padding="8,3" Margin="0,0,4,0" ToolTip="拖动轴移动模型或骨骼" />
                 <Button x:Name="BtnGizmoRotate" Content="旋转 R" Tag="Rotate" Click="OnGizmoModeClick" Padding="8,3" Margin="0,0,4,0" ToolTip="拖动轴旋转模型或骨骼" />
                 <Button x:Name="BtnGizmoScale" Content="缩放 S" Tag="Scale" Click="OnGizmoModeClick" Padding="8,3" ToolTip="拖动轴缩放模型或骨骼" />
             </StackPanel>
         </Grid>
+
         <Grid x:Name="Workspace" Grid.Row="1" Margin="0,6,0,4">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="242" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="360" />
-            </Grid.ColumnDefinitions>
-            <Grid x:Name="LeftPane" Grid.Column="0" Margin="0,0,8,0">
-                <DockPanel>
-                <TextBlock DockPanel.Dock="Top" Text="场景" FontWeight="SemiBold" Margin="2,4,2,8" />
-                <WrapPanel x:Name="ActionBar" DockPanel.Dock="Bottom" Margin="2,8,2,2" />
-                <TabControl x:Name="NavTabs" SelectionChanged="OnNavigationChanged">
-                    <TabItem x:Name="ModelsTab" Header="模型">
-                        <DockPanel Margin="2">
-                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
-                                <Button Content="导入" Click="OnImportAsset" Margin="0,0,4,6" />
-                                <Button Content="动作" Click="OnAddAnimation" Margin="0,0,4,6" />
-                                <Button Click="OnNewGroup" Margin="0,0,4,6" ToolTip="将选中的项目新建分组">
-                                    <StackPanel Orientation="Horizontal">
-                                        <ui:SymbolIcon Symbol="FolderAdd24" FontSize="14" VerticalAlignment="Center" />
-                                        <TextBlock Text="分组" Margin="4,0,0,0" VerticalAlignment="Center" />
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" MinHeight="240" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="330" MinHeight="150" />
+            </Grid.RowDefinitions>
+
+            <Grid x:Name="TopArea" Grid.Row="0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="242" MinWidth="180" />
+                    <ColumnDefinition Width="5" />
+                    <ColumnDefinition Width="*" MinWidth="240" />
+                    <ColumnDefinition Width="5" />
+                    <ColumnDefinition Width="360" MinWidth="260" />
+                </Grid.ColumnDefinitions>
+
+                <Grid x:Name="LeftPane" Grid.Column="0" Margin="0,0,4,0">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="场景" FontWeight="SemiBold" Margin="2,4,2,8" />
+                        <WrapPanel x:Name="ActionBar" DockPanel.Dock="Bottom" Margin="2,8,2,2" />
+                        <TabControl x:Name="NavTabs" SelectionChanged="OnNavigationChanged">
+                            <TabControl.Template>
+                                <ControlTemplate TargetType="TabControl">
+                                    <ContentPresenter ContentSource="SelectedContent" />
+                                </ControlTemplate>
+                            </TabControl.Template>
+                            <TabItem x:Name="ModelsTab" Header="模型">
+                                <DockPanel Margin="2">
+                                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
+                                        <Button Content="导入" Click="OnImportAsset" Margin="0,0,4,6" />
+                                        <Button Content="动作" Click="OnAddAnimation" Margin="0,0,4,6" />
+                                        <Button Click="OnNewGroup" Margin="0,0,4,6" ToolTip="将选中的项目新建分组">
+                                            <StackPanel Orientation="Horizontal">
+                                                <ui:SymbolIcon Symbol="FolderAdd24" FontSize="14" VerticalAlignment="Center" />
+                                                <TextBlock Text="分组" Margin="4,0,0,0" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Content="删除" Click="OnDeleteSelected" Margin="0,0,4,6" />
                                     </StackPanel>
-                                </Button>
-                                <Button Content="删除" Click="OnDeleteSelected" Margin="0,0,4,6" />
-                            </StackPanel>
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="*" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="*" />
-                                </Grid.RowDefinitions>
-                                <ListBox x:Name="LstModels" Grid.Row="0" DisplayMemberPath="Label" SelectionMode="Extended"
-                                         SelectionChanged="OnRowSelectionChanged" Margin="0,0,0,6" />
-                                <TextBlock Grid.Row="1" Text="动作" FontWeight="SemiBold" Margin="2,2,2,4" />
-                                <ListBox x:Name="LstAnimations" Grid.Row="2" DisplayMemberPath="Label" SelectionMode="Extended"
-                                         SelectionChanged="OnRowSelectionChanged" Margin="0,4,0,0" />
-                            </Grid>
-                        </DockPanel>
-                    </TabItem>
-                    <TabItem x:Name="LightsTab" Header="光照">
-                        <DockPanel Margin="2">
-                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
-                                <Button Content="添加光源" Click="OnAddLight" Margin="0,0,4,6" />
-                                <Button Click="OnNewGroup" Margin="0,0,4,6" ToolTip="将选中的项目新建分组">
-                                    <StackPanel Orientation="Horizontal">
-                                        <ui:SymbolIcon Symbol="FolderAdd24" FontSize="14" VerticalAlignment="Center" />
-                                        <TextBlock Text="分组" Margin="4,0,0,0" VerticalAlignment="Center" />
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="*" />
+                                        </Grid.RowDefinitions>
+                                        <ListBox x:Name="LstModels" Grid.Row="0" DisplayMemberPath="Label" SelectionMode="Extended"
+                                                 SelectionChanged="OnRowSelectionChanged" Margin="0,0,0,6" />
+                                        <DockPanel Grid.Row="1" Margin="2,2,2,4">
+                                            <Button DockPanel.Dock="Right" Content="+" Padding="6,0" Height="22" Click="OnAddObjectAction" ToolTip="为选中模型添加关键帧动作" />
+                                            <TextBlock Text="动作" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                        <ListBox x:Name="LstAnimations" Grid.Row="2" DisplayMemberPath="Label" SelectionMode="Extended"
+                                                 SelectionChanged="OnActionSelectionChanged" Margin="0,4,0,0" />
+                                    </Grid>
+                                </DockPanel>
+                            </TabItem>
+                            <TabItem x:Name="LightsTab" Header="光照">
+                                <DockPanel Margin="2">
+                                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
+                                        <Button Content="添加光源" Click="OnAddLight" Margin="0,0,4,6" />
+                                        <Button Click="OnNewGroup" Margin="0,0,4,6" ToolTip="将选中的项目新建分组">
+                                            <StackPanel Orientation="Horizontal">
+                                                <ui:SymbolIcon Symbol="FolderAdd24" FontSize="14" VerticalAlignment="Center" />
+                                                <TextBlock Text="分组" Margin="4,0,0,0" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Content="删除" Click="OnDeleteSelected" Margin="0,0,4,6" />
                                     </StackPanel>
-                                </Button>
-                                <Button Content="删除" Click="OnDeleteSelected" Margin="0,0,4,6" />
-                            </StackPanel>
-                            <ListBox x:Name="LstLights" DisplayMemberPath="Label" SelectionMode="Extended"
-                                     SelectionChanged="OnRowSelectionChanged" />
-                        </DockPanel>
-                    </TabItem>
-                    <TabItem x:Name="CamerasTab" Header="相机">
-                        <DockPanel Margin="2">
-                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
-                                <Button Content="添加镜头" Click="OnAddCamera" Margin="0,0,4,6" />
-                                <Button Click="OnNewGroup" Margin="0,0,4,6" ToolTip="将选中的项目新建分组">
-                                    <StackPanel Orientation="Horizontal">
-                                        <ui:SymbolIcon Symbol="FolderAdd24" FontSize="14" VerticalAlignment="Center" />
-                                        <TextBlock Text="分组" Margin="4,0,0,0" VerticalAlignment="Center" />
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="*" />
+                                        </Grid.RowDefinitions>
+                                        <ListBox x:Name="LstLights" Grid.Row="0" DisplayMemberPath="Label" SelectionMode="Extended"
+                                                 SelectionChanged="OnRowSelectionChanged" Margin="0,0,0,6" />
+                                        <DockPanel Grid.Row="1" Margin="2,2,2,4">
+                                            <Button DockPanel.Dock="Right" Content="+" Padding="6,0" Height="22" Click="OnAddObjectAction" ToolTip="为选中光源添加动作" />
+                                            <TextBlock Text="动作" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                        <ListBox x:Name="LstLightActions" Grid.Row="2" DisplayMemberPath="Label" SelectionMode="Extended"
+                                                 SelectionChanged="OnActionSelectionChanged" Margin="0,4,0,0" />
+                                    </Grid>
+                                </DockPanel>
+                            </TabItem>
+                            <TabItem x:Name="CamerasTab" Header="相机">
+                                <DockPanel Margin="2">
+                                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
+                                        <Button Content="添加镜头" Click="OnAddCamera" Margin="0,0,4,6" />
+                                        <Button Click="OnNewGroup" Margin="0,0,4,6" ToolTip="将选中的项目新建分组">
+                                            <StackPanel Orientation="Horizontal">
+                                                <ui:SymbolIcon Symbol="FolderAdd24" FontSize="14" VerticalAlignment="Center" />
+                                                <TextBlock Text="分组" Margin="4,0,0,0" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Content="删除" Click="OnDeleteSelected" Margin="0,0,4,6" />
                                     </StackPanel>
-                                </Button>
-                                <Button Content="删除" Click="OnDeleteSelected" Margin="0,0,4,6" />
-                            </StackPanel>
-                            <ListBox x:Name="LstShots" DisplayMemberPath="Label" SelectionMode="Extended"
-                                     SelectionChanged="OnRowSelectionChanged" />
-                        </DockPanel>
-                    </TabItem>
-                    <TabItem x:Name="ShadersTab" Header="着色器">
-                        <DockPanel Margin="2">
-                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
-                                <Button Content="添加着色器" Click="OnAddShader" Margin="0,0,4,6" />
-                                <Button Click="OnNewGroup" Margin="0,0,4,6" ToolTip="将选中的项目新建分组">
-                                    <StackPanel Orientation="Horizontal">
-                                        <ui:SymbolIcon Symbol="FolderAdd24" FontSize="14" VerticalAlignment="Center" />
-                                        <TextBlock Text="分组" Margin="4,0,0,0" VerticalAlignment="Center" />
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="*" />
+                                        </Grid.RowDefinitions>
+                                        <ListBox x:Name="LstShots" Grid.Row="0" DisplayMemberPath="Label" SelectionMode="Extended"
+                                                 SelectionChanged="OnRowSelectionChanged" Margin="0,0,0,6" />
+                                        <DockPanel Grid.Row="1" Margin="2,2,2,4">
+                                            <Button DockPanel.Dock="Right" Content="+" Padding="6,0" Height="22" Click="OnAddObjectAction" ToolTip="为选中相机添加动作" />
+                                            <TextBlock Text="动作" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                        <ListBox x:Name="LstShotActions" Grid.Row="2" DisplayMemberPath="Label" SelectionMode="Extended"
+                                                 SelectionChanged="OnActionSelectionChanged" Margin="0,4,0,0" />
+                                    </Grid>
+                                </DockPanel>
+                            </TabItem>
+                            <TabItem x:Name="ShadersTab" Header="着色器">
+                                <DockPanel Margin="2">
+                                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
+                                        <Button Content="添加着色器" Click="OnAddShader" Margin="0,0,4,6" />
+                                        <Button Click="OnNewGroup" Margin="0,0,4,6" ToolTip="将选中的项目新建分组">
+                                            <StackPanel Orientation="Horizontal">
+                                                <ui:SymbolIcon Symbol="FolderAdd24" FontSize="14" VerticalAlignment="Center" />
+                                                <TextBlock Text="分组" Margin="4,0,0,0" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Content="删除" Click="OnDeleteSelected" Margin="0,0,4,6" />
                                     </StackPanel>
-                                </Button>
-                                <Button Content="删除" Click="OnDeleteSelected" Margin="0,0,4,6" />
+                                    <ListBox x:Name="LstShaders" DisplayMemberPath="Label" SelectionMode="Extended"
+                                             SelectionChanged="OnRowSelectionChanged" />
+                                </DockPanel>
+                            </TabItem>
+                            <TabItem x:Name="RenderersTab" Header="渲染器">
+                                <DockPanel Margin="2">
+                                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
+                                        <Button Content="新建" Click="OnAddRenderer" Margin="0,0,4,6" />
+                                        <Button Content="编辑节点" Click="OnEditSelectedRendererGraph" Margin="0,0,4,6" />
+                                        <Button Content="删除" Click="OnDeleteSelected" Margin="0,0,4,6" />
+                                    </StackPanel>
+                                    <ListBox x:Name="LstRenderers" DisplayMemberPath="Label" SelectionMode="Extended"
+                                             SelectionChanged="OnRowSelectionChanged" />
+                                </DockPanel>
+                            </TabItem>
+                            <TabItem x:Name="TagsTab" Header="标签" Visibility="Collapsed">
+                                <DockPanel Margin="2">
+                                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
+                                        <Button Content="新建" Click="OnTagCreate" Margin="0,0,4,4" Padding="7,2" />
+                                        <Button Content="重命名" Click="OnTagRename" Margin="0,0,4,4" Padding="7,2" />
+                                        <Button Content="删除" Click="OnTagDelete" Margin="0,0,4,4" Padding="7,2" />
+                                    </StackPanel>
+                                    <TextBox x:Name="TagNameBox" DockPanel.Dock="Top" Margin="0,0,0,6"
+                                             ToolTip="标签名称" AutomationProperties.Name="标签名称" />
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="2*" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="3*" />
+                                        </Grid.RowDefinitions>
+                                        <ListBox x:Name="LstTags" DisplayMemberPath="Label" SelectionChanged="OnTagRowChanged" Margin="0,0,0,5" />
+                                        <TextBlock Grid.Row="1" Text="拥有该标签的模型（点击选中）" FontSize="11" Opacity="0.7" Margin="2,2,2,4" />
+                                        <ListBox x:Name="LstTagModels" Grid.Row="2" DisplayMemberPath="Label" SelectionChanged="OnTaggedModelSelected" />
+                                    </Grid>
+                                </DockPanel>
+                            </TabItem>
+                        </TabControl>
+                    </DockPanel>
+                </Grid>
+
+                <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                              ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" ShowsPreview="False" Background="Transparent" />
+
+                <Grid x:Name="CenterPane" Grid.Column="2" Margin="4,0" ClipToBounds="True">
+                    <Grid x:Name="CanvasHost" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <h3d:HelixSceneView x:Name="Scene" />
+                        <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="10"
+                                Background="#CC0B1220" CornerRadius="4" Padding="8,4" IsHitTestVisible="False">
+                            <TextBlock x:Name="AngleHud" Text="偏航 0° · 俯仰 0°" Foreground="#FFE3EAF4" FontSize="12" />
+                        </Border>
+                    </Grid>
+                </Grid>
+
+                <GridSplitter Grid.Column="3" Width="5" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                              ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" ShowsPreview="False" Background="Transparent" />
+
+                <Grid x:Name="RightPane" Grid.Column="4" Margin="4,0,0,0">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="属性" FontWeight="SemiBold" Margin="2,4,2,8" />
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel>
+                                <ContentControl x:Name="KeyframeParamsHost" Visibility="Collapsed" Margin="0,0,0,10" />
+                                <StackPanel x:Name="InspectorPanel" Margin="0,0,10,12" />
                             </StackPanel>
-                            <ListBox x:Name="LstShaders" DisplayMemberPath="Label" SelectionMode="Extended"
-                                     SelectionChanged="OnRowSelectionChanged" />
-                        </DockPanel>
-                    </TabItem>
-                    <TabItem x:Name="RenderersTab" Header="渲染器">
-                        <DockPanel Margin="2">
-                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
-                                <Button Content="新建" Click="OnAddRenderer" Margin="0,0,4,6" />
-                                <Button Content="编辑节点" Click="OnEditSelectedRendererGraph" Margin="0,0,4,6" />
-                                <Button Content="删除" Click="OnDeleteSelected" Margin="0,0,4,6" />
-                            </StackPanel>
-                            <ListBox x:Name="LstRenderers" DisplayMemberPath="Label" SelectionMode="Extended"
-                                     SelectionChanged="OnRowSelectionChanged" />
-                        </DockPanel>
-                    </TabItem>
-                    <TabItem x:Name="TagsTab" Header="标签" Visibility="Collapsed">
-                        <DockPanel Margin="2">
-                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
-                                <Button Content="新建" Click="OnTagCreate" Margin="0,0,4,4" Padding="7,2" />
-                                <Button Content="重命名" Click="OnTagRename" Margin="0,0,4,4" Padding="7,2" />
-                                <Button Content="删除" Click="OnTagDelete" Margin="0,0,4,4" Padding="7,2" />
-                            </StackPanel>
-                            <TextBox x:Name="TagNameBox" DockPanel.Dock="Top" Margin="0,0,0,6"
-                                     ToolTip="标签名称" AutomationProperties.Name="标签名称" />
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="2*" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="3*" />
-                                </Grid.RowDefinitions>
-                                <ListBox x:Name="LstTags" DisplayMemberPath="Label" SelectionChanged="OnTagRowChanged" Margin="0,0,0,5" />
-                                <TextBlock Grid.Row="1" Text="拥有该标签的模型（点击选中）" FontSize="11" Opacity="0.7" Margin="2,2,2,4" />
-                                <ListBox x:Name="LstTagModels" Grid.Row="2" DisplayMemberPath="Label" SelectionChanged="OnTaggedModelSelected" />
-                            </Grid>
-                        </DockPanel>
-                    </TabItem>
-                </TabControl>
-                </DockPanel>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Grid>
             </Grid>
-            <Grid x:Name="CenterPane" Grid.Column="1">
-                <h3d:HelixSceneView x:Name="Scene" />
-                <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="10"
-                        Background="#CC0B1220" CornerRadius="4" Padding="8,4">
-                    <TextBlock x:Name="AngleHud" Text="偏航 0° · 俯仰 0°" Foreground="#FFE3EAF4" FontSize="12" />
+
+            <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="0,4"
+                          ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" ShowsPreview="False" Background="Transparent" />
+
+            <Grid x:Name="BottomDock" Grid.Row="2">
+                <Border Grid.Row="0" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" ClipToBounds="True">
+                    <Grid>
+                        <ContentControl x:Name="KeyframeHost" />
+                        <ContentControl x:Name="ShaderGraphHost" Visibility="Collapsed" />
+                        <TextBlock x:Name="DockPlaceholder" Text="选择模型、光源或相机以编辑关键帧" HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" TextAlignment="Center" LineHeight="20" Opacity="0.55" />
+                    </Grid>
                 </Border>
             </Grid>
-            <Grid x:Name="RightPane" Grid.Column="2" Margin="8,0,0,0">
-                <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="属性" FontWeight="SemiBold" Margin="2,4,2,8" />
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <StackPanel x:Name="InspectorPanel" Margin="0,0,10,12" />
-                    </ScrollViewer>
-                </DockPanel>
-            </Grid>
         </Grid>
+
         <Grid x:Name="StatusBar" Grid.Row="2">
             <TextBlock x:Name="StatusText" Margin="2,4,2,2"
-                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                        Text="中键拖动旋转视角 · 右键拖动平移 · 滚轮缩放 · 左键单击选择 · G/R/S 变换 · Ctrl+C/V/X · Ctrl+Z/Y · Ctrl+S" />
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="" />
         </Grid>
     </Grid>
 </Window>

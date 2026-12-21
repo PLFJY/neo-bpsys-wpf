@@ -25,7 +25,9 @@ internal static class GltfPreprocessor
     public static string Prepare(string path, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        if (!string.Equals(Path.GetExtension(path), ".gltf", StringComparison.OrdinalIgnoreCase)) return path;
+        var fileExtension = Path.GetExtension(path);
+        if (string.Equals(fileExtension, ".glb", StringComparison.OrdinalIgnoreCase)) return PrepareGlb(path, ct);
+        if (!string.Equals(fileExtension, ".gltf", StringComparison.OrdinalIgnoreCase)) return path;
         var sourceInfo = new FileInfo(path);
         if (!sourceInfo.Exists || sourceInfo.Length > MaxGltfBytes) return path;
         string source;
@@ -37,14 +39,20 @@ internal static class GltfPreprocessor
         var stem = Path.GetFileNameWithoutExtension(path);
         // The version suffix keeps caches produced by older preprocessors from
         // shadowing fixes for the generated glTF.
-        var output = Path.Combine(directory, stem + ".helix4.gltf");
+        var output = Path.Combine(directory, stem + ".helix5.gltf");
         try
         {
             if (File.Exists(output) && File.GetLastWriteTimeUtc(output) >= LatestInputWrite(path, source, directory))
                 return output;
-            if (JsonNode.Parse(source) is not JsonObject root || root["images"] is not JsonArray images)
-                return path;
-            var changed = false;
+            if (JsonNode.Parse(source) is not JsonObject root) return path;
+            var changed = StripVertexColors(root);
+            var images = root["images"] as JsonArray;
+            if (images is null)
+            {
+                if (!changed) return path;
+                File.WriteAllText(output, root.ToJsonString(), new UTF8Encoding(false));
+                return output;
+            }
             var buffers = root["buffers"] as JsonArray;
             var bufferViews = root["bufferViews"] as JsonArray;
             var textures = root["textures"] as JsonArray;
@@ -61,12 +69,22 @@ internal static class GltfPreprocessor
                     changed = true;
                 }
             }
-            for (var index = 0; index < images.Count; index++)
+            // Decoding and re-encoding 30-40 WebP textures is the dominant cost when a
+            // character is imported for the first time. Process independent images in
+            // parallel on the thread pool; each index writes its own cache file, and the
+            // shared JSON tree is only mutated sequentially afterwards.
+            var imageObjects = images.Select(n => n as JsonObject).ToArray();
+            var handled = new bool[imageObjects.Length];
+            var parallelOptions = new ParallelOptions
             {
-                ct.ThrowIfCancellationRequested();
-                if (images[index] is not JsonObject image)
-                    continue;
+                CancellationToken = ct,
+                MaxDegreeOfParallelism = Math.Max(2, Math.Min(Environment.ProcessorCount, 8))
+            };
+            Parallel.For(0, imageObjects.Length, parallelOptions, index =>
+            {
+                if (imageObjects[index] is not { } image) return;
                 var name = $"{stem}.helix_tex{index}.png";
+                byte[]? output = null;
                 if (image["uri"] is JsonValue uriValue && uriValue.TryGetValue<string>(out var uri))
                 {
                     if (!uri.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
@@ -76,74 +94,73 @@ internal static class GltfPreprocessor
                         // external image files to PNG as well.
                         var isWebp = IsWebp(uri, image);
                         var externalPath = Path.Combine(directory, Uri.UnescapeDataString(uri));
-                        if (!File.Exists(externalPath)) continue;
+                        if (!File.Exists(externalPath)) return;
                         var externalInfo = new FileInfo(externalPath);
                         if (externalInfo.Length > MaxImageBytes)
                         {
-                            // Never hand an oversized texture to the GPU importer. Replace it
-                            // with a tiny transparent image so the rest of the model still loads.
-                            File.WriteAllBytes(Path.Combine(directory, name), PlaceholderPng);
-                            image["uri"] = name;
-                            image.Remove("bufferView");
-                            image.Remove("mimeType");
-                            changed = true;
-                            continue;
+                            output = PlaceholderPng;
                         }
-                        var externalBytes = File.ReadAllBytes(externalPath);
-                        if (!isWebp && !NeedsNormalization(externalBytes))
-                            continue;
-                        var externalPng = ToPng(externalBytes, ct) ?? PlaceholderPng;
-                        File.WriteAllBytes(Path.Combine(directory, name), externalPng);
-                        image["uri"] = name;
-                        image.Remove("bufferView");
-                        image.Remove("mimeType");
-                        changed = true;
-                        continue;
+                        else
+                        {
+                            var externalBytes = File.ReadAllBytes(externalPath);
+                            if (!isWebp && !NeedsNormalization(externalBytes)) return;
+                            output = ToPng(externalBytes, ct) ?? PlaceholderPng;
+                        }
                     }
-                    var comma = uri.IndexOf(',');
-                    if (comma < 0) continue;
-                    var header = uri[..comma];
-                    if (!header.Contains(";base64", StringComparison.OrdinalIgnoreCase)) continue;
-                    var payload = uri[(comma + 1)..];
-                    // Base64 expands by 4/3; reject huge payloads before allocating the decoded buffer.
-                    byte[]? bytes = payload.Length > MaxImageBytes * 4L / 3L + 8L ? null : Convert.FromBase64String(payload);
-                    var decodedPng = bytes is null ? null : ToPng(bytes, ct);
-                    if (decodedPng is null) decodedPng = PlaceholderPng;
-                    File.WriteAllBytes(Path.Combine(directory, name), decodedPng);
-                    image["uri"] = name;
-                    image.Remove("bufferView");
-                    image.Remove("mimeType");
-                    changed = true;
-                    continue;
+                    else
+                    {
+                        var comma = uri.IndexOf(',');
+                        if (comma < 0) return;
+                        var header = uri[..comma];
+                        if (!header.Contains(";base64", StringComparison.OrdinalIgnoreCase)) return;
+                        var payload = uri[(comma + 1)..];
+                        // Base64 expands by 4/3; reject huge payloads before allocating the decoded buffer.
+                        byte[]? bytes = payload.Length > MaxImageBytes * 4L / 3L + 8L ? null : Convert.FromBase64String(payload);
+                        output = (bytes is null ? null : ToPng(bytes, ct)) ?? PlaceholderPng;
+                    }
                 }
-
-                // glTF 2.0 images may be stored in a bufferView (often WebP via
-                // EXT_texture_webp). HelixToolkit's importer expects a decodable
-                // uri, so extract and convert those images next to the source file.
-                if (image["bufferView"] is not JsonValue viewValue || !viewValue.TryGetValue<int>(out var viewIndex))
-                    continue;
-                if (bufferViews is null || buffers is null || viewIndex < 0 || viewIndex >= bufferViews.Count ||
-                    bufferViews[viewIndex] is not JsonObject view ||
-                    view["buffer"] is not JsonValue bufferValue || !bufferValue.TryGetValue<int>(out var bufferIndex) ||
-                    bufferIndex < 0 || bufferIndex >= buffers.Count ||
-                    buffers[bufferIndex] is not JsonObject buffer ||
-                    buffer["uri"] is not JsonValue bufferUriValue || !bufferUriValue.TryGetValue<string>(out var bufferUri) ||
-                    bufferUri.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
-                    continue;
-                var bufferPath = Path.Combine(directory, Uri.UnescapeDataString(bufferUri));
-                if (!File.Exists(bufferPath)) continue;
-                var offset = view["byteOffset"] is JsonValue offsetValue && offsetValue.TryGetValue<int>(out var o) ? o : 0;
-                var length = view["byteLength"] is JsonValue lengthValue && lengthValue.TryGetValue<int>(out var l) ? l : 0;
-                if (offset < 0 || length <= 0) continue;
-                if (length > MaxImageBytes) { File.WriteAllBytes(Path.Combine(directory, name), PlaceholderPng); image["uri"] = name; image.Remove("bufferView"); image.Remove("mimeType"); changed = true; continue; }
-                using var stream = File.OpenRead(bufferPath);
-                if (offset + length > stream.Length) continue;
-                stream.Position = offset;
-                var raw = new byte[length];
-                if (stream.Read(raw, 0, length) != length) continue;
-                var png = ToPng(raw, ct) ?? PlaceholderPng;
-                File.WriteAllBytes(Path.Combine(directory, name), png);
-                image["uri"] = name;
+                else
+                {
+                    // glTF 2.0 images may be stored in a bufferView (often WebP via
+                    // EXT_texture_webp). HelixToolkit's importer expects a decodable
+                    // uri, so extract and convert those images next to the source file.
+                    if (image["bufferView"] is not JsonValue viewValue || !viewValue.TryGetValue<int>(out var viewIndex))
+                        return;
+                    if (bufferViews is null || buffers is null || viewIndex < 0 || viewIndex >= bufferViews.Count ||
+                        bufferViews[viewIndex] is not JsonObject view ||
+                        view["buffer"] is not JsonValue bufferValue || !bufferValue.TryGetValue<int>(out var bufferIndex) ||
+                        bufferIndex < 0 || bufferIndex >= buffers.Count ||
+                        buffers[bufferIndex] is not JsonObject buffer ||
+                        buffer["uri"] is not JsonValue bufferUriValue || !bufferUriValue.TryGetValue<string>(out var bufferUri) ||
+                        bufferUri.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+                        return;
+                    var bufferPath = Path.Combine(directory, Uri.UnescapeDataString(bufferUri));
+                    if (!File.Exists(bufferPath)) return;
+                    var offset = view["byteOffset"] is JsonValue offsetValue && offsetValue.TryGetValue<int>(out var o) ? o : 0;
+                    var length = view["byteLength"] is JsonValue lengthValue && lengthValue.TryGetValue<int>(out var l) ? l : 0;
+                    if (offset < 0 || length <= 0) return;
+                    if (length > MaxImageBytes)
+                    {
+                        output = PlaceholderPng;
+                    }
+                    else
+                    {
+                        using var stream = File.OpenRead(bufferPath);
+                        if (offset + length > stream.Length) return;
+                        stream.Position = offset;
+                        var raw = new byte[length];
+                        if (stream.Read(raw, 0, length) != length) return;
+                        output = ToPng(raw, ct) ?? PlaceholderPng;
+                    }
+                }
+                if (output is null) return;
+                File.WriteAllBytes(Path.Combine(directory, name), output);
+                handled[index] = true;
+            });
+            for (var index = 0; index < imageObjects.Length; index++)
+            {
+                if (!handled[index] || imageObjects[index] is not { } image) continue;
+                image["uri"] = $"{stem}.helix_tex{index}.png";
                 image.Remove("bufferView");
                 image.Remove("mimeType");
                 changed = true;
@@ -222,6 +239,72 @@ internal static class GltfPreprocessor
             mime.Equals("image/webp", StringComparison.OrdinalIgnoreCase)) return true;
         var query = uri.IndexOfAny(['?', '#']);
         return query > 0 && uri[..query].EndsWith(".webp", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Removes vertex-color attributes that make the Nex glTF importer stall the GPU
+    /// for some models (COLOR_0/COLOR_1 are not used by any of our materials).
+    /// </summary>
+    private static bool StripVertexColors(JsonObject root)
+    {
+        var changed = false;
+        if (root["meshes"] is not JsonArray meshes) return false;
+        foreach (var mesh in meshes.OfType<JsonObject>())
+        {
+            if (mesh["primitives"] is not JsonArray primitives) continue;
+            foreach (var primitive in primitives.OfType<JsonObject>())
+            {
+                if (primitive["attributes"] is not JsonObject attributes) continue;
+                foreach (var name in new[] { "COLOR_0", "COLOR_1", "COLOR_2", "COLOR_3" })
+                {
+                    if (attributes.Remove(name)) changed = true;
+                }
+            }
+        }
+        return changed;
+    }
+
+    /// <summary>Strips unsupported vertex-color attributes from a binary glTF file into a cached counterpart.</summary>
+    public static string PrepareGlb(string path, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var sourceInfo = new FileInfo(path);
+        if (!sourceInfo.Exists || sourceInfo.Length > MaxGltfBytes || sourceInfo.Length < 20) return path;
+        var directory = Path.GetDirectoryName(path);
+        if (string.IsNullOrEmpty(directory)) return path;
+        var stem = Path.GetFileNameWithoutExtension(path);
+        var output = Path.Combine(directory, stem + ".helix5.glb");
+        if (File.Exists(output) && File.GetLastWriteTimeUtc(output) >= sourceInfo.LastWriteTimeUtc) return output;
+        try
+        {
+            var bytes = File.ReadAllBytes(path);
+            if (BitConverter.ToUInt32(bytes, 0) != 0x46546C67 || BitConverter.ToUInt32(bytes, 4) != 2) return path;
+            var declared = (int)Math.Min((uint)bytes.Length, BitConverter.ToUInt32(bytes, 8));
+            if (declared < 20) return path;
+            var jsonLength = BitConverter.ToInt32(bytes, 12);
+            var jsonType = BitConverter.ToUInt32(bytes, 16);
+            if (jsonType != 0x4E4F534A || jsonLength <= 0 || 20 + jsonLength > declared) return path;
+            var json = Encoding.UTF8.GetString(bytes, 20, jsonLength);
+            if (JsonNode.Parse(json) is not JsonObject root || !StripVertexColors(root)) return path;
+            var newJson = Encoding.UTF8.GetBytes(root.ToJsonString());
+            var paddedLength = (newJson.Length + 3) & ~3;
+            var tailOffset = 20 + jsonLength;
+            var tailLength = declared - tailOffset;
+            var newTotal = 12 + 8 + paddedLength + tailLength;
+            var result = new byte[newTotal];
+            BitConverter.GetBytes(0x46546C67u).CopyTo(result, 0);
+            BitConverter.GetBytes(2u).CopyTo(result, 4);
+            BitConverter.GetBytes((uint)newTotal).CopyTo(result, 8);
+            BitConverter.GetBytes(paddedLength).CopyTo(result, 12);
+            BitConverter.GetBytes(0x4E4F534Au).CopyTo(result, 16);
+            newJson.CopyTo(result, 20);
+            for (var i = newJson.Length; i < paddedLength; i++) result[20 + i] = 0x20;
+            Buffer.BlockCopy(bytes, tailOffset, result, 20 + paddedLength, tailLength);
+            File.WriteAllBytes(output, result);
+            return output;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch { return path; }
     }
 
     private static DateTime LatestInputWrite(string path, string source, string directory)

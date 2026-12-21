@@ -38,6 +38,7 @@ public sealed class SceneRenderer : IDisposable
     private IViewportClient? _client;
     private PBRMaterialProperties? _pbrEventAnchor;
     private readonly List<ImportResult> _imports = [];
+    private readonly List<(ImportResult Import, List<Node> Layers, int Frames)> _retiredImports = [];
     private readonly Dictionary<MeshNode, MaterialSnapshot> _materialDefaults = [];
     private readonly SemaphoreSlim _loadGate = new(1, 1);
     private bool _sceneLoaded;
@@ -51,6 +52,7 @@ public sealed class SceneRenderer : IDisposable
         public Vector3 BasePosition { get; set; } = ToVector(model.Transform.Position);
         public Dictionary<string, NodeState> Nodes { get; } = new(StringComparer.OrdinalIgnoreCase);
         public GltfAnimationClip? IdleClip { get; set; }
+        public AnimationClip? NexClip { get; set; }
         public float IdleStarted { get; set; }
         public List<Node> ShadowLayers { get; } = [];
     }
@@ -85,6 +87,37 @@ public sealed class SceneRenderer : IDisposable
     /// so the editing viewport matches the front output at rest. Camera clips are not previewed.
     /// </summary>
     public bool StaticKeyframePreview { get; set; }
+
+    private readonly HashSet<string> _staticKeyframeHold = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>在手动编辑某对象的基础变换后暂停该对象的静态关键帧覆盖，直到重新打开场景。</summary>
+    /// <param name="target">关键帧目标标识，格式为 model:ID 或 light:ID。</param>
+    public void HoldStaticKeyframePreview(string target)
+    {
+        if (!string.IsNullOrWhiteSpace(target)) _staticKeyframeHold.Add(target);
+    }
+
+    /// <summary>恢复所有静态关键帧预览（切换 3D 包或重新载入时调用）。</summary>
+    public void ClearStaticKeyframeHold() => _staticKeyframeHold.Clear();
+
+    /// <summary>判断某对象的静态关键帧预览是否已被手动编辑暂停。</summary>
+    /// <param name="target">关键帧目标标识，格式为 model:ID 或 light:ID。</param>
+    public bool IsStaticKeyframeHeld(string target) => _staticKeyframeHold.Contains(target);
+
+    /// <summary>读取模型当前实际显示的局部变换（已应用关键帧），用于手动编辑的无跳变交接。</summary>
+    /// <param name="modelId">模型标识。</param>
+    /// <returns>当前显示的变换；模型不存在时为 null。</returns>
+    public TransformValue? GetDisplayedModelTransform(string modelId)
+    {
+        if (!_models.TryGetValue(modelId, out var slot)) return null;
+        var t = slot.Wrapper.Transform;
+        return new TransformValue
+        {
+            Position = new Vec3Value(t.Translation.X, t.Translation.Y, t.Translation.Z),
+            Rotation = TransformValue.FromQuaternion(t.Rotation),
+            Scale = new Vec3Value(t.Scale.X, t.Scale.Y, t.Scale.Z)
+        };
+    }
     /// <summary>
     /// Whether keyframe clips advance with the running clock. Live output keeps this enabled;
     /// editors disable it so authored base transforms stay editable while the timeline is not previewing.
@@ -274,7 +307,7 @@ public sealed class SceneRenderer : IDisposable
                 try
                 {
                     var preparedPath = await Task.Run(() => ModelFilePreprocessor.Prepare(path, ct), ct);
-                    var result = new Importer().Import(preparedPath, _world!);
+                    var result = await ImportPreparedAsync(preparedPath, ct);
                     await result.WhenTexturesReadyAsync().WaitAsync(TextureUploadTimeout, ct);
                     if (_disposed)
                     {
@@ -340,7 +373,7 @@ public sealed class SceneRenderer : IDisposable
             try
             {
                 var preparedPath = await Task.Run(() => ModelFilePreprocessor.Prepare(path, ct), ct);
-                result = new Importer().Import(preparedPath, _world!);
+                result = await ImportPreparedAsync(preparedPath, ct);
                 await result.WhenTexturesReadyAsync().WaitAsync(TextureUploadTimeout, ct);
                 if (_disposed) { result.Dispose(); return; }
                 if (!result.Success || result.RootNode is null) { result.Dispose(); continue; }
@@ -378,13 +411,43 @@ public sealed class SceneRenderer : IDisposable
 
     private void SyncLights(SceneConfig scene)
     {
+        var desired = scene.Lights.Where(l => l.Enabled).ToList();
+        // Most scene updates (transform edits, gizmo drags, keyframe edits) do not change
+        // the lighting. Rebuilding every light node forces Nex to recreate pipeline state
+        // and is a large part of the latency after each editor commit, so update in place
+        // whenever the enabled light set and node types are unchanged.
+        if (desired.Count == _lights.Count)
+        {
+            var compatible = true;
+            for (var i = 0; i < desired.Count; i++)
+            {
+                var (config, node) = _lights[i];
+                if (!string.Equals(config.Id, desired[i].Id, StringComparison.Ordinal) ||
+                    config.Kind != desired[i].Kind || node is null)
+                {
+                    compatible = false;
+                    break;
+                }
+            }
+            if (compatible)
+            {
+                for (var i = 0; i < desired.Count; i++)
+                {
+                    var config = desired[i];
+                    var node = _lights[i].Node;
+                    ApplyLightProperties(node, config);
+                    _lights[i] = (config, node);
+                }
+                return;
+            }
+        }
         foreach (var (_, old) in _lights)
         {
             try { _root?.RemoveChild(old); } catch { }
             try { old.Dispose(); } catch { }
         }
         _lights.Clear();
-        foreach (var light in scene.Lights.Where(l => l.Enabled))
+        foreach (var light in desired)
         {
             Node? node = null;
             if (light.Kind == LightKind.Directional)
@@ -398,6 +461,32 @@ public sealed class SceneRenderer : IDisposable
                 node = spot;
             }
             if (node is not null) { _root!.AddChild(node); _lights.Add((light, node)); }
+        }
+    }
+
+    private static void ApplyLightProperties(Node node, LightConfig light)
+    {
+        switch (node)
+        {
+            case DirectionalLightNode directional:
+                directional.Color = ToColor(light.Color);
+                directional.Intensity = light.Intensity;
+                directional.Direction = ToVector(light.Direction);
+                break;
+            case PointLightNode point:
+                point.Color = ToColor(light.Color);
+                point.Intensity = light.Intensity;
+                point.Range = light.Range;
+                point.Position = ToVector(light.Position);
+                break;
+            case SpotLightNode spot:
+                spot.Color = ToColor(light.Color);
+                spot.Intensity = light.Intensity;
+                spot.Range = light.Range;
+                spot.Position = ToVector(light.Position);
+                spot.Direction = ToVector(light.Direction);
+                spot.SpotAngles = new Vector2(MathF.Cos(light.InnerAngle * MathF.PI / 360f), MathF.Cos(light.OuterAngle * MathF.PI / 360f));
+                break;
         }
     }
 
@@ -423,8 +512,11 @@ public sealed class SceneRenderer : IDisposable
         foreach (var pair in CollectPoseNodes(result.RootNode)) slot.Nodes[pair.Key] = pair.Value;
         if (!string.IsNullOrWhiteSpace(animationSourcePath))
         {
-            slot.IdleClip = GltfAnimationClip.Load(animationSourcePath);
-            slot.IdleStarted = (float)_clock.Elapsed.TotalSeconds;
+            slot.NexClip = SelectIdleAnimation(result.Animations);
+            if (slot.NexClip is null)
+                slot.IdleClip = GltfAnimationClip.Load(animationSourcePath);
+            if (slot.NexClip is not null || slot.IdleClip is not null)
+                slot.IdleStarted = (float)_clock.Elapsed.TotalSeconds;
         }
         _models[key] = slot;
         CreateShadowLayers(slot);
@@ -1066,6 +1158,15 @@ public sealed class SceneRenderer : IDisposable
                 ? new List<string> { "Character", key.Contains("hunter", StringComparison.OrdinalIgnoreCase) ? "Hunter" : "Survivor" }
                 : []
         };
+        // The editor commits every edit by re-applying its preview characters. If the
+        // character, transform and shader mix are already up to date, touching it again
+        // would walk every mesh material and rebuild the shadow layers for no reason.
+        if (_models.TryGetValue(key, out var unchanged)
+            && unchanged.Model.AssetId == assetId
+            && unchanged.Model.IsCharacter == isCharacter
+            && TransformEquals(unchanged.Model.Transform, transform)
+            && MixEquals(unchanged.Model.ShaderMix, mix))
+            return true;
         if (_models.TryGetValue(key, out var old) && old.Model.AssetId == assetId && !old.Model.IsCharacter == !isCharacter)
         {
             old.Model = model;
@@ -1084,7 +1185,7 @@ public sealed class SceneRenderer : IDisposable
         try
         {
             var preparedPath = await Task.Run(() => ModelFilePreprocessor.Prepare(path));
-            result = new Importer().Import(preparedPath, _world!);
+            result = await ImportPreparedAsync(preparedPath);
             if (!result.Success || result.RootNode is null) { result.Dispose(); return false; }
             await result.WhenTexturesReadyAsync().WaitAsync(TextureUploadTimeout);
             if (_disposed || _world is null)
@@ -1106,6 +1207,28 @@ public sealed class SceneRenderer : IDisposable
             Dbg("runtime character import failed: " + ex.Message);
             return false;
         }
+    }
+
+    private static bool TransformEquals(TransformValue a, TransformValue b)
+    {
+        const float epsilon = 1e-5f;
+        static bool Near(Vec3Value x, Vec3Value y) =>
+            MathF.Abs(x.X - y.X) <= epsilon && MathF.Abs(x.Y - y.Y) <= epsilon && MathF.Abs(x.Z - y.Z) <= epsilon;
+        return Near(a.Position, b.Position) && Near(a.Rotation, b.Rotation) && Near(a.Scale, b.Scale);
+    }
+
+    private static bool MixEquals(List<ShaderBinding>? a, List<ShaderBinding>? b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        var left = a ?? [];
+        var right = b ?? [];
+        if (left.Count != right.Count) return false;
+        for (var i = 0; i < left.Count; i++)
+        {
+            if (!string.Equals(left[i].ShaderId, right[i].ShaderId, StringComparison.Ordinal) ||
+                MathF.Abs(left[i].Weight - right[i].Weight) > 1e-5f) return false;
+        }
+        return true;
     }
 
     private static string CharacterMixKey(string key)
@@ -1155,16 +1278,38 @@ public sealed class SceneRenderer : IDisposable
     {
         if (!_models.Remove(key, out var slot)) return;
         try { _root?.RemoveChild(slot.Wrapper); } catch { }
+        var retiredLayers = new List<Node>(slot.ShadowLayers);
         foreach (var layer in slot.ShadowLayers)
         {
             try { _root?.RemoveChild(layer); } catch { }
-            try { layer.Dispose(); } catch { }
         }
         slot.ShadowLayers.Clear();
         ForgetMaterialDefaults(slot.Import.RootNode);
-        if (_imports.Remove(slot.Import))
+        _imports.Remove(slot.Import);
+        // Destroying GPU buffers (especially skinned/animated meshes) in the same frame that the
+        // old nodes were detached can race command buffers still in flight and hang some Vulkan
+        // drivers. Keep them alive for a few submitted frames and wait for the GPU before freeing.
+        _retiredImports.Add((slot.Import, retiredLayers, 3));
+    }
+
+    private void ProcessRetiredImports()
+    {
+        if (_retiredImports.Count == 0) return;
+        for (var i = _retiredImports.Count - 1; i >= 0; i--)
         {
-            try { slot.Import.Dispose(); } catch { }
+            var entry = _retiredImports[i];
+            if (entry.Frames > 1)
+            {
+                _retiredImports[i] = (entry.Import, entry.Layers, entry.Frames - 1);
+                continue;
+            }
+            _retiredImports.RemoveAt(i);
+            try { _engine?.WaitForIdle(); } catch { }
+            foreach (var layer in entry.Layers)
+            {
+                try { layer.Dispose(); } catch { }
+            }
+            try { entry.Import.Dispose(); } catch { }
         }
     }
 
@@ -1174,6 +1319,44 @@ public sealed class SceneRenderer : IDisposable
     };
 
     private AssetLibraryService? _assetsForRuntime;
+
+    /// <summary>
+    /// Imports a prepared glTF using Nex's two-phase pipeline: the expensive parse, mesh
+    /// conversion and texture preparation run on the thread pool, while only the final
+    /// scene-graph flush runs on the render/UI thread. This keeps multi-core CPU work off
+    /// the UI and render threads without touching the ECS world concurrently.
+    /// </summary>
+    private async Task<ImportResult> ImportPreparedAsync(string preparedPath, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        var world = _world ?? throw new InvalidOperationException("渲染器尚未初始化。");
+        var importer = new Importer();
+        PreparedImport? prepared = null;
+        try
+        {
+            prepared = await Task.Run(
+                () => importer.PrepareImportAsync(preparedPath, world, ImporterConfig.Default, ct),
+                ct).ConfigureAwait(true);
+            ct.ThrowIfCancellationRequested();
+            if (_disposed)
+                throw new OperationCanceledException("渲染器已释放。");
+            // Complete only records already prepared data into the world; the owning
+            // (UI/render) thread constraint is satisfied because ConfigureAwait(true)
+            // resumes on the dispatcher that called this method.
+            var result = prepared.Complete(world);
+            prepared = null;
+            if (_disposed)
+            {
+                try { result.Dispose(); } catch { }
+                throw new OperationCanceledException("渲染器已释放。");
+            }
+            return result;
+        }
+        finally
+        {
+            prepared?.Dispose();
+        }
+    }
 
     private static string? ResolveModel(string assetId, AssetLibraryService assets)
     {
@@ -1654,6 +1837,7 @@ public sealed class SceneRenderer : IDisposable
     internal void Tick(float _)
     {
         _frameCount++;
+        ProcessRetiredImports();
         if (DebugLogging && _frameCount % 120 == 1)
             Dbg($"tick {_frameCount} cam={_camera?.Position} target={_camera?.Target} models={_models.Count} imported={_imports.Count} lights={_lights.Count}");
         if (_camera is null || _shot is null && _scene is null) return;
@@ -1724,7 +1908,15 @@ public sealed class SceneRenderer : IDisposable
         Span<float> buffer = stackalloc float[4];
         foreach (var slot in _models.Values)
         {
-            if (slot.IdleClip is null || !slot.Model.Visible || slot.IdleClip.Duration <= 0f) continue;
+            if (!slot.Model.Visible) continue;
+            if (slot.NexClip is { Duration: > 0f } nexClip)
+            {
+                var nexTime = (now - slot.IdleStarted) % nexClip.Duration;
+                if (nexTime < 0f) nexTime += nexClip.Duration;
+                nexClip.Apply(nexTime);
+                continue;
+            }
+            if (slot.IdleClip is null || slot.IdleClip.Duration <= 0f) continue;
             var time = (now - slot.IdleStarted) % slot.IdleClip.Duration;
             if (time < 0f) time += slot.IdleClip.Duration;
             foreach (var channel in slot.IdleClip.Channels)
@@ -1746,6 +1938,22 @@ public sealed class SceneRenderer : IDisposable
                 }
             }
         }
+    }
+
+    private static AnimationClip? SelectIdleAnimation(IReadOnlyList<AnimationClip> clips)
+    {
+        if (clips.Count == 0) return null;
+        foreach (var clip in clips)
+        {
+            var name = clip.Name ?? "";
+            if (name.Contains("idle", StringComparison.OrdinalIgnoreCase)
+                || name.Contains("stand", StringComparison.OrdinalIgnoreCase)
+                || name.Contains("wait", StringComparison.OrdinalIgnoreCase)
+                || name.Contains("待机", StringComparison.Ordinal)
+                || name.Contains("站立", StringComparison.Ordinal))
+                return clip;
+        }
+        return clips[0];
     }
 
     private static KeyframeTrack? Track(KeyframeClip clip, string property) =>
@@ -2093,6 +2301,7 @@ public sealed class SceneRenderer : IDisposable
         foreach (var clip in _scene.Keyframes.Where(k => k.Enabled && k.Tracks.Count > 0))
         {
             var target = clip.Target ?? "";
+            if (_staticKeyframeHold.Contains(target)) continue;
             var separator = target.IndexOf(':');
             if (separator <= 0) continue;
             var kind = target[..separator];
@@ -2147,6 +2356,19 @@ public sealed class SceneRenderer : IDisposable
             try { import.Dispose(); } catch { }
         }
         _imports.Clear();
+        if (_retiredImports.Count > 0)
+        {
+            try { _engine?.WaitForIdle(); } catch { }
+            foreach (var entry in _retiredImports)
+            {
+                foreach (var layer in entry.Layers)
+                {
+                    try { layer.Dispose(); } catch { }
+                }
+                try { entry.Import.Dispose(); } catch { }
+            }
+            _retiredImports.Clear();
+        }
         _root = null;
     }
 
