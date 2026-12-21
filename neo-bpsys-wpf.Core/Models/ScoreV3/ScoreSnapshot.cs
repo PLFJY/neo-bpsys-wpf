@@ -142,12 +142,8 @@ public partial class ScoreSnapshot : ObservableObjectBase
         Set(ref _hunMajorTie, _game.HomeTeamCamp == Camp.Sur ? _awayMajorTie : _homeMajorTie, nameof(HunMajorTie));
 
         if (changedProperties == null) return;
-        
-        var oldHasResult = _hasResult;
-        _hasResult = _game.Result.HasValue;
 
-        if (changedProperties != null || oldHasResult != _hasResult)
-            StateChanged?.Invoke(this, EventArgs.Empty);
+        StateChanged?.Invoke(this, EventArgs.Empty);
 
         if (changedProperties != null)
         {
