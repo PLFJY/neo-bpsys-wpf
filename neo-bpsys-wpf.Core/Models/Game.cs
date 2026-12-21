@@ -240,8 +240,8 @@ public partial class Game : ObservableObjectBase
     private static void ResolvePlayerMember(
         Player player, GameTeam gameTeam)
     {
-        var member = gameTeam.TeamData.SurMemberList
-            .Concat(gameTeam.TeamData.HunMemberList)
+        var member = gameTeam.TeamData.SurMemberListData
+            .Concat(gameTeam.TeamData.HunMemberListData)
             .FirstOrDefault(x => x.Guid == player.Member.Guid);
 
         if (member != null)

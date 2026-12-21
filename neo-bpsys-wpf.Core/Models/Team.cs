@@ -131,12 +131,27 @@ public partial class Team : ObservableObjectBase, IReadonlyTeam
     private readonly ObservableCollection<Member> _surMemberList;
 
     /// <inheritdoc/>
+    [JsonIgnore]
     public IReadOnlyList<IReadonlyMember> SurMemberList => _surMemberList;
+    
+    [JsonInclude]
+    [JsonPropertyName(nameof(SurMemberList))]
+    [FrontedBindingIgnore]
+    internal ObservableCollection<Member> SurMemberListData
+        => _surMemberList;
 
     private readonly ObservableCollection<Member> _hunMemberList = [];
 
     /// <inheritdoc/>
+    [JsonIgnore]
     public IReadOnlyList<IReadonlyMember> HunMemberList => _hunMemberList;
+    
+    [JsonInclude]
+    [JsonPropertyName(nameof(HunMemberList))]
+    [FrontedBindingIgnore]
+    internal ObservableCollection<Member> HunMemberListData
+        => _hunMemberList;
+
 
     /// <summary>
     /// 构造函数
@@ -156,15 +171,15 @@ public partial class Team : ObservableObjectBase, IReadonlyTeam
     /// </summary>
     /// <param name="name">队伍名称</param>
     /// <param name="imageUri">队伍LOGO的Uri</param>
-    /// <param name="surMemberList">求生者队员列表</param>
-    /// <param name="hunMemberList">监管者队员列表</param>
+    /// <param name="surMemberListData">求生者队员列表</param>
+    /// <param name="hunMemberListData">监管者队员列表</param>
     /// <param name="colorHex">队伍颜色Hex值</param>
     /// <param name="teamId">队伍ID</param>
     /// <param name="teamType">队伍类型</param>
     [JsonConstructor]
     internal Team(string name, string imageUri,
-        ObservableCollection<Member>? surMemberList,
-        ObservableCollection<Member>? hunMemberList,
+        ObservableCollection<Member>? surMemberListData,
+        ObservableCollection<Member>? hunMemberListData,
         string? colorHex = null,
         Guid teamId = default,
         TeamType teamType = TeamType.HomeTeam)
@@ -176,8 +191,8 @@ public partial class Team : ObservableObjectBase, IReadonlyTeam
         ColorHex = colorHex ?? ColorHelper.NormalizeHexOrDefault(colorHex, GetRandomColorHex());
         Name = name;
         ImageUri = imageUri;
-        _surMemberList = surMemberList ?? [.. Enumerable.Range(0, 4).Select(_ => new Member(Enums.Camp.Sur))];
-        _hunMemberList = hunMemberList ?? [new Member(Camp.Hun)];
+        _surMemberList = surMemberListData ?? [.. Enumerable.Range(0, 4).Select(_ => new Member(Enums.Camp.Sur))];
+        _hunMemberList = hunMemberListData ?? [new Member(Camp.Hun)];
     }
 
     private static readonly List<string> ColorCandidate =
