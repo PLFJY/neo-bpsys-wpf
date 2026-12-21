@@ -20,6 +20,7 @@ public partial class Player : ObservableObjectBase
     public Player(Member memberData)
     {
         _member = memberData;
+        SubscribeMember(_member);
     }
 
     private Member _member;

@@ -68,12 +68,23 @@ public partial class Match : ObservableObjectBase
     [FrontedBindingIgnore]
     public Dictionary<string, MapV2> MapV2Dictionary { get; }
 
+    /// <summary>
+    /// 构造函数
+    /// </summary>
+    /// <param name="homeTeam">主场队伍</param>
+    /// <param name="awayTeam">客场队伍</param>
+    /// <param name="guid">对局 ID</param>
+    /// <param name="startTime">开始时间</param>
+    /// <param name="matchFormat">赛制</param>
+    /// <param name="gameDictionary">对局字典</param>
+    /// <param name="gameProgress">对局进度</param>
+    /// <param name="freeScore">自由比分</param>
+    /// <param name="mapV2Dictionary">地图V2字典</param>
     [JsonConstructor]
     public Match(GameTeam? homeTeam = null, GameTeam? awayTeam = null,
         Guid guid = default, DateTime startTime = default,
         MatchFormat matchFormat = MatchFormat.Bo5,
         Dictionary<GameProgress, Game>? gameDictionary = null,
-        Game? currentGame = null,
         GameProgress gameProgress = GameProgress.Game1FirstHalf,
         FreeScoreV3? freeScore = null,
         Dictionary<string, MapV2>? mapV2Dictionary = null)
