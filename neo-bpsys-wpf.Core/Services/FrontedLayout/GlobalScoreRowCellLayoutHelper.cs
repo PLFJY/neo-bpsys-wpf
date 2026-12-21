@@ -1,5 +1,4 @@
 using neo_bpsys_wpf.Core.Models.FrontedLayout;
-using neo_bpsys_wpf.Core.Models.ScoreSystem;
 
 namespace neo_bpsys_wpf.Core.Services.FrontedLayout;
 
@@ -13,30 +12,30 @@ public static class GlobalScoreRowCellLayoutHelper
 
     private static readonly IReadOnlyList<CellDefinition> Bo3Template =
     [
-        new("Game1FirstHalf", 1, ScoreGameKind.Normal, ScoreHalfKind.FirstHalf),
-        new("Game1SecondHalf", 1, ScoreGameKind.Normal, ScoreHalfKind.SecondHalf),
-        new("Game2FirstHalf", 2, ScoreGameKind.Normal, ScoreHalfKind.FirstHalf),
-        new("Game2SecondHalf", 2, ScoreGameKind.Normal, ScoreHalfKind.SecondHalf),
-        new("Game3FirstHalf", 3, ScoreGameKind.Normal, ScoreHalfKind.FirstHalf),
-        new("Game3SecondHalf", 3, ScoreGameKind.Normal, ScoreHalfKind.SecondHalf),
-        new("Game3OvertimeFirstHalf", 3, ScoreGameKind.Overtime, ScoreHalfKind.FirstHalf),
-        new("Game3OvertimeSecondHalf", 3, ScoreGameKind.Overtime, ScoreHalfKind.SecondHalf)
+        new("Game1FirstHalf", 1, GlobalScoreGameKind.Normal, GlobalScoreHalfKind.FirstHalf),
+        new("Game1SecondHalf", 1, GlobalScoreGameKind.Normal, GlobalScoreHalfKind.SecondHalf),
+        new("Game2FirstHalf", 2, GlobalScoreGameKind.Normal, GlobalScoreHalfKind.FirstHalf),
+        new("Game2SecondHalf", 2, GlobalScoreGameKind.Normal, GlobalScoreHalfKind.SecondHalf),
+        new("Game3FirstHalf", 3, GlobalScoreGameKind.Normal, GlobalScoreHalfKind.FirstHalf),
+        new("Game3SecondHalf", 3, GlobalScoreGameKind.Normal, GlobalScoreHalfKind.SecondHalf),
+        new("Game3OvertimeFirstHalf", 3, GlobalScoreGameKind.Overtime, GlobalScoreHalfKind.FirstHalf),
+        new("Game3OvertimeSecondHalf", 3, GlobalScoreGameKind.Overtime, GlobalScoreHalfKind.SecondHalf)
     ];
 
     private static readonly IReadOnlyList<CellDefinition> Bo5Template =
     [
-        new("Game1FirstHalf", 1, ScoreGameKind.Normal, ScoreHalfKind.FirstHalf),
-        new("Game1SecondHalf", 1, ScoreGameKind.Normal, ScoreHalfKind.SecondHalf),
-        new("Game2FirstHalf", 2, ScoreGameKind.Normal, ScoreHalfKind.FirstHalf),
-        new("Game2SecondHalf", 2, ScoreGameKind.Normal, ScoreHalfKind.SecondHalf),
-        new("Game3FirstHalf", 3, ScoreGameKind.Normal, ScoreHalfKind.FirstHalf),
-        new("Game3SecondHalf", 3, ScoreGameKind.Normal, ScoreHalfKind.SecondHalf),
-        new("Game4FirstHalf", 4, ScoreGameKind.Normal, ScoreHalfKind.FirstHalf),
-        new("Game4SecondHalf", 4, ScoreGameKind.Normal, ScoreHalfKind.SecondHalf),
-        new("Game5FirstHalf", 5, ScoreGameKind.Normal, ScoreHalfKind.FirstHalf),
-        new("Game5SecondHalf", 5, ScoreGameKind.Normal, ScoreHalfKind.SecondHalf),
-        new("Game5OvertimeFirstHalf", 5, ScoreGameKind.Overtime, ScoreHalfKind.FirstHalf),
-        new("Game5OvertimeSecondHalf", 5, ScoreGameKind.Overtime, ScoreHalfKind.SecondHalf)
+        new("Game1FirstHalf", 1, GlobalScoreGameKind.Normal, GlobalScoreHalfKind.FirstHalf),
+        new("Game1SecondHalf", 1, GlobalScoreGameKind.Normal, GlobalScoreHalfKind.SecondHalf),
+        new("Game2FirstHalf", 2, GlobalScoreGameKind.Normal, GlobalScoreHalfKind.FirstHalf),
+        new("Game2SecondHalf", 2, GlobalScoreGameKind.Normal, GlobalScoreHalfKind.SecondHalf),
+        new("Game3FirstHalf", 3, GlobalScoreGameKind.Normal, GlobalScoreHalfKind.FirstHalf),
+        new("Game3SecondHalf", 3, GlobalScoreGameKind.Normal, GlobalScoreHalfKind.SecondHalf),
+        new("Game4FirstHalf", 4, GlobalScoreGameKind.Normal, GlobalScoreHalfKind.FirstHalf),
+        new("Game4SecondHalf", 4, GlobalScoreGameKind.Normal, GlobalScoreHalfKind.SecondHalf),
+        new("Game5FirstHalf", 5, GlobalScoreGameKind.Normal, GlobalScoreHalfKind.FirstHalf),
+        new("Game5SecondHalf", 5, GlobalScoreGameKind.Normal, GlobalScoreHalfKind.SecondHalf),
+        new("Game5OvertimeFirstHalf", 5, GlobalScoreGameKind.Overtime, GlobalScoreHalfKind.FirstHalf),
+        new("Game5OvertimeSecondHalf", 5, GlobalScoreGameKind.Overtime, GlobalScoreHalfKind.SecondHalf)
     ];
 
     /// <summary>
@@ -311,7 +310,7 @@ public static class GlobalScoreRowCellLayoutHelper
             GameNumber = definition.GameNumber,
             GameKind = definition.GameKind,
             HalfKind = definition.HalfKind,
-            X = gameIndex * majorGameGap + (definition.HalfKind == ScoreHalfKind.SecondHalf ? halfGameGap : 0D),
+            X = gameIndex * majorGameGap + (definition.HalfKind == GlobalScoreHalfKind.SecondHalf ? halfGameGap : 0D),
             Y = 0D,
             Width = DefaultCellWidth,
             Height = DefaultCellHeight,
@@ -325,12 +324,12 @@ public static class GlobalScoreRowCellLayoutHelper
     {
         if (isBo3Mode)
         {
-            return definition.GameKind == ScoreGameKind.Overtime && definition.GameNumber == 3
+            return definition.GameKind == GlobalScoreGameKind.Overtime && definition.GameNumber == 3
                 ? 3
                 : Math.Max(0, definition.GameNumber - 1);
         }
 
-        return definition.GameKind == ScoreGameKind.Overtime && definition.GameNumber == 5
+        return definition.GameKind == GlobalScoreGameKind.Overtime && definition.GameNumber == 5
             ? 5
             : Math.Max(0, definition.GameNumber - 1);
     }
@@ -339,15 +338,15 @@ public static class GlobalScoreRowCellLayoutHelper
         IsBo3Visible(new CellDefinition(cell.Id, cell.GameNumber, cell.GameKind, cell.HalfKind));
 
     private static bool IsBo3Visible(CellDefinition cell) =>
-        cell.GameKind == ScoreGameKind.Normal && cell.GameNumber is >= 1 and <= 3
-        || cell.GameKind == ScoreGameKind.Overtime && cell.GameNumber == 3;
+        cell.GameKind == GlobalScoreGameKind.Normal && cell.GameNumber is >= 1 and <= 3
+        || cell.GameKind == GlobalScoreGameKind.Overtime && cell.GameNumber == 3;
 
     private static bool IsBo5Visible(GlobalScoreCellConfig cell) =>
         IsBo5Visible(new CellDefinition(cell.Id, cell.GameNumber, cell.GameKind, cell.HalfKind));
 
     private static bool IsBo5Visible(CellDefinition cell) =>
-        cell.GameKind == ScoreGameKind.Normal && cell.GameNumber is >= 1 and <= 5
-        || cell.GameKind == ScoreGameKind.Overtime && cell.GameNumber == 5;
+        cell.GameKind == GlobalScoreGameKind.Normal && cell.GameNumber is >= 1 and <= 5
+        || cell.GameKind == GlobalScoreGameKind.Overtime && cell.GameNumber == 5;
 
     private static int GetTemplateIndex(string id)
     {
@@ -369,6 +368,6 @@ public static class GlobalScoreRowCellLayoutHelper
     private readonly record struct CellDefinition(
         string Id,
         int GameNumber,
-        ScoreGameKind GameKind,
-        ScoreHalfKind HalfKind);
+        GlobalScoreGameKind GameKind,
+        GlobalScoreHalfKind HalfKind);
 }

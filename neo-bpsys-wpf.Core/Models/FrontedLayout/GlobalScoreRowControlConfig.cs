@@ -1,5 +1,4 @@
 using neo_bpsys_wpf.Core.Enums;
-using neo_bpsys_wpf.Core.Models.ScoreSystem;
 using System.Text.Json.Serialization;
 
 namespace neo_bpsys_wpf.Core.Models.FrontedLayout;
@@ -89,13 +88,13 @@ public class GlobalScoreCellConfig
     /// 普通局或加赛局。
     /// </summary>
     [JsonConverter(typeof(JsonStringEnumConverter))]
-    public ScoreGameKind GameKind { get; set; }
+    public GlobalScoreGameKind GameKind { get; set; }
 
     /// <summary>
     /// 上半场或下半场。
     /// </summary>
     [JsonConverter(typeof(JsonStringEnumConverter))]
-    public ScoreHalfKind HalfKind { get; set; }
+    public GlobalScoreHalfKind HalfKind { get; set; }
 
     /// <summary>
     /// 相对父行左侧坐标。
@@ -152,4 +151,18 @@ public class GlobalScoreCellConfig
     /// </summary>
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public GlobalScoreCampIconColor? CampIconColor { get; set; }
+}
+
+/// <summary>比分格对应的普通局或加赛局。</summary>
+public enum GlobalScoreGameKind
+{
+    Normal,
+    Overtime
+}
+
+/// <summary>比分格对应的半场。</summary>
+public enum GlobalScoreHalfKind
+{
+    FirstHalf,
+    SecondHalf
 }

@@ -1,84 +1,112 @@
 using CommunityToolkit.Mvvm.Messaging;
-using CommunityToolkit.Mvvm.Messaging.Messages;
 using Microsoft.Extensions.Logging;
 using neo_bpsys_wpf.Core;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Enums;
 using neo_bpsys_wpf.Core.Events;
-using neo_bpsys_wpf.Core.Helpers;
 using neo_bpsys_wpf.Core.Messages;
 using neo_bpsys_wpf.Core.Models;
-using neo_bpsys_wpf.Helpers;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Windows.Threading;
 using Match = neo_bpsys_wpf.Core.Models.Match;
-using Game = neo_bpsys_wpf.Core.Models.Game;
-using Team = neo_bpsys_wpf.Core.Models.Team;
 
 namespace neo_bpsys_wpf.Services;
 
-/// <summary>
-/// 共享数据服务, 实现了 <see cref="ISharedDataService"/> 接口，负责全局的共享数据
-/// </summary>
+/// <summary>V4 开发基线的共享比赛状态。</summary>
 public partial class SharedDataService : ISharedDataService
 {
-    private readonly ISettingsHostService _settingsHostService;
-    private readonly IInfoBarService _infoBarService;
     private readonly ILogger<SharedDataService> _logger;
 
-    private readonly JsonSerializerOptions _jsonSerializerOptions = new()
-    {
-        Converters = { new JsonStringEnumConverter() }
-    };
+    /// <summary>当前比赛。</summary>
+    public Match CurrentMatch { get; } = new();
 
-    #region 初始化
+    /// <inheritdoc />
+    public GameTeam HomeTeam => CurrentMatch.HomeTeam;
 
-    public SharedDataService(
-        ISettingsHostService settingsHostService,
-        IInfoBarService infoBarService,
-        ILogger<SharedDataService> logger)
+    /// <inheritdoc />
+    public GameTeam AwayTeam => CurrentMatch.AwayTeam;
+
+    /// <inheritdoc />
+    public Game CurrentGame => CurrentMatch.CurrentGame;
+
+    /// <summary>初始化共享状态。</summary>
+    public SharedDataService(ISettingsHostService settings, ILogger<SharedDataService> logger)
     {
-        _settingsHostService = settingsHostService;
-        _infoBarService = infoBarService;
         _logger = logger;
-
-        HomeTeam = new Team(Camp.Sur, TeamType.HomeTeam);
-        AwayTeam = new Team(Camp.Hun, TeamType.AwayTeam);
-
-        _currentGame = new Game(HomeTeam, AwayTeam, GameProgress.Free);
-
-        var comparer = StringComparer.Create(_settingsHostService.Settings.CultureInfo, false);
+        var comparer = StringComparer.Create(settings.Settings.CultureInfo, false);
         SurCharaDict = new SortedDictionary<string, Character>(comparer);
         HunCharaDict = new SortedDictionary<string, Character>(comparer);
-        ReadCharaListFromFile(_settingsHostService.Settings.CultureInfo);
-
+        ReadCharaListFromFile(settings.Settings.CultureInfo);
         CanCurrentSurBannedList = [.. Enumerable.Repeat(true, AppConstants.CurrentBanSurCount)];
         CanCurrentHunBannedList = [.. Enumerable.Repeat(true, AppConstants.CurrentBanHunCount)];
         CanGlobalSurBannedList = [.. Enumerable.Repeat(false, AppConstants.GlobalBanSurCount)];
         CanGlobalHunBannedList = [.. Enumerable.Repeat(false, AppConstants.GlobalBanHunCount)];
-
-        CanCurrentSurBannedList.CollectionChanged += (_, e) =>
-            HandleBanCollectionChanged(BanListName.CanCurrentSurBanned, e);
-        CanCurrentHunBannedList.CollectionChanged += (_, e) =>
-            HandleBanCollectionChanged(BanListName.CanCurrentHunBanned, e);
-        CanGlobalSurBannedList.CollectionChanged += (_, e) =>
-            HandleBanCollectionChanged(BanListName.CanGlobalSurBanned, e);
-        CanGlobalHunBannedList.CollectionChanged += (_, e) =>
-            HandleBanCollectionChanged(BanListName.CanGlobalHunBanned, e);
-
+        CanCurrentSurBannedList.CollectionChanged += (_, e) => HandleBanCollectionChanged(BanListName.CanCurrentSurBanned, e);
+        CanCurrentHunBannedList.CollectionChanged += (_, e) => HandleBanCollectionChanged(BanListName.CanCurrentHunBanned, e);
+        CanGlobalSurBannedList.CollectionChanged += (_, e) => HandleBanCollectionChanged(BanListName.CanGlobalSurBanned, e);
+        CanGlobalHunBannedList.CollectionChanged += (_, e) => HandleBanCollectionChanged(BanListName.CanGlobalHunBanned, e);
         _timer.Interval = TimeSpan.FromSeconds(1);
         _timer.Tick += Timer_Tick;
-
-        SubscribeCurrentGameRelatedEvents(CurrentGame);
-        _settingsHostService.LanguageSettingChanged += (sender, args) => ReadCharaListFromFile(args.CultureInfo);
+        CurrentMatch.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Match.GameProgress))
+            {
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CurrentGame)));
+                CurrentGameChanged?.Invoke(this, EventArgs.Empty);
+                GameProgressChanged?.Invoke(this, EventArgs.Empty);
+            }
+            if (e.PropertyName == nameof(Match.MatchFormat))
+            {
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsBo3Mode)));
+                IsBo3ModeChanged?.Invoke(this, EventArgs.Empty);
+            }
+        };
+        foreach (var game in CurrentMatch.GameDictionary.Values)
+            game.TeamSwapped += (_, _) => TeamSwapped?.Invoke(this, EventArgs.Empty);
+        foreach (var map in CurrentMatch.MapV2Dictionary.Values)
+            map.PropertyChanged += OnMapV2PropertyChanged;
+        settings.LanguageSettingChanged += (_, e) => ReadCharaListFromFile(e.CultureInfo);
     }
+
+    private void OnMapV2PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (sender is not MapV2 map) return;
+        if (e.PropertyName == nameof(MapV2.IsPicked))
+        {
+            if (map.IsPicked) IsMapV2Breathing = false;
+            PickedMapChanged?.Invoke(this, EventArgs.Empty);
+        }
+        if (e.PropertyName is nameof(MapV2.IsBanned) or nameof(MapV2.IsGloballyDisabled))
+        {
+            MapV2BannedChanged?.Invoke(this, EventArgs.Empty);
+            PublishMapV2PickingBorderState(map);
+        }
+    }
+
+    private void PublishMapV2PickingBorderStateForAllMaps()
+    {
+        foreach (var map in CurrentMatch.MapV2Dictionary.Values)
+            PublishMapV2PickingBorderState(map);
+    }
+
+    private void PublishMapV2PickingBorderState(MapV2 map)
+    {
+        var key = CurrentMatch.MapV2Dictionary.FirstOrDefault(pair => ReferenceEquals(pair.Value, map)).Key;
+        if (key is not null)
+            MapV2PickingBorderStateChanged?.Invoke(this, new MapV2PickingBorderStateChangedEventArgs(key, IsMapV2Breathing, map.IsVisuallyBanned));
+    }
+
+    /// <inheritdoc />
+    public SortedDictionary<string, Character> SurCharaDict { get; set; }
+
+    /// <inheritdoc />
+    public SortedDictionary<string, Character> HunCharaDict { get; set; }
 
     private void ReadCharaListFromFile(CultureInfo cultureInfo)
     {
@@ -120,313 +148,6 @@ public partial class SharedDataService : ISharedDataService
 
         WeakReferenceMessenger.Default.Send(new CharacterDictChangedMessage(this));
     }
-
-    #endregion
-
-    #region 队伍
-
-    /// <summary>
-    /// 主队
-    /// </summary>
-    public Team HomeTeam { get; set; }
-
-    /// <summary>
-    /// 客队
-    /// </summary>
-    public Team AwayTeam { get; set; }
-
-    #endregion
-
-    #region 对局
-
-    private Game _currentGame;
-
-    /// <summary>
-    /// 当前对局
-    /// </summary>
-    public Game CurrentGame
-    {
-        get => _currentGame;
-        private set
-        {
-            if (_currentGame == value) return;
-            var oldPickedMap = _currentGame.PickedMap;
-            var oldGameProgress = _currentGame.GameProgress;
-            var isMapV2BannedChanged = IsMapV2BannedChanged(_currentGame, value);
-            UnsubscribeCurrentGameRelatedEvents(_currentGame);
-            _currentGame = value;
-            SubscribeCurrentGameRelatedEvents(CurrentGame);
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CurrentGame)));
-            CurrentGameChanged?.Invoke(this, EventArgs.Empty);
-            if (oldPickedMap != CurrentGame.PickedMap)
-            {
-                PickedMapChanged?.Invoke(this, EventArgs.Empty);
-            }
-
-            if (oldGameProgress != CurrentGame.GameProgress)
-            {
-                GameProgressChanged?.Invoke(this, EventArgs.Empty);
-            }
-
-            if (isMapV2BannedChanged)
-            {
-                MapV2BannedChanged?.Invoke(this, EventArgs.Empty);
-            }
-
-            PublishMapV2PickingBorderStateForAllMaps();
-        }
-    }
-
-    public void NewGame()
-    {
-        Team surTeam;
-        Team hunTeam;
-        if (HomeTeam.Camp == Camp.Sur)
-        {
-            surTeam = HomeTeam;
-            hunTeam = AwayTeam;
-        }
-        else
-        {
-            surTeam = AwayTeam;
-            hunTeam = HomeTeam;
-        }
-
-        var pickedMap = CurrentGame.PickedMap;
-        var bannedMap = CurrentGame.BannedMap;
-        var mapV2Dictionary = CurrentGame.MapV2Dictionary;
-        var gameProgress = CurrentGame.GameProgress;
-        var matchScore = CurrentGame.MatchScore.Clone();
-
-        CurrentGame =
-            new Game(surTeam, hunTeam, gameProgress, pickedMap, bannedMap, mapV2Dictionary, matchScore: matchScore);
-
-        _infoBarService
-            .ShowSuccessInfoBar($"{I18nHelper.GetLocalizedString(AppI18nDictionaries.Game, "NewGameHasBeenCreated")}\n{CurrentGame.Guid}");
-    }
-
-    public async Task ImportGameAsync(string filePath)
-    {
-        try
-        {
-            var json = await File.ReadAllTextAsync(filePath);
-            var hasSerializedMatchScore = HasSerializedMatchScore(json);
-            var legacyScoreSnapshot = LegacyScoreSnapshot.FromJson(json);
-
-            // Use a custom converter to resolve Character instances to the global shared instances
-            var options = new JsonSerializerOptions(_jsonSerializerOptions);
-            options.Converters.Add(new CharacterIdentityJsonConverter(SurCharaDict, HunCharaDict));
-
-            var importedGame = JsonSerializer.Deserialize<Game>(json, options)
-                               ?? throw new InvalidOperationException("Failed to deserialize game data.");
-
-            // 更新队伍信息
-            if (importedGame.SurTeam.TeamType == TeamType.HomeTeam)
-            {
-                HomeTeam.ImportTeamInfo(importedGame.SurTeam);
-                AwayTeam.ImportTeamInfo(importedGame.HunTeam);
-            }
-            else
-            {
-                HomeTeam.ImportTeamInfo(importedGame.HunTeam);
-                AwayTeam.ImportTeamInfo(importedGame.SurTeam);
-            }
-
-            // 导入的是当前生效状态；清除旧暂存记录，避免创建 Game 时覆盖导入的全局禁选。
-            HomeTeam.ClearGlobalBanRecords();
-            AwayTeam.ClearGlobalBanRecords();
-
-            if (HomeTeam.Camp == AwayTeam.Camp) throw new OperationCanceledException("Invalid game record");
-
-            Team surTeam, hunTeam;
-            if (HomeTeam.Camp == Camp.Sur)
-            {
-                surTeam = HomeTeam;
-                hunTeam = AwayTeam;
-            }
-            else
-            {
-                surTeam = AwayTeam;
-                hunTeam = HomeTeam;
-            }
-
-            foreach (var pair in CurrentGame.MapV2Dictionary)
-            {
-                if (!importedGame.MapV2Dictionary.TryGetValue(pair.Key, out var importedMapV2))
-                {
-                    _logger.LogWarning(
-                        "Imported game {FilePath} is missing MapV2 key {MapKey}; keeping current default map state.",
-                        filePath,
-                        pair.Key);
-                    continue;
-                }
-
-                pair.Value.IsPicked = importedMapV2.IsPicked;
-                pair.Value.IsBanned = importedMapV2.IsBanned;
-                pair.Value.IsGloballyDisabled = importedMapV2.IsGloballyDisabled;
-                pair.Value.IsCampVisible = importedMapV2.IsCampVisible;
-                pair.Value.IsBreathing = importedMapV2.IsBreathing;
-                pair.Value.OperationTeam = importedMapV2.OperationTeam;
-            }
-
-            var importedMatchScore = importedGame.MatchScore.Clone();
-            var shouldKeepLegacyScoreMirror = !hasSerializedMatchScore || !HasRecordedMatchScore(importedMatchScore);
-            if (shouldKeepLegacyScoreMirror && legacyScoreSnapshot.HasScore)
-            {
-                _logger.LogWarning(
-                    "Imported game {FilePath} contains legacy Team.Score without usable MatchScore. " +
-                    "Keeping MatchScore default because per-half history cannot be reconstructed; legacy score mirror is preserved.",
-                    filePath);
-            }
-
-            CurrentGame = new Game(surTeam, hunTeam, importedGame.GameProgress, importedGame.PickedMap,
-                importedGame.BannedMap,
-                CurrentGame.MapV2Dictionary, importedGame.Guid, importedGame.StartTime,
-                importedGame.SurPlayersData, importedGame.HunPlayerData,
-                NormalizeBanList(importedGame.CurrentSurBannedList),
-                NormalizeBanList(importedGame.CurrentHunBannedList),
-                importedMatchScore);
-
-            if (shouldKeepLegacyScoreMirror)
-            {
-                legacyScoreSnapshot.ApplyTo(CurrentGame);
-            }
-
-            _logger.LogInformation("Game imported successfully from {FilePath}", filePath);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to import game from {FilePath}", filePath);
-            throw;
-        }
-    }
-
-    private void OnTeamSwapped(object? sender, EventArgs args) => TeamSwapped?.Invoke(this, EventArgs.Empty);
-
-    private void SubscribeCurrentGameRelatedEvents(Game game)
-    {
-        game.TeamSwapped += OnTeamSwapped;
-        game.PropertyChanged += OnCurrentGamePropertyChanged;
-        foreach (var mapV2 in game.MapV2Dictionary.Values)
-        {
-            mapV2.PropertyChanged += OnMapV2PropertyChanged;
-        }
-    }
-
-    private void UnsubscribeCurrentGameRelatedEvents(Game game)
-    {
-        game.TeamSwapped -= OnTeamSwapped;
-        game.PropertyChanged -= OnCurrentGamePropertyChanged;
-        foreach (var mapV2 in game.MapV2Dictionary.Values)
-        {
-            mapV2.PropertyChanged -= OnMapV2PropertyChanged;
-        }
-    }
-
-    private void OnCurrentGamePropertyChanged(object? sender, PropertyChangedEventArgs args)
-    {
-        if (args.PropertyName == nameof(Game.PickedMap))
-        {
-            PickedMapChanged?.Invoke(this, EventArgs.Empty);
-        }
-
-        if (args.PropertyName == nameof(Game.GameProgress))
-        {
-            GameProgressChanged?.Invoke(this, EventArgs.Empty);
-        }
-    }
-
-    private void OnMapV2PropertyChanged(object? sender, PropertyChangedEventArgs args)
-    {
-        if (args.PropertyName == nameof(MapV2.IsPicked) && sender is MapV2 { IsPicked: true })
-        {
-            IsMapV2Breathing = false;
-        }
-
-        if (args.PropertyName == nameof(MapV2.IsBanned) || args.PropertyName == nameof(MapV2.IsGloballyDisabled))
-        {
-            MapV2BannedChanged?.Invoke(this, EventArgs.Empty);
-            if (sender is MapV2 mapV2)
-            {
-                PublishMapV2PickingBorderState(mapV2);
-            }
-        }
-    }
-
-    private void PublishMapV2PickingBorderStateForAllMaps()
-    {
-        foreach (var mapV2 in CurrentGame.MapV2Dictionary.Values)
-        {
-            PublishMapV2PickingBorderState(mapV2);
-        }
-    }
-
-    private void PublishMapV2PickingBorderState(MapV2 mapV2)
-    {
-        var mapKey = CurrentGame.MapV2Dictionary
-            .FirstOrDefault(pair => ReferenceEquals(pair.Value, mapV2))
-            .Key;
-        if (string.IsNullOrWhiteSpace(mapKey))
-        {
-            return;
-        }
-
-        MapV2PickingBorderStateChanged?.Invoke(
-            this,
-            new MapV2PickingBorderStateChangedEventArgs(
-                mapKey,
-                IsMapV2Breathing,
-                mapV2.IsVisuallyBanned));
-    }
-
-    private static bool IsMapV2BannedChanged(Game oldGame, Game newGame)
-    {
-        if (ReferenceEquals(oldGame.MapV2Dictionary, newGame.MapV2Dictionary))
-        {
-            return false;
-        }
-
-        if (oldGame.MapV2Dictionary.Count != newGame.MapV2Dictionary.Count)
-        {
-            return true;
-        }
-
-        foreach (var (mapName, oldMapV2) in oldGame.MapV2Dictionary)
-        {
-            if (!newGame.MapV2Dictionary.TryGetValue(mapName, out var newMapV2))
-            {
-                return true;
-            }
-
-            if (oldMapV2.IsBanned != newMapV2.IsBanned)
-            {
-                return true;
-            }
-
-            if (oldMapV2.IsGloballyDisabled != newMapV2.IsGloballyDisabled)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    #endregion
-
-    #region 角色字典
-
-    /// <summary>
-    /// 求生者角色字典
-    /// </summary>
-    public SortedDictionary<string, Character> SurCharaDict { get; set; }
-
-    /// <summary>
-    /// 监管者角色字典
-    /// </summary>
-    public SortedDictionary<string, Character> HunCharaDict { get; set; }
-
-    #endregion
 
     #region Ban 位相关
 
@@ -524,77 +245,6 @@ public partial class SharedDataService : ISharedDataService
         }
     }
 
-    private static ObservableCollection<Character?>? NormalizeBanList(ObservableCollection<Character?>? banList) =>
-        banList is { Count: > 0 } ? banList : null;
-
-    private static bool HasSerializedMatchScore(string json)
-    {
-        var root = JsonNode.Parse(json)?.AsObject();
-        return root?.ContainsKey(nameof(Game.MatchScore)) == true;
-    }
-
-    private static bool HasRecordedMatchScore(neo_bpsys_wpf.Core.Models.ScoreSystem.MatchScoreState matchScore) =>
-        matchScore.Games
-            .SelectMany(game => new[] { game.FirstHalf, game.SecondHalf })
-            .Any(half => half.Result != null);
-
-    private sealed record LegacyScoreSnapshot(ScoreSnapshot? SurScore, ScoreSnapshot? HunScore)
-    {
-        public bool HasScore => SurScore?.HasScore == true || HunScore?.HasScore == true;
-
-        public static LegacyScoreSnapshot FromJson(string json)
-        {
-            try
-            {
-                var root = JsonNode.Parse(json)?.AsObject();
-                return new LegacyScoreSnapshot(
-                    ScoreSnapshot.FromTeamNode(root?[nameof(Game.SurTeam)]),
-                    ScoreSnapshot.FromTeamNode(root?[nameof(Game.HunTeam)]));
-            }
-            catch (JsonException)
-            {
-                return new LegacyScoreSnapshot(null, null);
-            }
-        }
-
-        public void ApplyTo(Game game)
-        {
-            SurScore?.ApplyTo(game.SurTeam.Score);
-            HunScore?.ApplyTo(game.HunTeam.Score);
-        }
-    }
-
-    private sealed record ScoreSnapshot(int Win, int Tie, int GameScores)
-    {
-        public bool HasScore => Win != 0 || Tie != 0 || GameScores != 0;
-
-        public static ScoreSnapshot? FromTeamNode(JsonNode? teamNode)
-        {
-            var scoreNode = teamNode?["Score"];
-            if (scoreNode is null)
-            {
-                return null;
-            }
-
-            return new ScoreSnapshot(
-                ReadInt(scoreNode["Win"]),
-                ReadInt(scoreNode["Tie"]),
-                ReadInt(scoreNode["GameScores"]));
-        }
-
-        public void ApplyTo(Score score)
-        {
-            score.Win = Win;
-            score.Tie = Tie;
-            score.GameScores = GameScores;
-        }
-
-        private static int ReadInt(JsonNode? node) =>
-            node is JsonValue jsonValue && jsonValue.TryGetValue<int>(out var value)
-                ? value
-                : 0;
-    }
-
     private void Timer_Tick(object? sender, EventArgs e)
     {
         if (_remainingSeconds >= 0)
@@ -635,47 +285,31 @@ public partial class SharedDataService : ISharedDataService
 
     #endregion
 
-    /// <summary>
-    /// 是否显示辅助特质
-    /// </summary>
+
     private bool _isTraitVisible = true;
 
+    /// <inheritdoc />
     public bool IsTraitVisible
     {
         get => _isTraitVisible;
         set
         {
             if (_isTraitVisible == value) return;
-            var oldValue = _isTraitVisible;
             _isTraitVisible = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsTraitVisible)));
             IsTraitVisibleChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 
-    /// <summary>
-    /// 是否是BO3模式
-    /// </summary>
-    private bool _isBo3Mode;
-
+    /// <inheritdoc />
     public bool IsBo3Mode
     {
-        get => _isBo3Mode;
-        set
-        {
-            if (_isBo3Mode == value) return;
-            var oldValue = _isBo3Mode;
-            _isBo3Mode = value;
-            WeakReferenceMessenger.Default.Send(new PropertyChangedMessage<bool>(this, nameof(IsBo3Mode), oldValue,
-                value));
-            IsBo3ModeChanged?.Invoke(this, EventArgs.Empty);
-        }
+        get => CurrentMatch.MatchFormat == MatchFormat.Bo3;
+        set => CurrentMatch.MatchFormat = value ? MatchFormat.Bo3 : MatchFormat.Bo5;
     }
 
     private bool _isMapV2Breathing;
-
-    /// <summary>
-    /// 地图V2呼吸灯是否开启
-    /// </summary>
+    /// <inheritdoc />
     public bool IsMapV2Breathing
     {
         get => _isMapV2Breathing;
@@ -683,21 +317,14 @@ public partial class SharedDataService : ISharedDataService
         {
             if (_isMapV2Breathing == value) return;
             _isMapV2Breathing = value;
-            foreach (var mapValue in CurrentGame.MapV2Dictionary.Values)
-            {
-                mapValue.IsBreathing = value;
-            }
-
+            foreach (var map in CurrentMatch.MapV2Dictionary.Values) map.IsBreathing = value;
             IsMapV2BreathingChanged?.Invoke(this, EventArgs.Empty);
             PublishMapV2PickingBorderStateForAllMaps();
         }
     }
 
     private bool _isMapV2CampVisible;
-
-    /// <summary>
-    /// 地图V2阵营是否可见
-    /// </summary>
+    /// <inheritdoc />
     public bool IsMapV2CampVisible
     {
         get => _isMapV2CampVisible;
@@ -705,11 +332,8 @@ public partial class SharedDataService : ISharedDataService
         {
             if (_isMapV2CampVisible == value) return;
             _isMapV2CampVisible = value;
+            foreach (var map in CurrentMatch.MapV2Dictionary.Values) map.IsCampVisible = value;
             IsMapV2CampVisibleChanged?.Invoke(this, EventArgs.Empty);
-            foreach (var mapValue in CurrentGame.MapV2Dictionary.Values)
-            {
-                mapValue.IsCampVisible = value;
-            }
         }
     }
 
@@ -780,78 +404,4 @@ public partial class SharedDataService : ISharedDataService
 
     #endregion
 
-    private class CharacterIdentityJsonConverter : JsonConverter<Character>
-    {
-        private readonly IDictionary<string, Character> _surDict;
-        private readonly IDictionary<string, Character> _hunDict;
-
-        public CharacterIdentityJsonConverter(IDictionary<string, Character> surDict,
-            IDictionary<string, Character> hunDict)
-        {
-            _surDict = surDict;
-            _hunDict = hunDict;
-        }
-
-        public override Character? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-        {
-            if (reader.TokenType == JsonTokenType.Null) return null;
-
-            using var jsonDoc = JsonDocument.ParseValue(ref reader);
-            var root = jsonDoc.RootElement;
-
-            if (root.TryGetProperty("Camp", out var campProp) &&
-                root.TryGetProperty("Name", out var nameProp))
-            {
-                var camp = campProp.Deserialize<Camp>(options);
-                var name = nameProp.GetString();
-
-                if (!string.IsNullOrEmpty(name))
-                {
-                    if (camp == Camp.Sur && _surDict.TryGetValue(name, out var surCharacter))
-                    {
-                        return surCharacter;
-                    }
-
-                    if (camp == Camp.Hun && _hunDict.TryGetValue(name, out var hunCharacter))
-                    {
-                        return hunCharacter;
-                    }
-                }
-            }
-
-            // Fallback: manually construct
-            var nameFallback = root.GetProperty("Name").GetString() ?? string.Empty;
-            var campFallback = root.GetProperty("Camp").Deserialize<Camp>(options);
-            var imageFileName = root.GetProperty("ImageFileName").GetString() ?? string.Empty;
-
-            string? abbrev = null;
-            if (root.TryGetProperty("Abbrev", out var abbrevProp))
-                abbrev = abbrevProp.GetString();
-
-            string? fullSpell = null;
-            if (root.TryGetProperty("FullSpell", out var fullSpellProp))
-                fullSpell = fullSpellProp.GetString();
-
-            return new Character(nameFallback, campFallback, imageFileName, abbrev, fullSpell);
-        }
-
-        public override void Write(Utf8JsonWriter writer, Character value, JsonSerializerOptions options)
-        {
-            JsonSerializer.Serialize(writer, value, value.GetType(), FlattenOptions(options));
-        }
-
-        private JsonSerializerOptions FlattenOptions(JsonSerializerOptions options)
-        {
-            var newOptions = new JsonSerializerOptions(options);
-            for (var i = newOptions.Converters.Count - 1; i >= 0; i--)
-            {
-                if (newOptions.Converters[i] is CharacterIdentityJsonConverter)
-                {
-                    newOptions.Converters.RemoveAt(i);
-                }
-            }
-
-            return newOptions;
-        }
-    }
 }

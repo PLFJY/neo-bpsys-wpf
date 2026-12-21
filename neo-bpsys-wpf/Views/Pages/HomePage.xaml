@@ -85,9 +85,10 @@
 
             <ui:CardExpander
                 Grid.Row="1"
+                Visibility="Collapsed"
                 Margin="10,10,10,0"
                 VerticalAlignment="Stretch"
-                IsExpanded="{Binding IsExpanded}">
+                IsExpanded="{Binding IsExpanded, Mode=OneWay}">
                 <ui:CardExpander.Header>
                     <StackPanel Orientation="Horizontal">
                         <ui:SymbolIcon FontSize="20" Symbol="SlideTextMultiple24" />
@@ -102,46 +103,5 @@
                     PreviewMouseWheel="ReleaseNotesMarkdownViewer_OnPreviewMouseWheel" />
             </ui:CardExpander>
         </Grid>
-        <ui:Button
-            Margin="0,0,26,22"
-            HorizontalAlignment="Right"
-            VerticalAlignment="Bottom"
-            Panel.ZIndex="998"
-            Command="{Binding AnnouncementCenter.OpenCommand}">
-            <StackPanel Orientation="Horizontal">
-                <Grid
-                    Width="16"
-                    Height="16"
-                    Margin="0,0,8,0">
-                    <ui:SymbolIcon Symbol="Alert24" Visibility="{Binding AnnouncementCenter.IsRefreshing, Converter={StaticResource BooleanToReverseVisibilityConverter}}" />
-                    <ui:ProgressRing
-                        Width="16"
-                        Height="16"
-                        IsIndeterminate="{Binding AnnouncementCenter.IsRefreshing}"
-                        Visibility="{Binding AnnouncementCenter.IsRefreshing, Converter={StaticResource BoolToVisibilityConverter}}" />
-                </Grid>
-                <TextBlock VerticalAlignment="Center" Text="{lex:Loc Announcements}" />
-            </StackPanel>
-        </ui:Button>
-        <Border
-            Height="20"
-            MinWidth="20"
-            Margin="0,-9,-9,0"
-            Padding="4,1"
-            HorizontalAlignment="Right"
-            VerticalAlignment="Top"
-            Panel.ZIndex="999"
-            Background="{DynamicResource AccentFillColorDefaultBrush}"
-            CornerRadius="10"
-            IsHitTestVisible="False"
-            Visibility="{Binding AnnouncementCenter.HasUnseenAnnouncements, Converter={StaticResource BoolToVisibilityConverter}}">
-            <TextBlock
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                FontSize="11"
-                FontWeight="SemiBold"
-                Foreground="White"
-                Text="{Binding AnnouncementCenter.UnseenCount}" />
-        </Border>
     </Grid>
 </Page>
