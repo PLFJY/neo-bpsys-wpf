@@ -42,6 +42,8 @@ public partial class Helix3DEditorWindow : Window
     private string _gizmoMode = "Move";
     private readonly Dictionary<string, (string AssetId, TransformValue Transform)> _editorPreview = new(StringComparer.Ordinal);
     private readonly Dictionary<string, TransformValue> _previewBase = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim _reloadGate = new(1, 1);
+    private readonly SemaphoreSlim _commitGate = new(1, 1);
     private CharacterCatalog? _characterCatalog;
     private readonly Stack<string> _undoStack = new();
     private readonly Stack<string> _redoStack = new();
@@ -313,8 +315,10 @@ public partial class Helix3DEditorWindow : Window
 
     private async Task ReloadAsync(object? select = null)
     {
+        await _reloadGate.WaitAsync();
         try
         {
+            if (_closed) return;
             if (_previewBase.Count > 0) ApplyCharacterTransformToPreviews();
             await Scene.LoadSceneAsync(_package.Scene, _assets);
             if (_closed) return;
@@ -333,7 +337,8 @@ public partial class Helix3DEditorWindow : Window
             RefreshTree(select ?? _selected);
             SyncGizmoTarget();
         }
-        catch (Exception ex) { StatusText.Text = "场景更新失败：" + ex.Message; }
+        catch (Exception ex) { if (!_closed) StatusText.Text = "场景更新失败：" + ex.Message; }
+        finally { _reloadGate.Release(); }
     }
 
     private async Task PrepareDefaultCharacterPreviewAsync()
@@ -2456,17 +2461,21 @@ public partial class Helix3DEditorWindow : Window
 
     private async Task CommitAsync(string message)
     {
+        await _commitGate.WaitAsync();
         try
         {
+            if (_closed) return;
             RecordHistory();
             await _packages.SaveAsync(_package);
+            if (_closed) return;
             await ReloadAsync();
-            StatusText.Text = message;
+            if (!_closed) StatusText.Text = message;
         }
         catch (Exception ex)
         {
-            StatusText.Text = "保存失败：" + ex.Message;
+            if (!_closed) StatusText.Text = "保存失败：" + ex.Message;
         }
+        finally { _commitGate.Release(); }
     }
 
     private void OnGizmoModeClick(object sender, RoutedEventArgs e)

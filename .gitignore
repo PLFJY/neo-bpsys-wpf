@@ -384,3 +384,6 @@ third_party/7zip/.extract/
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# DeepSeek Agent Team Plugin
+.agent-teams/

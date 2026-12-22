@@ -39,8 +39,12 @@ public sealed class SceneRenderer : IDisposable
     private PBRMaterialProperties? _pbrEventAnchor;
     private readonly List<ImportResult> _imports = [];
     private readonly List<(ImportResult Import, List<Node> Layers, int Frames)> _retiredImports = [];
+    private readonly List<(Node Node, int Frames)> _retiredNodes = [];
     private readonly Dictionary<MeshNode, MaterialSnapshot> _materialDefaults = [];
     private readonly SemaphoreSlim _loadGate = new(1, 1);
+    private readonly object _characterRequestSync = new();
+    private readonly Dictionary<string, int> _characterRequestVersions = new(StringComparer.Ordinal);
+    private int _characterRequestVersion;
     private bool _sceneLoaded;
     private readonly record struct MaterialSnapshot(Color4 Albedo, float Metallic, float Roughness, Color4 Ambient, float Opacity, Color4 Emissive);
     private sealed class ModelSlot(Node wrapper, Node fit, ModelInstance model, ImportResult import)
@@ -243,10 +247,20 @@ public sealed class SceneRenderer : IDisposable
         Dbg($"initialized engine={_engine is not null} world={_world is not null} camera={_camera.Position}");
     }
 
+    // Nex 1.4 broadcasts PBR material updates through a process-wide event bus, while each
+    // engine owns an independent material pool. Keeping one high anchor slot in every pool
+    // stops events from another window from addressing past this pool's last slot, as long as
+    // the number of live materials stays within this budget. 2048 covers a conservative worst
+    // case of 150 concurrently loaded models, each with 4 glTF materials and 9 SOFT shadow
+    // layers (150 * (4 + 9) = 1950), plus the anchor and a small margin. Exceeding the budget
+    // still grows the pool and can trigger Nex's cross-engine partial PBR upload exception;
+    // the real fix belongs in Helix Toolkit Nex.
+    private const int SharedPbrPoolSize = 2048;
+    private const int SharedPbrPoolWarningThreshold = SharedPbrPoolSize - 16;
+
     /// <summary>
-    /// Nex 1.3 broadcasts PBR material updates through a process-wide event bus, while
-    /// each engine owns an independent material pool. Keep one high slot in every pool
-    /// so events from another window cannot address past this pool's last slot.
+    /// Keeps one high material slot in every engine's pool so cross-engine PBR events from
+    /// another window cannot address past this pool's last slot.
     /// </summary>
     private void InstallSharedPbrPoolAnchor()
     {
@@ -254,19 +268,33 @@ public sealed class SceneRenderer : IDisposable
         try
         {
             var manager = _world.ResourceManager.PBRPropertyManager;
-            var entries = new List<PBRMaterialProperties>(64);
-            for (var i = 0; i < 64; i++) entries.Add(manager.Create(PBRShadingMode.PBR));
+            var entries = new List<PBRMaterialProperties>(SharedPbrPoolSize);
+            for (var i = 0; i < SharedPbrPoolSize; i++) entries.Add(manager.Create(PBRShadingMode.PBR));
             var anchor = entries.OrderBy(m => m.Index).Last();
             foreach (var entry in entries)
             {
                 if (!ReferenceEquals(entry, anchor)) entry.Dispose();
             }
             _pbrEventAnchor = anchor;
-            Dbg($"pbr pool anchored index={anchor.Index}");
+            Dbg($"pbr pool anchored index={anchor.Index} headroom={SharedPbrPoolSize}");
         }
         catch (Exception ex)
         {
             Dbg("pbr anchor init failed: " + ex.Message);
+        }
+    }
+
+    private void LogPbrPoolHeadroom()
+    {
+        try
+        {
+            var count = _world?.ResourceManager.PBRPropertyManager.Count ?? 0;
+            if (count >= SharedPbrPoolWarningThreshold)
+                Dbg($"pbr pool live materials={count} approaching headroom={SharedPbrPoolSize}; cross-engine PBR updates may exceed the anchor");
+        }
+        catch (Exception ex)
+        {
+            Dbg("pbr pool inspect failed: " + ex.Message);
         }
     }
 
@@ -304,27 +332,35 @@ public sealed class SceneRenderer : IDisposable
                 var path = ResolveModel(model.AssetId, assets);
                 Dbg($"model {model.Id} asset={model.AssetId} path={path ?? "<null>"}");
                 if (path is null) continue;
+                ImportResult? result = null;
                 try
                 {
                     var preparedPath = await Task.Run(() => ModelFilePreprocessor.Prepare(path, ct), ct);
-                    var result = await ImportPreparedAsync(preparedPath, ct);
+                    result = await ImportPreparedAsync(preparedPath, ct);
                     await result.WhenTexturesReadyAsync().WaitAsync(TextureUploadTimeout, ct);
                     if (_disposed)
                     {
-                        result.Dispose();
+                        try { result.Dispose(); } catch { }
                         return;
                     }
                     Dbg($"import success={result.Success} root={result.RootNode is not null} children={result.RootNode?.Children?.Count ?? -1}");
-                    if (!result.Success || result.RootNode is null) { result.Dispose(); continue; }
-                    var wrapper = CreateModelSlot(model.Id, model, result, preparedPath);
+                    if (!result.Success || result.RootNode is null)
+                    {
+                        try { result.Dispose(); } catch { }
+                        continue;
+                    }
+                    CreateModelSlot(model.Id, model, result, preparedPath);
+                    result = null;
                     Dbg($"model attached total={_models.Count}");
                 }
                 catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException)
                 {
+                    RetireImport(result);
                     Dbg("import exception: " + ex);
                 }
                 catch (Exception ex)
                 {
+                    RetireImport(result);
                     Dbg("import unexpected exception: " + ex);
                 }
             }
@@ -349,7 +385,7 @@ public sealed class SceneRenderer : IDisposable
         SetBackgroundMode(scene.BackgroundMode);
         var desired = scene.Models.ToDictionary(m => m.Id, StringComparer.Ordinal);
         foreach (var key in _models.Keys.Where(k => !k.StartsWith("editor-preview:", StringComparison.Ordinal) && !desired.ContainsKey(k)).ToArray())
-            RemoveRuntimeModel(key);
+            RemoveModelSlot(key);
         foreach (var model in scene.Models)
         {
             if (_models.TryGetValue(model.Id, out var slot) && slot.Model.AssetId == model.AssetId && !model.Id.StartsWith("editor-preview:", StringComparison.Ordinal))
@@ -365,7 +401,7 @@ public sealed class SceneRenderer : IDisposable
                 _worldTransformsDirty = true;
                 continue;
             }
-            if (_models.ContainsKey(model.Id)) RemoveRuntimeModel(model.Id);
+            if (_models.ContainsKey(model.Id)) RemoveModelSlot(model.Id);
             if (!model.Visible) continue;
             var path = ResolveModel(model.AssetId, assets);
             if (path is null) continue;
@@ -376,20 +412,19 @@ public sealed class SceneRenderer : IDisposable
                 result = await ImportPreparedAsync(preparedPath, ct);
                 await result.WhenTexturesReadyAsync().WaitAsync(TextureUploadTimeout, ct);
                 if (_disposed) { result.Dispose(); return; }
-                if (!result.Success || result.RootNode is null) { result.Dispose(); continue; }
+                if (!result.Success || result.RootNode is null) { try { result.Dispose(); } catch { } result = null; continue; }
                 CreateModelSlot(model.Id, model, result, preparedPath);
+                result = null;
                 Dbg($"live model attached {model.Id} total={_models.Count}");
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException)
             {
+                RetireImport(result);
                 Dbg("live import exception: " + ex);
             }
             catch (Exception ex)
             {
-                if (result is not null && !_imports.Contains(result))
-                {
-                    try { result.Dispose(); } catch { }
-                }
+                RetireImport(result);
                 Dbg("live import unexpected exception: " + ex);
             }
         }
@@ -444,7 +479,7 @@ public sealed class SceneRenderer : IDisposable
         foreach (var (_, old) in _lights)
         {
             try { _root?.RemoveChild(old); } catch { }
-            try { old.Dispose(); } catch { }
+            RetireNode(old);
         }
         _lights.Clear();
         foreach (var light in desired)
@@ -492,6 +527,7 @@ public sealed class SceneRenderer : IDisposable
 
     private Node CreateModelSlot(string key, ModelInstance model, ImportResult result, string? animationSourcePath = null)
     {
+        if (_models.ContainsKey(key)) RemoveModelSlot(key);
         var wrapper = new Node(_world!.World, "instance:" + key);
         _root!.AddChild(wrapper);
         var fit = new Node(_world.World, "fit:" + key);
@@ -520,6 +556,7 @@ public sealed class SceneRenderer : IDisposable
         }
         _models[key] = slot;
         CreateShadowLayers(slot);
+        LogPbrPoolHeadroom();
         EnsureWorldTransforms();
         return wrapper;
     }
@@ -555,21 +592,35 @@ public sealed class SceneRenderer : IDisposable
             for (var layer = 0; layer < samples.Length; layer++)
             {
                 var (ox, oz, rx, rz, opacity) = samples[layer];
-                var builder = new MeshBuilder();
-                builder.AddEllipsoid(new Vector3(ox, 0f, oz), rx, 0.0025f, rz, 24, 4);
-                var material = _world.ResourceManager.PBRPropertyManager.Create(PBRShadingMode.PBR);
-                material.Albedo = new Color4(0.01f, 0.015f, 0.025f, 1f);
-                material.Opacity = opacity;
-                material.Metallic = 0f;
-                material.Roughness = 1f;
-                material.Ambient = new Color4(0.01f, 0.015f, 0.025f, 1f);
-                var shadow = new MeshNode(_world.World, $"shadow:{slot.Model.Id}:{layer}")
+                Geometry? geometry = null;
+                PBRMaterialProperties? material = null;
+                try
                 {
-                    Geometry = builder.ToMesh().ToGeometry(),
-                    MaterialProperties = material
-                };
-                _root.AddChild(shadow);
-                slot.ShadowLayers.Add(shadow);
+                    var builder = new MeshBuilder();
+                    builder.AddEllipsoid(new Vector3(ox, 0f, oz), rx, 0.0025f, rz, 24, 4);
+                    geometry = builder.ToMesh().ToGeometry();
+                    material = _world.ResourceManager.PBRPropertyManager.Create(PBRShadingMode.PBR);
+                    material.Albedo = new Color4(0.01f, 0.015f, 0.025f, 1f);
+                    material.Opacity = opacity;
+                    material.Metallic = 0f;
+                    material.Roughness = 1f;
+                    material.Ambient = new Color4(0.01f, 0.015f, 0.025f, 1f);
+                    var shadow = new MeshNode(_world.World, $"shadow:{slot.Model.Id}:{layer}")
+                    {
+                        Geometry = geometry,
+                        MaterialProperties = material
+                    };
+                    _root.AddChild(shadow);
+                    slot.ShadowLayers.Add(shadow);
+                    // Ownership moved to the shadow layer; it releases both resources at a safe point.
+                    geometry = null;
+                    material = null;
+                }
+                finally
+                {
+                    if (geometry is not null) { try { geometry.Dispose(); } catch { } }
+                    if (material is not null) { try { material.Dispose(); } catch { } }
+                }
             }
             UpdateShadowLayers();
         }
@@ -1145,67 +1196,102 @@ public sealed class SceneRenderer : IDisposable
     /// <returns><see langword="true"/> when the model was attached.</returns>
     public async Task<bool> SetRuntimeCharacterAsync(string key, string assetId, TransformValue transform, bool isCharacter = true)
     {
-        if (!IsReady) return false;
-        var path = ResolveModel(assetId, _assetsForRuntime ?? throw new InvalidOperationException("场景尚未加载"));
-        var mix = _scene?.CharacterShaderMixes is { } mixes && mixes.TryGetValue(CharacterMixKey(key), out var configured)
-            ? configured.Where(b => b.Weight > 0).Select(b => new ShaderBinding { ShaderId = b.ShaderId, Weight = b.Weight }).ToList()
-            : [];
-        var model = new ModelInstance
-        {
-            Id = key, Name = "BP " + key, AssetId = assetId, Transform = CloneTransform(transform), IsCharacter = isCharacter,
-            ShaderMix = mix,
-            Tags = isCharacter
-                ? new List<string> { "Character", key.Contains("hunter", StringComparison.OrdinalIgnoreCase) ? "Hunter" : "Survivor" }
-                : []
-        };
-        // The editor commits every edit by re-applying its preview characters. If the
-        // character, transform and shader mix are already up to date, touching it again
-        // would walk every mesh material and rebuild the shadow layers for no reason.
-        if (_models.TryGetValue(key, out var unchanged)
-            && unchanged.Model.AssetId == assetId
-            && unchanged.Model.IsCharacter == isCharacter
-            && TransformEquals(unchanged.Model.Transform, transform)
-            && MixEquals(unchanged.Model.ShaderMix, mix))
-            return true;
-        if (_models.TryGetValue(key, out var old) && old.Model.AssetId == assetId && !old.Model.IsCharacter == !isCharacter)
-        {
-            old.Model = model;
-            old.BasePosition = ToVector(transform.Position);
-            old.Wrapper.Enabled = model.Visible;
-            ApplyAppearance(model, _scene, old.Import.RootNode);
-            ApplyTransform(old.Wrapper, old.Model.Transform);
-            _worldTransformsDirty = true;
-            EnsureWorldTransforms();
-            UpdateShadowLayers();
-            return true;
-        }
-        RemoveRuntimeModel(key);
-        if (path is null || !File.Exists(path)) return false;
-        ImportResult? result = null;
+        if (!IsReady || _disposed) return false;
+        var requestVersion = NextCharacterRequestVersion(key);
+        await _loadGate.WaitAsync();
         try
         {
-            var preparedPath = await Task.Run(() => ModelFilePreprocessor.Prepare(path));
-            result = await ImportPreparedAsync(preparedPath);
-            if (!result.Success || result.RootNode is null) { result.Dispose(); return false; }
-            await result.WhenTexturesReadyAsync().WaitAsync(TextureUploadTimeout);
-            if (_disposed || _world is null)
+            if (!IsReady || !IsCurrentCharacterRequest(key, requestVersion)) return false;
+            var path = ResolveModel(assetId, _assetsForRuntime ?? throw new InvalidOperationException("场景尚未加载"));
+            var mix = _scene?.CharacterShaderMixes is { } mixes && mixes.TryGetValue(CharacterMixKey(key), out var configured)
+                ? configured.Where(b => b.Weight > 0).Select(b => new ShaderBinding { ShaderId = b.ShaderId, Weight = b.Weight }).ToList()
+                : [];
+            var model = new ModelInstance
             {
-                result.Dispose();
+                Id = key, Name = "BP " + key, AssetId = assetId, Transform = CloneTransform(transform), IsCharacter = isCharacter,
+                ShaderMix = mix,
+                Tags = isCharacter
+                    ? new List<string> { "Character", key.Contains("hunter", StringComparison.OrdinalIgnoreCase) ? "Hunter" : "Survivor" }
+                    : []
+            };
+            // The editor commits every edit by re-applying its preview characters. If the
+            // character, transform and shader mix are already up to date, touching it again
+            // would walk every mesh material and rebuild the shadow layers for no reason.
+            if (_models.TryGetValue(key, out var unchanged)
+                && unchanged.Model.AssetId == assetId
+                && unchanged.Model.IsCharacter == isCharacter
+                && TransformEquals(unchanged.Model.Transform, transform)
+                && MixEquals(unchanged.Model.ShaderMix, mix))
+                return true;
+            if (_models.TryGetValue(key, out var old) && old.Model.AssetId == assetId && !old.Model.IsCharacter == !isCharacter)
+            {
+                old.Model = model;
+                old.BasePosition = ToVector(transform.Position);
+                old.Wrapper.Enabled = model.Visible;
+                ApplyAppearance(model, _scene, old.Import.RootNode);
+                ApplyTransform(old.Wrapper, old.Model.Transform);
+                _worldTransformsDirty = true;
+                EnsureWorldTransforms();
+                UpdateShadowLayers();
+                return true;
+            }
+            RemoveModelSlot(key);
+            if (path is null || !File.Exists(path)) return false;
+            ImportResult? result = null;
+            try
+            {
+                var preparedPath = await Task.Run(() => ModelFilePreprocessor.Prepare(path));
+                if (!IsCurrentCharacterRequest(key, requestVersion)) return false;
+                result = await ImportPreparedAsync(preparedPath);
+                if (!IsCurrentCharacterRequest(key, requestVersion)) { RetireImport(result); return false; }
+                if (!result.Success || result.RootNode is null) { RetireImport(result); return false; }
+                await result.WhenTexturesReadyAsync().WaitAsync(TextureUploadTimeout);
+                if (_disposed || _world is null || _root is null || !IsCurrentCharacterRequest(key, requestVersion))
+                {
+                    RetireImport(result);
+                    return false;
+                }
+                Dbg($"textures ready for {assetId}, diagnostics={result.Diagnostics?.Count ?? 0}");
+                var wrapper = CreateModelSlot(key, model, result, preparedPath);
+                result = null;
+                Dbg($"runtime character {key} asset={assetId} attached models={_models.Count} configuredX={model.Transform.Position.X:0.###} wrapper={wrapper.Transform.Translation}");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                RetireImport(result);
+                Dbg("runtime character import failed: " + ex.Message);
                 return false;
             }
-            Dbg($"textures ready for {assetId}, diagnostics={result.Diagnostics?.Count ?? 0}");
-            var wrapper = CreateModelSlot(key, model, result, preparedPath);
-            Dbg($"runtime character {key} asset={assetId} attached models={_models.Count} configuredX={model.Transform.Position.X:0.###} wrapper={wrapper.Transform.Translation}");
-            return true;
         }
-        catch (Exception ex)
+        finally { _loadGate.Release(); }
+    }
+
+    private int NextCharacterRequestVersion(string key)
+    {
+        lock (_characterRequestSync)
         {
-            if (result is not null && !_imports.Contains(result))
-            {
-                try { result.Dispose(); } catch { }
-            }
-            Dbg("runtime character import failed: " + ex.Message);
-            return false;
+            var version = ++_characterRequestVersion;
+            _characterRequestVersions[key] = version;
+            return version;
+        }
+    }
+
+    private bool IsCurrentCharacterRequest(string key, int version)
+    {
+        lock (_characterRequestSync)
+        {
+            return !_disposed
+                && _characterRequestVersions.TryGetValue(key, out var current)
+                && current == version;
+        }
+    }
+
+    private void InvalidateCharacterRequest(string key)
+    {
+        lock (_characterRequestSync)
+        {
+            _characterRequestVersions[key] = ++_characterRequestVersion;
         }
     }
 
@@ -1276,6 +1362,14 @@ public sealed class SceneRenderer : IDisposable
     /// <summary>Remove a runtime-only model and release its GPU resources.</summary>
     public void RemoveRuntimeModel(string key)
     {
+        // Cancel any character import still waiting for the load gate for this slot so a
+        // removed model cannot reappear when that import completes.
+        InvalidateCharacterRequest(key);
+        RemoveModelSlot(key);
+    }
+
+    private void RemoveModelSlot(string key)
+    {
         if (!_models.Remove(key, out var slot)) return;
         try { _root?.RemoveChild(slot.Wrapper); } catch { }
         var retiredLayers = new List<Node>(slot.ShadowLayers);
@@ -1292,9 +1386,55 @@ public sealed class SceneRenderer : IDisposable
         _retiredImports.Add((slot.Import, retiredLayers, 3));
     }
 
+    private void RetireImport(ImportResult? result, int frames = 3)
+    {
+        if (result is null) return;
+        if (_imports.Contains(result)) return;
+        if (_retiredImports.Any(entry => ReferenceEquals(entry.Import, result))) return;
+        if (_disposed)
+        {
+            try { result.Dispose(); } catch { }
+            return;
+        }
+        _retiredImports.Add((result, [], frames));
+    }
+
+    private void RetireNode(Node node, int frames = 3)
+    {
+        if (_disposed)
+        {
+            DisposeModelNode(node);
+            return;
+        }
+        _retiredNodes.Add((node, frames));
+    }
+
+    private static void DisposeModelNode(Node node)
+    {
+        // A shadow layer owns its own geometry and PBR material; Node.Dispose only removes the
+        // entity, so release both GPU resource owners explicitly after the node is detached.
+        Geometry? geometry = null;
+        PBRMaterialProperties? material = null;
+        if (node is MeshNode mesh)
+        {
+            geometry = mesh.Geometry;
+            material = mesh.MaterialProperties;
+        }
+        try { node.Dispose(); } catch { }
+        if (geometry is not null) { try { geometry.Dispose(); } catch { } }
+        if (material is not null) { try { material.Dispose(); } catch { } }
+    }
+
     private void ProcessRetiredImports()
     {
-        if (_retiredImports.Count == 0) return;
+        if (_retiredImports.Count == 0 && _retiredNodes.Count == 0) return;
+        var gpuIdle = false;
+        void WaitGpuIdle()
+        {
+            if (gpuIdle) return;
+            gpuIdle = true;
+            try { _engine?.WaitForIdle(); } catch { }
+        }
         for (var i = _retiredImports.Count - 1; i >= 0; i--)
         {
             var entry = _retiredImports[i];
@@ -1304,12 +1444,24 @@ public sealed class SceneRenderer : IDisposable
                 continue;
             }
             _retiredImports.RemoveAt(i);
-            try { _engine?.WaitForIdle(); } catch { }
+            WaitGpuIdle();
             foreach (var layer in entry.Layers)
             {
-                try { layer.Dispose(); } catch { }
+                DisposeModelNode(layer);
             }
             try { entry.Import.Dispose(); } catch { }
+        }
+        for (var i = _retiredNodes.Count - 1; i >= 0; i--)
+        {
+            var entry = _retiredNodes[i];
+            if (entry.Frames > 1)
+            {
+                _retiredNodes[i] = (entry.Node, entry.Frames - 1);
+                continue;
+            }
+            _retiredNodes.RemoveAt(i);
+            WaitGpuIdle();
+            DisposeModelNode(entry.Node);
         }
     }
 
@@ -1823,7 +1975,7 @@ public sealed class SceneRenderer : IDisposable
     /// <summary>Updates a runtime character preview transform on every pointer move.</summary>
     public bool UpdateRuntimeCharacterTransform(string key, TransformValue transform)
     {
-        if (!_models.TryGetValue(key, out var slot)) return false;
+        if (_disposed || _world is null || !_models.TryGetValue(key, out var slot)) return false;
         slot.Model.Transform = CloneTransform(transform);
         slot.BasePosition = ToVector(transform.Position);
         ApplyTransform(slot.Wrapper, slot.Model.Transform);
@@ -2351,24 +2503,28 @@ public sealed class SceneRenderer : IDisposable
             }
             try { _root.Dispose(); } catch { }
         }
-        foreach (var import in _imports)
+        var imports = _imports.ToArray();
+        _imports.Clear();
+        if (imports.Length > 0 || _retiredImports.Count > 0 || _retiredNodes.Count > 0)
+        {
+            try { _engine?.WaitForIdle(); } catch { }
+        }
+        foreach (var import in imports)
         {
             try { import.Dispose(); } catch { }
         }
-        _imports.Clear();
-        if (_retiredImports.Count > 0)
+        foreach (var entry in _retiredImports)
         {
-            try { _engine?.WaitForIdle(); } catch { }
-            foreach (var entry in _retiredImports)
+            foreach (var layer in entry.Layers)
             {
-                foreach (var layer in entry.Layers)
-                {
-                    try { layer.Dispose(); } catch { }
-                }
-                try { entry.Import.Dispose(); } catch { }
+                DisposeModelNode(layer);
             }
-            _retiredImports.Clear();
+            try { entry.Import.Dispose(); } catch { }
         }
+        _retiredImports.Clear();
+        foreach (var (node, _) in _retiredNodes)
+            DisposeModelNode(node);
+        _retiredNodes.Clear();
         _root = null;
     }
 
