@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 
 namespace neo_bpsys_wpf.Helix3D.Services;
 
@@ -9,6 +10,17 @@ public sealed class PackageService
     private readonly AssetLibraryService _assets;
     private readonly Helix3DSettingsService _settings;
     private readonly SemaphoreSlim _ioGate = new(1, 1);
+    private readonly ILogger<PackageService> _log = PluginLogger.For<PackageService>();
+
+    private void LogInfo(string message) => _log.LogInformation("[Helix3D] {Message}", message);
+
+    private void LogDebug(string message) => _log.LogDebug("[Helix3D] {Message}", message);
+
+    private void LogWarning(string message, Exception? exception = null) =>
+        _log.LogWarning(exception, "[Helix3D] {Message}", message);
+
+    private void LogError(string message, Exception exception) =>
+        _log.LogError(exception, "[Helix3D] {Message}", message);
     /// <summary>Raised after the active package is written, so live outputs can refresh in place.</summary>
     public event Action<Helix3DPackage>? ActiveSaved;
     /// <summary>创建服务。</summary>
@@ -103,7 +115,10 @@ public sealed class PackageService
                 if (migrated) await Helix3DUtils.WriteJsonAsync(path, loaded, ct);
                 return loaded;
             }
-            catch (JsonException) { }
+            catch (JsonException ex)
+            {
+                LogWarning($"默认 3D 包读取失败，已重建：{path}", ex);
+            }
         }
         var package = new Helix3DPackage { Id = "default", Name = "默认3D包", Description = "使用软件内置场景。" };
         package.Scene = SceneConfig.CreateDefault(BuiltinAssets.DefaultStageId);
@@ -130,7 +145,10 @@ public sealed class PackageService
                 var package = await Helix3DUtils.ReadJsonAsync<Helix3DPackage>(file, ct);
                 if (package.FormatVersion == "v0" && package.Scene is not null) result.Add(package);
             }
-            catch (Exception ex) when (ex is JsonException or IOException) { }
+            catch (Exception ex) when (ex is JsonException or IOException)
+            {
+                LogWarning($"3D 包文件读取失败，已跳过：{file}", ex);
+            }
         }
         return result.OrderByDescending(p => p.Id == "default").ThenBy(p => p.Name, StringComparer.CurrentCulture).ToArray();
     }
@@ -144,9 +162,16 @@ public sealed class PackageService
             try
             {
                 var p = await Helix3DUtils.ReadJsonAsync<Helix3DPackage>(PathFor(id), ct);
-                if (p.FormatVersion == "v0") return p;
+                if (p.FormatVersion == "v0")
+                {
+                    LogInfo($"package active id={p.Id} name={p.Name} models={p.Scene?.Models.Count ?? 0}");
+                    return p;
+                }
             }
-            catch (JsonException) { }
+            catch (JsonException ex)
+            {
+                LogWarning($"活动 3D 包读取失败，回退默认包：{id}", ex);
+            }
         }
         return await GetOrCreateDefaultAsync(ct);
     }
@@ -182,6 +207,7 @@ public sealed class PackageService
         if (package.Scene.Lights.Count == 0) package.Scene.Lights.Add(new LightConfig { Name = "补光", Kind = LightKind.Point, Intensity = 2f, Range = 8f });
         if (package.Scene.CameraShots.Count == 0) package.Scene.CameraShots.Add(new CameraShotConfig());
         await Helix3DUtils.WriteJsonAsync(PathFor(package.Id), package, ct);
+        LogDebug($"package saved id={package.Id} models={package.Scene.Models.Count} lights={package.Scene.Lights.Count}");
         if (string.Equals(_settings.Settings.ActivePackageId, package.Id, StringComparison.Ordinal))
             ActiveSaved?.Invoke(package);
     }
@@ -233,6 +259,7 @@ public sealed class PackageService
         snapshot.FormatVersion = "v0";
         snapshot.UpdatedUtc = DateTime.UtcNow;
         snapshot.AssetFiles.Clear();
+        LogInfo($"package export start id={package.Id} assets={package.AssetIds.Count}");
         try
         {
             await using (var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, true))
@@ -260,6 +287,12 @@ public sealed class PackageService
                 await AddTextAsync(zip, "README.txt", "Helix3D .bp3d v0\r\npackage.json 保存场景、灯光、着色、动画、相机与设置；assets.json 与 assets/ 保存全部外部资产。\r\n", ct);
             }
             File.Move(temp, destinationPath, true);
+            LogInfo($"package export completed id={package.Id} usedAssets={used.Count}");
+        }
+        catch (Exception ex)
+        {
+            LogError($"package export failed id={package.Id}", ex);
+            throw;
         }
         finally
         {
@@ -289,6 +322,7 @@ public sealed class PackageService
         if (!File.Exists(sourcePath)) throw new FileNotFoundException("找不到3D包。", sourcePath);
         var temp = Path.Combine(PackagesDir, ".import-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
+        LogInfo($"package import start source={sourcePath}");
         try
         {
             long total = 0;
@@ -326,8 +360,16 @@ public sealed class PackageService
             foreach (var old in entries)
             {
                 ct.ThrowIfCancellationRequested();
-                var sourceDir = Path.Combine(temp, "assets", old.Id);
-                if (!Directory.Exists(sourceDir) || old.IsBuiltin) continue;
+                if (old.IsBuiltin || string.IsNullOrWhiteSpace(old.Id)) continue;
+                // AssetEntry.Id 来自不可信清单，只允许单层目录名，且解析后必须位于解压目录内。
+                if (old.Id is "." or ".." ||
+                    old.Id.IndexOfAny(['/', '\\', ':', '\0']) >= 0 ||
+                    old.Id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) continue;
+                var assetsRoot = Path.Combine(temp, "assets");
+                string sourceDir;
+                try { sourceDir = Helix3DUtils.EnsureUnder(assetsRoot, Path.Combine(assetsRoot, old.Id)); }
+                catch (InvalidDataException) { continue; }
+                if (!Directory.Exists(sourceDir)) continue;
                 var newId = Guid.NewGuid().ToString("N");
                 var kind = Enum.IsDefined(old.Kind) ? old.Kind : AssetKind.Model;
                 var finalDir = Helix3DUtils.EnsureUnder(_assets.Root, Path.Combine(_assets.Root, kind.ToString().ToLowerInvariant() + "s", newId));
@@ -369,7 +411,13 @@ public sealed class PackageService
             package.AssetFiles.Clear();
             foreach (var (entry, _) in newEntries) await _assets.AddImportedEntryAsync(entry, ct);
             await SaveAsync(package, ct);
+            LogInfo($"package import completed id={package.Id} name={package.Name} assets={newEntries.Count}");
             return package;
+        }
+        catch (Exception ex)
+        {
+            LogError($"package import failed source={sourcePath}", ex);
+            throw;
         }
         finally
         {

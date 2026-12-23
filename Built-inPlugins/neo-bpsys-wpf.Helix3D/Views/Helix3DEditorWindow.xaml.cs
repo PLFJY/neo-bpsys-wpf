@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using ColorPicker;
+using Microsoft.Extensions.Logging;
 using neo_bpsys_wpf.Helix3D.Controls;
 using neo_bpsys_wpf.Helix3D.Services;
 using MessageBox = System.Windows.MessageBox;
@@ -62,6 +63,12 @@ public partial class Helix3DEditorWindow : Window
     private float _actionPreviewTime;
     private float _actionPreviewDuration = 5f;
     private bool _actionPreviewLoop;
+    private readonly ILogger<Helix3DEditorWindow> _log = PluginLogger.For<Helix3DEditorWindow>();
+
+    private void LogInfo(string message) => _log.LogInformation("[Helix3D] {Message}", message);
+
+    private void LogError(string message, Exception exception) =>
+        _log.LogError(exception, "[Helix3D] {Message}", message);
 
     /// <summary>Open the editor on a package.</summary>
     public Helix3DEditorWindow(PackageService packages, AssetLibraryService assets, Helix3DSettingsService settings, Helix3DPackage package)
@@ -124,6 +131,7 @@ public partial class Helix3DEditorWindow : Window
     {
         try
         {
+            LogInfo($"editor loading package={_package.Id} models={_package.Scene.Models.Count}");
             await _assets.InitializeAsync();
             if (_closed) return;
             await PrepareDefaultCharacterPreviewAsync();
@@ -145,16 +153,19 @@ public partial class Helix3DEditorWindow : Window
                     Scene.Renderer.SetShot(panorama);
                     Scene.Renderer.ResetCamera();
                 }
+                LogInfo($"editor loaded package={_package.Id} previews={_editorPreview.Count}");
             }
         }
         catch (Exception ex)
         {
+            LogError("编辑器场景加载失败", ex);
             StatusText.Text = "场景加载失败：" + ex.Message;
         }
     }
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        LogInfo($"editor closed package={_package.Id}");
         _closed = true;
         _angleTimer.Stop();
         _actionPreviewTimer.Stop();
@@ -336,8 +347,13 @@ public partial class Helix3DEditorWindow : Window
             Scene.RefreshStatus();
             RefreshTree(select ?? _selected);
             SyncGizmoTarget();
+            LogInfo($"editor scene updated models={_package.Scene.Models.Count} previews={_editorPreview.Count}");
         }
-        catch (Exception ex) { if (!_closed) StatusText.Text = "场景更新失败：" + ex.Message; }
+        catch (Exception ex)
+        {
+            LogError("编辑器场景更新失败", ex);
+            if (!_closed) StatusText.Text = "场景更新失败：" + ex.Message;
+        }
         finally { _reloadGate.Release(); }
     }
 
@@ -381,6 +397,7 @@ public partial class Helix3DEditorWindow : Window
         }
         catch (Exception ex)
         {
+            LogError("编辑器角色预览加载失败", ex);
             StatusText.Text = "角色预览加载失败：" + ex.Message;
         }
     }
@@ -424,6 +441,7 @@ public partial class Helix3DEditorWindow : Window
             _editorPreview[previewKey] = (asset.Id, t);
             _previewBase[previewKey] = t.Clone();
             ApplyCharacterTransformToPreviews();
+            LogInfo($"editor preview {previewKey} -> {entry.CharacterId}");
             // Never swap GPU nodes on the live renderer while the viewport may be
             // presenting a frame; commit and let ReloadAsync rebuild in load order.
             await CommitAsync("已切换角色：" + entry.DisplayName);
@@ -435,6 +453,7 @@ public partial class Helix3DEditorWindow : Window
         }
         catch (Exception ex)
         {
+            LogError($"编辑器切换角色失败：{previewKey} -> {characterId}", ex);
             StatusText.Text = "切换角色失败：" + ex.Message;
         }
     }
@@ -1020,6 +1039,7 @@ public partial class Helix3DEditorWindow : Window
         }
         catch (Exception ex)
         {
+            LogError("编辑器调整分组失败", ex);
             StatusText.Text = "调整分组失败：" + ex.Message;
         }
     }
@@ -1685,6 +1705,7 @@ public partial class Helix3DEditorWindow : Window
         }
         catch (Exception ex)
         {
+            LogError("编辑器取消选择后保存失败", ex);
             if (!_closed) StatusText.Text = "保存失败：" + ex.Message;
         }
     }
@@ -2473,6 +2494,7 @@ public partial class Helix3DEditorWindow : Window
         }
         catch (Exception ex)
         {
+            LogError("编辑器保存并重载失败", ex);
             if (!_closed) StatusText.Text = "保存失败：" + ex.Message;
         }
         finally { _commitGate.Release(); }
@@ -2738,11 +2760,16 @@ public partial class Helix3DEditorWindow : Window
         }
         catch (Exception ex)
         {
+            LogError("编辑器更新变换保存失败", ex);
             StatusText.Text = "保存失败：" + ex.Message;
         }
     }
 
-    private void ShowError(string title, Exception ex) => MessageBox.Show(this, ex.Message, title, MessageBoxButton.OK, MessageBoxImage.Error);
+    private void ShowError(string title, Exception ex)
+    {
+        LogError($"编辑器操作失败：{title}", ex);
+        MessageBox.Show(this, ex.Message, title, MessageBoxButton.OK, MessageBoxImage.Error);
+    }
 
     private void OnNewPackage(object sender, RoutedEventArgs e)
     {

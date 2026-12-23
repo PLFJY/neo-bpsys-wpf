@@ -20,6 +20,7 @@ using HelixToolkit.Nex.Rendering.RenderNodes;
 using HelixToolkit.Nex.Scene;
 using HelixToolkit.Nex.Shaders;
 using HelixToolkit.Nex.Shaders.Frag;
+using Microsoft.Extensions.Logging;
 using neo_bpsys_wpf.Helix3D.Services;
 
 namespace neo_bpsys_wpf.Helix3D.Controls;
@@ -162,16 +163,21 @@ public sealed class SceneRenderer : IDisposable
     private bool _disposed;
     private RenderQualitySettings _quality = new();
     private long _frameCount;
-    private static readonly string DebugLogPath = Path.Combine(Path.GetTempPath(), "helix3d-render-debug.log");
-    private static readonly bool DebugLogging = string.Equals(
-        Environment.GetEnvironmentVariable("HELIX3D_DEBUG"), "1", StringComparison.Ordinal);
+    private readonly ILogger<SceneRenderer> _log = PluginLogger.For<SceneRenderer>();
 
-    internal static void Dbg(string message)
-    {
-        if (!DebugLogging) return;
-        try { File.AppendAllText(DebugLogPath, $"{DateTime.Now:HH:mm:ss.fff} {message}{Environment.NewLine}"); }
-        catch { }
-    }
+    internal static void Dbg(string message) =>
+        PluginLogger.For<SceneRenderer>().LogDebug("[Helix3D] {Message}", message);
+
+    internal static void DbgWarning(string message, Exception? exception = null) =>
+        PluginLogger.For<SceneRenderer>().LogWarning(exception, "[Helix3D] {Message}", message);
+
+    private void LogInfo(string message) => _log.LogInformation("[Helix3D] {Message}", message);
+
+    private void LogWarning(string message, Exception? exception = null) =>
+        _log.LogWarning(exception, "[Helix3D] {Message}", message);
+
+    private void LogError(string message, Exception exception) =>
+        _log.LogError(exception, "[Helix3D] {Message}", message);
 
     /// <summary>Short renderer diagnostics for the viewport overlay only.</summary>
     public string ModelSummary => $"{_models.Count} 个模型 · {_lights.Count(l => l.Config.Enabled)} 个光源";
@@ -235,7 +241,7 @@ public sealed class SceneRenderer : IDisposable
         }
         catch (Exception ex)
         {
-            Dbg("post effect configure failed: " + ex.Message);
+            LogWarning("后处理配置失败", ex);
         }
         _world = _engine.CreateWorldDataProvider();
         if (!_world.Initialize()) throw new InvalidOperationException("无法初始化渲染数据");
@@ -244,7 +250,7 @@ public sealed class SceneRenderer : IDisposable
         _camera = new PerspectiveCamera { Position = new Vector3(0, 1.25f, -4.4f), Target = new Vector3(0, 1.05f, 0), Fov = 38f * MathF.PI / 180f, FarPlane = 200f };
         _controller = new OrbitCameraController(_camera);
         _client = new RenderClient(this, _camera);
-        Dbg($"initialized engine={_engine is not null} world={_world is not null} camera={_camera.Position}");
+        LogInfo($"renderer initialized engine={_engine is not null} world={_world is not null}");
     }
 
     // Nex 1.4 broadcasts PBR material updates through a process-wide event bus, while each
@@ -280,7 +286,7 @@ public sealed class SceneRenderer : IDisposable
         }
         catch (Exception ex)
         {
-            Dbg("pbr anchor init failed: " + ex.Message);
+            LogWarning("PBR 共享池锚点初始化失败", ex);
         }
     }
 
@@ -294,7 +300,7 @@ public sealed class SceneRenderer : IDisposable
         }
         catch (Exception ex)
         {
-            Dbg("pbr pool inspect failed: " + ex.Message);
+            LogWarning("PBR 共享池占用检查失败", ex);
         }
     }
 
@@ -356,12 +362,12 @@ public sealed class SceneRenderer : IDisposable
                 catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException)
                 {
                     RetireImport(result);
-                    Dbg("import exception: " + ex);
+                    LogWarning($"场景模型导入失败：{model.Id}", ex);
                 }
                 catch (Exception ex)
                 {
                     RetireImport(result);
-                    Dbg("import unexpected exception: " + ex);
+                    LogError($"场景模型导入发生未预期异常：{model.Id}", ex);
                 }
             }
             SyncLights(scene);
@@ -373,7 +379,7 @@ public sealed class SceneRenderer : IDisposable
             ApplyRendererTone(rendererParams);
             RendererChanged?.Invoke(rendererParams);
             UpdateShadowLayers();
-            Dbg($"scene loaded models={_models.Count} importResults={_imports.Count} lights={_lights.Count} shot={_shot?.Name ?? "<null>"}");
+            LogInfo($"scene loaded models={_models.Count} lights={_lights.Count} shot={_shot?.Name ?? "<null>"}");
         }
         finally { _loadGate.Release(); }
     }
@@ -420,12 +426,12 @@ public sealed class SceneRenderer : IDisposable
             catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException)
             {
                 RetireImport(result);
-                Dbg("live import exception: " + ex);
+                LogWarning($"场景模型更新导入失败：{model.Id}", ex);
             }
             catch (Exception ex)
             {
                 RetireImport(result);
-                Dbg("live import unexpected exception: " + ex);
+                LogError($"场景模型更新导入发生未预期异常：{model.Id}", ex);
             }
         }
         SyncLights(scene);
@@ -441,7 +447,7 @@ public sealed class SceneRenderer : IDisposable
         ApplyRendererTone(rendererParams);
         RendererChanged?.Invoke(rendererParams);
         UpdateShadowLayers();
-        Dbg($"scene updated models={_models.Count} lights={_lights.Count}");
+        LogInfo($"scene updated models={_models.Count} lights={_lights.Count}");
     }
 
     private void SyncLights(SceneConfig scene)
@@ -626,7 +632,7 @@ public sealed class SceneRenderer : IDisposable
         }
         catch (Exception ex)
         {
-            Dbg("shadow layers skipped: " + ex.Message);
+            LogWarning("阴影层创建失败，已跳过", ex);
         }
     }
 
@@ -886,7 +892,7 @@ public sealed class SceneRenderer : IDisposable
         {
             _engine.GetRenderNode<ToneMappingNode>().Exposure = Math.Clamp(_baseExposure, 0.05f, 8f);
         }
-        catch (Exception ex) { Dbg("renderer tone: " + ex.Message); }
+        catch (Exception ex) { LogWarning("渲染色调更新失败", ex); }
     }
 
     private RendererEffectParameters EvaluateRenderer(SceneConfig scene)
@@ -1260,7 +1266,7 @@ public sealed class SceneRenderer : IDisposable
             catch (Exception ex)
             {
                 RetireImport(result);
-                Dbg("runtime character import failed: " + ex.Message);
+                LogWarning($"运行时角色导入失败：{key}", ex);
                 return false;
             }
         }
@@ -1990,7 +1996,7 @@ public sealed class SceneRenderer : IDisposable
     {
         _frameCount++;
         ProcessRetiredImports();
-        if (DebugLogging && _frameCount % 120 == 1)
+        if (_frameCount % 120 == 1)
             Dbg($"tick {_frameCount} cam={_camera?.Position} target={_camera?.Target} models={_models.Count} imported={_imports.Count} lights={_lights.Count}");
         if (_camera is null || _shot is null && _scene is null) return;
         var now = (float)_clock.Elapsed.TotalSeconds;
@@ -2555,7 +2561,7 @@ public sealed class SceneRenderer : IDisposable
         // desktop when the last window closed). Native GPU resources are therefore
         // intentionally left to the OS process lifetime. Stop managed activity and drop
         // references; never call Teardown from a window close or finalizer.
-        Dbg("renderer detached; native teardown skipped to protect the host process");
+        LogInfo("renderer detached; native teardown skipped to protect the host process");
         _assetsForRuntime = null;
         _client = null;
         _controller = null;

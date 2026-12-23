@@ -763,6 +763,7 @@ public partial class HelixSceneView : UserControl
         }
         catch (Exception ex)
         {
+            SceneRenderer.DbgWarning("渲染器初始化失败", ex);
             DetachViewport();
             try { _renderer.Dispose(); } catch { }
             _initialized = false;
@@ -1066,7 +1067,8 @@ public partial class HelixSceneView : UserControl
         // render context (the same order as the upstream WPF sample). Detaching the engine
         // first rebuilds the viewport session during WPF shutdown and can deadlock the GPU.
         SceneRenderer.Dbg("viewport dispose begin");
-        try { Viewport.Dispose(); } catch (Exception ex) { SceneRenderer.Dbg("viewport dispose: " + ex.Message); }
+        try { Viewport.Dispose(); }
+        catch (Exception ex) { SceneRenderer.DbgWarning("viewport dispose 失败", ex); }
         SceneRenderer.Dbg("viewport dispose end");
         _renderer.Dispose();
     }

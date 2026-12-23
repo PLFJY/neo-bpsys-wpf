@@ -823,6 +823,33 @@ public static class Helix3DUtils
             throw new InvalidDataException("路径超出资产库范围。");
         return full;
     }
+    /// <summary>解析来自外部文件的相对路径（可含 URL 转义），拒绝绝对路径和越出根目录的路径。</summary>
+    /// <param name="root">允许访问的根目录。</param>
+    /// <param name="relativeUri">来自外部文件的相对路径或 URI 路径。</param>
+    /// <param name="fullPath">解析成功时为规范化后的绝对路径。</param>
+    /// <returns>路径合法且位于根目录内时为 <see langword="true"/>。</returns>
+    public static bool TryResolveUnderRoot(string root, string relativeUri, out string fullPath)
+    {
+        fullPath = "";
+        if (string.IsNullOrWhiteSpace(root) || string.IsNullOrEmpty(relativeUri)) return false;
+        string decoded;
+        try { decoded = Uri.UnescapeDataString(relativeUri); }
+        catch (UriFormatException) { return false; }
+        if (string.IsNullOrEmpty(decoded) || decoded.IndexOf('\0') >= 0 || decoded.IndexOf(':') >= 0 ||
+            Path.IsPathRooted(decoded)) return false;
+        try
+        {
+            var rootFull = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)) + Path.DirectorySeparatorChar;
+            var candidate = Path.GetFullPath(Path.Combine(rootFull, decoded));
+            if (!candidate.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase)) return false;
+            fullPath = candidate;
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException)
+        {
+            return false;
+        }
+    }
     /// <summary>转成资产库相对路径。</summary>
     public static string ToRelative(string root, string path) =>
         Path.GetRelativePath(root, path).Replace('\\', '/');

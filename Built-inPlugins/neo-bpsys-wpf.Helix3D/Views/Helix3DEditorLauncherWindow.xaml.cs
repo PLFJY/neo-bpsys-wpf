@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Threading;
+using Microsoft.Extensions.Logging;
 using neo_bpsys_wpf.Core.Attributes;
 using neo_bpsys_wpf.Helix3D.Services;
 
@@ -12,6 +13,7 @@ public partial class Helix3DEditorLauncherWindow : Window
     private readonly PackageService _packages;
     private readonly AssetLibraryService _assets;
     private readonly Helix3DSettingsService _settings;
+    private readonly ILogger<Helix3DEditorLauncherWindow> _log = PluginLogger.For<Helix3DEditorLauncherWindow>();
     private Helix3DEditorWindow? _editor;
 
     /// <summary>Create the invisible launch entry.</summary>
@@ -56,9 +58,11 @@ public partial class Helix3DEditorLauncherWindow : Window
             };
             editor.Show();
             editor.Activate();
+            _log.LogInformation("[Helix3D] editor window opened package={PackageId}", package.Id);
         }
         catch (Exception ex)
         {
+            _log.LogError(ex, "[Helix3D] 无法打开 3D 编辑器");
             MessageBox.Show("无法打开编辑器：" + ex.Message, "Helix3D", MessageBoxButton.OK, MessageBoxImage.Error);
             Hide();
         }

@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using Microsoft.Extensions.Logging;
 using neo_bpsys_wpf.Helix3D.Controls;
 using neo_bpsys_wpf.Helix3D.Services;
 
@@ -14,6 +15,14 @@ namespace neo_bpsys_wpf.Helix3D.Controls;
 /// <summary>Timeline editor for camera, light, model and bone keyframe clips with a live 3D preview.</summary>
 public partial class KeyframeEditorView : UserControl
 {
+    private readonly ILogger<KeyframeEditorView> _log = PluginLogger.For<KeyframeEditorView>();
+
+    private void LogWarning(string message, Exception? exception = null) =>
+        _log.LogWarning(exception, "[Helix3D] {Message}", message);
+
+    private void LogError(string message, Exception exception) =>
+        _log.LogError(exception, "[Helix3D] {Message}", message);
+
     private const double TimelineRowHeight = 28;
     private const double TimelineRulerHeight = 26;
     private const double TimelineLeftPad = 12;
@@ -108,7 +117,7 @@ public partial class KeyframeEditorView : UserControl
             if (TrackHeaderScroll.IsMouseCaptured) TrackHeaderScroll.ReleaseMouseCapture();
             EndPan();
         }
-        catch { }
+        catch (Exception ex) { LogWarning("关键帧编辑器释放鼠标捕获失败", ex); }
         try
         {
             _scene.ResetInteraction();
@@ -125,7 +134,7 @@ public partial class KeyframeEditorView : UserControl
                 renderer.KeyframePreviewTime = null;
             }
         }
-        catch { }
+        catch (Exception ex) { LogWarning("关键帧编辑器重置预览状态失败", ex); }
     }
 
     /// <summary>Reattaches the shared canvas to this keyframe clip.</summary>
@@ -148,7 +157,7 @@ public partial class KeyframeEditorView : UserControl
         {
             if (_selectedKey is not null && _track is not null) UpdateSelectedKeyFromFields();
         }
-        catch { }
+        catch (Exception ex) { LogWarning("关键帧编辑器提交字段失败", ex); }
         Deactivate();
         _scene.GizmoDragged -= OnPreviewGizmoDragged;
         _scene.GizmoDragCompleted -= OnPreviewGizmoDragCompleted;
@@ -183,6 +192,7 @@ public partial class KeyframeEditorView : UserControl
         }
         catch (Exception ex)
         {
+            LogError("关键帧编辑器预览加载失败", ex);
             if (!_closed) StatusText.Text = "预览加载失败：" + ex.Message;
         }
     }
@@ -554,7 +564,11 @@ public partial class KeyframeEditorView : UserControl
             KeyStatus.Text = $"已记录 {FriendlyProperty(row.Property)} @ {key.Time:0.##} 秒";
             StatusText.Text = "关键帧已记录；保存后写回 3D 包";
         }
-        catch (Exception ex) { StatusText.Text = "记录失败：" + ex.Message; }
+        catch (Exception ex)
+        {
+            LogError("记录关键帧失败", ex);
+            StatusText.Text = "记录失败：" + ex.Message;
+        }
     }
 
     private void RebuildFields()
@@ -838,7 +852,11 @@ public partial class KeyframeEditorView : UserControl
             DrawEasingPreview();
             await PersistAsync("插值已更新并保存");
         }
-        catch (Exception ex) { KeyStatus.Text = "插值更新失败：" + ex.Message; }
+        catch (Exception ex)
+        {
+            LogError("更新关键帧插值失败", ex);
+            KeyStatus.Text = "插值更新失败：" + ex.Message;
+        }
     }
 
     private async Task PersistAsync(string message)
@@ -856,6 +874,7 @@ public partial class KeyframeEditorView : UserControl
         }
         catch (Exception ex)
         {
+            LogError("保存关键帧片段失败", ex);
             if (!_closed) StatusText.Text = "保存失败：" + ex.Message;
         }
         finally
@@ -1778,7 +1797,11 @@ public partial class KeyframeEditorView : UserControl
             KeyStatus.Text = $"{FriendlyProperty(property)} @ {copy.Time:0.##} 秒";
             StatusText.Text = "已粘贴关键帧；保存后写回 3D 包";
         }
-        catch (Exception ex) { StatusText.Text = "粘贴失败：" + ex.Message; }
+        catch (Exception ex)
+        {
+            LogError("粘贴关键帧失败", ex);
+            StatusText.Text = "粘贴失败：" + ex.Message;
+        }
     }
 
     private void OnHeaderMouseWheel(object sender, MouseWheelEventArgs e)
@@ -1893,7 +1916,11 @@ public partial class KeyframeEditorView : UserControl
             else await _packages.SaveAsync(_package);
             if (!_closed) StatusText.Text = "已保存到 3D 包";
         }
-        catch (Exception ex) { if (!_closed) StatusText.Text = "保存失败：" + ex.Message; }
+        catch (Exception ex)
+        {
+            LogError("保存关键帧编辑结果失败", ex);
+            if (!_closed) StatusText.Text = "保存失败：" + ex.Message;
+        }
     }
 
     private void OnClose(object sender, RoutedEventArgs e) => CloseRequested?.Invoke(this, EventArgs.Empty);

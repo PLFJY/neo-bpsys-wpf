@@ -3,6 +3,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using neo_bpsys_wpf.Helix3D.Controls;
 using Vortice.Vulkan;
 
@@ -14,6 +15,7 @@ namespace neo_bpsys_wpf.Helix3D.Services;
 /// </summary>
 internal static class VulkanStartupGuard
 {
+    private static ILogger Log => PluginLogger.For("neo_bpsys_wpf.Helix3D.Services.VulkanStartupGuard");
     private const string ProbeVariable = "HELIX3D_VULKAN_PROBE";
     private const string ResultVariable = "HELIX3D_VULKAN_PROBE_RESULT";
     private const string SettingsVariable = "HELIX3D_VULKAN_PROBE_SETTINGS";
@@ -53,6 +55,7 @@ internal static class VulkanStartupGuard
         }
         catch (Exception ex)
         {
+            Log.LogWarning(ex, "[Helix3D] Vulkan 探测子进程初始化失败");
             if (!string.IsNullOrWhiteSpace(resultPath))
             {
                 try { File.WriteAllText(resultPath, "FAIL:" + ex.GetType().Name + ": " + ex.Message); }
@@ -89,6 +92,7 @@ internal static class VulkanStartupGuard
             var (probeOk, signature, probeFailure) = QueryVulkanSignature();
             if (!probeOk)
             {
+                Log.LogError("[Helix3D] Vulkan 轻量探测失败：{Failure}", probeFailure);
                 _probeSucceeded = false;
                 _probeError = "当前显卡或驱动无法初始化 3D 渲染所需的 Vulkan 环境。请更新显卡驱动后重试。"
                     + "（" + probeFailure + "）";
@@ -97,10 +101,12 @@ internal static class VulkanStartupGuard
             var cacheKey = BuildCacheKey(settings, signature);
             if (IsCachedSuccess(cacheKey))
             {
+                Log.LogDebug("[Helix3D] 使用缓存的 Vulkan 探测结果：{Key}", cacheKey);
                 _probeSucceeded = true;
                 return;
             }
 
+            Log.LogInformation("[Helix3D] 开始 Vulkan 初始化探测，质量设置：{Settings}", JsonSerializer.Serialize(settings, JsonOptions));
             var resultPath = Path.Combine(Path.GetTempPath(), "helix3d-probe-" + Guid.NewGuid().ToString("N") + ".txt");
             var settingsPath = Path.Combine(Path.GetTempPath(), "helix3d-probe-" + Guid.NewGuid().ToString("N") + ".json");
             try
@@ -132,14 +138,17 @@ internal static class VulkanStartupGuard
                 if (process.ExitCode == 0 && result == "OK")
                 {
                     WriteCache(cacheKey);
+                    Log.LogInformation("[Helix3D] Vulkan 初始化探测成功");
                     _probeSucceeded = true;
                     return;
                 }
                 var detail = string.IsNullOrWhiteSpace(result) ? "渲染设备初始化异常退出" : result;
+                Log.LogError("[Helix3D] Vulkan 初始化探测失败：{Detail}", detail);
                 throw new InvalidOperationException(detail);
             }
             catch (Exception ex)
             {
+                Log.LogError(ex, "[Helix3D] Vulkan 初始化探测异常");
                 _probeSucceeded = false;
                 _probeError = "当前显卡或驱动无法初始化 3D 渲染所需的 Vulkan 环境。请更新显卡驱动后重试。"
                     + "（" + ex.Message + "）";

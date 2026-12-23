@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 
 namespace neo_bpsys_wpf.Helix3D.Services;
 
@@ -24,7 +25,11 @@ public sealed class Helix3DSettingsService
                 ? JsonSerializer.Deserialize<Helix3DSettings>(File.ReadAllText(_path), Helix3DUtils.JsonOptions) ?? new()
                 : new();
         }
-        catch (JsonException) { Settings = new(); }
+        catch (JsonException ex)
+        {
+            PluginLogger.For<Helix3DSettingsService>().LogWarning(ex, "[Helix3D] 设置文件读取失败，已使用默认设置：{Path}", _path);
+            Settings = new();
+        }
         if (string.IsNullOrWhiteSpace(Settings.AssetLibraryPath)) Settings.AssetLibraryPath = Helix3DSettings.DefaultLibraryPath();
         Settings.Graphics ??= new();
     }
@@ -69,6 +74,15 @@ public sealed class AssetLibraryService
     private readonly SemaphoreSlim _catalogGate = new(1, 1);
     private AssetLibraryIndex _index = new() { FormatVersion = 0 };
     private bool _ready;
+    private readonly ILogger<AssetLibraryService> _log = PluginLogger.For<AssetLibraryService>();
+
+    private void LogInfo(string message) => _log.LogInformation("[Helix3D] {Message}", message);
+
+    private void LogWarning(string message, Exception? exception = null) =>
+        _log.LogWarning(exception, "[Helix3D] {Message}", message);
+
+    private void LogError(string message, Exception exception) =>
+        _log.LogError(exception, "[Helix3D] {Message}", message);
 
     /// <summary>当前资产库根目录。</summary>
     public string Root => _settingsService.Settings.AssetLibraryPath;
@@ -111,7 +125,11 @@ public sealed class AssetLibraryService
             if (File.Exists(indexPath))
             {
                 try { _index = await Helix3DUtils.ReadJsonAsync<AssetLibraryIndex>(indexPath, ct); }
-                catch (JsonException) { _index = new(); }
+                catch (JsonException ex)
+                {
+                    LogWarning("资产库索引损坏，已重建空索引", ex);
+                    _index = new();
+                }
             }
             _index.Assets ??= [];
             if (_index.Assets.All(a => a.Id != BuiltinAssets.DefaultStageId))
@@ -124,6 +142,7 @@ public sealed class AssetLibraryService
                 await SaveIndexLockedAsync(ct);
             }
             _ready = true;
+            LogInfo($"asset library ready root={Root} assets={_index.Assets.Count}");
         }
         finally { _gate.Release(); }
     }
@@ -173,8 +192,9 @@ public sealed class AssetLibraryService
         var folder = Helix3DUtils.EnsureUnder(Root, Path.Combine(DirFor(kind), id));
         var backupFolder = Helix3DUtils.EnsureUnder(Root, Path.Combine(DirFor(kind), id + ".reimport"));
         if (existing is not null && Directory.Exists(backupFolder)) Directory.Delete(backupFolder, true);
-        if (existing is not null && Directory.Exists(folder)) Directory.Move(folder, backupFolder);
-        Directory.CreateDirectory(folder);
+            if (existing is not null && Directory.Exists(folder)) Directory.Move(folder, backupFolder);
+            Directory.CreateDirectory(folder);
+            LogInfo($"asset import start kind={kind} source={normalizedSource}");
         var ext = Path.GetExtension(sourcePath);
         var name = displayName ?? Path.GetFileNameWithoutExtension(sourcePath);
         try
@@ -212,12 +232,14 @@ public sealed class AssetLibraryService
                 {
                     try { Directory.Delete(backupFolder, true); } catch { }
                 }
+                LogInfo($"asset import completed id={entry.Id} kind={entry.Kind} path={entry.RelativePath}");
                 return entry;
             }
             finally { _gate.Release(); }
         }
-        catch
+        catch (Exception ex)
         {
+            LogError($"asset import failed kind={kind} source={normalizedSource}", ex);
             try { if (Directory.Exists(folder)) Directory.Delete(folder, true); } catch { }
             if (existing is not null && Directory.Exists(backupFolder))
             {
@@ -370,7 +392,11 @@ public sealed class AssetLibraryService
     public CharacterCatalog LoadCatalog()
     {
         try { return JsonSerializer.Deserialize<CharacterCatalog>(File.ReadAllText(BuiltinAssets.CatalogPath), Json) ?? new(); }
-        catch (Exception ex) when (ex is IOException or JsonException) { return new(); }
+        catch (Exception ex) when (ex is IOException or JsonException)
+        {
+            LogWarning("角色目录读取失败", ex);
+            return new();
+        }
     }
     /// <summary>查询某角色已安装的资产。</summary>
     public AssetEntry? FindCharacter(string characterId) =>
@@ -390,10 +416,12 @@ public sealed class AssetLibraryService
 
     private async Task<AssetEntry> DownloadCharacterCoreAsync(CharacterCatalogEntry character, IProgress<(int Done, int Total, string Message)>? progress, CancellationToken ct)
     {
+        LogInfo($"character download start id={character.CharacterId}");
         if (FindCharacter(character.CharacterId) is { } existing)
         {
             var check = await ValidateCharacterAsync(existing.Id, ct);
             if (check.IsComplete) return existing;
+            LogWarning($"character download: existing asset incomplete, reinstalling id={character.CharacterId}");
             await DeleteAsync(existing.Id, ct);
         }
         if (!Uri.TryCreate(character.ModelUrl, UriKind.Absolute, out var topUri) || topUri.Scheme is not ("http" or "https"))
@@ -458,10 +486,12 @@ public sealed class AssetLibraryService
             try { _index.Assets.Add(entry); await SaveIndexLockedAsync(ct); }
             finally { _gate.Release(); }
             progress?.Report((1, 1, "下载完成"));
+            LogInfo($"character download completed id={character.CharacterId} asset={entry.Id} files={hashes.Count}");
             return entry;
         }
-        catch
+        catch (Exception ex)
         {
+            LogError($"character download failed id={character.CharacterId}", ex);
             if (Directory.Exists(staging)) Directory.Delete(staging, true);
             throw;
         }
@@ -608,6 +638,7 @@ public sealed class AssetLibraryService
             _settingsService.Settings.AssetLibraryPath = newPath;
             await _settingsService.SaveAsync(ct);
             await SaveIndexLockedAsync(ct);
+            LogInfo($"asset library moved to {newPath} bytes={bytes}");
             return bytes;
         }
         finally { _gate.Release(); }

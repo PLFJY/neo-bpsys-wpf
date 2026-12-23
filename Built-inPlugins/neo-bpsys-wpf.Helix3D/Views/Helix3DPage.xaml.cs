@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Attributes;
 using neo_bpsys_wpf.Core.Models.FrontedLayout.Registrations;
@@ -33,6 +34,13 @@ public partial class Helix3DPage : Page
     private bool _assetsHooked;
     private bool _characterBusy;
     private bool _updatingPackageSelection;
+    private readonly ILogger<Helix3DPage> _log = PluginLogger.For<Helix3DPage>();
+
+    private void LogError(string message, Exception exception) =>
+        _log.LogError(exception, "[Helix3D] {Message}", message);
+
+    private void LogWarning(string message) =>
+        _log.LogWarning("[Helix3D] {Message}", message);
 
     /// <summary>Create the page from plugin services.</summary>
     public Helix3DPage(Helix3DSettingsService settings, AssetLibraryService assets, PackageService packages, IFrontedWindowService windows,
@@ -319,7 +327,7 @@ public partial class Helix3DPage : Page
                 TxtAdvancedStatus.Text = "已保存全局设置，重新打开 3D 窗口后生效。";
             }
         }
-        catch (Exception ex) { TxtAdvancedStatus.Text = "保存失败：" + ex.Message; }
+        catch (Exception ex) { LogError("保存渲染设置失败", ex); TxtAdvancedStatus.Text = "保存失败：" + ex.Message; }
     }
 
     private static string KindLabel(AssetKind kind) => kind switch
@@ -370,7 +378,7 @@ public partial class Helix3DPage : Page
             return;
         }
         try { TxtAssetContent.Text = await _assets.ReadTextAsync(row.Entry); }
-        catch (Exception ex) { TxtAssetContent.Text = "读取失败：" + ex.Message; }
+        catch (Exception ex) { LogError("读取资产内容失败", ex); TxtAssetContent.Text = "读取失败：" + ex.Message; }
     }
 
     private static bool IsTextAsset(AssetEntry e)
@@ -384,7 +392,7 @@ public partial class Helix3DPage : Page
     {
         if (_selectedAsset is null || _selectedAsset.IsBuiltin || !IsTextAsset(_selectedAsset)) return;
         try { await _assets.UpdateTextAsync(_selectedAsset, TxtAssetContent.Text); TxtAssetStatus.Text = "已保存。"; }
-        catch (Exception ex) { TxtAssetStatus.Text = "保存失败：" + ex.Message; }
+        catch (Exception ex) { LogError("保存资产内容失败", ex); TxtAssetStatus.Text = "保存失败：" + ex.Message; }
     }
 
     private async void OnImportAsset(object sender, RoutedEventArgs e)
@@ -407,7 +415,7 @@ public partial class Helix3DPage : Page
             await RefreshAssetsAsync();
             TxtAssetStatus.Text = $"已导入 {done} 项。";
         }
-        catch (Exception ex) { TxtAssetStatus.Text = $"已导入 {done} 项，失败：" + ex.Message; }
+        catch (Exception ex) { LogError("导入资产失败", ex); TxtAssetStatus.Text = $"已导入 {done} 项，失败：" + ex.Message; }
     }
 
     private static AssetKind GuessAssetKind(string extension) => extension.ToLowerInvariant() switch
@@ -425,7 +433,7 @@ public partial class Helix3DPage : Page
             Directory.CreateDirectory(dir);
             Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { dir }, UseShellExecute = true });
         }
-        catch (Exception ex) { TxtAssetStatus.Text = "无法打开目录：" + ex.Message; }
+        catch (Exception ex) { LogError("打开资产目录失败", ex); TxtAssetStatus.Text = "无法打开目录：" + ex.Message; }
     }
 
     private async void OnRenameAsset(object sender, RoutedEventArgs e)
@@ -435,7 +443,7 @@ public partial class Helix3DPage : Page
         var name = PromptText("重命名资产", _selectedAsset.Name);
         if (string.IsNullOrWhiteSpace(name)) return;
         try { await _assets.RenameAsync(_selectedAsset, name.Trim()); await RefreshAssetsAsync(); TxtAssetStatus.Text = "已重命名。"; }
-        catch (Exception ex) { TxtAssetStatus.Text = "重命名失败：" + ex.Message; }
+        catch (Exception ex) { LogError("重命名资产失败", ex); TxtAssetStatus.Text = "重命名失败：" + ex.Message; }
     }
 
     private async void OnDeleteAsset(object sender, RoutedEventArgs e)
@@ -451,7 +459,7 @@ public partial class Helix3DPage : Page
             await RefreshAssetsAsync();
             TxtAssetStatus.Text = "已删除。";
         }
-        catch (Exception ex) { TxtAssetStatus.Text = "删除失败：" + ex.Message; }
+        catch (Exception ex) { LogError("删除资产失败", ex); TxtAssetStatus.Text = "删除失败：" + ex.Message; }
     }
 
     private string? PromptText(string title, string initial)
@@ -512,7 +520,12 @@ public partial class Helix3DPage : Page
             TxtLibrary.Text = _assets.Root;
             TxtStatus.Text = $"已迁移 {moved} 个文件。";
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "迁移失败", MessageBoxButton.OK, MessageBoxImage.Error); TxtLibrary.Text = _assets.Root; }
+        catch (Exception ex)
+        {
+            LogError("迁移资产库失败", ex);
+            MessageBox.Show(ex.Message, "迁移失败", MessageBoxButton.OK, MessageBoxImage.Error);
+            TxtLibrary.Text = _assets.Root;
+        }
     }
 
     private async void OnSaveSettings(object sender, RoutedEventArgs e)
@@ -593,7 +606,7 @@ public partial class Helix3DPage : Page
             await _assets.DownloadCharacterAsync(character, progress);
             TxtStatus.Text = $"{CharacterName(character)} 已下载。";
         }
-        catch (Exception ex) { TxtStatus.Text = "下载失败：" + ex.Message; }
+        catch (Exception ex) { LogError("下载角色模型失败", ex); TxtStatus.Text = "下载失败：" + ex.Message; }
         finally
         {
             DownloadProgress.Value = 0;
@@ -615,7 +628,7 @@ public partial class Helix3DPage : Page
             UpdateCharacterRows(row.Character.CharacterId, map);
             TxtStatus.Text = $"{row.Name} · {report.Summary}" + (report.Problems.Count > 0 ? " · " + string.Join("；", report.Problems.Take(3)) : "");
         }
-        catch (Exception ex) { TxtStatus.Text = "校验失败：" + ex.Message; }
+        catch (Exception ex) { LogError("校验角色模型失败", ex); TxtStatus.Text = "校验失败：" + ex.Message; }
         finally { SetCharacterBusy(false); }
     }
 
@@ -697,7 +710,7 @@ public partial class Helix3DPage : Page
             UpdateCharacterRows();
             TxtStatus.Text = $"已清理 {count} 个残缺模型或残留文件。";
         }
-        catch (Exception ex) { TxtStatus.Text = "清理失败：" + ex.Message; }
+        catch (Exception ex) { LogError("清理下载残留失败", ex); TxtStatus.Text = "清理失败：" + ex.Message; }
         finally { SetCharacterBusy(false); }
     }
 
@@ -712,7 +725,7 @@ public partial class Helix3DPage : Page
             UpdateCharacterRows();
             TxtStatus.Text = $"已清理 {count} 个模型及残留文件。";
         }
-        catch (Exception ex) { TxtStatus.Text = "清理失败：" + ex.Message; }
+        catch (Exception ex) { LogError("清理角色模型失败", ex); TxtStatus.Text = "清理失败：" + ex.Message; }
         finally { SetCharacterBusy(false); }
     }
 
@@ -749,7 +762,7 @@ public partial class Helix3DPage : Page
         var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "Helix3D 包 (*.bp3d)|*.bp3d", FileName = package.Name + ".bp3d" };
         if (dialog.ShowDialog() != true) return;
         try { await _packages.ExportAsync(package, dialog.FileName); TxtPackageStatus.Text = "已导出 " + Path.GetFileName(dialog.FileName); }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "导出失败", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) { LogError("导出 3D 包失败", ex); MessageBox.Show(ex.Message, "导出失败", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
     private async void OnImport(object sender, RoutedEventArgs e)
@@ -766,7 +779,7 @@ public partial class Helix3DPage : Page
             SelectPackage(package.Id);
             TxtPackageStatus.Text = "已导入并存入资产库。";
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "导入失败", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) { LogError("导入 3D 包失败", ex); MessageBox.Show(ex.Message, "导入失败", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
     private async void OnOpenEditor(object sender, RoutedEventArgs e)
@@ -781,7 +794,7 @@ public partial class Helix3DPage : Page
             editor.Show();
             await Task.CompletedTask;
         }
-        catch (Exception ex) { TxtPackageStatus.Text = "无法打开编辑器：" + ex.Message; }
+        catch (Exception ex) { LogError("无法打开 3D 编辑器", ex); TxtPackageStatus.Text = "无法打开编辑器：" + ex.Message; }
     }
 
     private void OnFront(object sender, RoutedEventArgs e)

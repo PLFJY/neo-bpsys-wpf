@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
+using Microsoft.Extensions.Logging;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Attributes;
 using neo_bpsys_wpf.Core.Controls;
@@ -38,7 +39,7 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
     private float? _lastSurvivorFocusX;
     private RenderQualitySettings _graphics = new();
     private SceneConfig? _scene;
-    private static readonly string LogPath = Path.Combine(Path.GetTempPath(), "helix3d-render-debug.log");
+    private readonly ILogger<Helix3DFrontWindow> _log = PluginLogger.For<Helix3DFrontWindow>();
 
     /// <summary>Create the live output window.</summary>
     public Helix3DFrontWindow(PackageService packages, AssetLibraryService assets, Helix3DSettingsService settings,
@@ -86,11 +87,13 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
         ApplyResolution(newDpi);
     }
 
-    private static void Log(string message)
-    {
-        try { File.AppendAllText(LogPath, $"{DateTime.Now:HH:mm:ss.fff} {message}{Environment.NewLine}"); }
-        catch { }
-    }
+    private void LogInfo(string message) => _log.LogInformation("[Helix3D] {Message}", message);
+
+    private void LogWarning(string message, Exception? exception = null) =>
+        _log.LogWarning(exception, "[Helix3D] {Message}", message);
+
+    private void LogError(string message, Exception exception) =>
+        _log.LogError(exception, "[Helix3D] {Message}", message);
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
@@ -126,6 +129,7 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
             if (_closed || !Scene.Renderer.IsReady) return;
             Scene.ApplyBackground(package.Scene.BackgroundMode);
             _loaded = true;
+            LogInfo($"front scene loaded package={package.Id} models={package.Scene.Models.Count}");
             Scene.Renderer.Trigger(AnimationTrigger.BpStart);
             AttachPlayers();
             await SyncCharactersCoreAsync(false);
@@ -134,7 +138,7 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
         {
             if (_closed) return;
             Scene.RendererStatus = "3D 输出暂不可用：" + ex.Message;
-            Log("front load failed: " + ex);
+            LogError("前台窗口加载失败", ex);
         }
     }
 
@@ -189,7 +193,7 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
                 }
                 finally { _syncGate.Release(); }
             }
-            catch (Exception ex) { Log("live package refresh failed: " + ex); }
+            catch (Exception ex) { LogError("前台窗口刷新当前 3D 包失败", ex); }
         });
     }
 
@@ -327,7 +331,7 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
             }
             catch (Exception ex)
             {
-                Log("sync failed: " + ex);
+                LogError("前台窗口角色同步失败", ex);
                 Scene.RendererStatus = "3D 输出同步失败：" + ex.Message;
             }
             finally { _syncGate.Release(); }
@@ -388,7 +392,7 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
         }
         if (!entries.TryGetValue(character.ImageFileName, out var entry))
         {
-            Log("catalog has no model for " + character.ImageFileName);
+            LogWarning($"角色目录中没有模型映射：{character.ImageFileName}");
             if (_appliedSlots.Remove(key)) { Scene.Renderer.RemoveRuntimeModel(key); changed = true; }
             return changed;
         }
@@ -428,7 +432,7 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
         {
             _appliedSlots[key] = signature;
             changed = true;
-            Log($"character {key} -> {entry.CharacterId}");
+            LogInfo($"front character {key} -> {entry.CharacterId}");
         }
         return changed;
     }
@@ -451,7 +455,7 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
                     await _assets.DownloadCharacterAsync(entry, null, _lifetime.Token);
             }
             catch (OperationCanceledException) { }
-            catch (Exception ex) { Log($"download {entry.CharacterId} failed: {ex.Message}"); }
+            catch (Exception ex) { LogError($"前台窗口下载角色模型失败：{entry.CharacterId}", ex); }
             finally
             {
                 lock (_downloadLock) _downloads.Remove(entry.CharacterId);

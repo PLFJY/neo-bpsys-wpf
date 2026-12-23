@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.Logging;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats;
 using SixLabors.ImageSharp.Formats.Png;
@@ -9,6 +10,7 @@ namespace neo_bpsys_wpf.Helix3D.Services;
 /// <summary>Normalizes embedded image data URIs so the glTF importer can stream textures from disk.</summary>
 internal static class GltfPreprocessor
 {
+    private static ILogger Log => PluginLogger.For("neo_bpsys_wpf.Helix3D.Services.GltfPreprocessor");
     private const long MaxImageBytes = 64L * 1024 * 1024;
     private const long MaxGltfBytes = 64L * 1024 * 1024;
     private const int MaxSourceDimension = 8192;
@@ -32,7 +34,11 @@ internal static class GltfPreprocessor
         if (!sourceInfo.Exists || sourceInfo.Length > MaxGltfBytes) return path;
         string source;
         try { source = File.ReadAllText(path); }
-        catch { return path; }
+        catch (Exception ex)
+        {
+            Log.LogDebug(ex, "[Helix3D] glTF 读取失败，跳过预处理：{Path}", path);
+            return path;
+        }
 
         var directory = Path.GetDirectoryName(path);
         if (string.IsNullOrEmpty(directory)) return path;
@@ -42,15 +48,23 @@ internal static class GltfPreprocessor
         var output = Path.Combine(directory, stem + ".helix5.gltf");
         try
         {
-            if (File.Exists(output) && File.GetLastWriteTimeUtc(output) >= LatestInputWrite(path, source, directory))
-                return output;
             if (JsonNode.Parse(source) is not JsonObject root) return path;
-            var changed = StripVertexColors(root);
+            // The downstream glTF importer resolves external URIs on its own, so reject
+            // escaping references before they can be read by either side.
+            ValidateExternalUris(root, directory);
+            if (File.Exists(output) && File.GetLastWriteTimeUtc(output) >= LatestInputWrite(path, root, directory))
+            {
+                Log.LogDebug("[Helix3D] glTF 使用已有预处理缓存：{Output}", output);
+                return output;
+            }
+            var colorsStripped = StripVertexColors(root);
+            var changed = colorsStripped;
             var images = root["images"] as JsonArray;
             if (images is null)
             {
                 if (!changed) return path;
                 File.WriteAllText(output, root.ToJsonString(), new UTF8Encoding(false));
+                Log.LogInformation("[Helix3D] glTF 预处理完成：source={Source} output={Output} colorsStripped={Colors}", path, output, colorsStripped);
                 return output;
             }
             var buffers = root["buffers"] as JsonArray;
@@ -93,18 +107,21 @@ internal static class GltfPreprocessor
                         // glTF. HelixToolkit's image loader does not decode WebP, so normalize
                         // external image files to PNG as well.
                         var isWebp = IsWebp(uri, image);
-                        var externalPath = Path.Combine(directory, Uri.UnescapeDataString(uri));
-                        if (!File.Exists(externalPath)) return;
+                        if (!Helix3DUtils.TryResolveUnderRoot(directory, uri, out var externalPath) ||
+                            !File.Exists(externalPath)) return;
                         var externalInfo = new FileInfo(externalPath);
                         if (externalInfo.Length > MaxImageBytes)
                         {
+                            Log.LogWarning("[Helix3D] 贴图超过大小限制，已替换为占位图：{Path}", externalPath);
                             output = PlaceholderPng;
                         }
                         else
                         {
                             var externalBytes = File.ReadAllBytes(externalPath);
                             if (!isWebp && !NeedsNormalization(externalBytes)) return;
-                            output = ToPng(externalBytes, ct) ?? PlaceholderPng;
+                            var png = ToPng(externalBytes, ct);
+                            if (png is null) Log.LogWarning("[Helix3D] 外部贴图解码失败，已使用占位图：{Path}", externalPath);
+                            output = png ?? PlaceholderPng;
                         }
                     }
                     else
@@ -116,7 +133,9 @@ internal static class GltfPreprocessor
                         var payload = uri[(comma + 1)..];
                         // Base64 expands by 4/3; reject huge payloads before allocating the decoded buffer.
                         byte[]? bytes = payload.Length > MaxImageBytes * 4L / 3L + 8L ? null : Convert.FromBase64String(payload);
-                        output = (bytes is null ? null : ToPng(bytes, ct)) ?? PlaceholderPng;
+                        var png = bytes is null ? null : ToPng(bytes, ct);
+                        if (png is null) Log.LogWarning("[Helix3D] 内嵌贴图解码失败，已使用占位图：{Path} index={Index}", path, index);
+                        output = png ?? PlaceholderPng;
                     }
                 }
                 else
@@ -134,8 +153,8 @@ internal static class GltfPreprocessor
                         buffer["uri"] is not JsonValue bufferUriValue || !bufferUriValue.TryGetValue<string>(out var bufferUri) ||
                         bufferUri.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
                         return;
-                    var bufferPath = Path.Combine(directory, Uri.UnescapeDataString(bufferUri));
-                    if (!File.Exists(bufferPath)) return;
+                    if (!Helix3DUtils.TryResolveUnderRoot(directory, bufferUri, out var bufferPath) ||
+                        !File.Exists(bufferPath)) return;
                     var offset = view["byteOffset"] is JsonValue offsetValue && offsetValue.TryGetValue<int>(out var o) ? o : 0;
                     var length = view["byteLength"] is JsonValue lengthValue && lengthValue.TryGetValue<int>(out var l) ? l : 0;
                     if (offset < 0 || length <= 0) return;
@@ -181,11 +200,18 @@ internal static class GltfPreprocessor
             }
             if (!changed) return path;
             File.WriteAllText(output, root.ToJsonString(), new UTF8Encoding(false));
+            Log.LogInformation("[Helix3D] glTF 预处理完成：source={Source} output={Output} colorsStripped={Colors}", path, output, colorsStripped);
             return output;
         }
         catch (OperationCanceledException) { throw; }
-        catch
+        catch (InvalidDataException ex)
         {
+            Log.LogWarning(ex, "[Helix3D] glTF 预处理被拒绝：{Path}", path);
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "[Helix3D] glTF 预处理失败，使用原文件：{Path}", path);
             return path;
         }
     }
@@ -274,7 +300,6 @@ internal static class GltfPreprocessor
         if (string.IsNullOrEmpty(directory)) return path;
         var stem = Path.GetFileNameWithoutExtension(path);
         var output = Path.Combine(directory, stem + ".helix5.glb");
-        if (File.Exists(output) && File.GetLastWriteTimeUtc(output) >= sourceInfo.LastWriteTimeUtc) return output;
         try
         {
             var bytes = File.ReadAllBytes(path);
@@ -285,7 +310,14 @@ internal static class GltfPreprocessor
             var jsonType = BitConverter.ToUInt32(bytes, 16);
             if (jsonType != 0x4E4F534A || jsonLength <= 0 || 20 + jsonLength > declared) return path;
             var json = Encoding.UTF8.GetString(bytes, 20, jsonLength);
-            if (JsonNode.Parse(json) is not JsonObject root || !StripVertexColors(root)) return path;
+            if (JsonNode.Parse(json) is not JsonObject root) return path;
+            ValidateExternalUris(root, directory);
+            if (File.Exists(output) && File.GetLastWriteTimeUtc(output) >= sourceInfo.LastWriteTimeUtc)
+            {
+                Log.LogDebug("[Helix3D] GLB 使用已有预处理缓存：{Output}", output);
+                return output;
+            }
+            if (!StripVertexColors(root)) return path;
             var newJson = Encoding.UTF8.GetBytes(root.ToJsonString());
             var paddedLength = (newJson.Length + 3) & ~3;
             var tailOffset = 20 + jsonLength;
@@ -301,29 +333,54 @@ internal static class GltfPreprocessor
             for (var i = newJson.Length; i < paddedLength; i++) result[20 + i] = 0x20;
             Buffer.BlockCopy(bytes, tailOffset, result, 20 + paddedLength, tailLength);
             File.WriteAllBytes(output, result);
+            Log.LogInformation("[Helix3D] GLB 预处理完成：source={Source} output={Output}", path, output);
             return output;
         }
         catch (OperationCanceledException) { throw; }
-        catch { return path; }
+        catch (InvalidDataException ex)
+        {
+            Log.LogWarning(ex, "[Helix3D] GLB 预处理被拒绝：{Path}", path);
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "[Helix3D] GLB 预处理失败，使用原文件：{Path}", path);
+            return path;
+        }
     }
 
-    private static DateTime LatestInputWrite(string path, string source, string directory)
+    private static void ValidateExternalUris(JsonObject root, string directory)
+    {
+        foreach (var buffer in (root["buffers"] as JsonArray)?.OfType<JsonObject>() ?? [])
+            ValidateExternalUri(buffer["uri"], directory);
+        foreach (var image in (root["images"] as JsonArray)?.OfType<JsonObject>() ?? [])
+            ValidateExternalUri(image["uri"], directory);
+    }
+
+    private static void ValidateExternalUri(JsonNode? node, string directory)
+    {
+        if (node is not JsonValue value || !value.TryGetValue<string>(out var uri) || string.IsNullOrEmpty(uri)) return;
+        if (uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) return;
+        if (!Helix3DUtils.TryResolveUnderRoot(directory, uri, out _))
+            throw new InvalidDataException("模型引用了模型目录之外的资源，已拒绝导入。");
+    }
+
+    private static DateTime LatestInputWrite(string path, JsonObject root, string directory)
     {
         var latest = File.GetLastWriteTimeUtc(path);
-        if (JsonNode.Parse(source) is not JsonObject root) return latest;
         foreach (var buffer in (root["buffers"] as JsonArray)?.OfType<JsonObject>() ?? [])
         {
             if (buffer["uri"] is not JsonValue value || !value.TryGetValue<string>(out var uri) ||
                 uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) continue;
-            var file = Path.Combine(directory, Uri.UnescapeDataString(uri));
-            if (File.Exists(file)) latest = latest > File.GetLastWriteTimeUtc(file) ? latest : File.GetLastWriteTimeUtc(file);
+            if (Helix3DUtils.TryResolveUnderRoot(directory, uri, out var file) && File.Exists(file))
+                latest = latest > File.GetLastWriteTimeUtc(file) ? latest : File.GetLastWriteTimeUtc(file);
         }
         foreach (var image in (root["images"] as JsonArray)?.OfType<JsonObject>() ?? [])
         {
             if (image["uri"] is not JsonValue value || !value.TryGetValue<string>(out var uri) ||
                 uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) continue;
-            var file = Path.Combine(directory, Uri.UnescapeDataString(uri));
-            if (File.Exists(file)) latest = latest > File.GetLastWriteTimeUtc(file) ? latest : File.GetLastWriteTimeUtc(file);
+            if (Helix3DUtils.TryResolveUnderRoot(directory, uri, out var file) && File.Exists(file))
+                latest = latest > File.GetLastWriteTimeUtc(file) ? latest : File.GetLastWriteTimeUtc(file);
         }
         return latest;
     }

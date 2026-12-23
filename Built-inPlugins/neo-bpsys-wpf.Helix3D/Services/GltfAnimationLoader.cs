@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 
 namespace neo_bpsys_wpf.Helix3D.Services;
 
@@ -25,6 +26,15 @@ internal sealed class GltfAnimationChannel
 /// <summary>First (idle) glTF animation baked into a character model.</summary>
 internal sealed class GltfAnimationClip
 {
+    private static ILogger Log => PluginLogger.For<GltfAnimationClip>();
+
+    /// <summary>单个外部 glTF buffer 文件允许读取的最大字节数。</summary>
+    private const long MaxBufferBytes = 64L * 1024 * 1024;
+    /// <summary>单个动画 accessor 允许加载的最大元素数。</summary>
+    private const int MaxAccessorElements = 8 * 1024 * 1024;
+    /// <summary>一次动画解析允许加载的全部 float 元素上限。</summary>
+    private const long MaxAnimationFloats = 32L * 1024 * 1024;
+
     /// <summary>Animation name from the glTF file.</summary>
     public string Name { get; init; } = "";
     /// <summary>Length in seconds.</summary>
@@ -37,7 +47,11 @@ internal sealed class GltfAnimationClip
     {
         try
         {
-            if (!File.Exists(path)) return null;
+            if (!File.Exists(path))
+            {
+                Log.LogDebug("[Helix3D] 动画文件不存在：{Path}", path);
+                return null;
+            }
             var bytes = File.ReadAllBytes(path);
             ReadOnlyMemory<byte> jsonBytes;
             ReadOnlyMemory<byte> bin = ReadOnlyMemory<byte>.Empty;
@@ -78,6 +92,7 @@ internal sealed class GltfAnimationClip
             var samplers = chosen.TryGetProperty("samplers", out var s) ? s : default;
             var channels = new List<GltfAnimationChannel>();
             float duration = 0f;
+            long floatBudget = MaxAnimationFloats;
             if (chosen.TryGetProperty("channels", out var channelList) && samplers.ValueKind == JsonValueKind.Array)
             {
                 foreach (var channel in channelList.EnumerateArray())
@@ -95,6 +110,8 @@ internal sealed class GltfAnimationClip
                     var times = ReadAccessor(root, buffers, inputAccessor, 1);
                     var values = ReadAccessor(root, buffers, outputAccessor, out var components);
                     if (times.Length == 0) continue;
+                    floatBudget -= times.Length + values.Length;
+                    if (floatBudget < 0) return null;
                     duration = MathF.Max(duration, times[^1]);
                     channels.Add(new GltfAnimationChannel
                     {
@@ -107,10 +124,19 @@ internal sealed class GltfAnimationClip
                     });
                 }
             }
-            return channels.Count == 0 ? null : new GltfAnimationClip { Name = name, Duration = MathF.Max(duration, 0.001f), Channels = channels };
+            if (channels.Count == 0)
+            {
+                Log.LogWarning("[Helix3D] 动画没有可用的节点通道：{Path}", path);
+                return null;
+            }
+            var clip = new GltfAnimationClip { Name = name, Duration = MathF.Max(duration, 0.001f), Channels = channels };
+            Log.LogInformation("[Helix3D] 动画加载完成：{Path} name={Name} channels={Channels} duration={Duration:F3}s", path, clip.Name, clip.Channels.Count, clip.Duration);
+            return clip;
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException or NotSupportedException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException or
+            NotSupportedException or FormatException or InvalidOperationException or OverflowException)
         {
+            Log.LogWarning(ex, "[Helix3D] 动画解析失败：{Path}", path);
             return null;
         }
     }
@@ -134,13 +160,29 @@ internal sealed class GltfAnimationClip
             }
             if (uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
             {
+                if (uri.Length > MaxBufferBytes * 4L / 3L + 1024L)
+                {
+                    Log.LogWarning("[Helix3D] 内嵌动画 buffer 超过大小限制：{Path}", modelPath);
+                    list.Add(ReadOnlyMemory<byte>.Empty);
+                    continue;
+                }
                 var comma = uri.IndexOf(',');
                 list.Add(comma >= 0 ? Convert.FromBase64String(uri[(comma + 1)..]) : ReadOnlyMemory<byte>.Empty);
                 continue;
             }
-            var decoded = Uri.UnescapeDataString(uri);
-            var path = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(modelPath) ?? ".", decoded));
-            list.Add(File.Exists(path) ? File.ReadAllBytes(path) : ReadOnlyMemory<byte>.Empty);
+            var directory = Path.GetDirectoryName(Path.GetFullPath(modelPath)) ?? ".";
+            if (!Helix3DUtils.TryResolveUnderRoot(directory, uri, out var path) || !File.Exists(path))
+            {
+                Log.LogWarning("[Helix3D] 动画 buffer 路径无效或不在模型目录内：{Path} uri={Uri}", modelPath, uri);
+                list.Add(ReadOnlyMemory<byte>.Empty);
+                continue;
+            }
+            var fileInfo = new FileInfo(path);
+            if (fileInfo.Length > MaxBufferBytes)
+                Log.LogWarning("[Helix3D] 动画 buffer 超过大小限制：{Buffer}", path);
+            list.Add(fileInfo.Length <= MaxBufferBytes
+                ? File.ReadAllBytes(path)
+                : ReadOnlyMemory<byte>.Empty);
         }
         return list;
     }
@@ -173,6 +215,13 @@ internal sealed class GltfAnimationClip
         if (stride <= 0) stride = components * componentSize;
         var accessorOffset = accessor.TryGetProperty("byteOffset", out var ao) ? ao.GetInt32() : 0;
         var normalized = accessor.TryGetProperty("normalized", out var norm) && norm.GetBoolean();
+        if (viewOffset < 0 || viewLength < 0 || accessorOffset < 0) return [];
+        var elementSize = components * componentSize;
+        if (stride < elementSize) return [];
+        if (count > MaxAccessorElements / components) return [];
+        if ((long)viewOffset + viewLength > buffer.Length) return [];
+        var lastElementEnd = (long)viewOffset + accessorOffset + (long)(count - 1) * stride + elementSize;
+        if (lastElementEnd > buffer.Length || lastElementEnd > (long)viewOffset + viewLength) return [];
         var result = new float[count * components];
         for (var i = 0; i < count; i++)
         {
