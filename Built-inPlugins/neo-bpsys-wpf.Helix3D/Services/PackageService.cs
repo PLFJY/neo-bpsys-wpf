@@ -322,23 +322,25 @@ public sealed class PackageService
         if (!File.Exists(sourcePath)) throw new FileNotFoundException("找不到3D包。", sourcePath);
         var temp = Path.Combine(PackagesDir, ".import-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
+        var importedDirs = new List<string>();
+        var registeredIds = new List<string>();
         LogInfo($"package import start source={sourcePath}");
         try
         {
             long total = 0;
             const long limit = 4L * 1024 * 1024 * 1024;
+            const int maxEntries = 100_000;
             using (var zip = ZipFile.OpenRead(sourcePath))
             {
+                if (zip.Entries.Count > maxEntries) throw new InvalidDataException("3D包文件数超过限制。");
                 foreach (var e in zip.Entries)
                 {
                     ct.ThrowIfCancellationRequested();
                     var name = e.FullName.Replace('\\', '/');
                     if (name.EndsWith('/')) continue;
                     var dest = Helix3DUtils.EnsureUnder(temp, Path.Combine(temp, name.Replace('/', Path.DirectorySeparatorChar)));
-                    total += e.Length;
-                    if (total > limit) throw new InvalidDataException("3D包解压后超过 4 GB 限制。");
                     Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-                    e.ExtractToFile(dest, true);
+                    total += await ExtractEntryAsync(e, dest, limit - total, ct);
                 }
             }
             var pkgFile = Path.Combine(temp, "package.json");
@@ -348,12 +350,18 @@ public sealed class PackageService
             catch (JsonException ex) { throw new InvalidDataException("3D包清单不是有效 JSON。", ex); }
             if (package.FormatVersion != "v0") throw new NotSupportedException($"不支持的3D包版本：{package.FormatVersion}");
             if (package.Scene is null) throw new InvalidDataException("3D包缺少场景。");
+            var scene = package.Scene;
+            if (scene.Models is null || scene.Lights is null || scene.CameraShots is null || scene.Shader is null || package.AssetFiles is null)
+                throw new InvalidDataException("3D包清单缺少必要的场景配置。");
+            if (scene.Models.Any(m => m is null) || scene.CameraShots.Any(c => c is null) || scene.Lights.Any(l => l is null))
+                throw new InvalidDataException("3D包场景配置包含无效条目。");
             var entries = new List<AssetEntry>();
             var assetsFile = Path.Combine(temp, "assets.json");
             if (File.Exists(assetsFile))
             {
                 try { entries = await Helix3DUtils.ReadJsonAsync<List<AssetEntry>>(assetsFile, ct) ?? []; }
                 catch (JsonException ex) { throw new InvalidDataException("assets.json 损坏。", ex); }
+                entries = entries.Where(entry => entry is not null).ToList();
             }
             var map = new Dictionary<string, string>(StringComparer.Ordinal);
             var newEntries = new List<(AssetEntry Entry, string FinalDir)>();
@@ -374,6 +382,7 @@ public sealed class PackageService
                 var kind = Enum.IsDefined(old.Kind) ? old.Kind : AssetKind.Model;
                 var finalDir = Helix3DUtils.EnsureUnder(_assets.Root, Path.Combine(_assets.Root, kind.ToString().ToLowerInvariant() + "s", newId));
                 Directory.CreateDirectory(finalDir);
+                importedDirs.Add(finalDir);
                 foreach (var file in Directory.EnumerateFiles(sourceDir, "*", SearchOption.AllDirectories))
                 {
                     var rel = Helix3DUtils.ToRelative(sourceDir, file);
@@ -383,12 +392,21 @@ public sealed class PackageService
                 }
                 var mainRel = package.AssetFiles.TryGetValue(old.Id, out var m) && !string.IsNullOrWhiteSpace(m)
                     ? m
-                    : old.RelativePath[(old.RelativePath.Replace('\\', '/').LastIndexOf('/') + 1)..];
-                var mainPath = Helix3DUtils.EnsureUnder(finalDir, Path.Combine(finalDir, mainRel.Replace('/', Path.DirectorySeparatorChar)));
+                    : string.IsNullOrWhiteSpace(old.RelativePath)
+                        ? ""
+                        : old.RelativePath.Replace('\\', '/')[(old.RelativePath.Replace('\\', '/').LastIndexOf('/') + 1)..];
+                var mainPath = string.IsNullOrWhiteSpace(mainRel)
+                    ? null
+                    : Helix3DUtils.EnsureUnder(finalDir, Path.Combine(finalDir, mainRel.Replace('/', Path.DirectorySeparatorChar)));
                 if (!File.Exists(mainPath))
                 {
                     var first = Directory.EnumerateFiles(finalDir, "*", SearchOption.AllDirectories).FirstOrDefault();
-                    if (first is null) continue;
+                    if (first is null)
+                    {
+                        importedDirs.Remove(finalDir);
+                        try { Directory.Delete(finalDir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                        continue;
+                    }
                     mainPath = first;
                 }
                 map[old.Id] = newId;
@@ -409,7 +427,8 @@ public sealed class PackageService
             package.Name = string.IsNullOrWhiteSpace(package.Name) ? "导入的3D包" : package.Name;
             package.CreatedUtc = package.UpdatedUtc = DateTime.UtcNow;
             package.AssetFiles.Clear();
-            foreach (var (entry, _) in newEntries) await _assets.AddImportedEntryAsync(entry, ct);
+            await _assets.AddImportedEntriesAsync(newEntries.Select(item => item.Entry).ToList(), ct);
+            registeredIds = newEntries.Select(item => item.Entry.Id).ToList();
             await SaveAsync(package, ct);
             LogInfo($"package import completed id={package.Id} name={package.Name} assets={newEntries.Count}");
             return package;
@@ -417,11 +436,45 @@ public sealed class PackageService
         catch (Exception ex)
         {
             LogError($"package import failed source={sourcePath}", ex);
+            if (registeredIds.Count > 0)
+            {
+                try { await _assets.RemoveImportedEntriesAsync(registeredIds, CancellationToken.None); }
+                catch (Exception cleanup) { LogError("package import failed to roll back asset index", cleanup); }
+            }
+            foreach (var dir in importedDirs)
+            {
+                try { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+                catch (Exception cleanup) { LogWarning($"package import failed to remove copied asset directory={dir}", cleanup); }
+            }
             throw;
         }
         finally
         {
             try { if (Directory.Exists(temp)) Directory.Delete(temp, true); } catch (IOException) { }
+        }
+    }
+
+    private static async Task<long> ExtractEntryAsync(ZipArchiveEntry entry, string destination, long remainingBytes, CancellationToken ct)
+    {
+        long written = 0;
+        try
+        {
+            await using var input = entry.Open();
+            await using var output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+            var buffer = new byte[81920];
+            int read;
+            while ((read = await input.ReadAsync(buffer.AsMemory(), ct)) > 0)
+            {
+                written += read;
+                if (written > remainingBytes) throw new InvalidDataException("3D包解压后超过 4 GB 限制。");
+                await output.WriteAsync(buffer.AsMemory(0, read), ct);
+            }
+            return written;
+        }
+        catch
+        {
+            try { if (File.Exists(destination)) File.Delete(destination); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            throw;
         }
     }
 }

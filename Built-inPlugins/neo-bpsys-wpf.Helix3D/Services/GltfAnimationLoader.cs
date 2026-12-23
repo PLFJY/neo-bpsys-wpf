@@ -110,6 +110,15 @@ internal sealed class GltfAnimationClip
                     var times = ReadAccessor(root, buffers, inputAccessor, 1);
                     var values = ReadAccessor(root, buffers, outputAccessor, out var components);
                     if (times.Length == 0) continue;
+                    var interpolation = sampler.TryGetProperty("interpolation", out var interp) ? interp.GetString() ?? "LINEAR" : "LINEAR";
+                    var cubic = interpolation.Equals("CUBICSPLINE", StringComparison.OrdinalIgnoreCase);
+                    var stride = cubic ? components * 3 : components;
+                    if (components <= 0 || stride <= 0 || (long)times.Length * stride > values.Length)
+                    {
+                        Log.LogWarning("[Helix3D] 跳过动画通道：输出数据长度不足 path={Path} node={Node} keys={Keys} values={Values} components={Components} interpolation={Interpolation}",
+                            pathName, nodeNames[nodeIndex], times.Length, values.Length, components, interpolation);
+                        continue;
+                    }
                     floatBudget -= times.Length + values.Length;
                     if (floatBudget < 0) return null;
                     duration = MathF.Max(duration, times[^1]);
@@ -117,7 +126,7 @@ internal sealed class GltfAnimationClip
                     {
                         NodeName = nodeNames[nodeIndex],
                         Path = pathName,
-                        Interpolation = sampler.TryGetProperty("interpolation", out var interp) ? interp.GetString() ?? "LINEAR" : "LINEAR",
+                        Interpolation = interpolation,
                         Times = times,
                         Values = values,
                         Components = components
@@ -255,6 +264,7 @@ internal sealed class GltfAnimationClip
         var cubic = channel.Interpolation.Equals("CUBICSPLINE", StringComparison.OrdinalIgnoreCase);
         var stride = cubic ? components * 3 : components;
         var keys = times.Length;
+        if (stride <= 0 || (long)keys * stride > values.Length) return;
         if (keys == 1 || time <= times[0])
         {
             var offset0 = cubic ? components : 0;

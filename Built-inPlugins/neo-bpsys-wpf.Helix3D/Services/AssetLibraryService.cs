@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
@@ -97,15 +98,19 @@ public sealed class AssetLibraryService
 
     private static HttpClient CreateHttpClient()
     {
-        var client = new HttpClient(new SocketsHttpHandler
+        var handler = new SocketsHttpHandler
         {
             AutomaticDecompression = System.Net.DecompressionMethods.All,
             ConnectTimeout = TimeSpan.FromSeconds(20),
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            AllowAutoRedirect = false,
             // The catalog CDN accepts HTTP/2 but can stall the response body on it.
             // Plain HTTP/1.1 is reliable and still keep-alive.
             EnableMultipleHttp2Connections = false
-        }) { Timeout = TimeSpan.FromMinutes(5) };
+        };
+        if (!RemoteUriSafety.IsSystemProxyConfigured())
+            handler.ConnectCallback = RemoteUriSafety.ConnectPinnedAsync;
+        var client = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(5) };
         client.DefaultRequestVersion = System.Net.HttpVersion.Version11;
         client.DefaultVersionPolicy = System.Net.Http.HttpVersionPolicy.RequestVersionExact;
         client.DefaultRequestHeaders.UserAgent.ParseAdd("neo-bpsys-wpf-Helix3D/1.0");
@@ -347,6 +352,46 @@ public sealed class AssetLibraryService
         finally { _gate.Release(); }
     }
 
+    /// <summary>把一次包导入创建的多个条目作为一个批次登记到索引；索引保存失败时回滚内存更改。</summary>
+    public async Task AddImportedEntriesAsync(IReadOnlyList<AssetEntry> entries, CancellationToken ct = default)
+    {
+        if (entries.Count == 0) return;
+        await _gate.WaitAsync(ct);
+        try
+        {
+            var added = new List<AssetEntry>(entries.Count);
+            foreach (var entry in entries)
+            {
+                _index.Assets.Add(entry);
+                added.Add(entry);
+            }
+            try
+            {
+                await SaveIndexLockedAsync(ct);
+            }
+            catch
+            {
+                foreach (var entry in added) _index.Assets.Remove(entry);
+                throw;
+            }
+        }
+        finally { _gate.Release(); }
+    }
+
+    /// <summary>移除一次导入登记过的资产条目，用于包保存失败时的回滚。</summary>
+    public async Task RemoveImportedEntriesAsync(IEnumerable<string> ids, CancellationToken ct = default)
+    {
+        var removedIds = ids.ToHashSet(StringComparer.Ordinal);
+        if (removedIds.Count == 0) return;
+        await _gate.WaitAsync(ct);
+        try
+        {
+            _index.Assets.RemoveAll(a => removedIds.Contains(a.Id));
+            await SaveIndexLockedAsync(ct);
+        }
+        finally { _gate.Release(); }
+    }
+
     /// <summary>读取文本资产。</summary>
     public async Task<string> ReadTextAsync(AssetEntry entry, CancellationToken ct = default) =>
         await File.ReadAllTextAsync(ResolvePath(entry), ct);
@@ -426,6 +471,8 @@ public sealed class AssetLibraryService
         }
         if (!Uri.TryCreate(character.ModelUrl, UriKind.Absolute, out var topUri) || topUri.Scheme is not ("http" or "https"))
             throw new InvalidDataException("角色模型地址无效。");
+        if (!await RemoteUriSafety.IsPublicHostAsync(topUri, ct))
+            throw new InvalidDataException("角色模型地址不是公网地址。");
         var id = Guid.NewGuid().ToString("N");
         var staging = Path.Combine(Root, ".download-" + id);
         var final = Path.Combine(DirFor(AssetKind.Model), id);
@@ -451,7 +498,8 @@ public sealed class AssetLibraryService
                 {
                     if (uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) continue;
                     var resolved = new Uri(topUri, uri);
-                    if (resolved.Scheme is not ("http" or "https")) throw new InvalidDataException("模型引用了不受支持的资源。");
+                    if (!RemoteUriSafety.IsSafeRemoteHttpUri(resolved) || !await RemoteUriSafety.IsPublicHostAsync(resolved, ct))
+                        throw new InvalidDataException("模型引用了不受支持或不公开的资源地址。");
                     var localName = Helix3DUtils.SafeFileName(Uri.UnescapeDataString(Path.GetFileName(resolved.AbsolutePath)));
                     if (string.IsNullOrWhiteSpace(Path.GetFileNameWithoutExtension(localName))) localName = "resource.bin";
                     var target = Helix3DUtils.EnsureUnder(staging, Path.Combine(staging, localName));
@@ -508,25 +556,41 @@ public sealed class AssetLibraryService
 
     private static async Task DownloadFileAsync(Uri uri, string path, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-        // Some CDN edges stall a reused connection after the first resource.
-        // A fresh connection per resource avoids that delay; files are small.
-        request.Headers.ConnectionClose = true;
-        using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-        response.EnsureSuccessStatusCode();
+        const int maxRedirects = 5;
         const long limit = 512L * 1024 * 1024;
-        if (response.Content.Headers.ContentLength is > limit) throw new InvalidDataException("模型资源超过 512 MB 限制。");
-        await using var input = await response.Content.ReadAsStreamAsync(ct);
-        await using var output = File.Create(path);
-        var buffer = new byte[81920];
-        long total = 0;
-        int read;
-        while ((read = await input.ReadAsync(buffer, ct)) > 0)
+        var current = uri;
+        for (var redirect = 0; redirect <= maxRedirects; redirect++)
         {
-            total += read;
-            if (total > limit) throw new InvalidDataException("模型资源超过 512 MB 限制。");
-            await output.WriteAsync(buffer.AsMemory(0, read), ct);
+            if (!await RemoteUriSafety.IsPublicHostAsync(current, ct))
+                throw new InvalidDataException("模型资源地址无效或不是公网地址。");
+            using var request = new HttpRequestMessage(HttpMethod.Get, current);
+            // Some CDN edges stall a reused connection after the first resource.
+            // A fresh connection per resource avoids that delay; files are small.
+            request.Headers.ConnectionClose = true;
+            using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            if (response.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther
+                or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect)
+            {
+                var location = response.Headers.Location ?? throw new InvalidDataException("模型资源重定向缺少地址。");
+                current = location.IsAbsoluteUri ? location : new Uri(current, location);
+                continue;
+            }
+            response.EnsureSuccessStatusCode();
+            if (response.Content.Headers.ContentLength is > limit) throw new InvalidDataException("模型资源超过 512 MB 限制。");
+            await using var input = await response.Content.ReadAsStreamAsync(ct);
+            await using var output = File.Create(path);
+            var buffer = new byte[81920];
+            long total = 0;
+            int read;
+            while ((read = await input.ReadAsync(buffer, ct)) > 0)
+            {
+                total += read;
+                if (total > limit) throw new InvalidDataException("模型资源超过 512 MB 限制。");
+                await output.WriteAsync(buffer.AsMemory(0, read), ct);
+            }
+            return;
         }
+        throw new InvalidDataException("模型资源重定向次数过多。");
     }
     private static async Task<string> HashFileAsync(string path, CancellationToken ct)
     {
