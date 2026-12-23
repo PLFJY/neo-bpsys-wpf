@@ -273,6 +273,8 @@ public sealed class ModelInstance
     public ColorValue EmissiveColor { get; set; } = new(1f, 0.72f, 0.34f, 1f);
     /// <summary>自发光强度。</summary>
     public float EmissiveStrength { get; set; } = 1f;
+    /// <summary>基础亮度倍率（0–3，默认 1）：小于 1 压暗环境光，大于 1 提升暗部补光。</summary>
+    public float BaseBrightness { get; set; } = 1f;
     /// <summary>作为角色参与动作与朝向校准。</summary>
     public bool IsCharacter { get; set; }
     /// <summary>加载后自动贴合场景比例；用于新导入的未知尺度模型。</summary>
@@ -626,6 +628,8 @@ public sealed class SceneConfig
     public Dictionary<string, TransformValue> CharacterOverrides { get; set; } = [];
     /// <summary>Per BP slot shader mixes. Keys: survivor:0..3, hunter.</summary>
     public Dictionary<string, List<ShaderBinding>> CharacterShaderMixes { get; set; } = [];
+    /// <summary>编辑器预览角色的基础亮度倍率，键为运行时模型 ID。</summary>
+    public Dictionary<string, float> CharacterBaseBrightness { get; set; } = [];
 
     /// <summary>Character selected for each editor preview slot (key: editor-preview:*).</summary>
     public Dictionary<string, string> PreviewCharacters { get; set; } = [];

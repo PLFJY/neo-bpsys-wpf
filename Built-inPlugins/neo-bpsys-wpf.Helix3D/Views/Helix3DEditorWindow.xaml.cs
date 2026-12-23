@@ -1314,6 +1314,7 @@ public partial class Helix3DEditorWindow : Window
             Id = Guid.NewGuid().ToString("N"), Name = model.Name + " 副本", AssetId = model.AssetId,
             Transform = Copy(model.Transform), Visible = model.Visible, IsCharacter = model.IsCharacter,
             EmissiveEnabled = model.EmissiveEnabled, EmissiveColor = Copy(model.EmissiveColor), EmissiveStrength = model.EmissiveStrength,
+            BaseBrightness = model.BaseBrightness,
             Tags = model.Tags.Where(t => !t.Equals("Character", StringComparison.OrdinalIgnoreCase)).ToList(), Nodes = CopyNodes(model.Nodes)
         };
         copy.Transform.Position = new Vec3Value(model.Transform.Position.X + 0.6f, model.Transform.Position.Y, model.Transform.Position.Z);
@@ -1822,6 +1823,11 @@ public partial class Helix3DEditorWindow : Window
                 AddColor("发光颜色", () => model.EmissiveColor, v => model.EmissiveColor = v,
                     () => Scene.Renderer.RefreshAppearance());
                 AddNumber("发光强度", () => model.EmissiveStrength, v => model.EmissiveStrength = v, 0.05f);
+                AddNumber("基础亮度", () => model.BaseBrightness, v =>
+                {
+                    model.BaseBrightness = Math.Clamp(v, 0f, 3f);
+                    Scene.Renderer.RefreshAppearance();
+                }, 0.05f);
                 AddHeader("节点旋转");
                 var nodePanel = new StackPanel();
                 var nodeNames = Scene.Renderer.GetModelNodeNames(model.Id);
@@ -1916,6 +1922,13 @@ public partial class Helix3DEditorWindow : Window
                     };
                     characterShaderPanel.Children.Add(characterShaderButton);
                     AddRow("着色器混合", characterShaderPanel);
+                    _package.Scene.CharacterBaseBrightness ??= [];
+                    AddNumber("基础亮度", () => _package.Scene.CharacterBaseBrightness.TryGetValue(previewKey, out var brightness) ? brightness : 1f, v =>
+                    {
+                        var value = Math.Clamp(v, 0f, 3f);
+                        _package.Scene.CharacterBaseBrightness[previewKey] = value;
+                        Scene.Renderer.UpdateRuntimeCharacterBrightness(previewKey, value);
+                    }, 0.05f);
                 }
                 AddVec3("位置", () => character.Position, v => character.Position = v);
                 AddVec3("旋转角度(°)", () => character.Rotation, v => character.Rotation = v);
@@ -2088,8 +2101,9 @@ public partial class Helix3DEditorWindow : Window
     {
         try
         {
+            var wasKeyframe = IsKeyframeDockActive;
             _keyframeView?.Deactivate();
-            RestoreEditingCamera();
+            if (wasKeyframe) RestoreEditingCamera();
             if (_shaderGraphView is null || !ReferenceEquals(_graphShader, shader))
             {
                 var view = new ShaderGraphView(shader, _package.Scene);

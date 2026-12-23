@@ -829,6 +829,18 @@ public sealed class SceneRenderer : IDisposable
                         var ambient = materials.Ambient;
                         materials.Ambient = new Color4(ambient.Red * av, ambient.Green * av, ambient.Blue * av, ambient.Alpha);
                     }
+                    var brightness = float.IsFinite(model.BaseBrightness) ? Math.Clamp(model.BaseBrightness, 0f, 3f) : 1f;
+                    if (MathF.Abs(brightness - 1f) > 0.0001f)
+                    {
+                        var ambient = materials.Ambient;
+                        if (brightness < 1f)
+                            materials.Ambient = new Color4(ambient.Red * brightness, ambient.Green * brightness, ambient.Blue * brightness, ambient.Alpha);
+                        else
+                        {
+                            var lift = (brightness - 1f) * 0.35f;
+                            materials.Ambient = new Color4(ambient.Red + lift, ambient.Green + lift, ambient.Blue + lift, ambient.Alpha);
+                        }
+                    }
                     if (opacity is { } ov) materials.Opacity = Math.Clamp(ov, 0f, 1f);
                     if (emissive is { } ev)
                         materials.Emissive = new Color4(ev.R * emissiveStrength, ev.G * emissiveStrength, ev.B * emissiveStrength, 1f);
@@ -1216,6 +1228,9 @@ public sealed class SceneRenderer : IDisposable
             {
                 Id = key, Name = "BP " + key, AssetId = assetId, Transform = CloneTransform(transform), IsCharacter = isCharacter,
                 ShaderMix = mix,
+                BaseBrightness = _scene?.CharacterBaseBrightness is { } brightnessMap && brightnessMap.TryGetValue(key, out var baseBrightness)
+                    ? (float.IsFinite(baseBrightness) ? Math.Clamp(baseBrightness, 0f, 3f) : 1f)
+                    : 1f,
                 Tags = isCharacter
                     ? new List<string> { "Character", key.Contains("hunter", StringComparison.OrdinalIgnoreCase) ? "Hunter" : "Survivor" }
                     : []
@@ -1991,6 +2006,20 @@ public sealed class SceneRenderer : IDisposable
         return true;
     }
 
+    /// <summary>Updates the base brightness of a runtime character preview without reimporting.</summary>
+    /// <param name="key">Runtime model key (for example <c>editor-preview:sur:0</c>).</param>
+    /// <param name="brightness">Base brightness multiplier (0–3, default 1).</param>
+    /// <returns><see langword="true"/> when the model exists and the appearance was refreshed.</returns>
+    public bool UpdateRuntimeCharacterBrightness(string key, float brightness)
+    {
+        if (_disposed || _world is null || !_models.TryGetValue(key, out var slot)) return false;
+        slot.Model.BaseBrightness = float.IsFinite(brightness) ? Math.Clamp(brightness, 0f, 3f) : 1f;
+        ApplyAppearance(slot.Model, _scene, slot.Import.RootNode);
+        _worldTransformsDirty = true;
+        EnsureWorldTransforms();
+        return true;
+    }
+
     /// <summary>Evaluates shot motion and authored procedural animation for one frame.</summary>
     internal void Tick(float _)
     {
@@ -2062,16 +2091,20 @@ public sealed class SceneRenderer : IDisposable
     private void ApplyIdleClips(float now)
     {
         // Imported character idle clips run continuously while no one-shot/event action is active.
-        if (_action is not null && _action.Trigger != AnimationTrigger.Idle) return;
+        if (_action is not null && _action.Trigger != AnimationTrigger.Idle)
+        {
+            var actionElapsed = (now - _actionStarted) * MathF.Max(_action.Speed, .01f);
+            if (_action.Loop || actionElapsed < MathF.Max(_action.Duration, .01f)) return;
+        }
         Span<float> buffer = stackalloc float[4];
         foreach (var slot in _models.Values)
         {
             if (!slot.Model.Visible) continue;
             if (slot.NexClip is { Duration: > 0f } nexClip)
             {
-                var nexTime = (now - slot.IdleStarted) % nexClip.Duration;
-                if (nexTime < 0f) nexTime += nexClip.Duration;
-                nexClip.Apply(nexTime);
+                var elapsed = (now - slot.IdleStarted) % nexClip.Duration;
+                if (elapsed < 0f) elapsed += nexClip.Duration;
+                nexClip.Apply(nexClip.StartTime + elapsed);
                 continue;
             }
             if (slot.IdleClip is null || slot.IdleClip.Duration <= 0f) continue;
@@ -2101,6 +2134,8 @@ public sealed class SceneRenderer : IDisposable
     private static AnimationClip? SelectIdleAnimation(IReadOnlyList<AnimationClip> clips)
     {
         if (clips.Count == 0) return null;
+        static bool HasTransformMotion(AnimationClip clip) =>
+            clip.Duration > 0.0001f && clip.Channels.Any(c => c.IsTransform && c.Target is { Alive: true });
         foreach (var clip in clips)
         {
             var name = clip.Name ?? "";
@@ -2109,9 +2144,11 @@ public sealed class SceneRenderer : IDisposable
                 || name.Contains("wait", StringComparison.OrdinalIgnoreCase)
                 || name.Contains("待机", StringComparison.Ordinal)
                 || name.Contains("站立", StringComparison.Ordinal))
-                return clip;
+            {
+                if (HasTransformMotion(clip)) return clip;
+            }
         }
-        return clips[0];
+        return clips.FirstOrDefault(HasTransformMotion);
     }
 
     private static KeyframeTrack? Track(KeyframeClip clip, string property) =>
