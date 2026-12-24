@@ -482,8 +482,18 @@ public sealed class AssetLibraryService
             progress?.Report((0, 1, "读取模型"));
             var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
             var topName = topUri.AbsolutePath.EndsWith(".glb", StringComparison.OrdinalIgnoreCase) ? "model.glb" : "model.gltf";
-            await DownloadFileAsync(topUri, Path.Combine(staging, topName), ct);
-            hashes[topName] = await HashFileAsync(Path.Combine(staging, topName), ct);
+            var topPath = Path.Combine(staging, topName);
+            await DownloadFileAsync(topUri, topPath, ct);
+            // Some catalogue URLs end in .gltf while serving binary glTF. The content
+            // determines how the file must be stored and parsed, not the URL suffix.
+            if (topName == "model.gltf" && await IsGlbAsync(topPath, ct))
+            {
+                var glbPath = Path.Combine(staging, "model.glb");
+                File.Move(topPath, glbPath);
+                topName = "model.glb";
+                topPath = glbPath;
+            }
+            hashes[topName] = await HashFileAsync(topPath, ct);
             if (topName == "model.gltf")
             {
                 using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(staging, topName), ct));
@@ -543,6 +553,14 @@ public sealed class AssetLibraryService
             if (Directory.Exists(staging)) Directory.Delete(staging, true);
             throw;
         }
+    }
+
+    private static async Task<bool> IsGlbAsync(string path, CancellationToken ct)
+    {
+        var header = new byte[4];
+        await using var stream = File.OpenRead(path);
+        var read = await stream.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, ct);
+        return read == 4 && header[0] == (byte)'g' && header[1] == (byte)'l' && header[2] == (byte)'T' && header[3] == (byte)'F';
     }
 
     private sealed class CharacterIntegrityManifest

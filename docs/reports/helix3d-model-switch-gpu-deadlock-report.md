@@ -236,3 +236,26 @@ Nex 源码目录（`%TEMP%\nex-repo\Source\HelixToolkit-Nex`，v1.4.0）：
 - `Built-inPlugins/neo-bpsys-wpf.Helix3D/Services/GltfPreprocessor.cs`（或导入前处理）：按特征（jointCount>64 / 指定模型）剥离蒙皮与动画，作为可逆止血开关
 - `Built-inPlugins/neo-bpsys-wpf.Helix3D/Services/AssetLibraryService.cs`：角色模型导入/切换前校验与风险清单
 - `docs/reports/helix3d-model-switch-gpu-deadlock-report.md`：本报告
+
+## 8. 2026-12-24 复核更新：DrawStream 环形缓冲竞态与修复
+
+本节更新并取代前文仅基于早期样本（斗牛士/喧嚣）的根因假设；前文保留为事故采样与调查过程记录。
+
+### 8.1 新增现场
+
+- 06:35:06 事故（进程 32940，切换监管者“时空之影”）：`.387` 角色图下载开始，`.414` `editor preview editor-preview:hunter -> 时空之影.png`，`.417` 资产库就绪，`.419` `scene updated models=6 lights=1`；随后没有 `editor scene updated`，`.444` `nvlddmkm` id=153，`.940-.943` 出现 25 条 id=13（Graphics SM Warp Exception / MMU Fault）。同会话此前 17 次角色预览切换均成功。
+- 静态校验时空之影 glTF 全部通过：5 个蒙皮网格、skin [103, 1]、478 个动画通道、全部属性/索引/IBM/动画在缓冲区内且无 NaN/零缩放；其材质全部 `KHR_materials_ior=1` + `KHR_materials_specular`，但该组合仅影响 Reflectance=0，不是已验证根因。数据越界、关节数 >64 等旧假设均被排除为唯一条件。
+
+### 8.2 根因（Nex 1.4.0 侧）
+
+- 已提交之前的修复（Nex skin/资源释放 + Tick 中 `ProcessEvents` 补丁）使斗牛士/佣兵/园丁不再复现；复查 Nex 源码发现 `HelixToolkit.Nex.Engine/Data/DrawStreamBase.cs` 的环形缓冲只在 `Rebuild()` 时 `Advance()`，而 `ApplyIncrementalUpdates()` 直接 `_buffer.WriteElement(newDraw, drawIndex)` 写当前槽，不等待 GPU、不推进槽位。
+- `RingElementBuffer<T>` 大小为 `GraphicsSettings.MaxFrameInFlight`（2），设计上要求每在飞帧独占槽位；模型切换/移除触发的 `MeshDrawInfo` 增量更新（尤其蒙皮输出缓冲首次分配或重分配通知）会在重建后的下一帧覆写仍被上一帧 GPU 读取的槽位，撕裂 64 位设备地址（如 `SkinnedVertexBufferAddress`），触发 SM Warp Exception + MMU Fault；主线程随后在 `Engine.WaitForIdle()` 无限等待。`PBRPropertyData` 每次写入前有 `Context.WaitAll(reset:false)`，而 DrawStream 没有，佐证该机制。
+- 另核实 `HelixViewport.OnRender → Engine.WaitForIdle → Context.Wait` 是死锁后的无响应直接原因；`Engine.BeginFrame` 已在 `Context.BeginFrame → Data.Update` 之前执行 `ProcessEvents`，因此旧版 Tick 中的 `ProcessEvents` 调用是冗余的。
+
+### 8.3 插件侧缓解（已应用，未提交）
+
+- 仅修改 `Built-inPlugins/neo-bpsys-wpf.Helix3D/Controls/SceneRenderer.cs`：
+  - 新增 `_gpuIdleUntilFrame` 与 `RequestGpuIdleWindow()`（设为 `_frameCount + 4`）；在 `CreateModelSlot`、`RemoveModelSlot`、`RetireImport`、`RetireNode` 以及 `ProcessRetiredImports` 每次释放后调用。
+  - `Tick` 移除冗余的 `_engine?.ProcessEvents()`，改为在空闲窗口内或存在待退役 Import/Node 时调用 `_engine.WaitForIdle()`，再执行退休清理。确保结构变化后的若干帧内 CPU 不会覆写仍被 GPU 使用的 draw 槽位，并覆盖蒙皮缓冲首帧分配/增量更新窗口。
+- 验证：`dotnet build Built-inPlugins/neo-bpsys-wpf.Helix3D/neo-bpsys-wpf.Helix3D.csproj -c Debug --no-restore` 与 `dotnet build neo-bpsys-wpf/neo-bpsys-wpf.csproj -c Debug --no-restore` 均 0 error；部署 DLL 已更新（2026-12-24 08:40:26，`neo-bpsys-wpf\bin\Debug\net10.0-windows10.0.20348\Plugins\top.plfjy.bpsys.Helix3D\`）。
+- 未做本机运行时复现（用户明确禁止触发冻结）；需重启宿主后在安全环境验证时空之影及其他模型。插件侧为缓解，彻底修复仍需 Nex 上游让 DrawStream 每帧/每次增量写前处理环槽同步（或对增量写前 `WaitAll`）。

@@ -425,10 +425,14 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
             transform.Scale = new Vec3Value(transform.Scale.X * offset.Scale.X,
                 transform.Scale.Y * offset.Scale.Y, transform.Scale.Z * offset.Scale.Z);
         }
+        var brightness = _scene?.CharacterBaseBrightness is { } brightnessMap
+                         && brightnessMap.TryGetValue(overrideKey, out var configuredBrightness) && float.IsFinite(configuredBrightness)
+            ? Math.Clamp(configuredBrightness, -1f, 1f)
+            : 0f;
         var signature = FormattableString.Invariant(
-            $"{asset.Id}|{transform.Position.X:R}|{transform.Position.Y:R}|{transform.Position.Z:R}|{transform.Rotation.X:R}|{transform.Rotation.Y:R}|{transform.Rotation.Z:R}|{transform.Scale.X:R}|{transform.Scale.Y:R}|{transform.Scale.Z:R}");
+            $"{asset.Id}|{transform.Position.X:R}|{transform.Position.Y:R}|{transform.Position.Z:R}|{transform.Rotation.X:R}|{transform.Rotation.Y:R}|{transform.Rotation.Z:R}|{transform.Scale.X:R}|{transform.Scale.Y:R}|{transform.Scale.Z:R}|{brightness:R}");
         if (_appliedSlots.TryGetValue(key, out var shown) && shown == signature) return false;
-        if (await Scene.Renderer.SetRuntimeCharacterAsync(key, asset.Id, transform, true))
+        if (await Scene.Renderer.SetRuntimeCharacterAsync(key, asset.Id, transform, true, brightness))
         {
             _appliedSlots[key] = signature;
             changed = true;

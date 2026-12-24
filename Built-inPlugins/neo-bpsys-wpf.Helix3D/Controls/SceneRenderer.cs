@@ -60,6 +60,7 @@ public sealed class SceneRenderer : IDisposable
         public AnimationClip? NexClip { get; set; }
         public float IdleStarted { get; set; }
         public List<Node> ShadowLayers { get; } = [];
+        public Vector3 BoundsSize { get; set; } = new(1f, 1f, 1f);
     }
 
     private sealed class NodeState(Node node, Quaternion restRotation, Vector3 restPosition)
@@ -163,6 +164,7 @@ public sealed class SceneRenderer : IDisposable
     private bool _disposed;
     private RenderQualitySettings _quality = new();
     private long _frameCount;
+    private long _gpuIdleUntilFrame;
     private readonly ILogger<SceneRenderer> _log = PluginLogger.For<SceneRenderer>();
 
     internal static void Dbg(string message) =>
@@ -464,7 +466,8 @@ public sealed class SceneRenderer : IDisposable
             {
                 var (config, node) = _lights[i];
                 if (!string.Equals(config.Id, desired[i].Id, StringComparison.Ordinal) ||
-                    config.Kind != desired[i].Kind || node is null)
+                    config.Kind != desired[i].Kind || node is null ||
+                    !LightNodeMatchesKind(node, desired[i].Kind))
                 {
                     compatible = false;
                     break;
@@ -484,6 +487,7 @@ public sealed class SceneRenderer : IDisposable
         }
         foreach (var (_, old) in _lights)
         {
+            old.Enabled = false;
             try { _root?.RemoveChild(old); } catch { }
             RetireNode(old);
         }
@@ -504,6 +508,18 @@ public sealed class SceneRenderer : IDisposable
             if (node is not null) { _root!.AddChild(node); _lights.Add((light, node)); }
         }
     }
+
+    // The light config instances are the same objects the editor mutates, so Kind changes
+    // are not visible by comparing config.Kind with the old entry. Check the node type that
+    // was actually created instead; otherwise a former directional light becomes an
+    // unbounded red directional light after switching it to Point.
+    private static bool LightNodeMatchesKind(Node node, LightKind kind) => (node, kind) switch
+    {
+        (DirectionalLightNode, LightKind.Directional) => true,
+        (PointLightNode, LightKind.Point) => true,
+        (SpotLightNode, LightKind.Spot) => true,
+        _ => false
+    };
 
     private static void ApplyLightProperties(Node node, LightConfig light)
     {
@@ -533,6 +549,7 @@ public sealed class SceneRenderer : IDisposable
 
     private Node CreateModelSlot(string key, ModelInstance model, ImportResult result, string? animationSourcePath = null)
     {
+        RequestGpuIdleWindow();
         if (_models.ContainsKey(key)) RemoveModelSlot(key);
         var wrapper = new Node(_world!.World, "instance:" + key);
         _root!.AddChild(wrapper);
@@ -561,10 +578,47 @@ public sealed class SceneRenderer : IDisposable
                 slot.IdleStarted = (float)_clock.Elapsed.TotalSeconds;
         }
         _models[key] = slot;
+        _worldTransformsDirty = true;
+        EnsureWorldTransforms();
+        ComputeSlotBounds(slot);
         CreateShadowLayers(slot);
         LogPbrPoolHeadroom();
-        EnsureWorldTransforms();
         return wrapper;
+    }
+
+    private void ComputeSlotBounds(ModelSlot slot)
+    {
+        var min = new Vector3(float.PositiveInfinity);
+        var max = new Vector3(float.NegativeInfinity);
+        var stack = new Stack<Node>();
+        stack.Push(slot.Import.RootNode);
+        while (stack.Count > 0)
+        {
+            var node = stack.Pop();
+            if (!node.Enabled) continue;
+            if (node is MeshNode mesh && mesh.IsMeshValid && !mesh.Geometry.BoundingBoxLocal.IsEmpty)
+            {
+                var box = mesh.Geometry.BoundingBoxLocal;
+                var transform = mesh.WorldTransform.Value;
+                for (var i = 0; i < 8; i++)
+                {
+                    var corner = new Vector3((i & 1) == 0 ? box.Minimum.X : box.Maximum.X,
+                        (i & 2) == 0 ? box.Minimum.Y : box.Maximum.Y,
+                        (i & 4) == 0 ? box.Minimum.Z : box.Maximum.Z);
+                    var world = Vector3.Transform(corner, transform);
+                    min = Vector3.Min(min, world);
+                    max = Vector3.Max(max, world);
+                }
+            }
+            foreach (var child in node.Children ?? []) stack.Push(child);
+        }
+        if (min.X > max.X) return;
+        var scale = slot.Wrapper.Transform.Scale;
+        var size = max - min;
+        slot.BoundsSize = new Vector3(
+            size.X / MathF.Max(MathF.Abs(scale.X), 0.01f),
+            size.Y / MathF.Max(MathF.Abs(scale.Y), 0.01f),
+            size.Z / MathF.Max(MathF.Abs(scale.Z), 0.01f));
     }
 
     private void CreateShadowLayers(ModelSlot slot)
@@ -572,6 +626,9 @@ public sealed class SceneRenderer : IDisposable
         if (_root is null || _world is null) return;
         var quality = _quality?.Shadows ?? ShadowQuality.Off;
         if (quality is ShadowQuality.Off or ShadowQuality.Low) return;
+        // The built-in stage is scenery, not a shadow caster: projecting its bounds onto
+        // itself would paint a huge dark ellipse across the whole floor.
+        if (slot.Model.AssetId == BuiltinAssets.DefaultStageId) return;
         try
         {
             // Nex 1.3 has no shadow-map node. Build a ground-projected blob shadow whose edge
@@ -605,6 +662,10 @@ public sealed class SceneRenderer : IDisposable
                     var builder = new MeshBuilder();
                     builder.AddEllipsoid(new Vector3(ox, 0f, oz), rx, 0.0025f, rz, 24, 4);
                     geometry = builder.ToMesh().ToGeometry();
+                    // MeshDrawInfo is only valid when the geometry is registered with the manager.
+                    var handle = _world.ResourceManager.Geometries.Add(geometry);
+                    if (!handle.Valid)
+                        throw new InvalidOperationException("Failed to register shadow layer geometry.");
                     material = _world.ResourceManager.PBRPropertyManager.Create(PBRShadingMode.PBR);
                     material.Albedo = new Color4(0.01f, 0.015f, 0.025f, 1f);
                     material.Opacity = opacity;
@@ -645,15 +706,91 @@ public sealed class SceneRenderer : IDisposable
             var visible = slot.Wrapper.Enabled && slot.Model.Visible;
             var position = slot.Wrapper.Transform.Translation;
             var scale = slot.Wrapper.Transform.Scale;
-            var sx = Math.Clamp(MathF.Abs(scale.X), 0.15f, 8f);
-            var sz = Math.Clamp(MathF.Abs(scale.Z), 0.15f, 8f);
+            var absX = MathF.Abs(scale.X);
+            var absY = MathF.Abs(scale.Y);
+            var absZ = MathF.Abs(scale.Z);
+            var width = MathF.Max(slot.BoundsSize.X * absX, slot.BoundsSize.Z * absZ);
+            var height = slot.BoundsSize.Y * absY;
+            if (!float.IsFinite(width) || width < 1e-3f) width = 0.6f;
+            if (!float.IsFinite(height) || height < 1e-3f) height = 1f;
+            // Project the model bounds along the strongest shadow-casting light so that the
+            // soft blob reads as a cast shadow rather than a fixed disc under the feet.
+            FindShadowDirection(slot, out var offset);
+            var offsetLength = offset.Length();
+            var centerX = position.X + offset.X * 0.5f;
+            var centerZ = position.Z + offset.Z * 0.5f;
+            var rotation = offsetLength > 1e-3f
+                ? Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Atan2(offset.X, offset.Z))
+                : Quaternion.Identity;
+            var groundY = position.Y + 0.006f;
             for (var i = 0; i < slot.ShadowLayers.Count; i++)
             {
                 var layer = slot.ShadowLayers[i];
                 layer.Enabled = visible;
-                layer.Transform.Translation = new Vector3(position.X, 0.006f + i * 0.0007f, position.Z);
+                layer.Transform.Rotation = rotation;
+                layer.Transform.Translation = new Vector3(centerX, groundY + i * 0.0007f, centerZ);
+                var box = (layer as MeshNode)?.Geometry?.BoundingBoxLocal ?? default;
+                var baseRx = box.IsEmpty ? 0.5f : MathF.Max((box.Maximum.X - box.Minimum.X) * 0.5f, 0.01f);
+                var baseRz = box.IsEmpty ? 0.31f : MathF.Max((box.Maximum.Z - box.Minimum.Z) * 0.5f, 0.01f);
+                var layerHalfWidth = width * 0.44f;
+                var layerHalfLength = MathF.Max(width * 0.26f, 0.08f) + offsetLength * 0.5f;
+                var sx = Math.Clamp(layerHalfWidth / baseRx, 0.05f, 20f);
+                var sz = Math.Clamp(layerHalfLength / baseRz, 0.05f, 20f);
                 layer.Transform.Scale = new Vector3(sx, 1f, sz);
             }
+        }
+    }
+
+    private void FindShadowDirection(ModelSlot slot, out Vector3 offset)
+    {
+        offset = Vector3.Zero;
+        var position = slot.Wrapper.Transform.Translation;
+        var height = MathF.Max(slot.BoundsSize.Y * MathF.Abs(slot.Wrapper.Transform.Scale.Y), 0.1f);
+        var center = position + new Vector3(0f, height * 0.5f, 0f);
+        var bestScore = 0f;
+        foreach (var (config, _) in _lights)
+        {
+            if (!config.Enabled || !config.CastShadows || config.Intensity <= 1e-4f) continue;
+            var lightPosition = ToVector(config.Position);
+            Vector3 dir;
+            float score;
+            if (config.Kind == LightKind.Directional)
+            {
+                dir = ToVector(config.Direction);
+                score = config.Intensity * 4f + 1f;
+            }
+            else
+            {
+                dir = center - lightPosition;
+                var distance = dir.Length();
+                if (distance < 1e-4f) continue;
+                if (config.Kind == LightKind.Point)
+                {
+                    var range = MathF.Max(config.Range, 0.01f);
+                    if (distance > range) continue;
+                    score = config.Intensity / (1f + distance * distance);
+                }
+                else
+                {
+                    if (distance > MathF.Max(config.Range, 0.01f)) continue;
+                    var spotAxis = Vector3.Normalize(ToVector(config.Direction));
+                    var cosAngle = Vector3.Dot(-dir / distance, spotAxis);
+                    var outer = MathF.Cos(Math.Clamp(config.OuterAngle, 1f, 179f) * MathF.PI / 360f);
+                    if (cosAngle < outer) continue;
+                    score = config.Intensity / (1f + distance) * 1.5f;
+                }
+            }
+            var length = dir.Length();
+            if (length < 1e-5f) continue;
+            dir /= length;
+            if (dir.Y > -0.05f) continue;
+            if (score <= bestScore) continue;
+            bestScore = score;
+            var projected = height / -dir.Y;
+            var offsetVector = new Vector3(dir.X, 0f, dir.Z) * projected;
+            if (offsetVector.Length() > 12f)
+                offsetVector = Vector3.Normalize(offsetVector) * 12f;
+            offset = offsetVector;
         }
     }
 
@@ -829,15 +966,18 @@ public sealed class SceneRenderer : IDisposable
                         var ambient = materials.Ambient;
                         materials.Ambient = new Color4(ambient.Red * av, ambient.Green * av, ambient.Blue * av, ambient.Alpha);
                     }
-                    var brightness = float.IsFinite(model.BaseBrightness) ? Math.Clamp(model.BaseBrightness, 0f, 3f) : 1f;
-                    if (MathF.Abs(brightness - 1f) > 0.0001f)
+                    var brightness = float.IsFinite(model.BaseBrightness) ? Math.Clamp(model.BaseBrightness, -1f, 1f) : 0f;
+                    if (MathF.Abs(brightness) > 0.0001f)
                     {
                         var ambient = materials.Ambient;
-                        if (brightness < 1f)
-                            materials.Ambient = new Color4(ambient.Red * brightness, ambient.Green * brightness, ambient.Blue * brightness, ambient.Alpha);
+                        if (brightness < 0f)
+                        {
+                            var scale = 1f + brightness;
+                            materials.Ambient = new Color4(ambient.Red * scale, ambient.Green * scale, ambient.Blue * scale, ambient.Alpha);
+                        }
                         else
                         {
-                            var lift = (brightness - 1f) * 0.35f;
+                            var lift = brightness * 0.35f;
                             materials.Ambient = new Color4(ambient.Red + lift, ambient.Green + lift, ambient.Blue + lift, ambient.Alpha);
                         }
                     }
@@ -1211,8 +1351,9 @@ public sealed class SceneRenderer : IDisposable
         float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out number);
 
     /// <summary>Insert or replace a runtime-only character model without changing the saved package scene.</summary>
+    /// <param name="baseBrightness">Optional base brightness offset (-1–1, default 0); when omitted the value for <paramref name="key"/> is used.</param>
     /// <returns><see langword="true"/> when the model was attached.</returns>
-    public async Task<bool> SetRuntimeCharacterAsync(string key, string assetId, TransformValue transform, bool isCharacter = true)
+    public async Task<bool> SetRuntimeCharacterAsync(string key, string assetId, TransformValue transform, bool isCharacter = true, float? baseBrightness = null)
     {
         if (!IsReady || _disposed) return false;
         var requestVersion = NextCharacterRequestVersion(key);
@@ -1228,9 +1369,11 @@ public sealed class SceneRenderer : IDisposable
             {
                 Id = key, Name = "BP " + key, AssetId = assetId, Transform = CloneTransform(transform), IsCharacter = isCharacter,
                 ShaderMix = mix,
-                BaseBrightness = _scene?.CharacterBaseBrightness is { } brightnessMap && brightnessMap.TryGetValue(key, out var baseBrightness)
-                    ? (float.IsFinite(baseBrightness) ? Math.Clamp(baseBrightness, 0f, 3f) : 1f)
-                    : 1f,
+                BaseBrightness = baseBrightness is { } requested
+                    ? (float.IsFinite(requested) ? Math.Clamp(requested, -1f, 1f) : 0f)
+                    : _scene?.CharacterBaseBrightness is { } brightnessMap && brightnessMap.TryGetValue(key, out var mappedBrightness)
+                        ? (float.IsFinite(mappedBrightness) ? Math.Clamp(mappedBrightness, -1f, 1f) : 0f)
+                        : 0f,
                 Tags = isCharacter
                     ? new List<string> { "Character", key.Contains("hunter", StringComparison.OrdinalIgnoreCase) ? "Hunter" : "Survivor" }
                     : []
@@ -1242,6 +1385,7 @@ public sealed class SceneRenderer : IDisposable
                 && unchanged.Model.AssetId == assetId
                 && unchanged.Model.IsCharacter == isCharacter
                 && TransformEquals(unchanged.Model.Transform, transform)
+                && MathF.Abs(unchanged.Model.BaseBrightness - model.BaseBrightness) <= 0.0001f
                 && MixEquals(unchanged.Model.ShaderMix, mix))
                 return true;
             if (_models.TryGetValue(key, out var old) && old.Model.AssetId == assetId && !old.Model.IsCharacter == !isCharacter)
@@ -1392,10 +1536,13 @@ public sealed class SceneRenderer : IDisposable
     private void RemoveModelSlot(string key)
     {
         if (!_models.Remove(key, out var slot)) return;
+        RequestGpuIdleWindow();
+        slot.Wrapper.Enabled = false;
         try { _root?.RemoveChild(slot.Wrapper); } catch { }
         var retiredLayers = new List<Node>(slot.ShadowLayers);
         foreach (var layer in slot.ShadowLayers)
         {
+            layer.Enabled = false;
             try { _root?.RemoveChild(layer); } catch { }
         }
         slot.ShadowLayers.Clear();
@@ -1417,6 +1564,7 @@ public sealed class SceneRenderer : IDisposable
             try { result.Dispose(); } catch { }
             return;
         }
+        RequestGpuIdleWindow();
         _retiredImports.Add((result, [], frames));
     }
 
@@ -1427,6 +1575,7 @@ public sealed class SceneRenderer : IDisposable
             DisposeModelNode(node);
             return;
         }
+        RequestGpuIdleWindow();
         _retiredNodes.Add((node, frames));
     }
 
@@ -1471,6 +1620,7 @@ public sealed class SceneRenderer : IDisposable
                 DisposeModelNode(layer);
             }
             try { entry.Import.Dispose(); } catch { }
+            RequestGpuIdleWindow();
         }
         for (var i = _retiredNodes.Count - 1; i >= 0; i--)
         {
@@ -1483,7 +1633,19 @@ public sealed class SceneRenderer : IDisposable
             _retiredNodes.RemoveAt(i);
             WaitGpuIdle();
             DisposeModelNode(entry.Node);
+            RequestGpuIdleWindow();
         }
+    }
+
+    /// <summary>
+    /// Nex 1.4.0 的 DrawStream 环形缓冲只在 Rebuild 时 Advance，而增量上传直接覆写当前槽位。
+    /// 结构变化（增删模型节点、蒙皮缓冲重分配等）会在随后几帧触发增量上传，此时上一帧
+    /// 的 GPU 提交仍可能读取同一槽位，可能读到撕裂的地址并触发 GPU MMU 故障。
+    /// 在结构变化后的若干帧开始时先等待 GPU 空闲，避免 CPU 覆写仍在使用的 draw 数据。
+    /// </summary>
+    private void RequestGpuIdleWindow()
+    {
+        _gpuIdleUntilFrame = Math.Max(_gpuIdleUntilFrame, _frameCount + 4);
     }
 
     private static TransformValue CloneTransform(TransformValue value) => new()
@@ -2008,12 +2170,12 @@ public sealed class SceneRenderer : IDisposable
 
     /// <summary>Updates the base brightness of a runtime character preview without reimporting.</summary>
     /// <param name="key">Runtime model key (for example <c>editor-preview:sur:0</c>).</param>
-    /// <param name="brightness">Base brightness multiplier (0–3, default 1).</param>
+    /// <param name="brightness">Base brightness offset (-1–1, default 0).</param>
     /// <returns><see langword="true"/> when the model exists and the appearance was refreshed.</returns>
     public bool UpdateRuntimeCharacterBrightness(string key, float brightness)
     {
         if (_disposed || _world is null || !_models.TryGetValue(key, out var slot)) return false;
-        slot.Model.BaseBrightness = float.IsFinite(brightness) ? Math.Clamp(brightness, 0f, 3f) : 1f;
+        slot.Model.BaseBrightness = float.IsFinite(brightness) ? Math.Clamp(brightness, -1f, 1f) : 0f;
         ApplyAppearance(slot.Model, _scene, slot.Import.RootNode);
         _worldTransformsDirty = true;
         EnsureWorldTransforms();
@@ -2024,6 +2186,10 @@ public sealed class SceneRenderer : IDisposable
     internal void Tick(float _)
     {
         _frameCount++;
+        if (_engine is not null && (_frameCount <= _gpuIdleUntilFrame || _retiredImports.Count > 0 || _retiredNodes.Count > 0))
+        {
+            try { _engine.WaitForIdle(); } catch { }
+        }
         ProcessRetiredImports();
         if (_frameCount % 120 == 1)
             Dbg($"tick {_frameCount} cam={_camera?.Position} target={_camera?.Target} models={_models.Count} imported={_imports.Count} lights={_lights.Count}");
@@ -2535,6 +2701,10 @@ public sealed class SceneRenderer : IDisposable
         // awaits texture uploads, and must never animate a disposed scene graph.
         _action = null;
         _shot = null;
+        // Shadow-layer geometries and PBR materials are owned by the slot, not by an
+        // ImportResult; dropping _models without disposing them leaks one geometry and
+        // material per shadow sample whenever the scene is cleared.
+        var shadowLayers = _models.Values.SelectMany(slot => slot.ShadowLayers).ToArray();
         _models.Clear();
         _lights.Clear();
         _materialDefaults.Clear();
@@ -2548,10 +2718,12 @@ public sealed class SceneRenderer : IDisposable
         }
         var imports = _imports.ToArray();
         _imports.Clear();
-        if (imports.Length > 0 || _retiredImports.Count > 0 || _retiredNodes.Count > 0)
+        if (imports.Length > 0 || _retiredImports.Count > 0 || _retiredNodes.Count > 0 || shadowLayers.Length > 0)
         {
             try { _engine?.WaitForIdle(); } catch { }
         }
+        foreach (var layer in shadowLayers)
+            DisposeModelNode(layer);
         foreach (var import in imports)
         {
             try { import.Dispose(); } catch { }
@@ -2593,18 +2765,34 @@ public sealed class SceneRenderer : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        // Nexus 1.3 can deadlock or crash in Engine.Teardown / ImportResult.Dispose after a
-        // viewport has already been detached (observed as an unresponsive UI and frozen
-        // desktop when the last window closed). Native GPU resources are therefore
-        // intentionally left to the OS process lifetime. Stop managed activity and drop
-        // references; never call Teardown from a window close or finalizer.
-        LogInfo("renderer detached; native teardown skipped to protect the host process");
+        // Release the owned native objects in dependency order: the viewport has already
+        // been disposed by HelixSceneView, so the scene graph can be torn down first, then
+        // the engine/resource manager, and finally the Vulkan context/device. Dropping these
+        // without disposal leaks one Vulkan device and its render targets per editor or
+        // front-window open/close (and per failed initialization retry).
+        var engine = _engine;
+        try { engine?.WaitForIdle(); }
+        catch (Exception ex) { LogWarning("等待 GPU 空闲失败，继续释放渲染器", ex); }
+        try { ReleaseSceneNodes(); }
+        catch (Exception ex) { LogWarning("释放场景节点失败", ex); }
+        try { _world?.Dispose(); }
+        catch (Exception ex) { LogWarning("释放渲染数据失败", ex); }
+        try { engine?.Dispose(); }
+        catch (Exception ex) { LogWarning("释放渲染引擎失败", ex); }
+        try { _context?.Dispose(); }
+        catch (Exception ex) { LogWarning("释放 Vulkan 上下文失败", ex); }
+        _world = null;
+        _engine = null;
+        _context = null;
+        _root = null;
+        _pbrEventAnchor = null;
         _assetsForRuntime = null;
         _client = null;
         _controller = null;
         _camera = null;
         _action = null;
         _shot = null;
+        LogInfo("renderer disposed");
     }
 
     private sealed class RenderClient(SceneRenderer owner, PerspectiveCamera camera) : IViewportClient

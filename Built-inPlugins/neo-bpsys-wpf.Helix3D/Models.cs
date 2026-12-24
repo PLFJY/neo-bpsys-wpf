@@ -273,8 +273,8 @@ public sealed class ModelInstance
     public ColorValue EmissiveColor { get; set; } = new(1f, 0.72f, 0.34f, 1f);
     /// <summary>自发光强度。</summary>
     public float EmissiveStrength { get; set; } = 1f;
-    /// <summary>基础亮度倍率（0–3，默认 1）：小于 1 压暗环境光，大于 1 提升暗部补光。</summary>
-    public float BaseBrightness { get; set; } = 1f;
+    /// <summary>基础亮度偏移（-1–1，默认 0）：小于 0 压暗环境光，大于 0 提升暗部补光。</summary>
+    public float BaseBrightness { get; set; }
     /// <summary>作为角色参与动作与朝向校准。</summary>
     public bool IsCharacter { get; set; }
     /// <summary>加载后自动贴合场景比例；用于新导入的未知尺度模型。</summary>
@@ -630,6 +630,8 @@ public sealed class SceneConfig
     public Dictionary<string, List<ShaderBinding>> CharacterShaderMixes { get; set; } = [];
     /// <summary>编辑器预览角色的基础亮度倍率，键为运行时模型 ID。</summary>
     public Dictionary<string, float> CharacterBaseBrightness { get; set; } = [];
+    /// <summary>基础亮度数据版本；0 为旧版 [0,3] 默认 1 的倍率语义，1 为 [-1,1] 默认 0 的偏移语义。</summary>
+    public int BaseBrightnessVersion { get; set; }
 
     /// <summary>Character selected for each editor preview slot (key: editor-preview:*).</summary>
     public Dictionary<string, string> PreviewCharacters { get; set; } = [];
@@ -643,6 +645,7 @@ public sealed class SceneConfig
     public static SceneConfig CreateDefault(string defaultStageAssetId)
     {
         var s = new SceneConfig();
+        s.BaseBrightnessVersion = 1;
         s.Lights.Add(new LightConfig { Name = "主光", Kind = LightKind.Directional, Position = new(3, 5, 2), Direction = new(-0.45f, -1f, 0.55f), Intensity = 2.8f, Color = new(1f, 0.94f, 0.84f, 1) });
         s.Lights.Add(new LightConfig { Name = "轮廓光", Kind = LightKind.Spot, Position = new(0.8f, 2.8f, 1.8f), Direction = new(-0.2f, -1f, -0.7f), Intensity = 3.5f, Range = 9f, InnerAngle = 18f, OuterAngle = 34f, Color = new(0.55f, 0.72f, 1f, 1) });
         s.Lights.Add(new LightConfig { Name = "环境补光", Kind = LightKind.Point, Position = new(-1.5f, 1.5f, -1.6f), Intensity = 1.8f, Range = 7f, Color = new(1f, 0.64f, 0.48f, 1) });

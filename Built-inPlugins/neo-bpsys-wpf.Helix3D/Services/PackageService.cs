@@ -111,6 +111,9 @@ public sealed class PackageService
                     var shaderCount = loaded.Scene.Shaders.Count;
                     SceneConfig.EnsureBuiltInShaders(loaded.Scene);
                     if (loaded.Scene.Shaders.Count != shaderCount) migrated = true;
+                    // 亮度语义按数据版本在内存中转换，读操作不回写磁盘；
+                    // 下一次保存会以新的 BaseBrightnessVersion 写入。
+                    MigrateBaseBrightness(loaded.Scene);
                 }
                 if (migrated) await Helix3DUtils.WriteJsonAsync(path, loaded, ct);
                 return loaded;
@@ -143,7 +146,11 @@ public sealed class PackageService
             try
             {
                 var package = await Helix3DUtils.ReadJsonAsync<Helix3DPackage>(file, ct);
-                if (package.FormatVersion == "v0" && package.Scene is not null) result.Add(package);
+                if (package.FormatVersion == "v0" && package.Scene is not null)
+                {
+                    MigrateBaseBrightness(package.Scene);
+                    result.Add(package);
+                }
             }
             catch (Exception ex) when (ex is JsonException or IOException)
             {
@@ -164,6 +171,7 @@ public sealed class PackageService
                 var p = await Helix3DUtils.ReadJsonAsync<Helix3DPackage>(PathFor(id), ct);
                 if (p.FormatVersion == "v0")
                 {
+                    if (p.Scene is not null) MigrateBaseBrightness(p.Scene);
                     LogInfo($"package active id={p.Id} name={p.Name} models={p.Scene?.Models.Count ?? 0}");
                     return p;
                 }
@@ -196,6 +204,7 @@ public sealed class PackageService
         await _assets.InitializeAsync(ct);
         package.FormatVersion = "v0";
         package.UpdatedUtc = DateTime.UtcNow;
+        MigrateBaseBrightness(package.Scene);
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var model in package.Scene.Models)
             if (!string.IsNullOrWhiteSpace(model.AssetId) && model.AssetId != BuiltinAssets.DefaultStageId) ids.Add(model.AssetId);
@@ -210,6 +219,25 @@ public sealed class PackageService
         LogDebug($"package saved id={package.Id} models={package.Scene.Models.Count} lights={package.Scene.Lights.Count}");
         if (string.Equals(_settings.Settings.ActivePackageId, package.Id, StringComparison.Ordinal))
             ActiveSaved?.Invoke(package);
+    }
+
+    // 旧版基础亮度是 [0,3] 的倍率、默认 1；新版是 [-1,1] 的偏移、默认 0。
+    // 旧值 1 映射到 0、0 映射到 -1、2 映射到 1，与现有渲染公式逐点等价。
+    private static bool MigrateBaseBrightness(SceneConfig? scene)
+    {
+        if (scene is null || scene.BaseBrightnessVersion >= 1) return false;
+        foreach (var model in scene.Models)
+            model.BaseBrightness = FromLegacyBrightness(model.BaseBrightness);
+        foreach (var key in scene.CharacterBaseBrightness.Keys.ToList())
+            scene.CharacterBaseBrightness[key] = FromLegacyBrightness(scene.CharacterBaseBrightness[key]);
+        scene.BaseBrightnessVersion = 1;
+        return true;
+    }
+
+    private static float FromLegacyBrightness(float value)
+    {
+        var legacy = float.IsFinite(value) ? value : 1f;
+        return Math.Clamp(legacy - 1f, -1f, 1f);
     }
 
     /// <summary>删除本地包；默认包不可删除。</summary>

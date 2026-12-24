@@ -30,6 +30,8 @@ public partial class Helix3DEditorWindow : Window
     private string? _actionModelId;
     private string _actionTarget = "";
     private string? _pickedPreviewId;
+    private string? _lastGizmoModelId;
+    private string? _lastGizmoPreviewId;
     private string? _placementModelId;
     private bool _suppressNextPick;
     private KeyframeEditorView? _keyframeView;
@@ -926,6 +928,10 @@ public partial class Helix3DEditorWindow : Window
 
     private void OnRowSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        // Row lists live inside the tab pages. Without stopping the routed event,
+        // TabControl.SelectionChanged runs OnNavigationChanged again and reselects the
+        // first row (sometimes a different model) while the user is editing a light.
+        e.Handled = true;
         if (_refreshing) return;
         if (sender is not ListBox list) return;
         var item = list.SelectedItems.OfType<TreeItem>().LastOrDefault();
@@ -939,6 +945,7 @@ public partial class Helix3DEditorWindow : Window
 
     private void OnActionSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        e.Handled = true;
         if (_refreshing) return;
         if (sender is not ListBox list) return;
         var item = list.SelectedItems.OfType<TreeItem>().LastOrDefault();
@@ -1194,6 +1201,15 @@ public partial class Helix3DEditorWindow : Window
                 RefreshSideActionLists();
                 RefreshAnimationsList();
             }
+            else
+            {
+                // A group/shader/renderer row has no action target; clear any stale
+                // model target so new actions cannot be attached to the wrong object.
+                _actionModelId = null;
+                _actionTarget = "";
+                RefreshSideActionLists();
+                RefreshAnimationsList();
+            }
             _selected = item.Value;
         }
         BuildInspector();
@@ -1420,6 +1436,7 @@ public partial class Helix3DEditorWindow : Window
 
     private void OnNavigationChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (!ReferenceEquals(e.Source, NavTabs)) return;
         SyncCategoryButtons();
         if (_refreshing || !IsLoaded) return;
         if (NavTabs.SelectedItem == TagsTab)
@@ -1436,8 +1453,7 @@ public partial class Helix3DEditorWindow : Window
             ApplyRowSelection(active, (TreeItem)active.Items[0], false);
         else
         {
-            _selected = null;
-            _activeBoneName = null;
+            ResetSelectionState();
             BuildInspector();
         }
         if (NavTabs.SelectedItem == CamerasTab)
@@ -1579,6 +1595,10 @@ public partial class Helix3DEditorWindow : Window
             _selected = GetCharacterOverride(modelId);
             _pickedPreviewId = modelId;
             _activeBoneName = null;
+            _actionModelId = null;
+            _actionTarget = "";
+            RefreshSideActionLists();
+            RefreshAnimationsList();
             BuildInspector();
             return;
         }
@@ -1594,6 +1614,10 @@ public partial class Helix3DEditorWindow : Window
         finally { _refreshing = false; }
         _pickedPreviewId = null;
         _activeBoneName = null;
+        _actionModelId = model.Id;
+        _actionTarget = "model:" + model.Id;
+        RefreshSideActionLists();
+        RefreshAnimationsList();
         BuildInspector();
     }
 
@@ -1611,6 +1635,10 @@ public partial class Helix3DEditorWindow : Window
             _selected = GetCharacterOverride(modelId);
             _pickedPreviewId = modelId;
             _activeBoneName = nodeName;
+            _actionModelId = null;
+            _actionTarget = "";
+            RefreshSideActionLists();
+            RefreshAnimationsList();
             BuildInspector();
             StatusText.Text = "已选中角色预览节点：" + nodeName;
             return;
@@ -1627,6 +1655,10 @@ public partial class Helix3DEditorWindow : Window
         finally { _refreshing = false; }
         _pickedPreviewId = null;
         _activeBoneName = nodeName;
+        _actionModelId = model.Id;
+        _actionTarget = "model:" + model.Id;
+        RefreshSideActionLists();
+        RefreshAnimationsList();
         BuildInspector();
         StatusText.Text = "已选中节点：" + nodeName;
     }
@@ -1635,15 +1667,21 @@ public partial class Helix3DEditorWindow : Window
     {
         if (_suppressNextPick) { _suppressNextPick = false; return; }
         if (NavTabs.SelectedItem != LightsTab) return;
+        var row = LstLights.Items.OfType<TreeItem>().FirstOrDefault(r => ReferenceEquals(r.Value, light));
         _refreshing = true;
         try
         {
             foreach (var list in RowLists()) list.SelectedItems.Clear();
+            if (row is not null) LstLights.SelectedItems.Add(row);
             _selected = light;
         }
         finally { _refreshing = false; }
         _pickedPreviewId = null;
         _activeBoneName = null;
+        _actionModelId = null;
+        _actionTarget = "light:" + light.Id;
+        RefreshSideActionLists();
+        RefreshAnimationsList();
         BuildInspector();
         StatusText.Text = "已选中光源：" + light.Name;
     }
@@ -1686,6 +1724,13 @@ public partial class Helix3DEditorWindow : Window
         _refreshing = true;
         try { foreach (var list in RowLists()) list.SelectedItems.Clear(); }
         finally { _refreshing = false; }
+        ResetSelectionState();
+        BuildInspector();
+        _ = SaveAfterDeselectAsync(keyframeWasActive);
+    }
+
+    private void ResetSelectionState()
+    {
         _selected = null;
         _pickedPreviewId = null;
         _activeBoneName = null;
@@ -1693,8 +1738,6 @@ public partial class Helix3DEditorWindow : Window
         _actionTarget = "";
         RefreshSideActionLists();
         RefreshAnimationsList();
-        BuildInspector();
-        _ = SaveAfterDeselectAsync(keyframeWasActive);
     }
 
     private async Task SaveAfterDeselectAsync(bool keyframeWasActive)
@@ -1825,7 +1868,7 @@ public partial class Helix3DEditorWindow : Window
                 AddNumber("发光强度", () => model.EmissiveStrength, v => model.EmissiveStrength = v, 0.05f);
                 AddNumber("基础亮度", () => model.BaseBrightness, v =>
                 {
-                    model.BaseBrightness = Math.Clamp(v, 0f, 3f);
+                    model.BaseBrightness = Math.Clamp(v, -1f, 1f);
                     Scene.Renderer.RefreshAppearance();
                 }, 0.05f);
                 AddHeader("节点旋转");
@@ -1923,9 +1966,9 @@ public partial class Helix3DEditorWindow : Window
                     characterShaderPanel.Children.Add(characterShaderButton);
                     AddRow("着色器混合", characterShaderPanel);
                     _package.Scene.CharacterBaseBrightness ??= [];
-                    AddNumber("基础亮度", () => _package.Scene.CharacterBaseBrightness.TryGetValue(previewKey, out var brightness) ? brightness : 1f, v =>
+                    AddNumber("基础亮度", () => _package.Scene.CharacterBaseBrightness.TryGetValue(previewKey, out var brightness) ? brightness : 0f, v =>
                     {
-                        var value = Math.Clamp(v, 0f, 3f);
+                        var value = Math.Clamp(v, -1f, 1f);
                         _package.Scene.CharacterBaseBrightness[previewKey] = value;
                         Scene.Renderer.UpdateRuntimeCharacterBrightness(previewKey, value);
                     }, 0.05f);
@@ -2536,11 +2579,18 @@ public partial class Helix3DEditorWindow : Window
             : lightPage ? "light"
             : cameraPage ? "camera"
             : "none";
-        if (IsKeyframeDockActive) return;
         Scene.ShowLightMarkers = lightPage;
         Scene.ShowCameraMarkers = cameraPage;
         Scene.SelectedCameraId = cameraPage && _selected is CameraShotConfig selectedShot ? selectedShot.Id : null;
         Scene.SelectedLightId = lightPage && _selected is LightConfig selectedLight ? selectedLight.Id : null;
+        if (IsKeyframeDockActive)
+        {
+            // The keyframe dock owns its preview; never leave a gizmo or outline bound
+            // to a previously selected model while it is open.
+            Scene.SetGizmoTarget(null, null);
+            Scene.SetOutlineTargets(null);
+            return;
+        }
         if (_selected is ModelInstance model)
         {
             if (NavTabs.SelectedItem == ModelsTab && model.Visible)
@@ -2594,6 +2644,8 @@ public partial class Helix3DEditorWindow : Window
         if (modelId.StartsWith("camera:", StringComparison.Ordinal))
         {
             if (_selected is not CameraShotConfig shot || "camera:" + shot.Id != modelId) return;
+            _lastGizmoModelId = null;
+            _lastGizmoPreviewId = null;
             if (_gizmoMode == "Move")
             {
                 shot.Position = AddAxis(shot.Position, axis, amount);
@@ -2623,6 +2675,8 @@ public partial class Helix3DEditorWindow : Window
         if (modelId.StartsWith("light:", StringComparison.Ordinal))
         {
             if (_selected is not LightConfig light || "light:" + light.Id != modelId) return;
+            _lastGizmoModelId = null;
+            _lastGizmoPreviewId = null;
             if (_gizmoMode == "Move")
             {
                 light.Position = AddAxis(light.Position, axis, amount);
@@ -2653,6 +2707,8 @@ public partial class Helix3DEditorWindow : Window
         if (_pickedPreviewId is { } previewId && previewId == modelId && _editorPreview.ContainsKey(previewId)
             && _selected is TransformValue preview)
         {
+            _lastGizmoModelId = null;
+            _lastGizmoPreviewId = previewId;
             if (_gizmoMode == "Move") preview.Position = AddAxis(preview.Position, axis, amount);
             else if (_gizmoMode == "Rotate") preview.Rotation = RotateWorldAxis(preview.Rotation, axis, amount);
             else
@@ -2671,6 +2727,8 @@ public partial class Helix3DEditorWindow : Window
             return;
         }
         if (_selected is not ModelInstance model || model.Id != modelId) return;
+        _lastGizmoModelId = model.Id;
+        _lastGizmoPreviewId = null;
         PrepareModelManualEdit(model);
         if (!string.IsNullOrWhiteSpace(nodeName))
         {
@@ -2747,25 +2805,28 @@ public partial class Helix3DEditorWindow : Window
         if (IsKeyframeDockActive) return;
         // Run after the pointer handler returns. Reloading the renderer while a
         // handle still owns mouse capture can re-enter WPF input and stall the UI.
-        _ = CommitGizmoAsync();
+        _ = CommitGizmoAsync(_lastGizmoModelId, _lastGizmoPreviewId);
     }
 
-    private async Task CommitGizmoAsync()
+    private async Task CommitGizmoAsync(string? modelId, string? previewId)
     {
         await Task.Delay(80);
         if (_closed) return;
         try
         {
-            if (_selected is ModelInstance { Visible: true } model)
-                Scene.Renderer.ApplyModelTransform(model.Id);
+            // Use the object that was actually dragged, not whatever happens to be
+            // selected after the 80 ms delay: changing pages or selection during that
+            // window used to commit the old drag onto the newly selected model.
+            if (modelId is not null)
+                Scene.Renderer.ApplyModelTransform(modelId);
             RecordHistory();
             await _packages.SaveAsync(_package);
             if (_closed) return;
-            if (_pickedPreviewId is { } previewId && _editorPreview.TryGetValue(previewId, out var preview))
+            if (previewId is { } draggedPreview && _editorPreview.ContainsKey(draggedPreview))
             {
                 ApplyCharacterTransformToPreviews();
-                preview = _editorPreview[previewId];
-                await Scene.Renderer.SetRuntimeCharacterAsync(previewId, preview.AssetId, preview.Transform, true);
+                var preview = _editorPreview[draggedPreview];
+                await Scene.Renderer.SetRuntimeCharacterAsync(draggedPreview, preview.AssetId, preview.Transform, true);
                 if (_closed) return;
             }
             Scene.RefreshGizmo();
