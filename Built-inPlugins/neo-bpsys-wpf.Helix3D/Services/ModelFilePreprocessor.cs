@@ -28,7 +28,7 @@ internal static class ModelFilePreprocessor
         var stamp = $"{fullPath}|{info.Length}|{info.LastWriteTimeUtc.Ticks}|{typeof(ModelFilePreprocessor).Assembly.GetName().Version}";
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(stamp)))[..24];
         var output = Path.Combine(cache, key + ".glb");
-        if (File.Exists(output) && new FileInfo(output).Length > 20)
+        if (IsCompleteGlb(output))
         {
             Log.LogDebug("[Helix3D] 使用已转换模型缓存：{Output}", output);
             return output;
@@ -70,6 +70,30 @@ internal static class ModelFilePreprocessor
         finally
         {
             try { if (File.Exists(temporary)) File.Delete(temporary); } catch (IOException) { }
+        }
+    }
+
+    /// <summary>Checks that a converted GLB cache file has a complete header and matching declared length.</summary>
+    private static bool IsCompleteGlb(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length < 20) return false;
+            var bytes = File.ReadAllBytes(path);
+            if (BitConverter.ToUInt32(bytes, 0) != 0x46546C67 || BitConverter.ToUInt32(bytes, 4) != 2) return false;
+            if (BitConverter.ToUInt32(bytes, 8) != bytes.Length) return false;
+            var jsonLength = BitConverter.ToInt32(bytes, 12);
+            var jsonType = BitConverter.ToUInt32(bytes, 16);
+            return jsonType == 0x4E4F534A && jsonLength > 0 && 20 + jsonLength <= bytes.Length;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 }

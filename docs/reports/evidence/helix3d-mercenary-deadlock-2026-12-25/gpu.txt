@@ -1,0 +1,41 @@
+
+
+Name          : MuMu Virtual Display Adapter
+DriverVersion : 20.36.41.498
+DriverDate    : 2026/3/12 11:00:00
+AdapterRAM    : 
+Status        : OK
+
+Name          : OrayIddDriver Device
+DriverVersion : 17.50.19.949
+DriverDate    : 2025/6/11 10:00:00
+AdapterRAM    : 
+Status        : OK
+
+Name          : Parsec Virtual Display Adapter
+DriverVersion : 0.45.0.0
+DriverDate    : 2024/1/25 11:00:00
+AdapterRAM    : 
+Status        : OK
+
+Name          : GameViewer Virtual Display Adapter
+DriverVersion : 15.6.5.199
+DriverDate    : 2026/2/28 11:00:00
+AdapterRAM    : 
+Status        : OK
+
+Name          : Intel(R) UHD Graphics
+DriverVersion : 32.0.101.7092
+DriverDate    : 2026/9/3 10:00:00
+AdapterRAM    : 2147479552
+Status        : OK
+
+Name          : NVIDIA GeForce RTX 4080 Laptop GPU
+DriverVersion : 32.0.16.2147
+DriverDate    : 2026/11/28 11:00:00
+AdapterRAM    : 4293918720
+Status        : OK
+
+
+
+

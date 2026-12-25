@@ -1,0 +1,312 @@
+{
+  "modelDir": "C:\\Users\\wszwb\\AppData\\Local\\neo-bpsys-wpf\\Helix3D\\Library\\models\\768a30b8e9d74afea266aa941e2abd79",
+  "files": {
+    ".integrity.json": {
+      "size": 322,
+      "mtime": "2026-12-19T04:54:56.882752",
+      "sha256": "4d7913efc3069fd6db4b4c0080cb5504bbd26b088c873b90a13f8c74b4ef0c3c"
+    },
+    "model.gltf": {
+      "size": 1198729,
+      "mtime": "2026-12-19T04:54:56.850903",
+      "sha256": "4800dfa533bed0191c89b52854156094a496ee644ee284291c35ee1e244c6410"
+    },
+    "model.helix.gltf": {
+      "size": 718933,
+      "mtime": "2026-12-19T04:54:56.913351",
+      "sha256": "7772cc7c93d58f63f51378e07caedd8ec8009facf51a8d7fc1f0dc83bec96794"
+    },
+    "model.helix5.gltf": {
+      "size": 718933,
+      "mtime": "2026-12-24T02:59:27.731588",
+      "sha256": "7de6c6c0ab2a1d1b6157ee61f8d9f84cd305db408fb1763d3d60c803a29eca0a"
+    },
+    "model.helix8.gltf": {
+      "size": 718933,
+      "mtime": "2026-12-25T04:48:54.709738",
+      "sha256": "7de6c6c0ab2a1d1b6157ee61f8d9f84cd305db408fb1763d3d60c803a29eca0a"
+    },
+    "model.helix_tex0.jpg": {
+      "size": 33169,
+      "mtime": "2026-12-19T04:54:56.900055",
+      "sha256": "254a96f39039a7ae7e0d7655d23dd453db0443337791d296f865aa469a5bccc3"
+    },
+    "model.helix_tex0.png": {
+      "size": 128756,
+      "mtime": "2026-12-25T04:48:54.529210",
+      "sha256": "3e7bf307d5bbb4179760f62349e7d465c1f4b966df97d2c2af04a3460c4d4c71"
+    },
+    "model.helix_tex1.jpg": {
+      "size": 283485,
+      "mtime": "2026-12-19T04:54:56.901694",
+      "sha256": "bac498a86a6e5990c890a9710b3a1b2f8b8f5c3d67841cdfcf11d015b1df2340"
+    },
+    "model.helix_tex1.png": {
+      "size": 1026373,
+      "mtime": "2026-12-25T04:48:54.703104",
+      "sha256": "991a0d6e05d394c620fb7291e9819d6ebe1e6790424f88b8d7422cd326a9d062"
+    },
+    "model.helix_tex2.jpg": {
+      "size": 86528,
+      "mtime": "2026-12-19T04:54:56.903363",
+      "sha256": "f59185302813f3214c89184cf58d9d96407aefb66212ceb053543629f33f40d7"
+    },
+    "model.helix_tex2.png": {
+      "size": 350665,
+      "mtime": "2026-12-25T04:48:54.557076",
+      "sha256": "f81220ac8e0057f40efed6f99cfc9879ef08f10af947ef3107ce8f39a9c4fe90"
+    }
+  },
+  "modelStats": {
+    "asset": {
+      "version": "2.0",
+      "generator": "Created using the official Cinema 4D glTF Exporter 1.000x284978"
+    },
+    "scenes": 1,
+    "nodes": 104,
+    "meshes": 4,
+    "skins": 4,
+    "materials": 3,
+    "textures": 3,
+    "images": [
+      {
+        "uri": "",
+        "mimeType": null,
+        "embedded": true
+      },
+      {
+        "uri": "",
+        "mimeType": null,
+        "embedded": true
+      },
+      {
+        "uri": "",
+        "mimeType": null,
+        "embedded": true
+      }
+    ],
+    "animations": [
+      [
+        null,
+        53
+      ]
+    ],
+    "extensionsUsed": null,
+    "extensionsRequired": null,
+    "meshesSummary": [
+      {
+        "name": "Object14",
+        "prims": [
+          {
+            "mat": 0,
+            "attrs": [
+              "POSITION",
+              "NORMAL",
+              "TEXCOORD_0",
+              "JOINTS_0",
+              "WEIGHTS_0"
+            ],
+            "mode": null,
+            "indices": 106
+          }
+        ]
+      },
+      {
+        "name": "Object15",
+        "prims": [
+          {
+            "mat": 1,
+            "attrs": [
+              "POSITION",
+              "NORMAL",
+              "TEXCOORD_0",
+              "JOINTS_0",
+              "WEIGHTS_0"
+            ],
+            "mode": null,
+            "indices": 112
+          }
+        ]
+      },
+      {
+        "name": "h55_pendant_huzhou001",
+        "prims": [
+          {
+            "mat": 2,
+            "attrs": [
+              "POSITION",
+              "NORMAL",
+              "TEXCOORD_0",
+              "JOINTS_0",
+              "WEIGHTS_0"
+            ],
+            "mode": null,
+            "indices": 118
+          }
+        ]
+      },
+      {
+        "name": "h55_pendant_huzhou002",
+        "prims": [
+          {
+            "mat": 2,
+            "attrs": [
+              "POSITION",
+              "NORMAL",
+              "TEXCOORD_0",
+              "JOINTS_0",
+              "WEIGHTS_0"
+            ],
+            "mode": null,
+            "indices": 124
+          }
+        ]
+      }
+    ]
+  },
+  "helix8Stats": {
+    "asset": {
+      "version": "2.0",
+      "generator": "Created using the official Cinema 4D glTF Exporter 1.000x284978"
+    },
+    "scenes": 1,
+    "nodes": 104,
+    "meshes": 4,
+    "skins": 4,
+    "materials": 3,
+    "textures": 3,
+    "images": [
+      {
+        "uri": "model.helix_tex0.png",
+        "mimeType": null,
+        "embedded": false
+      },
+      {
+        "uri": "model.helix_tex1.png",
+        "mimeType": null,
+        "embedded": false
+      },
+      {
+        "uri": "model.helix_tex2.png",
+        "mimeType": null,
+        "embedded": false
+      }
+    ],
+    "animations": [
+      [
+        null,
+        53
+      ]
+    ],
+    "extensionsUsed": null,
+    "extensionsRequired": null,
+    "meshesSummary": [
+      {
+        "name": "Object14",
+        "prims": [
+          {
+            "mat": 0,
+            "attrs": [
+              "POSITION",
+              "NORMAL",
+              "TEXCOORD_0",
+              "JOINTS_0",
+              "WEIGHTS_0"
+            ],
+            "mode": null,
+            "indices": 106
+          }
+        ]
+      },
+      {
+        "name": "Object15",
+        "prims": [
+          {
+            "mat": 1,
+            "attrs": [
+              "POSITION",
+              "NORMAL",
+              "TEXCOORD_0",
+              "JOINTS_0",
+              "WEIGHTS_0"
+            ],
+            "mode": null,
+            "indices": 112
+          }
+        ]
+      },
+      {
+        "name": "h55_pendant_huzhou001",
+        "prims": [
+          {
+            "mat": 2,
+            "attrs": [
+              "POSITION",
+              "NORMAL",
+              "TEXCOORD_0",
+              "JOINTS_0",
+              "WEIGHTS_0"
+            ],
+            "mode": null,
+            "indices": 118
+          }
+        ]
+      },
+      {
+        "name": "h55_pendant_huzhou002",
+        "prims": [
+          {
+            "mat": 2,
+            "attrs": [
+              "POSITION",
+              "NORMAL",
+              "TEXCOORD_0",
+              "JOINTS_0",
+              "WEIGHTS_0"
+            ],
+            "mode": null,
+            "indices": 124
+          }
+        ]
+      }
+    ]
+  },
+  "helix8Changed": {
+    "images": [
+      [
+        {
+          "uri": "",
+          "mimeType": null,
+          "embedded": true
+        },
+        {
+          "uri": "",
+          "mimeType": null,
+          "embedded": true
+        },
+        {
+          "uri": "",
+          "mimeType": null,
+          "embedded": true
+        }
+      ],
+      [
+        {
+          "uri": "model.helix_tex0.png",
+          "mimeType": null,
+          "embedded": false
+        },
+        {
+          "uri": "model.helix_tex1.png",
+          "mimeType": null,
+          "embedded": false
+        },
+        {
+          "uri": "model.helix_tex2.png",
+          "mimeType": null,
+          "embedded": false
+        }
+      ]
+    ]
+  }
+}

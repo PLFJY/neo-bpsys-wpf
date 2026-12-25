@@ -1,0 +1,66 @@
+﻿==== Run started: 2026-12-25 04:48:02 ====
+2026-12-25 04:48:02.964 [WARN] [ApplicationRunDiagnostics] [PID=43764 Thread=2] RunId=not-started Unclean shutdown detected. Previous application run did not complete a clean shutdown. RunId=bc20f936-3e16-49fb-aa98-8cd4571b3029 PID=25232 StartedAt=2026-12-24T16:39:59.0308012+11:00 Version=v3.46.1.1000 LastKnownState=Running
+2026-12-25 04:48:02.973 [INFO] [ApplicationRunDiagnostics] [PID=43764 Thread=2] RunId=f69f183b-86f4-41da-960d-a194623850a2 Application run started. RunId=f69f183b-86f4-41da-960d-a194623850a2 StartedAt=2026-12-25T04:48:02.9648688+11:00 Version=v3.46.1.1000
+2026-12-25 04:48:03.525 [INFO] [neo_bpsys_wpf.App] [PID=43764 Thread=2] Application Started
+2026-12-25 04:48:03.891 [INFO] [neo_bpsys_wpf.Core.Services.FrontedLayout.FrontedSharedDataBehaviorEventBridge] [PID=43764 Thread=2] SharedData bridge started: subscribed to 19 events.
+2026-12-25 04:48:09.363 [INFO] [Microsoft.Hosting.Lifetime] [PID=43764 Thread=11] Application started. Press Ctrl+C to shut down.
+2026-12-25 04:48:09.363 [INFO] [Microsoft.Hosting.Lifetime] [PID=43764 Thread=11] Hosting environment: Production
+2026-12-25 04:48:09.364 [INFO] [Microsoft.Hosting.Lifetime] [PID=43764 Thread=11] Content root path: D:\bpsys\neo-bpsys-wpf\neo-bpsys-wpf\bin\Debug\net10.0-windows10.0.20348
+2026-12-25 04:48:09.496 [INFO] [neo_bpsys_wpf.Services.RemoteAnnouncementService] [PID=43764 Thread=2] Using local announcement cache: 3 announcements.
+2026-12-25 04:48:09.518 [INFO] [neo_bpsys_wpf.Services.RemoteAnnouncementService] [PID=43764 Thread=2] Remote announcement manifest fetch started.
+2026-12-25 04:48:09.527 [INFO] [System.Net.Http.HttpClient.RemoteAnnouncements.LogicalHandler] [PID=43764 Thread=2] Start processing HTTP request GET https://gitee.com/PLFJY/neo-bpsys-announce-source/raw/main/manifest.json
+2026-12-25 04:48:09.529 [INFO] [System.Net.Http.HttpClient.RemoteAnnouncements.ClientHandler] [PID=43764 Thread=2] Sending HTTP request GET https://gitee.com/PLFJY/neo-bpsys-announce-source/raw/main/manifest.json
+2026-12-25 04:48:14.814 [INFO] [System.Net.Http.HttpClient.RemoteAnnouncements.ClientHandler] [PID=43764 Thread=11] Received HTTP response headers after 5282.7009ms - 200
+2026-12-25 04:48:14.815 [INFO] [System.Net.Http.HttpClient.RemoteAnnouncements.LogicalHandler] [PID=43764 Thread=11] End processing HTTP request after 5291.5037ms - 200
+2026-12-25 04:48:14.826 [INFO] [neo_bpsys_wpf.Services.RemoteAnnouncementService] [PID=43764 Thread=2] Remote announcement manifest synced; 0 unseen.
+2026-12-25 04:48:23.741 [INFO] [neo_bpsys_wpf.ProductTour.TutorialPlaybackCoordinator] [PID=43764 Thread=2] Tutorial playback Queued. TutorialKey=Page.FrontManage, OwnerType=neo_bpsys_wpf.Views.Pages.FrontManagePage, OwnerIdentity=66409952
+2026-12-25 04:48:23.771 [INFO] [neo_bpsys_wpf.ProductTour.TutorialPlaybackCoordinator] [PID=43764 Thread=2] Tutorial playback Coalesced. TutorialKey=Page.FrontManage, OwnerType=neo_bpsys_wpf.Views.Pages.FrontManagePage, OwnerIdentity=66409952
+2026-12-25 04:48:23.962 [INFO] [neo_bpsys_wpf.ProductTour.TutorialPlaybackCoordinator] [PID=43764 Thread=2] Tutorial playback Started. TutorialKey=Page.FrontManage, OwnerType=neo_bpsys_wpf.Views.Pages.FrontManagePage, OwnerIdentity=66409952
+2026-12-25 04:48:24.058 [INFO] [neo_bpsys_wpf.ProductTour.TutorialPlaybackCoordinator] [PID=43764 Thread=2] Tutorial playback Queued. TutorialKey=Page.FrontManage.Windows, OwnerType=neo_bpsys_wpf.Views.Pages.FrontManage.FrontedWindowsView, OwnerIdentity=59277032
+2026-12-25 04:48:24.062 [INFO] [neo_bpsys_wpf.ProductTour.TutorialRunner] [PID=43764 Thread=2] Tutorial sequence completed. TutorialKey=Page.FrontManage, OwnerType=neo_bpsys_wpf.Views.Pages.FrontManagePage
+2026-12-25 04:48:24.063 [INFO] [neo_bpsys_wpf.ProductTour.TutorialPlaybackCoordinator] [PID=43764 Thread=2] Tutorial playback Started. TutorialKey=Page.FrontManage.Windows, OwnerType=neo_bpsys_wpf.Views.Pages.FrontManage.FrontedWindowsView, OwnerIdentity=59277032
+2026-12-25 04:48:24.064 [INFO] [neo_bpsys_wpf.ProductTour.TutorialRunner] [PID=43764 Thread=2] Tutorial sequence completed. TutorialKey=Page.FrontManage.Windows, OwnerType=neo_bpsys_wpf.Views.Pages.FrontManage.FrontedWindowsView
+2026-12-25 04:48:24.250 [INFO] [neo_bpsys_wpf.ProductTour.TutorialPlaybackCoordinator] [PID=43764 Thread=2] Tutorial playback Queued. TutorialKey=Page.FrontManage, OwnerType=neo_bpsys_wpf.Views.Pages.FrontManagePage, OwnerIdentity=66409952
+2026-12-25 04:48:24.250 [INFO] [neo_bpsys_wpf.ProductTour.TutorialPlaybackCoordinator] [PID=43764 Thread=2] Tutorial playback Started. TutorialKey=Page.FrontManage, OwnerType=neo_bpsys_wpf.Views.Pages.FrontManagePage, OwnerIdentity=66409952
+2026-12-25 04:48:24.307 [INFO] [neo_bpsys_wpf.ProductTour.TutorialRunner] [PID=43764 Thread=2] Tutorial sequence completed. TutorialKey=Page.FrontManage, OwnerType=neo_bpsys_wpf.Views.Pages.FrontManagePage
+2026-12-25 04:48:31.786 [INFO] [neo_bpsys_wpf.Helix3D.Services.PackageService] [PID=43764 Thread=2] [Helix3D] package active id=aca2a442f36b41f7a721c4696114c098 name=默认3D包 models=2
+2026-12-25 04:48:31.897 [INFO] [neo_bpsys_wpf.Helix3D.Views.Helix3DEditorWindow] [PID=43764 Thread=2] [Helix3D] editor loading package=aca2a442f36b41f7a721c4696114c098 models=2
+2026-12-25 04:48:32.136 [INFO] [neo_bpsys_wpf.Helix3D.Views.Helix3DEditorLauncherWindow] [PID=43764 Thread=2] [Helix3D] editor window opened package=aca2a442f36b41f7a721c4696114c098
+2026-12-25 04:48:32.138 [INFO] [neo_bpsys_wpf.Helix3D.Services.AssetLibraryService] [PID=43764 Thread=2] [Helix3D] asset library ready root=C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library assets=107
+2026-12-25 04:48:32.151 [INFO] [neo_bpsys_wpf.Helix3D.Services.AssetLibraryService] [PID=43764 Thread=2] [Helix3D] character download start id=逃脱大师.png
+2026-12-25 04:48:32.242 [INFO] [neo_bpsys_wpf.Helix3D.Services.AssetLibraryService] [PID=43764 Thread=2] [Helix3D] character download start id=野人.png
+2026-12-25 04:48:32.324 [INFO] [neo_bpsys_wpf.Helix3D.Services.AssetLibraryService] [PID=43764 Thread=2] [Helix3D] character download start id=邮差.png
+2026-12-25 04:48:32.331 [INFO] [neo_bpsys_wpf.Helix3D.Services.PackageService] [PID=43764 Thread=2] [Helix3D] package active id=aca2a442f36b41f7a721c4696114c098 name=默认3D包 models=2
+2026-12-25 04:48:32.348 [INFO] [neo_bpsys_wpf.Helix3D.Services.AssetLibraryService] [PID=43764 Thread=2] [Helix3D] character download start id=病患.png
+2026-12-25 04:48:32.362 [INFO] [neo_bpsys_wpf.Helix3D.Services.AssetLibraryService] [PID=43764 Thread=2] [Helix3D] character download start id=宿伞之魂.png
+2026-12-25 04:48:32.393 [INFO] [neo_bpsys_wpf.Helix3D.Services.AssetLibraryService] [PID=43764 Thread=2] [Helix3D] asset library ready root=C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library assets=107
+2026-12-25 04:48:34.228 [INFO] [neo_bpsys_wpf.Helix3D.Controls.SceneRenderer] [PID=43764 Thread=2] [Helix3D] renderer initialized engine=True world=True
+2026-12-25 04:48:34.283 [INFO] [neo_bpsys_wpf.Helix3D.Services.GltfPreprocessor] [PID=43764 Thread=24] [Helix3D] GLB 预处理完成：source=D:\bpsys\neo-bpsys-wpf\neo-bpsys-wpf\bin\Debug\net10.0-windows10.0.20348\Plugins\top.plfjy.bpsys.Helix3D\Assets\DefaultStage\scene.glb output=D:\bpsys\neo-bpsys-wpf\neo-bpsys-wpf\bin\Debug\net10.0-windows10.0.20348\Plugins\top.plfjy.bpsys.Helix3D\Assets\DefaultStage\scene.helix8.glb
+2026-12-25 04:48:36.018 [INFO] [neo_bpsys_wpf.Helix3D.Services.GltfPreprocessor] [PID=43764 Thread=30] [Helix3D] glTF 预处理完成：source=C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library\models\70e47f51bf6b40f3880ae0379aa7435a\明晦炉.gltf output=C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library\models\70e47f51bf6b40f3880ae0379aa7435a\明晦炉.helix8.gltf colorsStripped=False
+2026-12-25 04:48:36.214 [INFO] [neo_bpsys_wpf.Helix3D.Controls.SceneRenderer] [PID=43764 Thread=2] [Helix3D] scene loaded models=2 lights=3 shot=正面
+2026-12-25 04:48:36.249 [INFO] [neo_bpsys_wpf.Helix3D.Services.GltfPreprocessor] [PID=43764 Thread=31] [Helix3D] GLB 预处理完成：source=C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library\models\23cb7c83730946b28ad1c5de04eeecab\model.glb output=C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library\models\23cb7c83730946b28ad1c5de04eeecab\model.helix8.glb
+2026-12-25 04:48:36.502 [INFO] [neo_bpsys_wpf.Helix3D.Services.GltfPreprocessor] [PID=43764 Thread=29] [Helix3D] glTF 预处理完成：source=C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library\models\d4145cd9cf834a28a9be19aa6ff3b4b4\model.gltf output=C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library\models\d4145cd9cf834a28a9be19aa6ff3b4b4\model.helix8.gltf colorsStripped=False
+2026-12-25 04:48:36.582 [INFO] [neo_bpsys_wpf.Helix3D.Services.GltfPreprocessor] [PID=43764 Thread=29] [Helix3D] glTF 预处理完成：source=C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library\models\dee33d2e1b56401090a1930c0e3d90ca\model.gltf output=C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library\models\dee33d2e1b56401090a1930c0e3d90ca\model.helix8.gltf colorsStripped=False
+2026-12-25 04:48:36.642 [INFO] [neo_bpsys_wpf.Helix3D.Services.GltfPreprocessor] [PID=43764 Thread=30] [Helix3D] glTF 预处理完成：source=C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library\models\886562d74a4346f9a24383944325540f\model.gltf output=C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library\models\886562d74a4346f9a24383944325540f\model.helix8.gltf colorsStripped=False
+2026-12-25 04:48:36.810 [INFO] [neo_bpsys_wpf.Helix3D.Views.Helix3DEditorWindow] [PID=43764 Thread=2] [Helix3D] editor scene updated models=2 previews=5
+2026-12-25 04:48:36.942 [INFO] [neo_bpsys_wpf.Helix3D.Views.Helix3DEditorWindow] [PID=43764 Thread=2] [Helix3D] editor loaded package=aca2a442f36b41f7a721c4696114c098 previews=5
+2026-12-25 04:48:46.836 [INFO] [neo_bpsys_wpf.Helix3D.Services.AssetLibraryService] [PID=43764 Thread=2] [Helix3D] character download start id=幸运儿.png
+2026-12-25 04:48:46.863 [INFO] [neo_bpsys_wpf.Helix3D.Views.Helix3DEditorWindow] [PID=43764 Thread=2] [Helix3D] editor preview editor-preview:sur:2 -> 幸运儿.png
+2026-12-25 04:48:46.869 [INFO] [neo_bpsys_wpf.Helix3D.Services.AssetLibraryService] [PID=43764 Thread=2] [Helix3D] asset library ready root=C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library assets=107
+2026-12-25 04:48:46.878 [INFO] [neo_bpsys_wpf.Helix3D.Controls.SceneRenderer] [PID=43764 Thread=2] [Helix3D] scene updated models=7 lights=3
+2026-12-25 04:48:46.943 [INFO] [neo_bpsys_wpf.Helix3D.Views.Helix3DEditorWindow] [PID=43764 Thread=2] [Helix3D] editor scene updated models=2 previews=5
+2026-12-25 04:48:49.105 [INFO] [neo_bpsys_wpf.Helix3D.Services.AssetLibraryService] [PID=43764 Thread=2] [Helix3D] character download start id=野人.png
+2026-12-25 04:48:49.132 [INFO] [neo_bpsys_wpf.Helix3D.Views.Helix3DEditorWindow] [PID=43764 Thread=2] [Helix3D] editor preview editor-preview:sur:2 -> 野人.png
+2026-12-25 04:48:49.137 [INFO] [neo_bpsys_wpf.Helix3D.Services.AssetLibraryService] [PID=43764 Thread=2] [Helix3D] asset library ready root=C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library assets=107
+2026-12-25 04:48:49.142 [INFO] [neo_bpsys_wpf.Helix3D.Controls.SceneRenderer] [PID=43764 Thread=2] [Helix3D] scene updated models=7 lights=3
+2026-12-25 04:48:49.200 [INFO] [neo_bpsys_wpf.Helix3D.Views.Helix3DEditorWindow] [PID=43764 Thread=2] [Helix3D] editor scene updated models=2 previews=5
+2026-12-25 04:48:51.944 [INFO] [neo_bpsys_wpf.Helix3D.Services.AssetLibraryService] [PID=43764 Thread=2] [Helix3D] character download start id=医生.png
+2026-12-25 04:48:51.968 [INFO] [neo_bpsys_wpf.Helix3D.Views.Helix3DEditorWindow] [PID=43764 Thread=2] [Helix3D] editor preview editor-preview:sur:2 -> 医生.png
+2026-12-25 04:48:51.974 [INFO] [neo_bpsys_wpf.Helix3D.Services.AssetLibraryService] [PID=43764 Thread=2] [Helix3D] asset library ready root=C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library assets=107
+2026-12-25 04:48:51.980 [INFO] [neo_bpsys_wpf.Helix3D.Controls.SceneRenderer] [PID=43764 Thread=2] [Helix3D] scene updated models=7 lights=3
+2026-12-25 04:48:52.029 [INFO] [neo_bpsys_wpf.Helix3D.Views.Helix3DEditorWindow] [PID=43764 Thread=2] [Helix3D] editor scene updated models=2 previews=5
+2026-12-25 04:48:54.371 [INFO] [neo_bpsys_wpf.Helix3D.Services.AssetLibraryService] [PID=43764 Thread=2] [Helix3D] character download start id=佣兵.png
+2026-12-25 04:48:54.398 [INFO] [neo_bpsys_wpf.Helix3D.Views.Helix3DEditorWindow] [PID=43764 Thread=2] [Helix3D] editor preview editor-preview:sur:2 -> 佣兵.png
+2026-12-25 04:48:54.401 [INFO] [neo_bpsys_wpf.Helix3D.Services.AssetLibraryService] [PID=43764 Thread=2] [Helix3D] asset library ready root=C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library assets=107
+2026-12-25 04:48:54.406 [INFO] [neo_bpsys_wpf.Helix3D.Controls.SceneRenderer] [PID=43764 Thread=2] [Helix3D] scene updated models=7 lights=3
+2026-12-25 04:48:54.710 [INFO] [neo_bpsys_wpf.Helix3D.Services.GltfPreprocessor] [PID=43764 Thread=24] [Helix3D] glTF 预处理完成：source=C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library\models\768a30b8e9d74afea266aa941e2abd79\model.gltf output=C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library\models\768a30b8e9d74afea266aa941e2abd79\model.helix8.gltf colorsStripped=False

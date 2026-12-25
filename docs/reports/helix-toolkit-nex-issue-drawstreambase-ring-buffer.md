@@ -67,3 +67,7 @@ The ring invariant needs to hold on every write path:
 The application using Nex now calls `Engine.WaitForIdle()` at frame start for a few frames after creating or removing scene nodes, and while retired imports are waiting to be disposed. That prevents the overlap by construction and keeps the viewport stable in the current build, at the cost of a short stall after model changes. It does not fix the stream for other callers.
 
 I can share the glTF asset and the application logs if that helps reproduce the fault.
+
+## Update 2026-12-24: second incident with MaxFrameInFlight = 1
+
+After the host pinned `GraphicsSettings.MaxFrameInFlight = 1` (as suggested in the workaround above), a second identical stall occurred while switching a character preview to 野人. The UI thread was again blocked in `Engine.WaitForIdle()` from `HelixViewport.OnRender`, and the GPU logged `nvlddmkm` Event ID 153 / ID 13 `MMU Fault`. This new incident could not be explained by the ring-buffer overwrite alone because only one frame was in flight. Static analysis of the same Nex 1.4.0 source found a second independent cause: `StaticMeshIndexData` ignores geometry removals and `MeshDrawStream` caches `Geometry.IndexOffset` in `FirstIndex` without rebuilding after the shared static index buffer is repacked (see the companion issue document `helix-toolkit-nex-issue-static-mesh-index-stale-offsets.md`). Both defects should be fixed; `MaxFrameInFlight = 1` only closes the ring-buffer path.

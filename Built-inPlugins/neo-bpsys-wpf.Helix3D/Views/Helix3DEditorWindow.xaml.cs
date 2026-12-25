@@ -463,7 +463,8 @@ public partial class Helix3DEditorWindow : Window
     private static TransformValue CreateCharacterTransform(CharacterCatalogEntry entry, bool isHunter, float x, CharacterCatalog catalog)
     {
         catalog.Calibrations.TryGetValue(entry.CharacterId, out var calibration);
-        var scale = isHunter ? 1.35f : 1f;
+        var multiplier = calibration?.ModelScaleMultiplier is > 0 and var value && double.IsFinite(value) ? (float)value : 1f;
+        var scale = (isHunter ? 1.35f : 1f) * multiplier;
         return new TransformValue
         {
             Position = new Vec3Value(x, (float)(calibration?.ModelYOffset ?? 0), isHunter ? 0.22f : -0.55f),
@@ -1842,6 +1843,8 @@ public partial class Helix3DEditorWindow : Window
                 AddHeader("模型");
                 AddText("名称", () => model.Name, v => model.Name = v);
                 AddCheck("显示", () => model.Visible, v => model.Visible = v);
+                AddCheck("生成阴影贴图", () => model.CastShadow, v => { model.CastShadow = v; Scene.Renderer.RefreshShadows(); });
+                AddCheck("显示阴影贴图", () => model.ReceiveShadow, v => { model.ReceiveShadow = v; Scene.Renderer.RefreshShadows(); });
                 var modelShaderPanel = new StackPanel { Orientation = Orientation.Horizontal };
                 modelShaderPanel.Children.Add(new TextBlock
                 {

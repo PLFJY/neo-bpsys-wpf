@@ -252,6 +252,8 @@ public sealed class CharacterCalibration
     public double ModelYOffset { get; set; }
     /// <summary>模型偏航角。</summary>
     public double ModelYawOffset { get; set; }
+    /// <summary>模型缩放倍率（相对自动归一化后的角色高度）。</summary>
+    public double ModelScaleMultiplier { get; set; } = 1;
 }
 
 /// <summary>场景中可独立变换的模型。</summary>
@@ -267,6 +269,10 @@ public sealed class ModelInstance
     public TransformValue Transform { get; set; } = new();
     /// <summary>是否显示。</summary>
     public bool Visible { get; set; } = true;
+    /// <summary>是否生成阴影。</summary>
+    public bool CastShadow { get; set; } = true;
+    /// <summary>是否接收其他模型产生的阴影。</summary>
+    public bool ReceiveShadow { get; set; } = true;
     /// <summary>是否使用自发光。</summary>
     public bool EmissiveEnabled { get; set; }
     /// <summary>自发光颜色。</summary>

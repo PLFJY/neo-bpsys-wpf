@@ -1,0 +1,1847 @@
+{
+  "FormatVersion": "v0",
+  "Id": "default",
+  "Name": "\u9ED8\u8BA43D\u5305",
+  "Description": "\u4F7F\u7528\u8F6F\u4EF6\u5185\u7F6E\u573A\u666F\u3002",
+  "CreatedUtc": "2026-12-19T04:45:54.8629724Z",
+  "UpdatedUtc": "2026-12-24T05:48:53.5544143Z",
+  "Scene": {
+    "Id": "default-scene",
+    "Name": "\u65B0\u573A\u666F",
+    "Renderers": [
+      {
+        "Id": "ff2abcfc405c4f5f8e989ed4c6d54463",
+        "Name": "\u539F\u7247",
+        "Enabled": true,
+        "Nodes": [
+          {
+            "Id": "a43ed871073d4b6b96e979adc234e67b",
+            "Type": "Output",
+            "X": 550,
+            "Y": 120,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {
+              "Exposure": 0,
+              "Contrast": 1,
+              "Saturation": 1,
+              "Temperature": 0,
+              "Tint": 0,
+              "Vignette": 0,
+              "Grain": 0,
+              "Pixelate": 0,
+              "Invert": 0,
+              "Scanline": 0,
+              "Sepia": 0,
+              "Gamma": 1
+            },
+            "InputColors": {}
+          }
+        ],
+        "Links": [],
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 1,
+          "G": 1,
+          "B": 1,
+          "A": 1
+        },
+        "Metallic": 0.05,
+        "Roughness": 0.55,
+        "Ambient": 0.35,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      },
+      {
+        "Id": "1f3922a6d2ea4b5786bc1d021c2403df",
+        "Name": "\u7535\u5F71",
+        "Enabled": true,
+        "Nodes": [
+          {
+            "Id": "2873da5f637e4605a50511be1e6b8ce4",
+            "Type": "Output",
+            "X": 550,
+            "Y": 120,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {
+              "Exposure": 0.08,
+              "Contrast": 1.15,
+              "Saturation": 0.8,
+              "Temperature": -0.08,
+              "Tint": 0.02,
+              "Vignette": 0.35,
+              "Grain": 0.05,
+              "Pixelate": 0,
+              "Invert": 0,
+              "Scanline": 0,
+              "Sepia": 0,
+              "Gamma": 1.02
+            },
+            "InputColors": {}
+          }
+        ],
+        "Links": [],
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 1,
+          "G": 1,
+          "B": 1,
+          "A": 1
+        },
+        "Metallic": 0.05,
+        "Roughness": 0.55,
+        "Ambient": 0.35,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      },
+      {
+        "Id": "f26f87858979403abf08fb58c8385847",
+        "Name": "\u6696\u9633",
+        "Enabled": true,
+        "Nodes": [
+          {
+            "Id": "bee7de0e4f9f49edbccec4d9a6484d4c",
+            "Type": "Output",
+            "X": 550,
+            "Y": 120,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {
+              "Exposure": 0.12,
+              "Contrast": 1.05,
+              "Saturation": 1.12,
+              "Temperature": 0.18,
+              "Tint": 0.04,
+              "Vignette": 0.25,
+              "Grain": 0.03,
+              "Pixelate": 0,
+              "Invert": 0,
+              "Scanline": 0.04,
+              "Sepia": 0,
+              "Gamma": 1
+            },
+            "InputColors": {}
+          }
+        ],
+        "Links": [],
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 1,
+          "G": 1,
+          "B": 1,
+          "A": 1
+        },
+        "Metallic": 0.05,
+        "Roughness": 0.55,
+        "Ambient": 0.35,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      },
+      {
+        "Id": "ff89ce5b1b51435a875b17e0137eba5a",
+        "Name": "\u51B7\u8C03",
+        "Enabled": true,
+        "Nodes": [
+          {
+            "Id": "cc26a5b37bc24897ac0319c06467708f",
+            "Type": "Output",
+            "X": 550,
+            "Y": 120,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {
+              "Exposure": 0.02,
+              "Contrast": 1.12,
+              "Saturation": 0.88,
+              "Temperature": -0.18,
+              "Tint": -0.03,
+              "Vignette": 0.3,
+              "Grain": 0.02,
+              "Pixelate": 0,
+              "Invert": 0,
+              "Scanline": 0,
+              "Sepia": 0,
+              "Gamma": 1
+            },
+            "InputColors": {}
+          }
+        ],
+        "Links": [],
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 1,
+          "G": 1,
+          "B": 1,
+          "A": 1
+        },
+        "Metallic": 0.05,
+        "Roughness": 0.55,
+        "Ambient": 0.35,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      },
+      {
+        "Id": "1bd87bad629d4295bb25c5cf27a850fb",
+        "Name": "\u590D\u53E4",
+        "Enabled": true,
+        "Nodes": [
+          {
+            "Id": "ce5f8c841b03448c932c2dbf9039f7a6",
+            "Type": "Output",
+            "X": 550,
+            "Y": 120,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {
+              "Exposure": 0.04,
+              "Contrast": 0.95,
+              "Saturation": 0.7,
+              "Temperature": 0.12,
+              "Tint": 0,
+              "Vignette": 0.48,
+              "Grain": 0.12,
+              "Pixelate": 0,
+              "Invert": 0,
+              "Scanline": 0.65,
+              "Sepia": 0.2,
+              "Gamma": 1
+            },
+            "InputColors": {}
+          }
+        ],
+        "Links": [],
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 1,
+          "G": 1,
+          "B": 1,
+          "A": 1
+        },
+        "Metallic": 0.05,
+        "Roughness": 0.55,
+        "Ambient": 0.35,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      },
+      {
+        "Id": "350b5030e9734ce9a491db0b3f84f4d0",
+        "Name": "\u50CF\u7D20",
+        "Enabled": true,
+        "Nodes": [
+          {
+            "Id": "86d37eb83d634f32a558f3337cb0da6b",
+            "Type": "Output",
+            "X": 550,
+            "Y": 120,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {
+              "Exposure": 0.02,
+              "Contrast": 1.08,
+              "Saturation": 1.05,
+              "Temperature": 0.03,
+              "Tint": 0,
+              "Vignette": 0.22,
+              "Grain": 0.04,
+              "Pixelate": 0.25,
+              "Invert": 0,
+              "Scanline": 0,
+              "Sepia": 0,
+              "Gamma": 1
+            },
+            "InputColors": {}
+          }
+        ],
+        "Links": [],
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 1,
+          "G": 1,
+          "B": 1,
+          "A": 1
+        },
+        "Metallic": 0.05,
+        "Roughness": 0.55,
+        "Ambient": 0.35,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      }
+    ],
+    "ActiveRendererId": "ff2abcfc405c4f5f8e989ed4c6d54463",
+    "Models": [
+      {
+        "Id": "builtin-stage",
+        "Name": "\u5185\u7F6E\u573A\u666F",
+        "AssetId": "builtin:default-stage",
+        "Transform": {
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        "Visible": true,
+        "CastShadow": true,
+        "ReceiveShadow": true,
+        "EmissiveEnabled": false,
+        "EmissiveColor": {
+          "R": 1,
+          "G": 0.72,
+          "B": 0.34,
+          "A": 1
+        },
+        "EmissiveStrength": 1,
+        "BaseBrightness": 0,
+        "IsCharacter": false,
+        "AutoFit": false,
+        "ShaderMix": [
+          {
+            "ShaderId": "025a2360df5c46e19ebcc1a87b74cb7f",
+            "Weight": 1
+          },
+          {
+            "ShaderId": "40b6241e28794b009c1dbb75449e39b2",
+            "Weight": 1
+          }
+        ],
+        "Nodes": {}
+      }
+    ],
+    "Groups": [
+      {
+        "Id": "c6af5d4568554e0a8dc9574cebbe39b6",
+        "Name": "\u89D2\u8272",
+        "Category": "characters",
+        "ParentId": "",
+        "MemberIds": [
+          "editor-preview:sur:0",
+          "editor-preview:sur:1",
+          "editor-preview:sur:2",
+          "editor-preview:sur:3",
+          "editor-preview:hunter"
+        ],
+        "Transform": {
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        "ShaderMix": [
+          {
+            "ShaderId": "c78f5d73becc4de3be0e0855da3f8ef4",
+            "Weight": 1
+          }
+        ]
+      }
+    ],
+    "Lights": [
+      {
+        "Id": "9e737bb7c77a49f7a2b48678cb4e23c2",
+        "Name": "\u4E3B\u5149",
+        "Kind": "Directional",
+        "Enabled": true,
+        "Position": {
+          "X": 3,
+          "Y": 5,
+          "Z": 2
+        },
+        "Direction": {
+          "X": -0.45,
+          "Y": -1,
+          "Z": 0.55
+        },
+        "Color": {
+          "R": 1,
+          "G": 0.94,
+          "B": 0.84,
+          "A": 1
+        },
+        "Intensity": 2.8,
+        "Range": 10,
+        "InnerAngle": 18,
+        "OuterAngle": 32,
+        "CastShadows": true
+      },
+      {
+        "Id": "5d09b0f504bf496d8ffc65a559e42002",
+        "Name": "\u8F6E\u5ED3\u5149",
+        "Kind": "Spot",
+        "Enabled": true,
+        "Position": {
+          "X": 0.8,
+          "Y": 2.8,
+          "Z": 1.8
+        },
+        "Direction": {
+          "X": -0.2,
+          "Y": -1,
+          "Z": -0.7
+        },
+        "Color": {
+          "R": 0.55,
+          "G": 0.72,
+          "B": 1,
+          "A": 1
+        },
+        "Intensity": 3.5,
+        "Range": 9,
+        "InnerAngle": 18,
+        "OuterAngle": 34,
+        "CastShadows": true
+      },
+      {
+        "Id": "e83fad033611473ca2448be80b857d3c",
+        "Name": "\u73AF\u5883\u8865\u5149",
+        "Kind": "Point",
+        "Enabled": true,
+        "Position": {
+          "X": -1.5,
+          "Y": 1.5,
+          "Z": -1.6
+        },
+        "Direction": {
+          "X": -0.4,
+          "Y": -1,
+          "Z": -0.5
+        },
+        "Color": {
+          "R": 1,
+          "G": 0.64,
+          "B": 0.48,
+          "A": 1
+        },
+        "Intensity": 1.8,
+        "Range": 7,
+        "InnerAngle": 18,
+        "OuterAngle": 32,
+        "CastShadows": true
+      }
+    ],
+    "CameraShots": [
+      {
+        "Id": "1ec2d26a11fc48f993f4ddbd52daac43",
+        "Name": "\u6B63\u9762",
+        "Mode": "Static",
+        "Position": {
+          "X": 1.9,
+          "Y": 1.9,
+          "Z": -11.2
+        },
+        "Target": {
+          "X": 1.9,
+          "Y": 1.25,
+          "Z": 0
+        },
+        "Fov": 40,
+        "FocalLength": 0,
+        "Exposure": 0,
+        "WhiteBalance": 6500,
+        "Aperture": 2.8,
+        "Magnification": 1,
+        "Speed": 0.25,
+        "Amplitude": 28,
+        "Trigger": "Idle",
+        "Duration": 0,
+        "Enabled": true
+      },
+      {
+        "Id": "2d5932d355f44e008e0d7ef29c137799",
+        "Name": "\u73AF\u5F62\u5DE1\u6E38",
+        "Mode": "Orbit",
+        "Position": {
+          "X": 1.9,
+          "Y": 2.05,
+          "Z": -10.2
+        },
+        "Target": {
+          "X": 1.9,
+          "Y": 1.25,
+          "Z": 0
+        },
+        "Fov": 38,
+        "FocalLength": 0,
+        "Exposure": 0,
+        "WhiteBalance": 6500,
+        "Aperture": 2.8,
+        "Magnification": 1,
+        "Speed": 0.25,
+        "Amplitude": 28,
+        "Trigger": "Idle",
+        "Duration": 0,
+        "Enabled": true
+      },
+      {
+        "Id": "06e4059c1fa84d039c7d3fa0a99a35ef",
+        "Name": "\u51FA\u573A\u63A8\u8FDB",
+        "Mode": "EventPush",
+        "Position": {
+          "X": 1.9,
+          "Y": 1.8,
+          "Z": -11.8
+        },
+        "Target": {
+          "X": 1.9,
+          "Y": 1.25,
+          "Z": 0
+        },
+        "Fov": 40,
+        "FocalLength": 0,
+        "Exposure": 0,
+        "WhiteBalance": 6500,
+        "Aperture": 2.8,
+        "Magnification": 1,
+        "Speed": 0.25,
+        "Amplitude": 0.12,
+        "Trigger": "Entrance",
+        "Duration": 1.8,
+        "Enabled": true
+      },
+      {
+        "Id": "7c2d0e71b92d4c1f831684b52f49c45f",
+        "Name": "\u6C42\u751F\u8005\u7279\u5199",
+        "Mode": "Static",
+        "Position": {
+          "X": 2.575,
+          "Y": 1.45,
+          "Z": -6.2
+        },
+        "Target": {
+          "X": 2.575,
+          "Y": 1.15,
+          "Z": 0
+        },
+        "Fov": 36,
+        "FocalLength": 0,
+        "Exposure": 0,
+        "WhiteBalance": 6500,
+        "Aperture": 2.8,
+        "Magnification": 1,
+        "Speed": 0.25,
+        "Amplitude": 28,
+        "Trigger": "SelectionStart",
+        "Duration": 0,
+        "Enabled": true
+      },
+      {
+        "Id": "0e21bd7c9e374565a2acbbe991ec016a",
+        "Name": "\u76D1\u7BA1\u8005\u7279\u5199",
+        "Mode": "Static",
+        "Position": {
+          "X": -0.1,
+          "Y": 1.5,
+          "Z": -5.2
+        },
+        "Target": {
+          "X": -0.1,
+          "Y": 1.2,
+          "Z": 0
+        },
+        "Fov": 32,
+        "FocalLength": 0,
+        "Exposure": 0,
+        "WhiteBalance": 6500,
+        "Aperture": 2.8,
+        "Magnification": 1,
+        "Speed": 0.25,
+        "Amplitude": 28,
+        "Trigger": "SelectionLock",
+        "Duration": 0,
+        "Enabled": true
+      },
+      {
+        "Id": "9a4f41797fe547a28f5d62438a13ebf9",
+        "Name": "BP \u5168\u666F",
+        "Mode": "Static",
+        "Position": {
+          "X": 1.9,
+          "Y": 1.9,
+          "Z": -11.2
+        },
+        "Target": {
+          "X": 1.9,
+          "Y": 1.25,
+          "Z": 0
+        },
+        "Fov": 40,
+        "FocalLength": 0,
+        "Exposure": 0,
+        "WhiteBalance": 6500,
+        "Aperture": 2.8,
+        "Magnification": 1,
+        "Speed": 0.25,
+        "Amplitude": 28,
+        "Trigger": "BpEnd",
+        "Duration": 0,
+        "Enabled": true
+      }
+    ],
+    "ActiveCameraShotId": "1ec2d26a11fc48f993f4ddbd52daac43",
+    "Animations": [
+      {
+        "Id": "81ac465ed9d540fe97302a24775c3d6a",
+        "Name": "\u51FA\u573A",
+        "TargetId": "",
+        "Trigger": "Entrance",
+        "Loop": false,
+        "Duration": 1.6,
+        "Speed": 1,
+        "Breath": 0,
+        "Bob": 0,
+        "Sway": 0,
+        "EntranceDistance": 0.8,
+        "NodeRotations": {},
+        "Enabled": true
+      },
+      {
+        "Id": "b17523b064e540749035c70e4d262141",
+        "Name": "\u9009\u5B9A\u4EAE\u76F8",
+        "TargetId": "",
+        "Trigger": "SelectionLock",
+        "Loop": false,
+        "Duration": 1,
+        "Speed": 1,
+        "Breath": 0.025,
+        "Bob": 0.04,
+        "Sway": 4,
+        "EntranceDistance": 0.15,
+        "NodeRotations": {},
+        "Enabled": true
+      }
+    ],
+    "Keyframes": [],
+    "Shaders": [
+      {
+        "Id": "025a2360df5c46e19ebcc1a87b74cb7f",
+        "Name": "Natural",
+        "Enabled": true,
+        "Nodes": [],
+        "Links": [],
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 1,
+          "G": 1,
+          "B": 1,
+          "A": 1
+        },
+        "Metallic": 0.05,
+        "Roughness": 0.55,
+        "Ambient": 0.35,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      },
+      {
+        "Id": "77bf7c0f927f400e95f6c866a8d07739",
+        "Name": "Soft",
+        "Enabled": true,
+        "Nodes": [],
+        "Links": [],
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 1,
+          "G": 1,
+          "B": 1,
+          "A": 1
+        },
+        "Metallic": 0.02,
+        "Roughness": 0.82,
+        "Ambient": 0.3675,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      },
+      {
+        "Id": "1117a09e728a434cba9be681e42b0d66",
+        "Name": "Bronze",
+        "Enabled": true,
+        "Nodes": [],
+        "Links": [],
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 0.78,
+          "G": 0.56,
+          "B": 0.36,
+          "A": 1
+        },
+        "Metallic": 0.68,
+        "Roughness": 0.28,
+        "Ambient": 0.315,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      },
+      {
+        "Id": "22bcc6ebd9884735bbbdfed11b81c66d",
+        "Name": "Night",
+        "Enabled": true,
+        "Nodes": [],
+        "Links": [],
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 0.42,
+          "G": 0.55,
+          "B": 0.82,
+          "A": 1
+        },
+        "Metallic": 0.2,
+        "Roughness": 0.45,
+        "Ambient": 0.2275,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      },
+      {
+        "Id": "e1f7e44961ae4a1fabac2f7664877015",
+        "Name": "Pearl",
+        "Enabled": true,
+        "Nodes": [],
+        "Links": [],
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 1,
+          "G": 0.92,
+          "B": 0.95,
+          "A": 1
+        },
+        "Metallic": 0.35,
+        "Roughness": 0.18,
+        "Ambient": 0.378,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      },
+      {
+        "Id": "c78f5d73becc4de3be0e0855da3f8ef4",
+        "Name": "\u7740\u8272\u5668 6",
+        "Enabled": true,
+        "Nodes": [],
+        "Links": [],
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 0.39607844,
+          "G": 0.39607844,
+          "B": 0.39607844,
+          "A": 1
+        },
+        "Metallic": 0.05,
+        "Roughness": 0.05,
+        "Ambient": 0.35,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      },
+      {
+        "Id": "40b6241e28794b009c1dbb75449e39b2",
+        "Name": "\u7740\u8272\u5668 7",
+        "Enabled": true,
+        "Nodes": [],
+        "Links": [],
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 0.13725491,
+          "G": 0.20392157,
+          "B": 0.07058824,
+          "A": 1
+        },
+        "Metallic": 0.55,
+        "Roughness": 0.35,
+        "Ambient": 0.35,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      }
+    ],
+    "Shader": {
+      "Id": "025a2360df5c46e19ebcc1a87b74cb7f",
+      "Name": "Natural",
+      "Enabled": true,
+      "Nodes": [],
+      "Links": [],
+      "Preset": "Natural",
+      "AssetId": "",
+      "Source": "",
+      "FileName": "material.frag",
+      "Tint": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "Metallic": 0.05,
+      "Roughness": 0.55,
+      "Ambient": 0.35,
+      "TextureAssetId": "",
+      "Curve": {
+        "Master": [
+          {
+            "X": 0,
+            "Y": 0
+          },
+          {
+            "X": 0.5,
+            "Y": 0.5
+          },
+          {
+            "X": 1,
+            "Y": 1
+          }
+        ],
+        "Red": [
+          {
+            "X": 0,
+            "Y": 0
+          },
+          {
+            "X": 0.5,
+            "Y": 0.5
+          },
+          {
+            "X": 1,
+            "Y": 1
+          }
+        ],
+        "Green": [
+          {
+            "X": 0,
+            "Y": 0
+          },
+          {
+            "X": 0.5,
+            "Y": 0.5
+          },
+          {
+            "X": 1,
+            "Y": 1
+          }
+        ],
+        "Blue": [
+          {
+            "X": 0,
+            "Y": 0
+          },
+          {
+            "X": 0.5,
+            "Y": 0.5
+          },
+          {
+            "X": 1,
+            "Y": 1
+          }
+        ]
+      },
+      "HueShift": 0,
+      "Contrast": 1,
+      "Highlight": 1,
+      "Saturation": 1,
+      "Brightness": 1
+    },
+    "ActiveShaderId": "025a2360df5c46e19ebcc1a87b74cb7f",
+    "CharacterTransform": {
+      "Position": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      }
+    },
+    "CharacterOverrides": {
+      "editor-preview:sur:0": {
+        "Position": {
+          "X": 0,
+          "Y": 0,
+          "Z": 0
+        },
+        "Rotation": {
+          "X": 0,
+          "Y": 0,
+          "Z": 0
+        },
+        "Scale": {
+          "X": 1,
+          "Y": 1,
+          "Z": 1
+        }
+      }
+    },
+    "CharacterShaderMixes": {
+      "survivor:0": [
+        {
+          "ShaderId": "c78f5d73becc4de3be0e0855da3f8ef4",
+          "Weight": 1
+        }
+      ],
+      "survivor:1": [
+        {
+          "ShaderId": "c78f5d73becc4de3be0e0855da3f8ef4",
+          "Weight": 1
+        }
+      ],
+      "hunter": [
+        {
+          "ShaderId": "c78f5d73becc4de3be0e0855da3f8ef4",
+          "Weight": 1
+        }
+      ],
+      "survivor:2": [
+        {
+          "ShaderId": "c78f5d73becc4de3be0e0855da3f8ef4",
+          "Weight": 1
+        }
+      ],
+      "survivor:3": [
+        {
+          "ShaderId": "c78f5d73becc4de3be0e0855da3f8ef4",
+          "Weight": 1
+        }
+      ]
+    },
+    "CharacterBaseBrightness": {},
+    "BaseBrightnessVersion": 1,
+    "PreviewCharacters": {
+      "editor-preview:sur:0": "\u91CE\u4EBA.png"
+    },
+    "BackgroundMode": "Black",
+    "Up": {
+      "X": 0,
+      "Y": 1,
+      "Z": 0
+    }
+  },
+  "AssetIds": [],
+  "AssetFiles": {}
+}

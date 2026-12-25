@@ -436,11 +436,44 @@ public sealed class AssetLibraryService
     /// <summary>读取角色目录。</summary>
     public CharacterCatalog LoadCatalog()
     {
-        try { return JsonSerializer.Deserialize<CharacterCatalog>(File.ReadAllText(BuiltinAssets.CatalogPath), Json) ?? new(); }
+        try
+        {
+            var catalog = JsonSerializer.Deserialize<CharacterCatalog>(File.ReadAllText(BuiltinAssets.CatalogPath), Json) ?? new();
+            ApplyDefaultCharacterScales(catalog);
+            return catalog;
+        }
         catch (Exception ex) when (ex is IOException or JsonException)
         {
             LogWarning("角色目录读取失败", ex);
             return new();
+        }
+    }
+
+    // 3DViewerIDV 的 custom_scales.json 校准值：官方原始导出模型的骨架/绑定高度差异较大，
+    // 按角色乘上设定倍率后再由 SceneRenderer.FitCharacter 归一化高度。
+    private static readonly Dictionary<string, double> DefaultCharacterScales = new(StringComparer.Ordinal)
+    {
+        ["小女孩"] = 0.73, ["弓箭手"] = 1.46, ["记者"] = 1.54, ["野人"] = 1.1, ["哭泣小丑"] = 0.85,
+        ["骑士"] = 0.85, ["守夜人"] = 2.42, ["使徒"] = 1.17, ["博士"] = 1.58, ["喧嚣"] = 1.17,
+        ["噩梦"] = 1.38, ["女王蜂"] = 1.26, ["牙医"] = 1.35, ["斗牛士"] = 1.35, ["默剧艺人"] = 0.95,
+        ["孽蜥"] = 1.24, ["宿伞之魂"] = 1.2, ["小提琴家"] = 1.18, ["愚人金"] = 1.38, ["摄影师"] = 1.05,
+        ["时空之影"] = 1.2, ["杰克"] = 1.44, ["梦之女巫"] = 1.17, ["歌剧演员"] = 1.26, ["渔女"] = 1.17,
+        ["爱哭鬼"] = 0.8, ["疯眼"] = 1.17, ["破轮"] = 1.06, ["红夫人"] = 1.07, ["红蝶"] = 1.09,
+        ["蜡像师"] = 1.1, ["记录员"] = 1.1, ["跛脚羊"] = 1.28, ["隐士"] = 1.3, ["鹿头"] = 1.3, ["黄衣之主"] = 1.35
+    };
+
+    private static void ApplyDefaultCharacterScales(CharacterCatalog catalog)
+    {
+        foreach (var entry in catalog.Characters)
+        {
+            var name = Path.GetFileNameWithoutExtension(entry.CharacterId);
+            if (!DefaultCharacterScales.TryGetValue(name, out var scale)) continue;
+            if (!catalog.Calibrations.TryGetValue(entry.CharacterId, out var calibration) || calibration is null)
+            {
+                calibration = new CharacterCalibration();
+                catalog.Calibrations[entry.CharacterId] = calibration;
+            }
+            calibration.ModelScaleMultiplier = scale;
         }
     }
     /// <summary>查询某角色已安装的资产。</summary>

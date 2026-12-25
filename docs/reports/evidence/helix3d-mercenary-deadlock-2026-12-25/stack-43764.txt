@@ -1,0 +1,129 @@
+Thread (0x209C):
+  [Native Frames]
+  HelixToolkit.Nex.Engine!HelixToolkit.Nex.Engine.Engine.WaitForIdle()
+  HelixToolkit.Nex.Wpf!HelixToolkit.Nex.Wpf.HelixViewport.OnRender(class System.Windows.Media.DrawingContext)
+  PresentationCore.il!System.Windows.UIElement.Arrange(value class System.Windows.Rect)
+  PresentationCore.il!System.Windows.ContextLayoutManager.UpdateLayout()
+  PresentationCore.il!System.Windows.ContextLayoutManager.UpdateLayoutCallback(class System.Object)
+  PresentationCore.il!System.Windows.Media.MediaContext.FireInvokeOnRenderCallbacks()
+  PresentationCore.il!System.Windows.Media.MediaContext.RenderMessageHandlerCore(class System.Object)
+  PresentationCore.il!System.Windows.Media.MediaContext.AnimatedRenderMessageHandler(class System.Object)
+  WindowsBase.il!System.Windows.Threading.ExceptionWrapper.InternalRealCall(class System.Delegate,class System.Object,int32)
+  WindowsBase.il!System.Windows.Threading.ExceptionWrapper.TryCatchWhen(class System.Object,class System.Delegate,class System.Object,int32,class System.Delegate)
+  WindowsBase.il!System.Windows.Threading.DispatcherOperation.InvokeImpl()
+  WindowsBase.il!MS.Internal.CulturePreservingExecutionContext.CallbackWrapper(class System.Object)
+  System.Private.CoreLib.il!System.Threading.ExecutionContext.RunInternal(class System.Threading.ExecutionContext,class System.Threading.ContextCallback,class System.Object)
+  WindowsBase.il!System.Windows.Threading.DispatcherOperation.Invoke()
+  WindowsBase.il!System.Windows.Threading.Dispatcher.ProcessQueue()
+  WindowsBase.il!MS.Win32.HwndWrapper.WndProc(int,int32,int,int,bool&)
+  WindowsBase.il!System.Windows.Threading.ExceptionWrapper.InternalRealCall(class System.Delegate,class System.Object,int32)
+  WindowsBase.il!System.Windows.Threading.ExceptionWrapper.TryCatchWhen(class System.Object,class System.Delegate,class System.Object,int32,class System.Delegate)
+  WindowsBase.il!MS.Win32.HwndSubclass.SubclassWndProc(int,int32,int,int)
+  ?!?
+  WindowsBase.il!System.Windows.Threading.Dispatcher.PushFrameImpl(class System.Windows.Threading.DispatcherFrame)
+  PresentationFramework.il!System.Windows.Application.RunDispatcher(class System.Object)
+  PresentationFramework.il!System.Windows.Application.RunInternal(class System.Windows.Window)
+  neo-bpsys-wpf!neo_bpsys_wpf.App.Main()
+
+Thread (0x2CB8):
+  [Native Frames]
+  System.Private.CoreLib.il!System.Threading.WaitHandle.WaitOneNoCheck(int32,bool,class System.Object,value class WaitHandleWaitSourceMap)
+  System.Private.CoreLib.il!System.Diagnostics.Tracing.CounterGroup.PollForValues()
+  System.Private.CoreLib.il!System.Threading.Thread.StartCallback()
+
+Thread (0xB2D8):
+  [Native Frames]
+  System.Private.CoreLib.il!System.Threading.PortableThreadPool+IOCompletionPoller.Poll()
+  System.Private.CoreLib.il!System.Threading.Thread.StartCallback()
+
+Thread (0x4548):
+  [Native Frames]
+  System.Private.CoreLib.il!System.Threading.PortableThreadPool+IOCompletionPoller.Poll()
+  System.Private.CoreLib.il!System.Threading.Thread.StartCallback()
+
+Thread (0x5FB4):
+  [Native Frames]
+  System.Private.CoreLib.il!System.Threading.PortableThreadPool+IOCompletionPoller.Poll()
+  System.Private.CoreLib.il!System.Threading.Thread.StartCallback()
+
+Thread (0x22C8):
+  [Native Frames]
+  System.Private.CoreLib.il!System.Threading.WaitHandle.WaitOneNoCheck(int32,bool,class System.Object,value class WaitHandleWaitSourceMap)
+  System.Private.CoreLib.il!System.Threading.PortableThreadPool+GateThread.GateThreadStart()
+  System.Private.CoreLib.il!System.Threading.Thread.StartCallback()
+
+Thread (0xB604):
+  [Native Frames]
+  System.Private.CoreLib.il!System.Threading.WaitHandle.WaitAnyMultiple(value class System.ReadOnlySpan`1<class Microsoft.Win32.SafeHandles.SafeWaitHandle>,int32)
+  System.Private.CoreLib.il!System.Threading.PortableThreadPool+WaitThread.WaitThreadStart()
+  System.Private.CoreLib.il!System.Threading.Thread.StartCallback()
+
+Thread (0xB60C):
+  [Native Frames]
+  PresentationCore.il!System.Windows.Input.PenThreadWorker.ThreadProc()
+  System.Private.CoreLib.il!System.Threading.Thread+StartHelper.Callback(class System.Object)
+  System.Private.CoreLib.il!System.Threading.ExecutionContext.RunInternal(class System.Threading.ExecutionContext,class System.Threading.ContextCallback,class System.Object)
+
+Thread (0xB63C):
+  [Native Frames]
+  Microsoft.VisualStudio.DesignTools.WpfTap!Microsoft.VisualStudio.DesignTools.TapContract.Networking.ProtocolHandler+WaitableActionsList.WaitForData()
+  Microsoft.VisualStudio.DesignTools.WpfTap!Microsoft.VisualStudio.DesignTools.TapContract.Networking.ProtocolHandler.ActionThread(class System.Object)
+  System.Private.CoreLib.il!System.Threading.Thread+StartHelper.Callback(class System.Object)
+  System.Private.CoreLib.il!System.Threading.ExecutionContext.RunInternal(class System.Threading.ExecutionContext,class System.Threading.ContextCallback,class System.Object)
+
+Thread (0xB640):
+  [Native Frames]
+  Microsoft.VisualStudio.DesignTools.WpfTap!Microsoft.VisualStudio.DesignTools.TapContract.Networking.AnonymousPipe.WaitForCondition(class System.Threading.WaitHandle,class System.Func`1<value class ConditionResult>)
+  Microsoft.VisualStudio.DesignTools.WpfTap!Microsoft.VisualStudio.DesignTools.TapContract.Networking.AnonymousPipe.Read(unsigned int8[],int32,int32)
+  Microsoft.VisualStudio.DesignTools.WpfTap!Microsoft.VisualStudio.DesignTools.TapContract.Networking.PipeDataBridge.FillBufferFromReadPipe(unsigned int8[],int32)
+  Microsoft.VisualStudio.DesignTools.WpfTap!Microsoft.VisualStudio.DesignTools.TapContract.Networking.PipeDataBridge.ReadMessage()
+  Microsoft.VisualStudio.DesignTools.WpfTap!Microsoft.VisualStudio.DesignTools.TapContract.Networking.ProtocolHandler.ReadThread()
+  System.Private.CoreLib.il!System.Threading.Thread+StartHelper.Callback(class System.Object)
+  System.Private.CoreLib.il!System.Threading.ExecutionContext.RunInternal(class System.Threading.ExecutionContext,class System.Threading.ContextCallback,class System.Object)
+
+Thread (0xB644):
+  [Native Frames]
+  Microsoft.VisualStudio.DesignTools.WpfTap!Microsoft.VisualStudio.DesignTools.TapContract.Networking.ProtocolHandler+WaitableActionsList.WaitForData()
+  Microsoft.VisualStudio.DesignTools.WpfTap!Microsoft.VisualStudio.DesignTools.TapContract.Networking.ProtocolHandler.ActionThread(class System.Object)
+  System.Private.CoreLib.il!System.Threading.Thread+StartHelper.Callback(class System.Object)
+  System.Private.CoreLib.il!System.Threading.ExecutionContext.RunInternal(class System.Threading.ExecutionContext,class System.Threading.ContextCallback,class System.Object)
+
+Thread (0xB65C):
+  [Native Frames]
+  System.Private.CoreLib.il!System.Threading.WaitHandle.WaitOneNoCheck(int32,bool,class System.Object,value class WaitHandleWaitSourceMap)
+  System.Private.CoreLib.il!System.Threading.TimerQueue.TimerThread()
+  System.Private.CoreLib.il!System.Threading.Thread.StartCallback()
+
+Thread (0xB668):
+  [Native Frames]
+  WindowsBase.il!MS.Win32.UnsafeNativeMethods.GetMessageW(value class System.Windows.Interop.MSG&,value class System.Runtime.InteropServices.HandleRef,int32,int32)
+  WindowsBase.il!System.Windows.Threading.Dispatcher.GetMessage(value class System.Windows.Interop.MSG&,int,int32,int32)
+  WindowsBase.il!System.Windows.Threading.Dispatcher.PushFrameImpl(class System.Windows.Threading.DispatcherFrame)
+  Microsoft.VisualStudio.DesignTools.WpfTap!Microsoft.VisualStudio.DesignTools.WpfTap.WpfVisualTreeService.VisualTree.RootSourceFinder.HwndWatcher(class System.Object)
+  System.Private.CoreLib.il!System.Threading.Thread+StartHelper.Callback(class System.Object)
+  System.Private.CoreLib.il!System.Threading.ExecutionContext.RunInternal(class System.Threading.ExecutionContext,class System.Threading.ContextCallback,class System.Object)
+
+Thread (0xB7F8):
+  [Native Frames]
+  System.Private.CoreLib.il!System.Threading.SemaphoreSlim.WaitUntilCountOrTimeout(int64,int64,value class System.Threading.CancellationToken)
+  System.Private.CoreLib.il!System.Threading.SemaphoreSlim.WaitCore(int64,value class System.Threading.CancellationToken)
+  System.Collections.Concurrent.il!System.Collections.Concurrent.BlockingCollection`1[System.__Canon].TryTakeWithNoTimeValidation(!0&,int32,value class System.Threading.CancellationToken,class System.Threading.CancellationTokenSource)
+  System.Collections.Concurrent.il!System.Collections.Concurrent.BlockingCollection`1+<GetConsumingEnumerable>d__68[System.__Canon].MoveNext()
+  HelixToolkit.Nex.Graphics.Vulkan!HelixToolkit.Nex.Graphics.Vulkan.VulkanTransferQueue.WorkerLoop()
+  System.Private.CoreLib.il!System.Threading.Thread+StartHelper.Callback(class System.Object)
+  System.Private.CoreLib.il!System.Threading.ExecutionContext.RunInternal(class System.Threading.ExecutionContext,class System.Threading.ContextCallback,class System.Object)
+
+Thread (0xB758):
+  [Native Frames]
+  System.Private.CoreLib.il!System.Threading.LowLevelLifoSemaphore.WaitForSignal(int32)
+  System.Private.CoreLib.il!System.Threading.LowLevelLifoSemaphore.Wait(int32,bool)
+  System.Private.CoreLib.il!System.Threading.PortableThreadPool+WorkerThread.WorkerThreadStart()
+  System.Private.CoreLib.il!System.Threading.Thread.StartCallback()
+
+Thread (0xB760):
+  [Native Frames]
+  System.Private.CoreLib.il!System.Threading.LowLevelLifoSemaphore.WaitForSignal(int32)
+  System.Private.CoreLib.il!System.Threading.LowLevelLifoSemaphore.Wait(int32,bool)
+  System.Private.CoreLib.il!System.Threading.PortableThreadPool+WorkerThread.WorkerThreadStart()
+  System.Private.CoreLib.il!System.Threading.Thread.StartCallback()
+

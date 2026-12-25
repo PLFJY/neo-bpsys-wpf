@@ -405,7 +405,8 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
         }
         catalog.Calibrations.TryGetValue(entry.CharacterId, out var calibration);
         var template = _scene?.CharacterTransform ?? new TransformValue();
-        var extra = isHunter ? 1.35f : 1f;
+        var multiplier = calibration?.ModelScaleMultiplier is > 0 and var value && double.IsFinite(value) ? (float)value : 1f;
+        var extra = (isHunter ? 1.35f : 1f) * multiplier;
         var transform = new TransformValue
         {
             Position = new Vec3Value(

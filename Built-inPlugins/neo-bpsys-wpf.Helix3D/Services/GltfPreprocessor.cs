@@ -45,7 +45,7 @@ internal static class GltfPreprocessor
         var stem = Path.GetFileNameWithoutExtension(path);
         // The version suffix keeps caches produced by older preprocessors from
         // shadowing fixes for the generated glTF.
-        var output = Path.Combine(directory, stem + ".helix5.gltf");
+        var output = Path.Combine(directory, stem + ".helix8.gltf");
         try
         {
             if (JsonNode.Parse(source) is not JsonObject root) return path;
@@ -58,12 +58,13 @@ internal static class GltfPreprocessor
                 return output;
             }
             var colorsStripped = StripVertexColors(root);
-            var changed = colorsStripped;
+            var geometryNormalized = NormalizeGeometryNodes(root);
+            var changed = colorsStripped || geometryNormalized;
             var images = root["images"] as JsonArray;
             if (images is null)
             {
                 if (!changed) return path;
-                File.WriteAllText(output, root.ToJsonString(), new UTF8Encoding(false));
+                WriteAllTextAtomic(output, root.ToJsonString());
                 Log.LogInformation("[Helix3D] glTF 预处理完成：source={Source} output={Output} colorsStripped={Colors}", path, output, colorsStripped);
                 return output;
             }
@@ -173,7 +174,7 @@ internal static class GltfPreprocessor
                     }
                 }
                 if (output is null) return;
-                File.WriteAllBytes(Path.Combine(directory, name), output);
+                WriteAllBytesAtomic(Path.Combine(directory, name), output);
                 handled[index] = true;
             });
             for (var index = 0; index < imageObjects.Length; index++)
@@ -199,7 +200,7 @@ internal static class GltfPreprocessor
                 }
             }
             if (!changed) return path;
-            File.WriteAllText(output, root.ToJsonString(), new UTF8Encoding(false));
+            WriteAllTextAtomic(output, root.ToJsonString());
             Log.LogInformation("[Helix3D] glTF 预处理完成：source={Source} output={Output} colorsStripped={Colors}", path, output, colorsStripped);
             return output;
         }
@@ -290,6 +291,131 @@ internal static class GltfPreprocessor
         return changed;
     }
 
+    /// <summary>
+    /// Repairs model structures that the Nex glTF importer handles incorrectly: skinned mesh
+    /// nodes ignore their local transform per the glTF skinning specification, duplicated
+    /// character forms in the same file are reduced to the prefixed primary form, and
+    /// non-skinned mirrored meshes are marked double sided so culling does not drop them.
+    /// </summary>
+    private static bool NormalizeGeometryNodes(JsonObject root)
+    {
+        if (root["nodes"] is not JsonArray nodes) return false;
+        var changed = false;
+        var jointIndices = new HashSet<int>();
+        if (root["skins"] is JsonArray skins)
+        {
+            foreach (var skin in skins.OfType<JsonObject>())
+            {
+                if (skin["joints"] is not JsonArray joints) continue;
+                foreach (var joint in joints)
+                    if (joint is JsonValue value && value.TryGetValue<int>(out var jointIndex)) jointIndices.Add(jointIndex);
+            }
+        }
+
+        // Some official exports contain both a prefixed primary form (for example
+        // B_heiwuchang_body, the white form) and an unprefixed duplicate form bound to the
+        // same skeleton. Keeping both renders two overlapping characters; drop the
+        // unprefixed duplicate mesh nodes from the scene graph.
+        var prefixedBases = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            if (nodes[i] is not JsonObject node || node["mesh"] is null) continue;
+            var name = node["name"] is JsonValue nameValue && nameValue.TryGetValue<string>(out var n) ? n : null;
+            if (name is { Length: > 2 } && char.IsLetter(name[0]) && name[1] == '_')
+                prefixedBases.Add(name[2..]);
+        }
+        var duplicates = new HashSet<int>();
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            if (nodes[i] is not JsonObject node || node["mesh"] is null) continue;
+            var name = node["name"] is JsonValue nameValue && nameValue.TryGetValue<string>(out var n) ? n : null;
+            if (name is not null && prefixedBases.Contains(name)) duplicates.Add(i);
+        }
+        if (duplicates.Count > 0)
+        {
+            if (root["scenes"] is JsonArray scenes)
+            {
+                foreach (var scene in scenes.OfType<JsonObject>())
+                    RemoveNodeReferences(scene, duplicates);
+            }
+            foreach (var node in nodes.OfType<JsonObject>())
+                RemoveNodeReferences(node, duplicates);
+            changed = true;
+        }
+
+        var materials = root["materials"] as JsonArray;
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            if (nodes[i] is not JsonObject node || node["mesh"] is null) continue;
+            if (node["skin"] is not null)
+            {
+                // glTF specifies that a skinned mesh node's transform is ignored. Nex 1.4
+                // instead computes meshWorld * jointWorld * inverse(meshWorld) * IBM, so any
+                // remaining node rotation/scale conjugates and distorts the skeleton (wrong
+                // pose, mirrored/inside-out geometry, UVs sampled against rotated vertices).
+                // Strip the transform from every skinned mesh node; height fitting now
+                // measures skinned bounds from the skeleton joints instead of node bounds.
+                if (jointIndices.Contains(i) || duplicates.Contains(i)) continue;
+                if (node.Remove("matrix")) changed = true;
+                if (node.Remove("translation")) changed = true;
+                if (node.Remove("rotation")) changed = true;
+                if (node.Remove("scale")) changed = true;
+            }
+            else if (materials is not null && HasNegativeDeterminant(node) &&
+                     root["meshes"] is JsonArray meshes && node["mesh"] is JsonValue meshValue &&
+                     meshValue.TryGetValue<int>(out var meshIndex) && meshIndex >= 0 && meshIndex < meshes.Count &&
+                     meshes[meshIndex] is JsonObject mesh && mesh["primitives"] is JsonArray primitives)
+            {
+                foreach (var primitive in primitives.OfType<JsonObject>())
+                {
+                    if (primitive["material"] is not JsonValue materialValue ||
+                        !materialValue.TryGetValue<int>(out var materialIndex) ||
+                        materialIndex < 0 || materialIndex >= materials.Count ||
+                        materials[materialIndex] is not JsonObject material) continue;
+                    if (material["doubleSided"] is JsonValue existing && existing.TryGetValue<bool>(out var ds) && ds) continue;
+                    material["doubleSided"] = true;
+                    changed = true;
+                }
+            }
+        }
+        return changed;
+    }
+
+    private static void RemoveNodeReferences(JsonObject owner, HashSet<int> removed)
+    {
+        foreach (var key in new[] { "children", "nodes" })
+        {
+            if (owner[key] is not JsonArray list) continue;
+            for (var i = list.Count - 1; i >= 0; i--)
+            {
+                if (list[i] is JsonValue value && value.TryGetValue<int>(out var index) && removed.Contains(index))
+                    list.RemoveAt(i);
+            }
+        }
+    }
+
+    private static bool HasNegativeDeterminant(JsonObject node)
+    {
+        if (node["matrix"] is JsonArray matrix && matrix.Count == 16)
+        {
+            var m = new double[16];
+            for (var i = 0; i < 16; i++)
+                if (matrix[i] is not JsonValue value || !value.TryGetValue<double>(out m[i])) return false;
+            var det = m[0] * (m[5] * m[10] - m[6] * m[9])
+                      - m[4] * (m[1] * m[10] - m[2] * m[9])
+                      + m[8] * (m[1] * m[6] - m[2] * m[5]);
+            return det < 0;
+        }
+        if (node["scale"] is not JsonArray scale || scale.Count != 3) return false;
+        var product = 1d;
+        foreach (var component in scale)
+        {
+            if (component is not JsonValue value || !value.TryGetValue<double>(out var s)) return false;
+            product *= s;
+        }
+        return product < 0;
+    }
+
     /// <summary>Strips unsupported vertex-color attributes from a binary glTF file into a cached counterpart.</summary>
     public static string PrepareGlb(string path, CancellationToken ct)
     {
@@ -299,7 +425,7 @@ internal static class GltfPreprocessor
         var directory = Path.GetDirectoryName(path);
         if (string.IsNullOrEmpty(directory)) return path;
         var stem = Path.GetFileNameWithoutExtension(path);
-        var output = Path.Combine(directory, stem + ".helix5.glb");
+        var output = Path.Combine(directory, stem + ".helix8.glb");
         try
         {
             var bytes = File.ReadAllBytes(path);
@@ -317,7 +443,9 @@ internal static class GltfPreprocessor
                 Log.LogDebug("[Helix3D] GLB 使用已有预处理缓存：{Output}", output);
                 return output;
             }
-            if (!StripVertexColors(root)) return path;
+            var changed = StripVertexColors(root);
+            changed |= NormalizeGeometryNodes(root);
+            if (!changed) return path;
             var newJson = Encoding.UTF8.GetBytes(root.ToJsonString());
             var paddedLength = (newJson.Length + 3) & ~3;
             var tailOffset = 20 + jsonLength;
@@ -332,7 +460,7 @@ internal static class GltfPreprocessor
             newJson.CopyTo(result, 20);
             for (var i = newJson.Length; i < paddedLength; i++) result[20 + i] = 0x20;
             Buffer.BlockCopy(bytes, tailOffset, result, 20 + paddedLength, tailLength);
-            File.WriteAllBytes(output, result);
+            WriteAllBytesAtomic(output, result);
             Log.LogInformation("[Helix3D] GLB 预处理完成：source={Source} output={Output}", path, output);
             return output;
         }
@@ -355,6 +483,36 @@ internal static class GltfPreprocessor
             ValidateExternalUri(buffer["uri"], directory);
         foreach (var image in (root["images"] as JsonArray)?.OfType<JsonObject>() ?? [])
             ValidateExternalUri(image["uri"], directory);
+    }
+
+    /// <summary>Writes a cache file atomically so another reader never observes a partial file.</summary>
+    private static void WriteAllTextAtomic(string path, string contents)
+    {
+        var temporary = path + ".tmp-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            File.WriteAllText(temporary, contents, new UTF8Encoding(false));
+            File.Move(temporary, path, true);
+        }
+        finally
+        {
+            try { if (File.Exists(temporary)) File.Delete(temporary); } catch (IOException) { }
+        }
+    }
+
+    /// <summary>Writes a cache file atomically so another reader never observes a partial file.</summary>
+    private static void WriteAllBytesAtomic(string path, byte[] contents)
+    {
+        var temporary = path + ".tmp-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            File.WriteAllBytes(temporary, contents);
+            File.Move(temporary, path, true);
+        }
+        finally
+        {
+            try { if (File.Exists(temporary)) File.Delete(temporary); } catch (IOException) { }
+        }
     }
 
     private static void ValidateExternalUri(JsonNode? node, string directory)

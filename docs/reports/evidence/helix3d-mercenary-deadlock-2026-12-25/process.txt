@@ -1,0 +1,1 @@
+Id=43764 CPU=172.8125 Responding=False WS64=871239680 Private64=1450700800 ThreadCount=75 Start=12/25/2026 04:48:01 Title=Helix3D ±à¼­Æ÷

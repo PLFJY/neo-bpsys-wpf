@@ -1,0 +1,99 @@
+=== 2026-12-25T04:48:55.2499615+11:00 nvlddmkm id=153 record=326897 === ===
+\Device\Video3
+Error occurred on GPUID: 100
+
+=== 2026-12-25T04:48:55.2387492+11:00 nvlddmkm id=13 record=326896 === ===
+\Device\Video3
+Graphics Exception: ESR 0x525f30=0x8230017 0x525f34=0x4 0x525f28=0xf812b60 0x525f2c=0x1104
+
+=== 2026-12-25T04:48:55.2387492+11:00 nvlddmkm id=13 record=326895 === ===
+\Device\Video3
+Graphics SM Global Exception on (GPC 4, TPC 3, SM 0): Multiple Warp Errors
+
+=== 2026-12-25T04:48:55.2387492+11:00 nvlddmkm id=13 record=326894 === ===
+\Device\Video3
+Graphics SM Warp Exception on (GPC 4, TPC 3, SM 0): MMU Fault
+
+=== 2026-12-25T04:48:55.2371354+11:00 nvlddmkm id=13 record=326893 === ===
+\Device\Video3
+Graphics Exception: ESR 0x51ef30=0x82f0017 0x51ef34=0x4 0x51ef28=0xf812b60 0x51ef2c=0x1104
+
+=== 2026-12-25T04:48:55.2371354+11:00 nvlddmkm id=13 record=326892 === ===
+\Device\Video3
+Graphics SM Global Exception on (GPC 3, TPC 5, SM 0): Multiple Warp Errors
+
+=== 2026-12-25T04:48:55.2371354+11:00 nvlddmkm id=13 record=326891 === ===
+\Device\Video3
+Graphics SM Warp Exception on (GPC 3, TPC 5, SM 0): MMU Fault
+
+=== 2026-12-25T04:48:55.2371354+11:00 nvlddmkm id=13 record=326890 === ===
+\Device\Video3
+Graphics Exception: ESR 0x51d7b0=0x81c0017 0x51d7b4=0x4 0x51d7a8=0xf812b60 0x51d7ac=0x1104
+
+=== 2026-12-25T04:48:55.2371354+11:00 nvlddmkm id=13 record=326889 === ===
+\Device\Video3
+Graphics SM Global Exception on (GPC 3, TPC 2, SM 1): Multiple Warp Errors
+
+=== 2026-12-25T04:48:55.2371354+11:00 nvlddmkm id=13 record=326888 === ===
+\Device\Video3
+Graphics SM Warp Exception on (GPC 3, TPC 2, SM 1): MMU Fault
+
+=== 2026-12-25T04:48:55.2371354+11:00 nvlddmkm id=13 record=326887 === ===
+\Device\Video3
+Graphics Exception: ESR 0x5167b0=0x82d0017 0x5167b4=0x0 0x5167a8=0xf812b60 0x5167ac=0x1104
+
+=== 2026-12-25T04:48:55.2371354+11:00 nvlddmkm id=13 record=326886 === ===
+\Device\Video3
+Graphics SM Warp Exception on (GPC 2, TPC 4, SM 1): MMU Fault
+
+=== 2026-12-25T04:48:55.2371354+11:00 nvlddmkm id=13 record=326885 === ===
+\Device\Video3
+Graphics Exception: ESR 0x515730=0x8270017 0x515734=0x4 0x515728=0xf812b60 0x51572c=0x1104
+
+=== 2026-12-25T04:48:55.2371354+11:00 nvlddmkm id=13 record=326884 === ===
+\Device\Video3
+Graphics SM Global Exception on (GPC 2, TPC 2, SM 0): Multiple Warp Errors
+
+=== 2026-12-25T04:48:55.2371354+11:00 nvlddmkm id=13 record=326883 === ===
+\Device\Video3
+Graphics SM Warp Exception on (GPC 2, TPC 2, SM 0): MMU Fault
+
+=== 2026-12-25T04:48:55.2355343+11:00 nvlddmkm id=13 record=326882 === ===
+\Device\Video3
+Graphics Exception: ESR 0x50efb0=0x81f0017 0x50efb4=0x4 0x50efa8=0xf812b60 0x50efac=0x1104
+
+=== 2026-12-25T04:48:55.2355343+11:00 nvlddmkm id=13 record=326881 === ===
+\Device\Video3
+Graphics SM Global Exception on (GPC 1, TPC 5, SM 1): Multiple Warp Errors
+
+=== 2026-12-25T04:48:55.2355343+11:00 nvlddmkm id=13 record=326880 === ===
+\Device\Video3
+Graphics SM Warp Exception on (GPC 1, TPC 5, SM 1): MMU Fault
+
+=== 2026-12-25T04:48:55.2355343+11:00 nvlddmkm id=13 record=326879 === ===
+\Device\Video3
+Graphics Exception: ESR 0x50c7b0=0x8220017 0x50c7b4=0x4 0x50c7a8=0xf812b60 0x50c7ac=0x1104
+
+=== 2026-12-25T04:48:55.2355343+11:00 nvlddmkm id=13 record=326878 === ===
+\Device\Video3
+Graphics SM Global Exception on (GPC 1, TPC 0, SM 1): Multiple Warp Errors
+
+=== 2026-12-25T04:48:55.2355343+11:00 nvlddmkm id=13 record=326877 === ===
+\Device\Video3
+Graphics SM Warp Exception on (GPC 1, TPC 0, SM 1): MMU Fault
+
+=== 2026-12-25T04:48:55.2355343+11:00 nvlddmkm id=13 record=326876 === ===
+\Device\Video3
+Graphics Exception: ESR 0x505f30=0x8270017 0x505f34=0x4 0x505f28=0xf812b60 0x505f2c=0x1104
+
+=== 2026-12-25T04:48:55.2355343+11:00 nvlddmkm id=13 record=326875 === ===
+\Device\Video3
+Graphics SM Global Exception on (GPC 0, TPC 3, SM 0): Multiple Warp Errors
+
+=== 2026-12-25T04:48:55.2355343+11:00 nvlddmkm id=13 record=326874 === ===
+\Device\Video3
+Graphics SM Warp Exception on (GPC 0, TPC 3, SM 0): MMU Fault
+
+=== 2026-12-25T04:48:54.7493722+11:00 nvlddmkm id=153 record=326873 === ===
+\Device\Video3
+Error occurred on GPUID: 100

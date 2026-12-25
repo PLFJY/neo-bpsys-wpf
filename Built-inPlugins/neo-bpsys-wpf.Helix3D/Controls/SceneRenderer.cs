@@ -164,7 +164,6 @@ public sealed class SceneRenderer : IDisposable
     private bool _disposed;
     private RenderQualitySettings _quality = new();
     private long _frameCount;
-    private long _gpuIdleUntilFrame;
     private readonly ILogger<SceneRenderer> _log = PluginLogger.For<SceneRenderer>();
 
     internal static void Dbg(string message) =>
@@ -197,6 +196,11 @@ public sealed class SceneRenderer : IDisposable
     public void Initialize(RenderQualitySettings settings)
     {
         if (_disposed || _engine is not null) return;
+        // Nex 1.4 DrawStreamBase never advances its per-frame ring slot during incremental
+        // updates. With two frames in flight the CPU can overwrite the MeshDraw buffer a
+        // previous submit is still reading (invalid 64-bit GPU addresses -> MMU fault ->
+        // WaitForIdle never completes). Serializing submissions makes the ring buffer safe.
+        GraphicsSettings.MaxFrameInFlight = 1;
         _quality = settings;
         VulkanStartupGuard.EnsureReady(settings);
         using var d3d = new D3D11DeviceManager();
@@ -549,7 +553,6 @@ public sealed class SceneRenderer : IDisposable
 
     private Node CreateModelSlot(string key, ModelInstance model, ImportResult result, string? animationSourcePath = null)
     {
-        RequestGpuIdleWindow();
         if (_models.ContainsKey(key)) RemoveModelSlot(key);
         var wrapper = new Node(_world!.World, "instance:" + key);
         _root!.AddChild(wrapper);
@@ -557,6 +560,7 @@ public sealed class SceneRenderer : IDisposable
         wrapper.AddChild(fit);
         fit.AddChild(result.RootNode);
         _imports.Add(result);
+        _worldTransformsDirty = true;
         EnsureWorldTransforms();
         if (model.IsCharacter || model.AutoFit)
             FitCharacter(fit, result.RootNode);
@@ -583,6 +587,10 @@ public sealed class SceneRenderer : IDisposable
         ComputeSlotBounds(slot);
         CreateShadowLayers(slot);
         LogPbrPoolHeadroom();
+        // Adding rows to the static index buffer repacks Geometry.IndexOffset, while Nex
+        // keeps FirstIndex cached in every already-built MeshDraw. Force all streams to
+        // rebuild on the next frame so existing models never keep a stale index offset.
+        RequestMeshDrawStreamRebuild("model slot created");
         return wrapper;
     }
 
@@ -596,19 +604,10 @@ public sealed class SceneRenderer : IDisposable
         {
             var node = stack.Pop();
             if (!node.Enabled) continue;
-            if (node is MeshNode mesh && mesh.IsMeshValid && !mesh.Geometry.BoundingBoxLocal.IsEmpty)
+            if (node is MeshNode mesh && TryGetMeshWorldBounds(mesh, out var meshMin, out var meshMax))
             {
-                var box = mesh.Geometry.BoundingBoxLocal;
-                var transform = mesh.WorldTransform.Value;
-                for (var i = 0; i < 8; i++)
-                {
-                    var corner = new Vector3((i & 1) == 0 ? box.Minimum.X : box.Maximum.X,
-                        (i & 2) == 0 ? box.Minimum.Y : box.Maximum.Y,
-                        (i & 4) == 0 ? box.Minimum.Z : box.Maximum.Z);
-                    var world = Vector3.Transform(corner, transform);
-                    min = Vector3.Min(min, world);
-                    max = Vector3.Max(max, world);
-                }
+                min = Vector3.Min(min, meshMin);
+                max = Vector3.Max(max, meshMax);
             }
             foreach (var child in node.Children ?? []) stack.Push(child);
         }
@@ -675,7 +674,8 @@ public sealed class SceneRenderer : IDisposable
                     var shadow = new MeshNode(_world.World, $"shadow:{slot.Model.Id}:{layer}")
                     {
                         Geometry = geometry,
-                        MaterialProperties = material
+                        MaterialProperties = material,
+                        IsTransparent = true
                     };
                     _root.AddChild(shadow);
                     slot.ShadowLayers.Add(shadow);
@@ -703,7 +703,7 @@ public sealed class SceneRenderer : IDisposable
         foreach (var slot in _models.Values)
         {
             if (slot.ShadowLayers.Count == 0) continue;
-            var visible = slot.Wrapper.Enabled && slot.Model.Visible;
+            var visible = slot.Wrapper.Enabled && slot.Model.Visible && slot.Model.CastShadow;
             var position = slot.Wrapper.Transform.Translation;
             var scale = slot.Wrapper.Transform.Scale;
             var absX = MathF.Abs(scale.X);
@@ -726,19 +726,46 @@ public sealed class SceneRenderer : IDisposable
             for (var i = 0; i < slot.ShadowLayers.Count; i++)
             {
                 var layer = slot.ShadowLayers[i];
-                layer.Enabled = visible;
-                layer.Transform.Rotation = rotation;
-                layer.Transform.Translation = new Vector3(centerX, groundY + i * 0.0007f, centerZ);
                 var box = (layer as MeshNode)?.Geometry?.BoundingBoxLocal ?? default;
                 var baseRx = box.IsEmpty ? 0.5f : MathF.Max((box.Maximum.X - box.Minimum.X) * 0.5f, 0.01f);
                 var baseRz = box.IsEmpty ? 0.31f : MathF.Max((box.Maximum.Z - box.Minimum.Z) * 0.5f, 0.01f);
                 var layerHalfWidth = width * 0.44f;
                 var layerHalfLength = MathF.Max(width * 0.26f, 0.08f) + offsetLength * 0.5f;
+                var layerCenter = new Vector3(centerX, groundY, centerZ);
+                layer.Enabled = visible && ShadowReceivesOnAnyModel(slot, layerCenter, layerHalfWidth, layerHalfLength);
+                layer.Transform.Rotation = rotation;
+                layer.Transform.Translation = new Vector3(centerX, groundY + i * 0.0007f, centerZ);
                 var sx = Math.Clamp(layerHalfWidth / baseRx, 0.05f, 20f);
                 var sz = Math.Clamp(layerHalfLength / baseRz, 0.05f, 20f);
                 layer.Transform.Scale = new Vector3(sx, 1f, sz);
             }
         }
+    }
+
+    /// <summary>刷新模型阴影层（生成/接收开关变化后调用）。</summary>
+    public void RefreshShadows()
+    {
+        if (!_disposed) UpdateShadowLayers();
+    }
+
+    private bool ShadowReceivesOnAnyModel(ModelSlot caster, Vector3 center, float radiusX, float radiusZ)
+    {
+        var hasReceiver = false;
+        foreach (var other in _models.Values)
+        {
+            if (ReferenceEquals(other, caster)) continue;
+            if (!other.Wrapper.Enabled || !other.Model.Visible) continue;
+            var p = other.Wrapper.Transform.Translation;
+            var s = other.Wrapper.Transform.Scale;
+            var halfX = MathF.Abs(other.BoundsSize.X * s.X) * 0.5f;
+            var halfZ = MathF.Abs(other.BoundsSize.Z * s.Z) * 0.5f;
+            if (halfX < 1e-3f || halfZ < 1e-3f) continue;
+            if (MathF.Abs(center.X - p.X) > halfX + radiusX * 0.35f ||
+                MathF.Abs(center.Z - p.Z) > halfZ + radiusZ * 0.35f) continue;
+            hasReceiver = true;
+            if (other.Model.ReceiveShadow) return true;
+        }
+        return !hasReceiver;
     }
 
     private void FindShadowDirection(ModelSlot slot, out Vector3 offset)
@@ -1489,6 +1516,49 @@ public sealed class SceneRenderer : IDisposable
         return marker >= 0 ? "survivor:" + key[(marker + 4)..] : key;
     }
 
+    /// <summary>
+    /// Computes a mesh's world bounds. For skinned meshes the bind pose is evaluated from the
+    /// skeleton (inverse bind matrices × joint transforms) because the glTF mesh-node transform
+    /// is ignored for skinning and must not be used to measure the model.
+    /// </summary>
+    private static bool TryGetMeshWorldBounds(MeshNode mesh, out Vector3 min, out Vector3 max)
+    {
+        min = new Vector3(float.PositiveInfinity);
+        max = new Vector3(float.NegativeInfinity);
+        var box = mesh.Geometry.BoundingBoxLocal;
+        if (!mesh.IsMeshValid || box.IsEmpty) return false;
+        if (mesh.Skinning is { } skinning && skinning.Joints.Count > 0)
+        {
+            var inverseBinds = skinning.Skeleton.InverseBindMatrices;
+            var jointCount = Math.Min(skinning.Joints.Count, inverseBinds.Count);
+            var accumulated = false;
+            for (var j = 0; j < jointCount; j++)
+            {
+                var jointNode = Node.FindNode(skinning.Joints[j]);
+                if (jointNode is null) continue;
+                var palette = inverseBinds[j] * jointNode.WorldTransform.Value;
+                AccumulateBox(box.Minimum, box.Maximum, palette, ref min, ref max);
+                accumulated = true;
+            }
+            if (accumulated) return min.X <= max.X;
+        }
+        AccumulateBox(box.Minimum, box.Maximum, mesh.WorldTransform.Value, ref min, ref max);
+        return min.X <= max.X;
+    }
+
+    private static void AccumulateBox(Vector3 boxMin, Vector3 boxMax, in Matrix4x4 transform, ref Vector3 min, ref Vector3 max)
+    {
+        for (var i = 0; i < 8; i++)
+        {
+            var corner = new Vector3((i & 1) == 0 ? boxMin.X : boxMax.X,
+                (i & 2) == 0 ? boxMin.Y : boxMax.Y,
+                (i & 4) == 0 ? boxMin.Z : boxMax.Z);
+            var world = Vector3.Transform(corner, transform);
+            min = Vector3.Min(min, world);
+            max = Vector3.Max(max, world);
+        }
+    }
+
     private static void FitCharacter(Node fit, Node root)
     {
         var min = new Vector3(float.PositiveInfinity);
@@ -1499,19 +1569,10 @@ public sealed class SceneRenderer : IDisposable
         {
             var node = stack.Pop();
             if (!node.Enabled) continue;
-            if (node is MeshNode mesh && mesh.IsMeshValid && !mesh.Geometry.BoundingBoxLocal.IsEmpty)
+            if (node is MeshNode mesh && TryGetMeshWorldBounds(mesh, out var meshMin, out var meshMax))
             {
-                var box = mesh.Geometry.BoundingBoxLocal;
-                var transform = mesh.WorldTransform.Value;
-                for (var i = 0; i < 8; i++)
-                {
-                    var corner = new Vector3((i & 1) == 0 ? box.Minimum.X : box.Maximum.X,
-                        (i & 2) == 0 ? box.Minimum.Y : box.Maximum.Y,
-                        (i & 4) == 0 ? box.Minimum.Z : box.Maximum.Z);
-                    var world = Vector3.Transform(corner, transform);
-                    min = Vector3.Min(min, world);
-                    max = Vector3.Max(max, world);
-                }
+                min = Vector3.Min(min, meshMin);
+                max = Vector3.Max(max, meshMax);
             }
             foreach (var child in node.Children ?? []) stack.Push(child);
         }
@@ -1536,7 +1597,6 @@ public sealed class SceneRenderer : IDisposable
     private void RemoveModelSlot(string key)
     {
         if (!_models.Remove(key, out var slot)) return;
-        RequestGpuIdleWindow();
         slot.Wrapper.Enabled = false;
         try { _root?.RemoveChild(slot.Wrapper); } catch { }
         var retiredLayers = new List<Node>(slot.ShadowLayers);
@@ -1564,7 +1624,6 @@ public sealed class SceneRenderer : IDisposable
             try { result.Dispose(); } catch { }
             return;
         }
-        RequestGpuIdleWindow();
         _retiredImports.Add((result, [], frames));
     }
 
@@ -1575,7 +1634,6 @@ public sealed class SceneRenderer : IDisposable
             DisposeModelNode(node);
             return;
         }
-        RequestGpuIdleWindow();
         _retiredNodes.Add((node, frames));
     }
 
@@ -1599,6 +1657,7 @@ public sealed class SceneRenderer : IDisposable
     {
         if (_retiredImports.Count == 0 && _retiredNodes.Count == 0) return;
         var gpuIdle = false;
+        var disposedAny = false;
         void WaitGpuIdle()
         {
             if (gpuIdle) return;
@@ -1620,7 +1679,7 @@ public sealed class SceneRenderer : IDisposable
                 DisposeModelNode(layer);
             }
             try { entry.Import.Dispose(); } catch { }
-            RequestGpuIdleWindow();
+            disposedAny = true;
         }
         for (var i = _retiredNodes.Count - 1; i >= 0; i--)
         {
@@ -1633,19 +1692,37 @@ public sealed class SceneRenderer : IDisposable
             _retiredNodes.RemoveAt(i);
             WaitGpuIdle();
             DisposeModelNode(entry.Node);
-            RequestGpuIdleWindow();
+            disposedAny = true;
+        }
+        if (disposedAny)
+        {
+            // Disposed static geometries leave the shared index pool. Ask every MeshDrawStream
+            // to rebuild once the deferred removals are applied on the next frame.
+            RequestMeshDrawStreamRebuild("retired GPU resources disposed");
         }
     }
 
     /// <summary>
-    /// Nex 1.4.0 的 DrawStream 环形缓冲只在 Rebuild 时 Advance，而增量上传直接覆写当前槽位。
-    /// 结构变化（增删模型节点、蒙皮缓冲重分配等）会在随后几帧触发增量上传，此时上一帧
-    /// 的 GPU 提交仍可能读取同一槽位，可能读到撕裂的地址并触发 GPU MMU 故障。
-    /// 在结构变化后的若干帧开始时先等待 GPU 空闲，避免 CPU 覆写仍在使用的 draw 数据。
+    /// Nex 1.4.0 keeps FirstIndex (Geometry.IndexOffset) cached in every MeshDraw and does
+    /// not rebuild already-built MeshDrawStream streams when StaticMeshIndexData repacks
+    /// the shared static index buffer for geometry adds/removals. The only public trigger
+    /// that marks every MeshDrawStream for rebuild is a PBR material TypeChange, so toggle
+    /// the anchor slot to Unlit and back to PBR; the anchor's final state is unchanged.
     /// </summary>
-    private void RequestGpuIdleWindow()
+    private void RequestMeshDrawStreamRebuild(string reason)
     {
-        _gpuIdleUntilFrame = Math.Max(_gpuIdleUntilFrame, _frameCount + 4);
+        var anchor = _pbrEventAnchor;
+        if (anchor is null) return;
+        try
+        {
+            anchor.MaterialTypeName = nameof(PBRShadingMode.Unlit);
+            anchor.MaterialTypeName = nameof(PBRShadingMode.PBR);
+            Dbg($"mesh draw stream rebuild requested ({reason})");
+        }
+        catch (Exception ex)
+        {
+            LogWarning("无法请求重建网格绘制命令", ex);
+        }
     }
 
     private static TransformValue CloneTransform(TransformValue value) => new()
@@ -2068,16 +2145,14 @@ public sealed class SceneRenderer : IDisposable
         {
             var node = stack.Pop();
             if (!node.Enabled) continue;
-            if (node is MeshNode { IsMeshValid: true } mesh && !mesh.Geometry.BoundingBoxLocal.IsEmpty)
+            if (node is MeshNode mesh && TryGetMeshWorldBounds(mesh, out var meshMin, out var meshMax))
             {
-                var box = mesh.Geometry.BoundingBoxLocal;
-                var transform = mesh.WorldTransform.Value;
                 for (var i = 0; i < 8; i++)
                 {
-                    var local = new Vector3((i & 1) == 0 ? box.Minimum.X : box.Maximum.X,
-                        (i & 2) == 0 ? box.Minimum.Y : box.Maximum.Y,
-                        (i & 4) == 0 ? box.Minimum.Z : box.Maximum.Z);
-                    if (ProjectToScreen(Vector3.Transform(local, transform), width, height) is { } point)
+                    var corner = new Vector3((i & 1) == 0 ? meshMin.X : meshMax.X,
+                        (i & 2) == 0 ? meshMin.Y : meshMax.Y,
+                        (i & 4) == 0 ? meshMin.Z : meshMax.Z);
+                    if (ProjectToScreen(corner, width, height) is { } point)
                         projected.Add(point);
                 }
             }
@@ -2186,10 +2261,9 @@ public sealed class SceneRenderer : IDisposable
     internal void Tick(float _)
     {
         _frameCount++;
-        if (_engine is not null && (_frameCount <= _gpuIdleUntilFrame || _retiredImports.Count > 0 || _retiredNodes.Count > 0))
-        {
-            try { _engine.WaitForIdle(); } catch { }
-        }
+        // MaxFrameInFlight is pinned to 1 in Initialize, so Engine.BeginFrame waits the
+        // previous submission before Data.Update. Waiting for the whole GPU here every
+        // frame is unnecessary and turns any device fault into a WPF UI-thread deadlock.
         ProcessRetiredImports();
         if (_frameCount % 120 == 1)
             Dbg($"tick {_frameCount} cam={_camera?.Position} target={_camera?.Target} models={_models.Count} imported={_imports.Count} lights={_lights.Count}");
@@ -2740,6 +2814,10 @@ public sealed class SceneRenderer : IDisposable
         foreach (var (node, _) in _retiredNodes)
             DisposeModelNode(node);
         _retiredNodes.Clear();
+        if (!_disposed)
+        {
+            RequestMeshDrawStreamRebuild("scene released");
+        }
         _root = null;
     }
 
