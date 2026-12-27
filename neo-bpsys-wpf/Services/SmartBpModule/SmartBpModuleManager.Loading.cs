@@ -13,7 +13,6 @@ using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Models;
 using neo_bpsys_wpf.Core.Models.Archives;
 using neo_bpsys_wpf.Core.Models.SmartBpModule;
-using neo_bpsys_wpf.ProductTour;
 
 namespace neo_bpsys_wpf.Services.SmartBpModule;
 
@@ -241,20 +240,7 @@ public sealed partial class SmartBpModuleManager
                 var ep = (ISmartBpModuleEntryPoint)Activator.CreateInstance(entryType)!;
                 ModuleRoot = moduleRoot;
 
-                if (ep is ITutorialRegistrationContributor contributor)
-                {
-                    _logger.LogInformation(
-                        "Registering SmartBP module tutorial contributor. RegistrationId={RegistrationId}",
-                        contributor.RegistrationId);
-                    var registrationService = _serviceProvider.GetService<ITutorialRegistrationService>();
-                    if (registrationService == null)
-                    {
-                        throw new InvalidOperationException(
-                            "ITutorialRegistrationService is not available. Cannot register SmartBP module tutorials.");
-                    }
 
-                    registrationService.RegisterContributor(contributor);
-                }
                 return ep;
             }).ConfigureAwait(true);
 

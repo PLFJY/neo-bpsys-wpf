@@ -1,1048 +1,1188 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root>
-  <resheader name="resmimetype">text/microsoft-resx</resheader>
-  <resheader name="version">2.0</resheader>
-  <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</resheader>
-  <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</resheader>
-<data name="ExportUIConfig">
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="ExportUIConfig" xml:space="preserve">
     <value>UI設定をエクスポート</value>
   </data>
-  <data name="ImportUIConfig">
+  <data name="ImportUIConfig" xml:space="preserve">
     <value>UI設定をインポート</value>
   </data>
-  <data name="EditImage">
+  <data name="EditImage" xml:space="preserve">
     <value>画像を編集</value>
   </data>
-  <data name="CurrentBanLock">
+  <data name="CurrentBanLock" xml:space="preserve">
     <value>現在のBANロック</value>
   </data>
-  <data name="GlobalBanLock">
+  <data name="GlobalBanLock" xml:space="preserve">
     <value>グローバルBANロック</value>
   </data>
-  <data name="BPWindowImages">
+  <data name="BPWindowImages" xml:space="preserve">
     <value>BP背景</value>
   </data>
-<data name="EditTextProperty">
+  <data name="EditTextProperty" xml:space="preserve">
     <value>テキスト属性の編集</value>
   </data>
-  <data name="ResetAllPersonalizationSettingsOfTheWindow">
+  <data name="ResetAllPersonalizationSettingsOfTheWindow" xml:space="preserve">
     <value>このウィンドウの全ての個人設定をリセット</value>
   </data>
-  <data name="CustomizeIntercludeWindow">
+  <data name="CustomizeIntercludeWindow" xml:space="preserve">
     <value>トランジション画面のカスタマイズ</value>
   </data>
-  <data name="ColorOfTalentAndTraitIcon">
+  <data name="ColorOfTalentAndTraitIcon" xml:space="preserve">
     <value>人格・特質アイコンの色</value>
   </data>
-  <data name="CustomizeScoreWindow">
+  <data name="CustomizeScoreWindow" xml:space="preserve">
     <value>スコア画面のカスタマイズ</value>
   </data>
-  <data name="SurvivorScoreInGame">
+  <data name="SurvivorScoreInGame" xml:space="preserve">
     <value>ゲーム内サバイバー得点</value>
   </data>
-  <data name="HunterScoreInGame">
+  <data name="HunterScoreInGame" xml:space="preserve">
     <value>ゲーム内ハンター得点</value>
   </data>
-  <data name="CampIconColorInScoreStatistics">
+  <data name="CampIconColorInScoreStatistics" xml:space="preserve">
     <value>スコア統計の陣営アイコン色</value>
   </data>
-  <data name="ShiftDistanceOfTotalScoreWhenSwitchingBetweenBO3AndBO5Mode">
+  <data name="ShiftDistanceOfTotalScoreWhenSwitchingBetweenBO3AndBO5Mode" xml:space="preserve">
     <value>BO3/BO5切替時の合計スコア位置調整</value>
   </data>
-  <data name="CustomizeGameDataWindow">
+  <data name="CustomizeGameDataWindow" xml:space="preserve">
     <value>戦績データ画面のカスタマイズ</value>
   </data>
-  <data name="EditIntercludeBackgroundImage">
+  <data name="EditIntercludeBackgroundImage" xml:space="preserve">
     <value>トランジション背景画像の編集</value>
   </data>
-  <data name="CustomizeFrontendUI">
+  <data name="CustomizeFrontendUI" xml:space="preserve">
     <value>フロントエンドUIのカスタマイズ</value>
   </data>
-  <data name="CustomizeBPWindow">
+  <data name="CustomizeBPWindow" xml:space="preserve">
     <value>BP画面のカスタマイズ</value>
   </data>
-  <data name="EditGameDataBackgroundImage">
+  <data name="EditGameDataBackgroundImage" xml:space="preserve">
     <value>戦績データ背景画像の編集</value>
   </data>
-  <data name="CustomizeWidgetWindow">
+  <data name="CustomizeWidgetWindow" xml:space="preserve">
     <value>ウィジェット画面のカスタマイズ</value>
   </data>
-  <data name="SurvivorIconOfMapBPV2">
+  <data name="SurvivorIconOfMapBPV2" xml:space="preserve">
     <value>サバイバーアイコン (マップBP V2)</value>
   </data>
-  <data name="HunterIconOfMapBPV2">
+  <data name="HunterIconOfMapBPV2" xml:space="preserve">
     <value>ハンターアイコン (マップBP V2)</value>
   </data>
-  <data name="BPOverview">
+  <data name="BPOverview" xml:space="preserve">
     <value>BP概要</value>
   </data>
-  <data name="CurrentBanLockOfBPOverview">
+  <data name="CurrentBanLockOfBPOverview" xml:space="preserve">
     <value>現在のBANロック (BP概要)</value>
   </data>
-  <data name="GlobalBanLockOfBPOverview">
+  <data name="GlobalBanLockOfBPOverview" xml:space="preserve">
     <value>グローバルBANロック (BP概要)</value>
   </data>
-  <data name="CampIconColorOfMapBPV2">
+  <data name="CampIconColorOfMapBPV2" xml:space="preserve">
     <value>陣営アイコン色 (マップBP V2)</value>
   </data>
-  <data name="ResetAllPersonalizationSettings">
+  <data name="ResetAllPersonalizationSettings" xml:space="preserve">
     <value>全ての個人設定をリセット</value>
   </data>
-<data name="BPWindow">
+  <data name="BPWindow" xml:space="preserve">
     <value>BP画面</value>
   </data>
-  <data name="DesignerMode">
+  <data name="DesignerMode" xml:space="preserve">
     <value>デザイナーモード</value>
   </data>
-  <data name="ResetLayout">
+  <data name="ResetLayout" xml:space="preserve">
     <value>レイアウトをリセット</value>
   </data>
-  <data name="CutSceneWindow">
+  <data name="CutSceneWindow" xml:space="preserve">
     <value>トランジション画面</value>
   </data>
-  <data name="NoteScoreStatisticsNotSaveInBO3Mode">
+  <data name="NoteScoreStatisticsNotSaveInBO3Mode" xml:space="preserve">
     <value>注意：BO3モードではスコア統計のレイアウト変更は保存されません</value>
   </data>
-  <data name="ResetSurvivorScoreLayoutInGame">
+  <data name="ResetSurvivorScoreLayoutInGame" xml:space="preserve">
     <value>ゲーム内サバイバー得点のレイアウトをリセット</value>
   </data>
-  <data name="ResetHunterScoreLayoutInGame">
+  <data name="ResetHunterScoreLayoutInGame" xml:space="preserve">
     <value>ゲーム内ハンター得点のレイアウトをリセット</value>
   </data>
-  <data name="ResetScoreStatisticsLayout">
+  <data name="ResetScoreStatisticsLayout" xml:space="preserve">
     <value>スコア統計のレイアウトをリセット</value>
   </data>
-  <data name="GameStatisticsWindow">
+  <data name="GameStatisticsWindow" xml:space="preserve">
     <value>戦績データ画面</value>
   </data>
-  <data name="Widgets">
+  <data name="Widgets" xml:space="preserve">
     <value>ウィジェット (マップBP等)</value>
   </data>
-  <data name="ResetMapBPLayout">
+  <data name="ResetMapBPLayout" xml:space="preserve">
     <value>マップBPレイアウトをリセット</value>
   </data>
-  <data name="ResetBPOverviewLayout">
+  <data name="ResetBPOverviewLayout" xml:space="preserve">
     <value>BP概要レイアウトをリセット</value>
   </data>
-  <data name="ResetMapBPV2Layout">
+  <data name="ResetMapBPV2Layout" xml:space="preserve">
     <value>マップBP V2レイアウトをリセット</value>
   </data>
-<data name="AModernIdentityVBPSoftware">
+  <data name="AModernIdentityVBPSoftware" xml:space="preserve">
     <value>次世代 Identity V BP ソフトウェア</value>
   </data>
-  <data name="OfficialWebsite">
+  <data name="OfficialWebsite" xml:space="preserve">
     <value>公式サイトへ</value>
   </data>
-  <data name="Documentations">
+  <data name="Documentations" xml:space="preserve">
     <value>ドキュメントを見る</value>
   </data>
-<data name="OpenPickingBorder">
+  <data name="OpenPickingBorder" xml:space="preserve">
     <value>ピック枠を有効化</value>
   </data>
-  <data name="ControlFirst2PickingBorderSeparately">
+  <data name="ControlFirst2PickingBorderSeparately" xml:space="preserve">
     <value>最初の2つのピック枠を個別に制御</value>
   </data>
-  <data name="SurvivorPickingBorder1">
+  <data name="SurvivorPickingBorder1" xml:space="preserve">
     <value>サバイバーピック枠 1</value>
   </data>
-  <data name="SurvivorPickingBorder2">
+  <data name="SurvivorPickingBorder2" xml:space="preserve">
     <value>サバイバーピック枠 2</value>
   </data>
-  <data name="SurvivorPickingBorder1and2">
+  <data name="SurvivorPickingBorder1and2" xml:space="preserve">
     <value>サバイバーピック枠 1 &amp; 2</value>
   </data>
-  <data name="SurvivorPickingBorder3">
+  <data name="SurvivorPickingBorder3" xml:space="preserve">
     <value>サバイバーピック枠 3</value>
   </data>
-  <data name="SurvivorPickingBorder4">
+  <data name="SurvivorPickingBorder4" xml:space="preserve">
     <value>サバイバーピック枠 4</value>
   </data>
-  <data name="HunterPickingBorder">
+  <data name="HunterPickingBorder" xml:space="preserve">
     <value>ハンターピック枠</value>
   </data>
-<data name="ResetGameScores">
+  <data name="ResetGameScores" xml:space="preserve">
     <value>得点をリセット</value>
   </data>
-  <data name="ControlManually">
+  <data name="ControlManually" xml:space="preserve">
     <value>手動制御</value>
   </data>
-  <data name="HomeTeamName">
+  <data name="HomeTeamName" xml:space="preserve">
     <value>ホームチーム名</value>
   </data>
-  <data name="GameSelection">
+  <data name="GameSelection" xml:space="preserve">
     <value>試合選択</value>
   </data>
-  <data name="Next">
+  <data name="Next" xml:space="preserve">
     <value>次の試合（リセット）</value>
   </data>
-  <data name="IsGameFinished">
+  <data name="IsGameFinished" xml:space="preserve">
     <value>試合終了</value>
   </data>
-  <data name="SynchronizeToFrontend">
+  <data name="SynchronizeToFrontend" xml:space="preserve">
     <value>フロントエンドに同期</value>
   </data>
-  <data name="CampOfHomeTeam">
+  <data name="CampOfHomeTeam" xml:space="preserve">
     <value>ホームチーム陣営</value>
   </data>
-  <data name="CampOfAwayTeam">
+  <data name="CampOfAwayTeam" xml:space="preserve">
     <value>アウェイチーム陣営</value>
   </data>
-  <data name="GameResult">
+  <data name="GameResult" xml:space="preserve">
     <value>試合結果</value>
   </data>
-<data name="IsVisible">
+  <data name="IsVisible" xml:space="preserve">
     <value>表示する</value>
   </data>
-<data name="Backend">
+  <data name="Backend" xml:space="preserve">
     <value>バックエンド管理</value>
   </data>
-  <data name="CurrentSurvivorTeamColon">
+  <data name="CurrentSurvivorTeamColon" xml:space="preserve">
     <value>現在のサバイバーチーム：</value>
   </data>
-  <data name="Swap">
+  <data name="Swap" xml:space="preserve">
     <value>陣営交代</value>
   </data>
-  <data name="CurrentHunterTeamColon">
+  <data name="CurrentHunterTeamColon" xml:space="preserve">
     <value>現在のハンターチーム：</value>
   </data>
-  <data name="Countdown">
+  <data name="Countdown" xml:space="preserve">
     <value>カウントダウン</value>
   </data>
-  <data name="SaveGameInformation">
+  <data name="SaveGameInformation" xml:space="preserve">
     <value>現在の試合状態を保存</value>
   </data>
-  <data name="FormatColon">
+  <data name="FormatColon" xml:space="preserve">
     <value>フォーマット：</value>
   </data>
-  <data name="StartGameGuidance">
+  <data name="StartGameGuidance" xml:space="preserve">
     <value>試合開始ガイド</value>
   </data>
-  <data name="LastStep">
+  <data name="LastStep" xml:space="preserve">
     <value>戻る</value>
   </data>
-  <data name="NextStep">
+  <data name="NextStep" xml:space="preserve">
     <value>次へ</value>
   </data>
-  <data name="EndGameGuidance">
+  <data name="EndGameGuidance" xml:space="preserve">
     <value>試合終了ガイド</value>
   </data>
-  <data name="MadeByZeroPLFJY">
+  <data name="MadeByZeroPLFJY" xml:space="preserve">
     <value>制作：ゼロ風 PLFJY</value>
   </data>
-  <data name="HomePage">
+  <data name="HomePage" xml:space="preserve">
     <value>ホーム</value>
   </data>
-  <data name="GameData">
+  <data name="GameData" xml:space="preserve">
     <value>戦績データ</value>
   </data>
-  <data name="FrontendManagement">
+  <data name="FrontendManagement" xml:space="preserve">
     <value>フロントエンド管理</value>
   </data>
-  <data name="Free">
+  <data name="Free" xml:space="preserve">
     <value>フリー対戦</value>
   </data>
-  <data name="Game1FirstHalf">
+  <data name="Game1FirstHalf" xml:space="preserve">
     <value>一回戦 前半</value>
   </data>
-  <data name="Game1SecondHalf">
+  <data name="Game1SecondHalf" xml:space="preserve">
     <value>一回戦 後半</value>
   </data>
-  <data name="Game2FirstHalf">
+  <data name="Game2FirstHalf" xml:space="preserve">
     <value>二回戦 前半</value>
   </data>
-  <data name="Game2SecondHalf">
+  <data name="Game2SecondHalf" xml:space="preserve">
     <value>二回戦 後半</value>
   </data>
-  <data name="Game3FirstHalf">
+  <data name="Game3FirstHalf" xml:space="preserve">
     <value>三回戦 前半</value>
   </data>
-  <data name="Game3SecondHalf">
+  <data name="Game3SecondHalf" xml:space="preserve">
     <value>三回戦 後半</value>
   </data>
-  <data name="Game3OvertimeFirstHalf">
+  <data name="Game3OvertimeFirstHalf" xml:space="preserve">
     <value>三回戦 延長戦前半</value>
   </data>
-  <data name="Game3OvertimeSecondHalf">
+  <data name="Game3OvertimeSecondHalf" xml:space="preserve">
     <value>三回戦 延長戦後半</value>
   </data>
-  <data name="Game4FirstHalf">
+  <data name="Game4FirstHalf" xml:space="preserve">
     <value>四回戦 前半</value>
   </data>
-  <data name="Game4SecondHalf">
+  <data name="Game4SecondHalf" xml:space="preserve">
     <value>四回戦 後半</value>
   </data>
-  <data name="Game5FirstHalf">
+  <data name="Game5FirstHalf" xml:space="preserve">
     <value>五回戦 前半</value>
   </data>
-  <data name="Game5SecondHalf">
+  <data name="Game5SecondHalf" xml:space="preserve">
     <value>五回戦 後半</value>
   </data>
-  <data name="Game5OvertimeFirstHalf">
+  <data name="Game5OvertimeFirstHalf" xml:space="preserve">
     <value>五回戦 延長戦前半</value>
   </data>
-  <data name="Game5OvertimeSecondHalf">
+  <data name="Game5OvertimeSecondHalf" xml:space="preserve">
     <value>五回戦 延長戦後半</value>
   </data>
-  <data name="AreYouSureYouWantToExit">
+  <data name="AreYouSureYouWantToExit" xml:space="preserve">
     <value>終了してもよろしいですか？</value>
   </data>
-  <data name="ComingSoon">
+  <data name="ComingSoon" xml:space="preserve">
     <value>この先のエリアはまた後で探索しましょう〜</value>
   </data>
-  <data name="GameScores">
+  <data name="GameScores" xml:space="preserve">
     <value>得点</value>
   </data>
-  <data name="FrontendBP">
+  <data name="FrontendBP" xml:space="preserve">
     <value>フロントエンド - BP</value>
   </data>
-  <data name="FrontendCutScene">
+  <data name="FrontendCutScene" xml:space="preserve">
     <value>フロントエンド - トランジション</value>
   </data>
-  <data name="HomeTeamWinPlus1">
+  <data name="HomeTeamWinPlus1" xml:space="preserve">
     <value>ホーム勝利+1</value>
   </data>
-  <data name="HomeTeamTiePlus1">
+  <data name="HomeTeamTiePlus1" xml:space="preserve">
     <value>ホーム引き分け+1</value>
   </data>
-  <data name="HomeTeamGameScorePlus1">
+  <data name="HomeTeamGameScorePlus1" xml:space="preserve">
     <value>ホーム得点+1</value>
   </data>
-  <data name="HomeTeamWinMinus1">
+  <data name="HomeTeamWinMinus1" xml:space="preserve">
     <value>ホーム勝利-1</value>
   </data>
-  <data name="HomeTeamTieMinus1">
+  <data name="HomeTeamTieMinus1" xml:space="preserve">
     <value>ホーム引き分け-1</value>
   </data>
-  <data name="HomeTeamGameScoreMinus1">
+  <data name="HomeTeamGameScoreMinus1" xml:space="preserve">
     <value>ホーム得点-1</value>
   </data>
-  <data name="AwayTeamWinPlus1">
+  <data name="AwayTeamWinPlus1" xml:space="preserve">
     <value>アウェイ勝利+1</value>
   </data>
-  <data name="AwayTeamTiePlus1">
+  <data name="AwayTeamTiePlus1" xml:space="preserve">
     <value>アウェイ引き分け+1</value>
   </data>
-  <data name="AwayTeamGameScorePlus1">
+  <data name="AwayTeamGameScorePlus1" xml:space="preserve">
     <value>アウェイ得点+1</value>
   </data>
-  <data name="AwayTeamWinMinus1">
+  <data name="AwayTeamWinMinus1" xml:space="preserve">
     <value>アウェイ勝利-1</value>
   </data>
-  <data name="AwayTeamTieMinus1">
+  <data name="AwayTeamTieMinus1" xml:space="preserve">
     <value>アウェイ引き分け-1</value>
   </data>
-  <data name="AwayTeamGameScoreMinus1">
+  <data name="AwayTeamGameScoreMinus1" xml:space="preserve">
     <value>アウェイ得点-1</value>
   </data>
-  <data name="FrontendWidgets">
+  <data name="FrontendWidgets" xml:space="preserve">
     <value>フロントエンド - ウィジェット</value>
   </data>
-<data name="Timer">
+  <data name="Timer" xml:space="preserve">
     <value>タイマー</value>
   </data>
-  <data name="MatchScore">
+  <data name="MatchScore" xml:space="preserve">
     <value>対戦スコア</value>
   </data>
-  <data name="MapName">
+  <data name="MapName" xml:space="preserve">
     <value>マップ名</value>
   </data>
-  <data name="SurvivorPlayerID">
+  <data name="SurvivorPlayerID" xml:space="preserve">
     <value>サバイバー選手 ID</value>
   </data>
-  <data name="HunterPlayerID">
+  <data name="HunterPlayerID" xml:space="preserve">
     <value>ハンター選手 ID</value>
   </data>
-  <data name="MatchScores">
+  <data name="MatchScores" xml:space="preserve">
     <value>対戦スコア</value>
   </data>
-  <data name="GameScoresInScoreStatistics">
+  <data name="GameScoresInScoreStatistics" xml:space="preserve">
     <value>得点 (スコア統計)</value>
   </data>
-  <data name="TotalGameScoresInScoreStatistics">
+  <data name="TotalGameScoresInScoreStatistics" xml:space="preserve">
     <value>総得点 (スコア統計)</value>
   </data>
-  <data name="SurvivorData">
+  <data name="SurvivorData" xml:space="preserve">
     <value>サバイバーデータ</value>
   </data>
-  <data name="HunterData">
+  <data name="HunterData" xml:space="preserve">
     <value>ハンターデータ</value>
   </data>
-  <data name="MapNameInMapBP">
+  <data name="MapNameInMapBP" xml:space="preserve">
     <value>マップ名 (マップBP)</value>
   </data>
-  <data name="MapNameInMapBPV2">
+  <data name="MapNameInMapBPV2" xml:space="preserve">
     <value>マップ名 (マップBP V2)</value>
   </data>
-  <data name="CampNameInMapBPV2">
+  <data name="CampNameInMapBPV2" xml:space="preserve">
     <value>陣営名 (マップBP V2)</value>
   </data>
-  <data name="GameScoresInBPOverview">
+  <data name="GameScoresInBPOverview" xml:space="preserve">
     <value>得点 (BP概要)</value>
   </data>
-<data name="null">
+  <data name="null" xml:space="preserve">
     <value />
   </data>
-<data name="CurrentStepFormat">
+  <data name="CurrentStepFormat" xml:space="preserve">
     <value>現在のステップ：{0}</value>
   </data>
-  <data name="Tip">
+  <data name="Tip" xml:space="preserve">
     <value>ヒント</value>
   </data>
-  <data name="FrontendSurvivorScoreInGame">
+  <data name="FrontendSurvivorScoreInGame" xml:space="preserve">
     <value>フロントエンド - ゲーム内サバイバー得点</value>
   </data>
-  <data name="FrontendHunterScoreInGame">
+  <data name="FrontendHunterScoreInGame" xml:space="preserve">
     <value>フロントエンド - ゲーム内ハンター得点</value>
   </data>
-  <data name="Installed">
+  <data name="Installed" xml:space="preserve">
     <value>インストール済み</value>
   </data>
-  <data name="Notification">
+  <data name="Notification" xml:space="preserve">
     <value>通知</value>
   </data>
-  <data name="AfterUpdateTip">
+  <data name="AfterUpdateTip" xml:space="preserve">
     <value>更新後にレイアウトの乱れが発生した場合は、内蔵レイアウトに切り替えることで解決できます</value>
   </data>
-  <data name="DontRemindMeAgainUntilTheNextUpdate">
+  <data name="DontRemindMeAgainUntilTheNextUpdate" xml:space="preserve">
     <value>次回の更新まで通知しない</value>
   </data>
-  <data name="GoToFolder">
+  <data name="GoToFolder" xml:space="preserve">
     <value>フォルダへ移動</value>
   </data>
-  <data name="RestartNeeded">
+  <data name="RestartNeeded" xml:space="preserve">
     <value>再起動が必要</value>
   </data>
-  <data name="SomeSettingsRequireRestartingTheApplication">
+  <data name="SomeSettingsRequireRestartingTheApplication" xml:space="preserve">
     <value>一部の設定はアプリケーションの再起動が必要です</value>
   </data>
-  <data name="ResetLayoutFormat">
+  <data name="ResetLayoutFormat" xml:space="preserve">
     <value>{0}レイアウトをリセット</value>
   </data>
-  <data name="SaveInfo">
+  <data name="SaveInfo" xml:space="preserve">
     <value>保存情報</value>
   </data>
-  <data name="SaveSuccessfullyTo">
+  <data name="SaveSuccessfullyTo" xml:space="preserve">
     <value>保存に成功しました：</value>
   </data>
-  <data name="SaveFailed">
+  <data name="SaveFailed" xml:space="preserve">
     <value>保存に失敗しました</value>
   </data>
-  <data name="InvalidInput">
+  <data name="InvalidInput" xml:space="preserve">
     <value>無効な入力</value>
   </data>
-  <data name="SaveFrontendConfigurationFileFailed">
+  <data name="SaveFrontendConfigurationFileFailed" xml:space="preserve">
     <value>フロントエンド設定ファイルの保存に失敗しました</value>
   </data>
-  <data name="UnregisteredWindowType">
+  <data name="UnregisteredWindowType" xml:space="preserve">
     <value>未登録のウィンドウタイプ</value>
   </data>
-  <data name="ConfigurationFileLoadingError">
+  <data name="ConfigurationFileLoadingError" xml:space="preserve">
     <value>設定ファイル読み込みエラー</value>
   </data>
-  <data name="FrontendDefaultConfigurationRestoreError">
+  <data name="FrontendDefaultConfigurationRestoreError" xml:space="preserve">
     <value>フロントエンドデフォルト設定復元エラー</value>
   </data>
-  <data name="ResetTip">
+  <data name="ResetTip" xml:space="preserve">
     <value>リセットのヒント</value>
   </data>
-<data name="WindowLaunchError">
+  <data name="WindowLaunchError" xml:space="preserve">
     <value>ウィンドウ起動エラー</value>
   </data>
-  <data name="WindowCloseError">
+  <data name="WindowCloseError" xml:space="preserve">
     <value>ウィンドウ終了エラー</value>
   </data>
-  <data name="ErrorWhenGeneratingFrontendConfigurationFile">
+  <data name="ErrorWhenGeneratingFrontendConfigurationFile" xml:space="preserve">
     <value>フロントエンド設定ファイル生成中にエラーが発生しました</value>
   </data>
-  <data name="ConfigurationResetConfirmation">
+  <data name="ConfigurationResetConfirmation" xml:space="preserve">
     <value>設定リセット確認</value>
   </data>
-  <data name="UnknownWindowSource">
+  <data name="UnknownWindowSource" xml:space="preserve">
     <value>不明なウィンドウソース</value>
   </data>
-  <data name="ReadFrontendDefaultConfigurationError">
+  <data name="ReadFrontendDefaultConfigurationError" xml:space="preserve">
     <value>フロントエンドデフォルト設定読み込みエラー</value>
   </data>
-  <data name="CannotFindDefaultLayoutConfigurationFromWindowProvider">
+  <data name="CannotFindDefaultLayoutConfigurationFromWindowProvider" xml:space="preserve">
     <value>ウィンドウプロバイダーからデフォルトレイアウト設定が見つかりません</value>
   </data>
-  <data name="UIConfigurationHasBeenSavedTo">
+  <data name="UIConfigurationHasBeenSavedTo" xml:space="preserve">
     <value>UI設定は以下に保存されました：</value>
   </data>
-  <data name="UIPackingError">
+  <data name="UIPackingError" xml:space="preserve">
     <value>UIパッキングエラー</value>
   </data>
-  <data name="UIImportIsFinished">
+  <data name="UIImportIsFinished" xml:space="preserve">
     <value>UIインポート完了。アプリケーションは自動的に再起動します。</value>
   </data>
-  <data name="UIImportTip">
+  <data name="UIImportTip" xml:space="preserve">
     <value>UIインポートのヒント</value>
   </data>
-  <data name="UIPackLoadingError">
+  <data name="UIPackLoadingError" xml:space="preserve">
     <value>UIパック読み込みエラー</value>
   </data>
-<data name="CleanupUpdateResidueError">
+  <data name="CleanupUpdateResidueError" xml:space="preserve">
     <value>更新残留ファイル削除エラー</value>
   </data>
-  <data name="DownloadFailed">
+  <data name="DownloadFailed" xml:space="preserve">
     <value>ダウンロード失敗</value>
   </data>
-  <data name="GettingUpdateError">
+  <data name="GettingUpdateError" xml:space="preserve">
     <value>更新取得エラー</value>
   </data>
-  <data name="NewVersionFound">
+  <data name="NewVersionFound" xml:space="preserve">
     <value>新バージョン発見</value>
   </data>
-  <data name="GoToSettingPageToUpdate">
+  <data name="GoToSettingPageToUpdate" xml:space="preserve">
     <value>設定ページで更新する</value>
   </data>
-  <data name="AlreadyTheLatestVersion">
+  <data name="AlreadyTheLatestVersion" xml:space="preserve">
     <value>既に最新バージョンです</value>
   </data>
-  <data name="HttpRequestError">
+  <data name="HttpRequestError" xml:space="preserve">
     <value>HTTPリクエストエラー</value>
   </data>
-  <data name="JsonParsingError">
+  <data name="JsonParsingError" xml:space="preserve">
     <value>JSON解析エラー</value>
   </data>
-  <data name="UnknownError">
+  <data name="UnknownError" xml:space="preserve">
     <value>不明なエラー</value>
   </data>
-  <data name="ImageFiles">
+  <data name="ImageFiles" xml:space="preserve">
     <value>画像ファイル</value>
   </data>
-  <data name="FontFiles">
+  <data name="FontFiles" xml:space="preserve">
     <value>フォントファイル</value>
   </data>
-  <data name="JSONFiles">
+  <data name="JSONFiles" xml:space="preserve">
     <value>JSONファイル</value>
   </data>
-  <data name="ZipFiles">
+  <data name="ZipFiles" xml:space="preserve">
     <value>Zip圧縮ファイル</value>
   </data>
-  <data name="TheProgramIsAlreadyRunning">
+  <data name="TheProgramIsAlreadyRunning" xml:space="preserve">
     <value>プログラムは既に実行中です</value>
   </data>
-  <data name="AlreadyTheLastStep">
+  <data name="AlreadyTheLastStep" xml:space="preserve">
     <value>既に最後のステップです</value>
   </data>
-  <data name="GameInfoStatusError">
+  <data name="GameInfoStatusError" xml:space="preserve">
     <value>試合情報状態異常</value>
   </data>
-  <data name="AlreadyTheFirstStep">
+  <data name="AlreadyTheFirstStep" xml:space="preserve">
     <value>既に最初のステップです</value>
   </data>
-  <data name="EmptyBan">
+  <data name="EmptyBan" xml:space="preserve">
     <value>BANなし</value>
   </data>
-  <data name="CurrentStep">
+  <data name="CurrentStep" xml:space="preserve">
     <value>現在のステップ</value>
   </data>
-<data name="RestartToApply">
+  <data name="RestartToApply" xml:space="preserve">
     <value>再起動後に適用</value>
   </data>
-  <data name="AreYouSureToSaveTheShiftDistanceOfTotalScore">
+  <data name="AreYouSureToSaveTheShiftDistanceOfTotalScore" xml:space="preserve">
     <value>合計スコアの調整距離を保存しますか？</value>
   </data>
-  <data name="AreYouSureToSetCampIconTo">
+  <data name="AreYouSureToSetCampIconTo" xml:space="preserve">
     <value>陣営アイコンを以下に変更しますか：</value>
   </data>
-  <data name="AreYouSureToSetTalentAndTraitIconTo">
+  <data name="AreYouSureToSetTalentAndTraitIconTo" xml:space="preserve">
     <value>人格・特質アイコンの色を以下に設定しますか：</value>
   </data>
-  <data name="AreYouSureToResetAllPersonalSettingsOfThisWindow">
+  <data name="AreYouSureToResetAllPersonalSettingsOfThisWindow" xml:space="preserve">
     <value>このウィンドウの全ての個人設定をリセットしてもよろしいですか？</value>
   </data>
-  <data name="AreYouSureToResetPersonalSettingsOfAllWindows">
+  <data name="AreYouSureToResetPersonalSettingsOfAllWindows" xml:space="preserve">
     <value>全てのウィンドウの個人設定をリセットしてもよろしいですか？</value>
   </data>
-  <data name="CoverTip">
+  <data name="CoverTip" xml:space="preserve">
     <value>上書きのヒント</value>
   </data>
-  <data name="PathHasAlreadyExistAreYouSureToCoverIt">
+  <data name="PathHasAlreadyExistAreYouSureToCoverIt" xml:space="preserve">
     <value>は既に存在します。上書きしますか？</value>
   </data>
-<data name="Restart">
+  <data name="Restart" xml:space="preserve">
     <value>再起動</value>
   </data>
-  <data name="NotNow">
+  <data name="NotNow" xml:space="preserve">
     <value>今はしない</value>
   </data>
-  <data name="Loaded">
+  <data name="Loaded" xml:space="preserve">
     <value>ロード済み</value>
   </data>
-  <data name="Disabled">
+  <data name="Disabled" xml:space="preserve">
     <value>無効</value>
   </data>
-  <data name="Character">
+  <data name="Character" xml:space="preserve">
     <value>キャラクター</value>
   </data>
-  <data name="FrontedScoreStatistics">
+  <data name="FrontedScoreStatistics" xml:space="preserve">
     <value>フロントエンド - スコア統計</value>
   </data>
-  <data name="FrontedGameStatistics">
+  <data name="FrontedGameStatistics" xml:space="preserve">
     <value>フロントエンド - 戦績データ</value>
   </data>
-  <data name="ImportGameInformation">
+  <data name="ImportGameInformation" xml:space="preserve">
     <value>試合情報をインポート</value>
   </data>
-  <data name="ImportSuccessfullyFrom">
+  <data name="ImportSuccessfullyFrom" xml:space="preserve">
     <value>以下から正常にインポートしました：</value>
   </data>
-  <data name="ImportInfo">
+  <data name="ImportInfo" xml:space="preserve">
     <value>インポート情報</value>
   </data>
-  <data name="ImportFailed">
+  <data name="ImportFailed" xml:space="preserve">
     <value>インポート失敗：</value>
   </data>
-  <data name="ReleaseNotes">
+  <data name="ReleaseNotes" xml:space="preserve">
     <value>更新履歴（中国語のみ）</value>
   </data>
-  <data name="LoadingFailed">
+  <data name="LoadingFailed" xml:space="preserve">
     <value>読み込み失敗</value>
   </data>
-  <data name="BpuiFiles">
+  <data name="BpuiFiles" xml:space="preserve">
     <value>bpuiファイル</value>
   </data>
-  <data name="AllowsWindowTransparency">
+  <data name="AllowsWindowTransparency" xml:space="preserve">
     <value>ウィンドウの透明化を許可</value>
   </data>
-  <data name="AllowsScoreGlobalWindowTransparency">
+  <data name="AllowsScoreGlobalWindowTransparency" xml:space="preserve">
     <value>スコア統計ウィンドウの透明化を許可</value>
   </data>
-  <data name="WindowSize">
+  <data name="WindowSize" xml:space="preserve">
     <value>ウィンドウサイズ</value>
   </data>
-<data name="UnexpectedExceptionMessage">
+  <data name="UnexpectedExceptionMessage" xml:space="preserve">
     <value>予期しないエラーが発生しました。下記のアドレスにあるログファイルを添えて、開発者までお問い合わせください。</value>
   </data>
-<data name="SevenZipArchiveFiles">
+  <data name="SevenZipArchiveFiles" xml:space="preserve">
     <value>7z アーカイブ</value>
   </data>
-  <data name="AllFiles">
+  <data name="AllFiles" xml:space="preserve">
     <value>すべてのファイル</value>
   </data>
-<data name="SaveAs">
+  <data name="SaveAs" xml:space="preserve">
     <value>名前を付けて保存</value>
   </data>
-  <data name="QueuePending">
+  <data name="QueuePending" xml:space="preserve">
     <value>待機中</value>
   </data>
-  <data name="QueueDownloading">
+  <data name="QueueDownloading" xml:space="preserve">
     <value>ダウンロード中</value>
   </data>
-  <data name="QueueDownloaded">
+  <data name="QueueDownloaded" xml:space="preserve">
     <value>ダウンロード済み、インストール待ち</value>
   </data>
-  <data name="QueueInstalledRestartRequired">
+  <data name="QueueInstalledRestartRequired" xml:space="preserve">
     <value>インストール済み、再起動して変更を適用</value>
   </data>
-  <data name="QueueFailed">
+  <data name="QueueFailed" xml:space="preserve">
     <value>ダウンロード失敗</value>
   </data>
-  <data name="QueueCanceled">
+  <data name="QueueCanceled" xml:space="preserve">
     <value>キャンセル済み</value>
   </data>
-  <data name="FrontedDesignerWindow">
+  <data name="FrontedDesignerWindow" xml:space="preserve">
     <value>フロントエンドデザイナー</value>
   </data>
-  <data name="Canvas">
+  <data name="Canvas" xml:space="preserve">
     <value>キャンバス</value>
   </data>
-  <data name="LayoutSource">
+  <data name="LayoutSource" xml:space="preserve">
     <value>レイアウト元</value>
   </data>
-  <data name="Validation">
+  <data name="Validation" xml:space="preserve">
     <value>検証</value>
   </data>
-  <data name="ValidateLayout">
+  <data name="ValidateLayout" xml:space="preserve">
     <value>検証</value>
   </data>
-  <data name="BuiltInLayout">
+  <data name="BuiltInLayout" xml:space="preserve">
     <value>組み込みレイアウト</value>
   </data>
-<data name="FitToWindow">
+  <data name="FitToWindow" xml:space="preserve">
     <value>ウィンドウに合わせる</value>
   </data>
-  <data name="ControlType">
+  <data name="ControlType" xml:space="preserve">
     <value>コントロール種別</value>
   </data>
-  <data name="Property">
+  <data name="Property" xml:space="preserve">
     <value>プロパティ</value>
   </data>
-  <data name="Value">
+  <data name="Value" xml:space="preserve">
     <value>値</value>
   </data>
-  <data name="Identity">
+  <data name="Identity" xml:space="preserve">
     <value>識別情報</value>
   </data>
-  <data name="Binding">
+  <data name="Binding" xml:space="preserve">
     <value>バインド</value>
   </data>
-  <data name="Appearance">
+  <data name="Appearance" xml:space="preserve">
     <value>外観</value>
   </data>
-  <data name="ControlSpecific">
+  <data name="ControlSpecific" xml:space="preserve">
     <value>コントロール固有</value>
   </data>
-  <data name="ReadOnly">
+  <data name="ReadOnly" xml:space="preserve">
     <value>読み取り専用</value>
   </data>
-  <data name="Color">
+  <data name="Color" xml:space="preserve">
     <value>色</value>
   </data>
-  <data name="BasicControls">
+  <data name="BasicControls" xml:space="preserve">
     <value>基本コントロール</value>
   </data>
-  <data name="BusinessControls">
+  <data name="BusinessControls" xml:space="preserve">
     <value>業務コントロール</value>
   </data>
-  <data name="FontFamily">
+  <data name="FontFamily" xml:space="preserve">
     <value>フォント</value>
   </data>
-  <data name="BuiltInFont">
+  <data name="BuiltInFont" xml:space="preserve">
     <value>組み込みフォント</value>
   </data>
-  <data name="SystemFont">
+  <data name="SystemFont" xml:space="preserve">
     <value>システムフォント</value>
   </data>
-  <data name="Placeholder">
+  <data name="Placeholder" xml:space="preserve">
     <value>プレースホルダー</value>
   </data>
-  <data name="ConfirmDeleteControl">
+  <data name="ConfirmDeleteControl" xml:space="preserve">
     <value>選択中のコントロールを削除しますか？</value>
   </data>
-  <data name="PlaceholderPreview">
+  <data name="PlaceholderPreview" xml:space="preserve">
     <value>プレースホルダープレビュー</value>
   </data>
-  <data name="DesignerPlaceholderData">
+  <data name="DesignerPlaceholderData" xml:space="preserve">
     <value>デザイナープレースホルダーデータ</value>
   </data>
-<data name="UnsavedChangesMessage">
+  <data name="UnsavedChangesMessage" xml:space="preserve">
     <value>現在のレイアウトに未保存の変更があります。</value>
   </data>
-<data name="SnapGridSize">
+  <data name="SnapGridSize" xml:space="preserve">
     <value>スナップグリッドサイズ</value>
   </data>
-  <data name="BindingBrowser">
+  <data name="BindingBrowser" xml:space="preserve">
     <value>バインドブラウザー</value>
   </data>
-  <data name="ResourceBrowser">
+  <data name="ResourceBrowser" xml:space="preserve">
     <value>リソースブラウザー</value>
   </data>
-  <data name="SelectBindingPath">
+  <data name="SelectBindingPath" xml:space="preserve">
     <value>バインドパスを選択</value>
   </data>
-  <data name="SelectResource">
+  <data name="SelectResource" xml:space="preserve">
     <value>リソースを選択</value>
   </data>
-  <data name="SearchBindings">
+  <data name="SearchBindings" xml:space="preserve">
     <value>バインドを検索</value>
   </data>
-  <data name="SearchResources">
+  <data name="SearchResources" xml:space="preserve">
     <value>リソースを検索</value>
   </data>
-  <data name="SelectedPath">
+  <data name="SelectedPath" xml:space="preserve">
     <value>選択中のパス</value>
   </data>
-  <data name="BuiltInResources">
+  <data name="BuiltInResources" xml:space="preserve">
     <value>組み込みリソース</value>
   </data>
-  <data name="AppAssets">
+  <data name="AppAssets" xml:space="preserve">
     <value>アプリ素材</value>
   </data>
-  <data name="AbsoluteFile">
+  <data name="AbsoluteFile" xml:space="preserve">
     <value>絶対パスのファイル</value>
   </data>
-<data name="NoBindingResults">
+  <data name="NoBindingResults" xml:space="preserve">
     <value>一致するバインドはありません。</value>
   </data>
-  <data name="NoResourceResults">
+  <data name="NoResourceResults" xml:space="preserve">
     <value>一致するリソースはありません。</value>
   </data>
-  <data name="ExpectedBindingType">
+  <data name="ExpectedBindingType" xml:space="preserve">
     <value>想定バインド型</value>
   </data>
-  <data name="AnyBinding">
+  <data name="AnyBinding" xml:space="preserve">
     <value>任意のバインド</value>
   </data>
-  <data name="TextBinding">
+  <data name="TextBinding" xml:space="preserve">
     <value>テキストバインド</value>
   </data>
-  <data name="ImageBinding">
+  <data name="ImageBinding" xml:space="preserve">
     <value>画像バインド</value>
   </data>
-  <data name="MapBinding">
+  <data name="MapBinding" xml:space="preserve">
     <value>マップバインド</value>
   </data>
-  <data name="BooleanBinding">
+  <data name="BooleanBinding" xml:space="preserve">
     <value>真偽値バインド</value>
   </data>
-  <data name="NumberBinding">
+  <data name="NumberBinding" xml:space="preserve">
     <value>数値バインド</value>
   </data>
-  <data name="StringBinding">
+  <data name="StringBinding" xml:space="preserve">
     <value>文字列バインド</value>
   </data>
-  <data name="UseSelected">
+  <data name="UseSelected" xml:space="preserve">
     <value>選択を使用</value>
   </data>
-  <data name="Window">
+  <data name="Window" xml:space="preserve">
     <value>ウィンドウ</value>
   </data>
-  <data name="RestartRequired">
+  <data name="RestartRequired" xml:space="preserve">
     <value>再起動が必要です</value>
   </data>
-  <data name="SaveBeforeRestart">
+  <data name="SaveBeforeRestart" xml:space="preserve">
     <value>再起動前に現在のレイアウトを保存しますか？</value>
   </data>
-  <data name="FrontendWindows">
+  <data name="FrontendWindows" xml:space="preserve">
     <value>フロントウィンドウ</value>
   </data>
-  <data name="FrontendDesigner">
+  <data name="FrontendDesigner" xml:space="preserve">
     <value>フロントデザイナー</value>
   </data>
-  <data name="InstalledPackages">
+  <data name="InstalledPackages" xml:space="preserve">
     <value>インストール済みパッケージ</value>
   </data>
-  <data name="BuiltInPackage">
+  <data name="BuiltInPackage" xml:space="preserve">
     <value>内蔵パッケージ</value>
   </data>
-  <data name="PackageCreatedAt">
+  <data name="PackageCreatedAt" xml:space="preserve">
     <value>作成日時</value>
   </data>
-  <data name="PackageSource">
+  <data name="PackageSource" xml:space="preserve">
     <value>ソース</value>
   </data>
-  <data name="PackageValidationStatus">
+  <data name="PackageValidationStatus" xml:space="preserve">
     <value>検証状態</value>
   </data>
-  <data name="PackageInstallPath">
+  <data name="PackageInstallPath" xml:space="preserve">
     <value>インストール先</value>
   </data>
-  <data name="PackageNotImplemented">
+  <data name="PackageNotImplemented" xml:space="preserve">
     <value>v3 パッケージのインポートは今後のバージョンで実装予定です。</value>
   </data>
-  <data name="PackageActivated">
+  <data name="PackageActivated" xml:space="preserve">
     <value>パッケージを有効化しました。</value>
   </data>
-  <data name="ShortcutDelete">
+  <data name="ShortcutDelete" xml:space="preserve">
     <value>削除 (Del)</value>
   </data>
-  <data name="ExportScope">
+  <data name="ExportScope" xml:space="preserve">
     <value>エクスポート範囲</value>
   </data>
-  <data name="ExportCurrentCanvas">
+  <data name="ExportCurrentCanvas" xml:space="preserve">
     <value>現在の Canvas</value>
   </data>
-  <data name="ExportCurrentWindow">
+  <data name="ExportCurrentWindow" xml:space="preserve">
     <value>現在のウィンドウ</value>
   </data>
-  <data name="ExportAllFrontendLayouts">
+  <data name="ExportAllFrontendLayouts" xml:space="preserve">
     <value>すべてのフロントレイアウト</value>
   </data>
-  <data name="ActivateImportedPackage">
+  <data name="ActivateImportedPackage" xml:space="preserve">
     <value>パッケージをインポートしました。今すぐ有効化しますか？</value>
   </data>
-  <data name="LegacyPackageDetected">
+  <data name="LegacyPackageDetected" xml:space="preserve">
     <value>旧形式の .bpui パッケージを検出しました</value>
   </data>
-  <data name="LegacyPackageConversionNotImplemented">
+  <data name="LegacyPackageConversionNotImplemented" xml:space="preserve">
     <value>旧形式 .bpui の変換はまだ実装されていません。</value>
   </data>
-  <data name="InvalidPackageManifest">
+  <data name="InvalidPackageManifest" xml:space="preserve">
     <value>パッケージ manifest が無効です。</value>
   </data>
-  <data name="InvalidPackageArchive">
+  <data name="InvalidPackageArchive" xml:space="preserve">
     <value>パッケージアーカイブが無効です。</value>
   </data>
-  <data name="CrossPackageResourceReference">
+  <data name="CrossPackageResourceReference" xml:space="preserve">
     <value>パッケージに別パッケージへのリソース参照があります。</value>
   </data>
-  <data name="MissingPackageResource">
+  <data name="MissingPackageResource" xml:space="preserve">
     <value>パッケージのリソースファイルが不足しています。</value>
   </data>
-  <data name="SwitchToBuiltIn">
+  <data name="SwitchToBuiltIn" xml:space="preserve">
     <value>組み込みに切り替え</value>
   </data>
-  <data name="UnknownLegacyLayoutFile">
+  <data name="UnknownLegacyLayoutFile" xml:space="preserve">
     <value>不明な旧形式レイアウトファイル</value>
   </data>
-  <data name="LegacyFieldIgnored">
+  <data name="LegacyFieldIgnored" xml:space="preserve">
     <value>旧形式フィールドを無視しました</value>
   </data>
-  <data name="LegacyResourceCopied">
+  <data name="LegacyResourceCopied" xml:space="preserve">
     <value>旧形式リソースをコピーしました</value>
   </data>
-  <data name="LegacyResourceMissing">
+  <data name="LegacyResourceMissing" xml:space="preserve">
     <value>旧形式リソースが見つかりません</value>
   </data>
-  <data name="ActivateConvertedPackage">
+  <data name="ActivateConvertedPackage" xml:space="preserve">
     <value>変換したパッケージを今すぐ有効化しますか？</value>
   </data>
-<data name="InputTooLong">
+  <data name="InputTooLong" xml:space="preserve">
     <value>入力が長すぎます</value>
   </data>
-  <data name="ImageTooLarge">
+  <data name="ImageTooLarge" xml:space="preserve">
     <value>画像ファイルが大きすぎます</value>
   </data>
-  <data name="ImageTooManyPixels">
+  <data name="ImageTooManyPixels" xml:space="preserve">
     <value>画像サイズが大きすぎます</value>
   </data>
-  <data name="UnsupportedImageFormat">
+  <data name="UnsupportedImageFormat" xml:space="preserve">
     <value>対応していない画像形式です</value>
   </data>
-  <data name="PackageTooLarge">
+  <data name="PackageTooLarge" xml:space="preserve">
     <value>レイアウトパッケージが大きすぎます</value>
   </data>
-  <data name="PackageExtractedTooLarge">
+  <data name="PackageExtractedTooLarge" xml:space="preserve">
     <value>展開後のパッケージ内容が大きすぎます</value>
   </data>
-  <data name="PackageTooManyEntries">
+  <data name="PackageTooManyEntries" xml:space="preserve">
     <value>パッケージ内のファイル数が多すぎます</value>
   </data>
-  <data name="PackageEntryTooLarge">
+  <data name="PackageEntryTooLarge" xml:space="preserve">
     <value>パッケージ内の単一ファイルが大きすぎます</value>
   </data>
-  <data name="ManifestTooLarge">
+  <data name="ManifestTooLarge" xml:space="preserve">
     <value>manifest.json が大きすぎます</value>
   </data>
-  <data name="LayoutJsonTooLarge">
+  <data name="LayoutJsonTooLarge" xml:space="preserve">
     <value>レイアウト JSON が大きすぎます</value>
   </data>
-  <data name="WindowOptionsTooLarge">
+  <data name="WindowOptionsTooLarge" xml:space="preserve">
     <value>ウィンドウオプション JSON が大きすぎます</value>
   </data>
-  <data name="TooManyControls">
+  <data name="TooManyControls" xml:space="preserve">
     <value>この Canvas のコントロールが多すぎます</value>
   </data>
-  <data name="ControlCountWarning">
+  <data name="ControlCountWarning" xml:space="preserve">
     <value>この Canvas には多くのコントロールがあります</value>
   </data>
-  <data name="MaxControlsPerCanvas">
+  <data name="MaxControlsPerCanvas" xml:space="preserve">
     <value>Canvas ごとの最大コントロール数</value>
   </data>
-<data name="TextTooLong">
+  <data name="TextTooLong" xml:space="preserve">
     <value>テキストが長すぎます</value>
   </data>
-  <data name="BindingPathTooLong">
+  <data name="BindingPathTooLong" xml:space="preserve">
     <value>バインドパスが長すぎます</value>
   </data>
-  <data name="MissingPluginMarketLater">
+  <data name="MissingPluginMarketLater" xml:space="preserve">
     <value>プラグインマーケットからのインストール/更新案内は今後のバージョンで対応します。</value>
   </data>
-  <data name="ForceImportRemoveMissingControls">
+  <data name="ForceImportRemoveMissingControls" xml:space="preserve">
     <value>強制インポートして不足コントロールを削除</value>
   </data>
-  <data name="RemovedPluginControlCount">
+  <data name="RemovedPluginControlCount" xml:space="preserve">
     <value>削除されたプラグインコントロール</value>
   </data>
-  <data name="RemovedPluginControlsReport">
+  <data name="RemovedPluginControlsReport" xml:space="preserve">
     <value>強制インポートで削除されたプラグインコントロール</value>
   </data>
-  <data name="ExamplePlugin.TeamCard.DisplayName">
+  <data name="ExamplePlugin.TeamCard.DisplayName" xml:space="preserve">
     <value>サンプルチームカード</value>
   </data>
-  <data name="ExamplePlugin.TeamCard.Description">
+  <data name="ExamplePlugin.TeamCard.Description" xml:space="preserve">
     <value>共有データのバインディングからチーム名とロゴを表示する DEBUG 用サンプルプラグインコントロール。</value>
   </data>
-  <data name="ExamplePlugin.TeamCard.TeamNameBindingPath">
+  <data name="ExamplePlugin.TeamCard.TeamNameBindingPath" xml:space="preserve">
     <value>チーム名バインディング</value>
   </data>
-  <data name="ExamplePlugin.TeamCard.LogoBindingPath">
+  <data name="ExamplePlugin.TeamCard.LogoBindingPath" xml:space="preserve">
     <value>ロゴバインディング</value>
   </data>
-  <data name="ExamplePlugin.TeamCard.BackgroundColor">
+  <data name="ExamplePlugin.TeamCard.BackgroundColor" xml:space="preserve">
     <value>背景色</value>
   </data>
-  <data name="ExamplePlugin.TeamCard.ForegroundColor">
+  <data name="ExamplePlugin.TeamCard.ForegroundColor" xml:space="preserve">
     <value>文字色</value>
   </data>
-  <data name="ExamplePlugin.TeamCard.CornerRadius">
+  <data name="ExamplePlugin.TeamCard.CornerRadius" xml:space="preserve">
     <value>角丸</value>
   </data>
-  <data name="ExamplePlugin.TeamCard.LogoSize">
+  <data name="ExamplePlugin.TeamCard.LogoSize" xml:space="preserve">
     <value>ロゴサイズ</value>
   </data>
-  <data name="ExamplePlugin.TeamCard.FontSize">
+  <data name="ExamplePlugin.TeamCard.FontSize" xml:space="preserve">
     <value>フォントサイズ</value>
   </data>
-  <data name="ExamplePlugin.TeamCard.FontWeight">
+  <data name="ExamplePlugin.TeamCard.FontWeight" xml:space="preserve">
     <value>フォントウェイト</value>
   </data>
-  <data name="ClassicBackendShell">
+  <data name="ClassicBackendShell" xml:space="preserve">
     <value>クラシック導播台</value>
   </data>
-  <data name="ModernBackendShell">
+  <data name="ModernBackendShell" xml:space="preserve">
     <value>モダンバックエンド</value>
   </data>
-  <data name="FrontendQuickControls">
+  <data name="FrontendQuickControls" xml:space="preserve">
     <value>フロントエンド簡易操作</value>
   </data>
-  <data name="ClassicManagementEntries">
+  <data name="ClassicManagementEntries" xml:space="preserve">
     <value>管理入口</value>
   </data>
-  <data name="OpenFrontendManagement">
+  <data name="OpenFrontendManagement" xml:space="preserve">
     <value>フロントエンド管理</value>
   </data>
-  <data name="OpenSettings">
+  <data name="OpenSettings" xml:space="preserve">
     <value>設定</value>
   </data>
-  <data name="OpenPlugins">
+  <data name="OpenPlugins" xml:space="preserve">
     <value>プラグイン</value>
   </data>
-  <data name="GameDataWindow">
+  <data name="GameDataWindow" xml:space="preserve">
     <value>試合データウィンドウ</value>
   </data>
-  <data name="WidgetsWindow">
+  <data name="WidgetsWindow" xml:space="preserve">
     <value>ウィジェットウィンドウ</value>
   </data>
-<data name="ExecutableFiles">
+  <data name="ExecutableFiles" xml:space="preserve">
     <value>実行可能ファイル</value>
   </data>
-  <data name="SmartBp">
+  <data name="SmartBp" xml:space="preserve">
     <value>スマートBP</value>
   </data>
-  <data name="StartNewGame">
+  <data name="StartNewGame" xml:space="preserve">
     <value>新しい試合を開始</value>
   </data>
-  <data name="ResetAndMoveToNextGame">
+  <data name="ResetAndMoveToNextGame" xml:space="preserve">
     <value>リセットして次の試合へ</value>
   </data>
-  <data name="ResetAndMoveToNextGameQuestion">
+  <data name="ResetAndMoveToNextGameQuestion" xml:space="preserve">
     <value>現在の試合をリセットして次の試合へ進みますか？</value>
   </data>
-  <data name="ResetOnly">
+  <data name="ResetOnly" xml:space="preserve">
     <value>リセットのみ</value>
   </data>
-  <data name="ClickedByMistake">
+  <data name="ClickedByMistake" xml:space="preserve">
     <value>間違えてクリックしました</value>
   </data>
-  <data name="DoNotAskNextGameAgain">
+  <data name="DoNotAskNextGameAgain" xml:space="preserve">
     <value>次回起動まで確認しない</value>
   </data>
-  <data name="DoNotAskGameStateSaveDirectoryAgain">
+  <data name="DoNotAskGameStateSaveDirectoryAgain" xml:space="preserve">
     <value>保存先を今後確認しませんか？</value>
   </data>
-  <data name="QueuePaused">
+  <data name="QueuePaused" xml:space="preserve">
     <value>ダウンロードを一時停止しました</value>
   </data>
-  <data name="ImageFileTooLarge">
+  <data name="ImageFileTooLarge" xml:space="preserve">
     <value>画像ファイルが大きすぎます（{0}）。{1} 以下に圧縮する必要があります。</value>
   </data>
-  <data name="ImageDimensionsTooLarge">
+  <data name="ImageDimensionsTooLarge" xml:space="preserve">
     <value>画像サイズが大きすぎます（{0}×{1}）。長辺を {2} ピクセル以下に圧縮する必要があります。</value>
   </data>
-  <data name="ImageCompressionTitle"><value>画像を圧縮</value></data>
-  <data name="ImageCompressionMessage"><value>{0} 圧縮して続行しますか？元画像は変更されません。</value></data>
-  <data name="CompressAndApplyImage"><value>圧縮して適用</value></data>
-  <data name="ImageCompressed"><value>大きすぎる画像を圧縮して適用しました。</value></data>
-  <data name="ImageCompressionFailed"><value>画像の圧縮に失敗したため、適用できませんでした。</value></data>
-  <data name="Announcements"><value>お知らせ</value></data>
-  <data name="MarkAnnouncementsRead"><value>既読にする</value></data>
-  <data name="ReadAnnouncementsLater"><value>あとで読む</value></data>
-  <data name="NoAnnouncements"><value>お知らせはありません</value></data>
-  <data name="AnnouncementLevelInfo"><value>情報</value></data>
-  <data name="AnnouncementLevelWarning"><value>警告</value></data>
-  <data name="AnnouncementLevelCritical"><value>重要</value></data>
+  <data name="ImageCompressionTitle" xml:space="preserve">
+    <value>画像を圧縮</value>
+  </data>
+  <data name="ImageCompressionMessage" xml:space="preserve">
+    <value>{0} 圧縮して続行しますか？元画像は変更されません。</value>
+  </data>
+  <data name="CompressAndApplyImage" xml:space="preserve">
+    <value>圧縮して適用</value>
+  </data>
+  <data name="ImageCompressed" xml:space="preserve">
+    <value>大きすぎる画像を圧縮して適用しました。</value>
+  </data>
+  <data name="ImageCompressionFailed" xml:space="preserve">
+    <value>画像の圧縮に失敗したため、適用できませんでした。</value>
+  </data>
+  <data name="Announcements" xml:space="preserve">
+    <value>お知らせ</value>
+  </data>
+  <data name="MarkAnnouncementsRead" xml:space="preserve">
+    <value>既読にする</value>
+  </data>
+  <data name="ReadAnnouncementsLater" xml:space="preserve">
+    <value>あとで読む</value>
+  </data>
+  <data name="NoAnnouncements" xml:space="preserve">
+    <value>お知らせはありません</value>
+  </data>
+  <data name="AnnouncementLevelInfo" xml:space="preserve">
+    <value>情報</value>
+  </data>
+  <data name="AnnouncementLevelWarning" xml:space="preserve">
+    <value>警告</value>
+  </data>
+  <data name="AnnouncementLevelCritical" xml:space="preserve">
+    <value>重要</value>
+  </data>
+  <data name="Exit" xml:space="preserve">
+    <value>終了</value>
+  </data>
 </root>

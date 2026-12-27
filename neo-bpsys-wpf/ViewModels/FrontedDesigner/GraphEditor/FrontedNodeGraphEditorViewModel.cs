@@ -11,7 +11,6 @@ using neo_bpsys_wpf.Core.Helpers;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Models.FrontedLayout.Behaviors;
 using neo_bpsys_wpf.Core.Services.FrontedLayout;
-using neo_bpsys_wpf.Tutorial;
 
 namespace neo_bpsys_wpf.ViewModels.FrontedDesigner.GraphEditor;
 
@@ -247,7 +246,6 @@ public sealed partial class FrontedNodeGraphEditorViewModel : ObservableObject
         if (value is not null
             && string.Equals(value.Model.NodeType, "action.animateProperty", StringComparison.Ordinal))
         {
-            TutorialSignalPublisher.Publish(TutorialSignalIds.AnimationPropertyNodeSelected);
         }
     }
 

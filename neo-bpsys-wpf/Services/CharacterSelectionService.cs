@@ -37,7 +37,7 @@ public partial class CharacterSelectionService(
 #endif
     /// <inheritdoc/>
     public BpSlotCommitStateSnapshot GetCurrentBpSlotCommitState() =>
-        sharedDataService.CurrentGame.BpSlotCommitState.CreateSnapshot();
+        sharedDataService.CurrentGame.BpSlotCommitState.CreateSnapshot(sharedDataService.CurrentGame.Guid, sharedDataService.CurrentMatch.GameProgress);
 
     /// <inheritdoc/>
     public CharacterResolveResult ResolveCharacterDetailed(string text, Camp camp)

@@ -12,7 +12,6 @@ using neo_bpsys_wpf.Models.Plugins;
 using neo_bpsys_wpf.Services;
 using neo_bpsys_wpf.Services.Abstractions;
 using neo_bpsys_wpf.Services.SmartBpModule;
-using neo_bpsys_wpf.Tutorial;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
@@ -109,7 +108,6 @@ public partial class SmartBpPageViewModel : ViewModelBase
     {
         if (value)
         {
-            TutorialSignalPublisher.Publish(TutorialSignalIds.SmartBpModuleLoaded);
         }
     }
 

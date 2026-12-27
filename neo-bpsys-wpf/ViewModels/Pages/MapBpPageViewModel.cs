@@ -78,23 +78,23 @@ public partial class MapBpPageViewModel : ViewModelBase, IRecipient<HighlightMes
         _sharedDataService = sharedDataService;
         MapSelectTeamsList =
         [
-            new MapSelectTeam(_sharedDataService.HomeTeam, TeamType.HomeTeam),
-            new MapSelectTeam(_sharedDataService.AwayTeam, TeamType.AwayTeam)
+            new MapSelectTeam((Team)_sharedDataService.HomeTeam.TeamInfo, TeamType.HomeTeam),
+            new MapSelectTeam((Team)_sharedDataService.AwayTeam.TeamInfo, TeamType.AwayTeam)
         ];
         PickMapTeam = MapSelectTeamsList[0];
         BanMapTeam = MapSelectTeamsList[1];
         PickedMapSelections.Add(new MapSelection());
-        foreach (var mapV2 in sharedDataService.CurrentGame.MapV2Dictionary.Values)
+        foreach (var mapV2 in sharedDataService.CurrentMatch.MapV2Dictionary.Values)
         {
             PickedMapSelections.Add(new MapSelection(mapV2));
         }
 
-        BannedMap = [.. sharedDataService.CurrentGame.MapV2Dictionary.Values.Select(mapV2 => new BanMapInfo(mapV2))];
+        BannedMap = [.. sharedDataService.CurrentMatch.MapV2Dictionary.Values.Select(mapV2 => new BanMapInfo(mapV2))];
         sharedDataService.CurrentGameChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(CurrentGame));
             sharedDataService.CurrentGame.PropertyChanged += OnCurrentGameSelectedMapChanged;
-            _pickedMap = CurrentGame.PickedMap;
+            _pickedMap = _sharedDataService.CurrentMatch.MapV2Dictionary.Values.FirstOrDefault(map => map.IsPicked)?.MapName;
             OnPropertyChanged(nameof(PickedMap));
         };
         sharedDataService.IsMapV2BreathingChanged += (_, _) => IsBreathing = sharedDataService.IsMapV2Breathing;
@@ -127,9 +127,9 @@ public partial class MapBpPageViewModel : ViewModelBase, IRecipient<HighlightMes
 
     private void OnCurrentGameSelectedMapChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName == nameof(Game.PickedMap))
+        if (args.PropertyName == nameof(MapV2.IsPicked))
         {
-            _pickedMap = CurrentGame.PickedMap;
+            _pickedMap = _sharedDataService.CurrentMatch.MapV2Dictionary.Values.FirstOrDefault(map => map.IsPicked)?.MapName;
             OnPropertyChanged(nameof(PickedMap));
         }
     }
@@ -173,14 +173,13 @@ public partial class MapBpPageViewModel : ViewModelBase, IRecipient<HighlightMes
         get => _pickedMap;
         set => SetPropertyWithAction(ref _pickedMap, value, (oldValue) =>
         {
-            _sharedDataService.CurrentGame.PickedMap = _pickedMap;
             PickMap(_pickedMap);
         });
     }
 
     private void PickMap(Map? map)
     {
-        _sharedDataService.CurrentGame.PickMap(map, PickMapTeam.Team);
+        _sharedDataService.CurrentMatch.PickMap(map, PickMapTeam.Team);
     }
 
     /// <summary>
@@ -210,17 +209,15 @@ public partial class MapBpPageViewModel : ViewModelBase, IRecipient<HighlightMes
     private void BanMap(Map? map = null)
     {
         if (map == null) return;
-        if (CurrentGame.MapV2Dictionary.TryGetValue(map.ToString()!, out var mapV2) && mapV2 is { IsBanned: true })
+        if (_sharedDataService.CurrentMatch.MapV2Dictionary.TryGetValue(map.ToString()!, out var mapV2) && mapV2 is { IsBanned: true })
         {
             mapV2.OperationTeam = BanMapTeam.Team;
-            _sharedDataService.CurrentGame.BannedMap = map;
             _bannedMapSequence.Add((Map)map);
         }
         else if (mapV2 is { IsBanned: false })
         {
             mapV2.OperationTeam = null;
             _bannedMapSequence.Remove(map);
-            _sharedDataService.CurrentGame.BannedMap = _bannedMapSequence.Count > 0 ? _bannedMapSequence.Last() : null;
         }
     }
 
@@ -234,7 +231,7 @@ public partial class MapBpPageViewModel : ViewModelBase, IRecipient<HighlightMes
     private void GlobalDisableMap(Map? map = null)
     {
         if (map == null) return;
-        if (CurrentGame.MapV2Dictionary.TryGetValue(map.ToString()!, out var mapV2) && mapV2 is { IsGloballyDisabled: true })
+        if (_sharedDataService.CurrentMatch.MapV2Dictionary.TryGetValue(map.ToString()!, out var mapV2) && mapV2 is { IsGloballyDisabled: true })
         {
             // ToggleButton.IsChecked 已先一步把 IsGloballyDisabled 改成 true，走到这里说明是新增全局禁用
             // 若该地图此前被某队伍 Ban，清除常规 Ban 状态
@@ -242,7 +239,6 @@ public partial class MapBpPageViewModel : ViewModelBase, IRecipient<HighlightMes
             {
                 mapV2.IsBanned = false;
                 _bannedMapSequence.Remove(map);
-                _sharedDataService.CurrentGame.BannedMap = _bannedMapSequence.Count > 0 ? _bannedMapSequence.Last() : null;
             }
             mapV2.OperationTeam = null;
         }
@@ -384,7 +380,7 @@ public partial class MapBpPageViewModel : ViewModelBase, IRecipient<HighlightMes
                 I18nHelper.GetLocalizedString(AppI18nDictionaries.Common, "Tips"),
                 I18nHelper.GetLocalizedString(AppI18nDictionaries.Common, "Confirm"),
                 I18nHelper.GetLocalizedString(AppI18nDictionaries.Common, "Cancel"))) return;
-        _sharedDataService.CurrentGame.ResetMapBp();
+        foreach (var map in _sharedDataService.CurrentMatch.MapV2Dictionary.Values) { map.IsPicked = false; map.IsBanned = false; map.OperationTeam = null; }
         PickedMap = null;
     }
 

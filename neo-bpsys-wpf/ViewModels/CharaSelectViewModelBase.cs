@@ -307,7 +307,7 @@ public abstract partial class CharaSelectViewModelBase :
             }
             // 全局禁选只读取当前求生者队伍正在生效的列表
             // 加 Camp 校验防止 Swap 中间态（Camp 已换但引用未换时读到旧阵营记录）
-            if (game.SurTeam.Camp == Camp.Sur)
+            if (ReferenceEquals(game.SurTeam, SharedDataService.CurrentMatch.HomeTeam) == (game.HomeTeamCamp == Camp.Sur))
             {
                 var globalBanCount = Math.Min(game.SurTeam.GlobalBannedSurList.Count, SharedDataService.CanGlobalSurBannedList.Count);
                 for (var i = 0; i < globalBanCount; i++)
@@ -333,7 +333,7 @@ public abstract partial class CharaSelectViewModelBase :
                 AddNameIfValid(result, game.CurrentHunBannedList[i]);
             }
             // 全局禁选只读取当前监管者队伍正在生效的列表
-            if (game.HunTeam.Camp == Camp.Hun)
+            if (ReferenceEquals(game.HunTeam, SharedDataService.CurrentMatch.HomeTeam) == (game.HomeTeamCamp == Camp.Hun))
             {
                 var globalBanCount = Math.Min(game.HunTeam.GlobalBannedHunList.Count, SharedDataService.CanGlobalHunBannedList.Count);
                 for (var i = 0; i < globalBanCount; i++)

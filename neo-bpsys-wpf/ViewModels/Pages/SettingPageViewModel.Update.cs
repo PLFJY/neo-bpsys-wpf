@@ -28,7 +28,7 @@ using WPFLocalizeExtension.Engine;
 
 namespace neo_bpsys_wpf.ViewModels.Pages;
 
-public partial class SettingPageViewModel : ViewModelBase
+public partial class SettingsPageViewModel : ViewModelBase
 {
     #region 自动更新
     /// <summary>是否发现尚未安装的应用更新。</summary>

@@ -18,7 +18,6 @@ using System.Windows.Threading;
 using neo_bpsys_wpf.Helpers;
 using neo_bpsys_wpf.Controls.Modern.Frame;
 using neo_bpsys_wpf.Controls.Modern.SplitView;
-using neo_bpsys_wpf.ProductTour;
 using WPFLocalizeExtension.Engine;
 using Wpf.Ui.Animations;
 using Wpf.Ui.Controls;

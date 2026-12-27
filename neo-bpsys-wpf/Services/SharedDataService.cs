@@ -72,6 +72,8 @@ public partial class SharedDataService : ISharedDataService
         foreach (var map in CurrentMatch.MapV2Dictionary.Values)
             map.PropertyChanged += OnMapV2PropertyChanged;
         settings.LanguageSettingChanged += (_, e) => ReadCharaListFromFile(e.CultureInfo);
+
+        CurrentMatch = new();
     }
 
     private void OnMapV2PropertyChanged(object? sender, PropertyChangedEventArgs e)

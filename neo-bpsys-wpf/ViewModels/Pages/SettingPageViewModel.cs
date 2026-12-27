@@ -10,10 +10,8 @@ using neo_bpsys_wpf.Core.Enums;
 using neo_bpsys_wpf.Core.Helpers;
 using neo_bpsys_wpf.Helpers;
 using neo_bpsys_wpf.Models;
-using neo_bpsys_wpf.ProductTour;
 using neo_bpsys_wpf.Services.SmartBpModule;
 using neo_bpsys_wpf.Services.Abstractions;
-using neo_bpsys_wpf.Tutorial;
 using neo_bpsys_wpf.Views.Windows;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
@@ -25,7 +23,7 @@ namespace neo_bpsys_wpf.ViewModels.Pages;
 /// <summary>
 /// 设置页面视图模型，管理应用版本、自动更新、语言、调试选项、开源依赖和经典模式等设置。
 /// </summary>
-public partial class SettingPageViewModel : ViewModelBase
+public partial class SettingsPageViewModel : ViewModelBase
 {
     private bool _isSyncingLogLevel;
 
@@ -33,7 +31,7 @@ public partial class SettingPageViewModel : ViewModelBase
     /// 用于设计时预览的无参构造函数。
     /// </summary>
 #pragma warning disable CS8618
-    public SettingPageViewModel()
+    public SettingsPageViewModel()
 #pragma warning restore CS8618
     {
     }
@@ -43,10 +41,8 @@ public partial class SettingPageViewModel : ViewModelBase
     private readonly IBpuiFileAssociationService _bpuiFileAssociationService;
     private readonly IFilePickerService _filePickerService;
     private readonly SmartBpModuleManager _smartBpModuleManager;
-    private readonly ITutorialStateManager _tutorialStateManager;
-    private readonly IOnboardingCoordinator _onboardingCoordinator;
     private readonly IServiceProvider _serviceProvider;
-    private readonly ILogger<SettingPageViewModel> _logger;
+    private readonly ILogger<SettingsPageViewModel> _logger;
     private readonly IGlobalRestartService _globalRestartService;
     private FrontedBehaviorEventDebuggerWindow? _behaviorEventDebuggerWindow;
 
@@ -82,17 +78,15 @@ public partial class SettingPageViewModel : ViewModelBase
     /// <param name="serviceProvider">服务Provider</param>
     /// <param name="logger">日志记录器</param>
     /// <param name="globalRestartService">全局重启状态服务</param>
-    public SettingPageViewModel(
+    public SettingsPageViewModel(
         IUpdaterService updaterService,
         ISettingsHostService settingsHostService,
         IPluginMarketService pluginMarketService,
         IBpuiFileAssociationService bpuiFileAssociationService,
         IFilePickerService filePickerService,
         SmartBpModuleManager smartBpModuleManager,
-        ITutorialStateManager tutorialStateManager,
-        IOnboardingCoordinator onboardingCoordinator,
         IServiceProvider serviceProvider,
-        ILogger<SettingPageViewModel> logger,
+        ILogger<SettingsPageViewModel> logger,
         IGlobalRestartService globalRestartService)
     {
         AppVersion = AppConstants.AppVersion;
@@ -101,8 +95,6 @@ public partial class SettingPageViewModel : ViewModelBase
         _bpuiFileAssociationService = bpuiFileAssociationService;
         _filePickerService = filePickerService;
         _smartBpModuleManager = smartBpModuleManager;
-        _tutorialStateManager = tutorialStateManager;
-        _onboardingCoordinator = onboardingCoordinator;
         _serviceProvider = serviceProvider;
         _logger = logger;
         _globalRestartService = globalRestartService;
@@ -286,47 +278,7 @@ public partial class SettingPageViewModel : ViewModelBase
             Synchronize();
     }
 
-    #region 教程与导览
 
-    /// <summary>
-    /// 重新启动首次导览。
-    /// </summary>
-    [RelayCommand]
-    private async Task RestartFirstRunTutorialAsync()
-    {
-        var confirmed = await MessageBoxHelper.ShowConfirmAsync(
-            "确定要重新启动首次导览吗？当前操作会清除首次导览完成状态。",
-            "教程与导览",
-            "重新启动",
-            "取消");
-        if (!confirmed || Application.Current.MainWindow is not Window owner)
-        {
-            return;
-        }
-
-        await _onboardingCoordinator.RestartFirstRunFlowAsync(owner);
-    }
-
-    /// <summary>
-    /// 重置全部教程状态。
-    /// </summary>
-    [RelayCommand]
-    private async Task ResetAllTutorialStateAsync()
-    {
-        var confirmed = await MessageBoxHelper.ShowConfirmAsync(
-            "确定要重置全部教程状态吗？所有已完成、已跳过和被总导览覆盖的记录都会被清空。",
-            "教程与导览",
-            "重置",
-            "取消");
-        if (!confirmed)
-        {
-            return;
-        }
-
-        await _tutorialStateManager.ResetStateAsync();
-    }
-
-    #endregion
 
     #region 调试选项
 
@@ -353,22 +305,7 @@ public partial class SettingPageViewModel : ViewModelBase
     /// 获取或设置是否启用产品导览调试队列窗口。DEBUG 构建默认开启，其余构建默认关闭。
     /// 切换后立即生效，无需重启。
     /// </summary>
-    public bool IsProductTourDebugEnabled
-    {
-        get => _settingsHostService.Settings.IsProductTourDebugEnabled;
-        set
-        {
-            if (_settingsHostService.Settings.IsProductTourDebugEnabled == value)
-            {
-                return;
-            }
 
-            _settingsHostService.Settings.IsProductTourDebugEnabled = value;
-            App.SyncProductTourDebugState(_settingsHostService.Settings);
-            OnPropertyChanged();
-            _ = _settingsHostService.SaveConfigAsync();
-        }
-    }
 
     /// <summary>
     /// 获取当前构建是否允许用户调整日志级别。

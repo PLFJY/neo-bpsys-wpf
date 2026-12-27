@@ -1,3 +1,4 @@
+using neo_bpsys_wpf.Core.Abstractions;
 using Microsoft.Extensions.Logging;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Enums;
@@ -88,13 +89,13 @@ public sealed class FrontedCharacterTransitionQueue : ICharacterTransitionQueue,
         {
             var actual = game.SurPlayerList[i];
             if (_survivors[i] is null)
-                _survivors[i] = new Player(actual.Member);
-            _survivors[i].Member = actual.Member;
+                _survivors[i] = new Player(CopyMember(actual.Member));
+            _survivors[i].ChangeMember(CopyMember(actual.Member));
             _survivors[i].Character = actual.Character;
             PropertyChangedEventManager.AddHandler(actual, OnActualPlayerMemberChanged, nameof(Player.Member));
         }
-        _hunter ??= new Player(game.HunPlayer.Member);
-        _hunter.Member = game.HunPlayer.Member;
+        _hunter ??= new Player(CopyMember(game.HunPlayer.Member));
+        _hunter.ChangeMember(CopyMember(game.HunPlayer.Member));
         _hunter.Character = game.HunPlayer.Character;
         PropertyChangedEventManager.AddHandler(game.HunPlayer, OnActualPlayerMemberChanged, nameof(Player.Member));
     }
@@ -342,13 +343,13 @@ public sealed class FrontedCharacterTransitionQueue : ICharacterTransitionQueue,
         if (_game is null || sender is not Player player) return;
         if (ReferenceEquals(player, _game.HunPlayer))
         {
-            _hunter!.Member = player.Member;
+            _hunter!.ChangeMember(CopyMember(player.Member));
             return;
         }
         for (var index = 0; index < 4; index++)
         {
             if (!ReferenceEquals(player, _game.SurPlayerList[index])) continue;
-            _survivors[index].Member = player.Member;
+            _survivors[index].ChangeMember(CopyMember(player.Member));
             return;
         }
     }
@@ -369,10 +370,10 @@ public sealed class FrontedCharacterTransitionQueue : ICharacterTransitionQueue,
         if (_game is null) return;
         for (var i = 0; i < 4; i++)
         {
-            _survivors[i].Member = _game.SurPlayerList[i].Member;
+            _survivors[i].ChangeMember(CopyMember(_game.SurPlayerList[i].Member));
             _survivors[i].Character = _game.SurPlayerList[i].Character;
         }
-        _hunter!.Member = _game.HunPlayer.Member;
+        _hunter!.ChangeMember(CopyMember(_game.HunPlayer.Member));
         _hunter.Character = _game.HunPlayer.Character;
     }
 
@@ -392,4 +393,5 @@ public sealed class FrontedCharacterTransitionQueue : ICharacterTransitionQueue,
             else _survivors[slots[i]].Character = final[i];
         }
     }
+    private static Member CopyMember(IReadonlyMember member) => new(member.Camp, member.Guid) { Name = member.Name, GameId = member.GameId ?? string.Empty, Image = member.Image };
 }

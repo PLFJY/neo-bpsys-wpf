@@ -36,15 +36,6 @@ public class ApplicationHostService(IServiceProvider serviceProvider) : IHostedS
         await Task.CompletedTask;
 
         var settingsHostService = serviceProvider.GetRequiredService<ISettingsHostService>();
-        try
-        {
-            _ = serviceProvider.GetRequiredService<ProductTourRegistrationMarker>();
-        }
-        catch (Exception ex)
-        {
-            // 教程注册属于非关键展示功能；作者笔误不能让整个应用启动失败。
-            serviceProvider.GetService<ILogger<ApplicationHostService>>()?.LogError(ex, "教程注册失败，已跳过 ProductTour 初始化");
-        }
         if (settingsHostService.Settings.IsClassicMode)
         {
             if (!Application.Current.Windows.OfType<ClassicBackendWindow>().Any()
@@ -76,8 +67,8 @@ public class ApplicationHostService(IServiceProvider serviceProvider) : IHostedS
         var viewport = new Size(_navigationWindow!.Width, _navigationWindow.Height);
         foreach (var pageType in new[]
         {
-            typeof(HomePage), typeof(TeamInfoPage), typeof(MapBpPage), typeof(BanHunPage), typeof(BanSurPage),
-            typeof(PickPage), typeof(TalentPage), typeof(ScorePage), typeof(GameDataPage), typeof(SettingPage)
+            typeof(HomePage), typeof(MapBpPage), typeof(BanHunPage), typeof(BanSurPage),
+            typeof(PickPage), typeof(TalentPage), typeof(ScorePage), typeof(GameDataPage), typeof(SettingsPage)
         })
         {
             cancellationToken.ThrowIfCancellationRequested();

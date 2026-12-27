@@ -11,7 +11,7 @@ using Wpf.Ui.Controls;
 
 namespace neo_bpsys_wpf.ViewModels.Pages;
 
-public partial class SettingPageViewModel
+public partial class SettingsPageViewModel
 {
     /// <summary>
     /// SmartBP 模块安装和加载目录。

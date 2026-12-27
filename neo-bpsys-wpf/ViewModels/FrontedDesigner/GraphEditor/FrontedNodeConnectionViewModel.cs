@@ -10,7 +10,6 @@ using neo_bpsys_wpf.Core.Helpers;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Models.FrontedLayout.Behaviors;
 using neo_bpsys_wpf.Core.Services.FrontedLayout;
-using neo_bpsys_wpf.Tutorial;
 
 namespace neo_bpsys_wpf.ViewModels.FrontedDesigner.GraphEditor;
 

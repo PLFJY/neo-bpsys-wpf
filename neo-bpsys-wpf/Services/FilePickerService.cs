@@ -2,7 +2,6 @@ using Microsoft.Win32;
 using neo_bpsys_wpf.Core;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Helpers;
-using neo_bpsys_wpf.Tutorial;
 using System.IO;
 
 namespace neo_bpsys_wpf.Services;
@@ -45,10 +44,8 @@ public class FilePickerService : IFilePickerService
     /// <returns>返回JSON文件路径</returns>
     public string? PickJsonFile(string? initialDirectory = null)
     {
-        var tutorialHint = TutorialFilePickerHints.ConsumeNextJsonPickerHint();
         var resolvedInitialDirectory = ResolveExistingDirectory(
             initialDirectory
-            ?? tutorialHint.InitialDirectory
             ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Resources", "Examples"));
 
         OpenFileDialog openFileDialog = new()
@@ -58,10 +55,7 @@ public class FilePickerService : IFilePickerService
             InitialDirectory = resolvedInitialDirectory,
         };
 
-        if (!string.IsNullOrWhiteSpace(tutorialHint.Title))
-        {
-            openFileDialog.Title = tutorialHint.Title;
-        }
+
 
         return openFileDialog.ShowDialog() != true ? null : openFileDialog.FileName;
     }

@@ -7,8 +7,6 @@ using neo_bpsys_wpf.Core.Services.FrontedLayout;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Events;
 using neo_bpsys_wpf.Helpers;
-using neo_bpsys_wpf.ProductTour;
-using neo_bpsys_wpf.Tutorial;
 using neo_bpsys_wpf.ViewModels.Windows;
 using System.Collections.Specialized;
 using System.ComponentModel;

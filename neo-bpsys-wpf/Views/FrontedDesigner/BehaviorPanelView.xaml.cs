@@ -5,8 +5,6 @@ using neo_bpsys_wpf.Core;
 using neo_bpsys_wpf.Core.Models.FrontedLayout.Behaviors;
 using neo_bpsys_wpf.Core.Models.FrontedLayout.Designer;
 using neo_bpsys_wpf.Helpers;
-using neo_bpsys_wpf.ProductTour;
-using neo_bpsys_wpf.Tutorial;
 using neo_bpsys_wpf.ViewModels.FrontedDesigner;
 using neo_bpsys_wpf.Views.Windows;
 
@@ -83,25 +81,12 @@ public partial class BehaviorPanelView : UserControl
 
         OpenAnimationEditors.Remove(viewModel.BehaviorGuid);
         FrontedBehaviorAnimationEditorWindow? window = null;
-        ITutorialChildWindowSession? childSession = null;
         try
         {
             window = new FrontedBehaviorAnimationEditorWindow(viewModel)
             {
                 Owner = System.Windows.Window.GetWindow(this)
             };
-            var coordinator = IAppHost.Host?.Services.GetService(typeof(ITutorialPlaybackCoordinator))
-                as ITutorialPlaybackCoordinator;
-            childSession = coordinator == null
-                ? null
-                : await coordinator.BeginChildWindowSessionAsync(
-                    window,
-                    TutorialOwnerLifetime.GetToken(this));
-            if (childSession is not null)
-            {
-                window.Closed += (_, _) => childSession.Complete();
-            }
-
             _animationEditorWindow = window;
             _animationEditorViewModel = viewModel;
             OpenAnimationEditors[viewModel.BehaviorGuid] = new WeakReference<FrontedBehaviorAnimationEditorWindow>(window);
@@ -125,7 +110,6 @@ public partial class BehaviorPanelView : UserControl
         }
         catch (Exception ex)
         {
-            childSession?.Complete();
             if (window?.IsVisible == true)
             {
                 window.Close();

@@ -9,8 +9,6 @@ using neo_bpsys_wpf.Controls.Modern.Navigation;
 using neo_bpsys_wpf.Core;
 using neo_bpsys_wpf.Core.Helpers;
 using neo_bpsys_wpf.Helpers;
-using neo_bpsys_wpf.ProductTour;
-using neo_bpsys_wpf.Tutorial;
 using neo_bpsys_wpf.ViewModels.FrontedDesigner;
 using neo_bpsys_wpf.Views.FrontedDesigner.GraphEditor;
 using Wpf.Ui.Controls;
@@ -24,23 +22,18 @@ namespace neo_bpsys_wpf.Views.Windows;
 public partial class FrontedBehaviorAnimationEditorWindow : FluentWindow
 {
     private readonly Helpers.LocalTabNavigation _tabs;
-    private readonly ITutorialRunner? _tutorialRunner;
     private FrontedBehaviorAnimationHelpWindow? _helpWindow;
     private bool _forceClose;
     private bool _isClosePromptOpen;
     private bool _discardedBeforeClose;
-    private readonly CancellationTokenSource _tutorialLifetime = new();
 
     /// <summary>
     /// 初始化 <see cref="FrontedBehaviorAnimationEditorWindow"/> 类的新实例。
     /// </summary>
     /// <param name="viewModel">动画编辑器视图模型。</param>
-    /// <param name="tutorialRunner">教程运行器。</param>
     public FrontedBehaviorAnimationEditorWindow(
-        FrontedBehaviorAnimationEditorViewModel viewModel,
-        ITutorialRunner? tutorialRunner = null)
+        FrontedBehaviorAnimationEditorViewModel viewModel)
     {
-        _tutorialRunner = tutorialRunner;
         InitializeComponent();
         _tabs = new Helpers.LocalTabNavigation(AnimationTabs, LocalFrame);
         WindowBackdropThemeHelper.Attach(this);
@@ -58,35 +51,7 @@ public partial class FrontedBehaviorAnimationEditorWindow : FluentWindow
             });
         }
 
-        Loaded += async (_, _) =>
-        {
-            var token = _tutorialLifetime.Token;
-            try
-            {
-                _tabs.SelectFirstItemIfNoneSelected();
-                await Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.ContextIdle, token);
-                await Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Render, token);
-                if (!IsVisible || AnimationTabs.SelectedEntry is null)
-                {
-                    return;
-                }
-
-                var runner = _tutorialRunner
-                    ?? IAppHost.Host?.Services.GetService(typeof(ITutorialRunner)) as ITutorialRunner;
-                if (runner != null)
-                {
-                    await runner.RunSequenceAsync(this, TutorialPageKey, token);
-                }
-            }
-            catch (OperationCanceledException) when (token.IsCancellationRequested)
-            {
-            }
-            catch (Exception ex)
-            {
-                // Loaded 是 async void 的边界，未捕获异常会直接结束进程。
-                Debug.WriteLine($"[AnimationEditor] 教程初始化失败: {ex.Message}");
-            }
-        };
+        Loaded += (_, _) => _tabs.SelectFirstItemIfNoneSelected();
         Closed += OnClosed;
     }
 
@@ -193,8 +158,6 @@ public partial class FrontedBehaviorAnimationEditorWindow : FluentWindow
 
     private void OnClosed(object? sender, EventArgs e)
     {
-        _tutorialLifetime.Cancel();
-        _tutorialLifetime.Dispose();
         if (DataContext is FrontedBehaviorAnimationEditorViewModel vm)
         {
             if (!_discardedBeforeClose)

@@ -8,8 +8,6 @@ using neo_bpsys_wpf.Core.Services.FrontedLayout;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Events;
 using neo_bpsys_wpf.Helpers;
-using neo_bpsys_wpf.ProductTour;
-using neo_bpsys_wpf.Tutorial;
 using neo_bpsys_wpf.ViewModels.Windows;
 using System.Collections.Specialized;
 using System.ComponentModel;
@@ -41,7 +39,6 @@ public partial class FrontedDesignerWindow : FluentWindow
     private readonly FrontedBindingBrowserProvider? _bindingBrowserProvider;
     private readonly FrontedResourceBrowserProvider? _resourceBrowserProvider;
     private readonly FrontedPackageFontManagerWindowViewModel? _packageFontManagerViewModel;
-    private readonly ITutorialRunner? _tutorialRunner;
     private readonly ILogger<FrontedDesignerWindow>? _logger;
     private readonly ISettingsHostService? _settingsHostService;
     private DispatcherTimer? _propertyAutoCommitTimer;
@@ -115,15 +112,11 @@ public partial class FrontedDesignerWindow : FluentWindow
     private Point? _lastLayerDragPosition;
     private FrontedDesignerPreviewRenderRequestedEventArgs? _pendingPreviewRenderArgs;
     private FrontedDesignerPreviewRenderRequestedEventArgs? _lastPreviewRenderArgs;
-    private readonly CancellationTokenSource _tutorialLifetime = new();
+    private readonly CancellationTokenSource _windowLifetime = new();
     private readonly TaskCompletionSource _initialPreviewReady =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
     private FrontedControlDesignItem? _lastSeenSelectedDesignItem;
     private TaskCompletionSource? _propertyGridReady;
-    private Task<TutorialRunResult>? _designerTutorialTask;
-    private bool _propertyPanelTutorialTriggered;
-    private Task<TutorialRunResult>? _propertyPanelTutorialTask;
-    private Task<TutorialRunResult>? _behaviorPanelTutorialTask;
     private bool _initialLayoutLoaded;
     private int _userSelectionDepth;
     private readonly Dictionary<FrontedDesignerResizeHandleKind, Border> _childResizeHandles = new();
@@ -150,7 +143,6 @@ public partial class FrontedDesignerWindow : FluentWindow
         FrontedBindingBrowserProvider bindingBrowserProvider,
         FrontedResourceBrowserProvider resourceBrowserProvider,
         FrontedPackageFontManagerWindowViewModel packageFontManagerViewModel,
-        ITutorialRunner tutorialRunner,
         ILogger<FrontedDesignerWindow> logger,
         ISettingsHostService settingsHostService)
     {
@@ -160,7 +152,6 @@ public partial class FrontedDesignerWindow : FluentWindow
         _bindingBrowserProvider = bindingBrowserProvider;
         _resourceBrowserProvider = resourceBrowserProvider;
         _packageFontManagerViewModel = packageFontManagerViewModel;
-        _tutorialRunner = tutorialRunner;
         _logger = logger;
         _settingsHostService = settingsHostService;
 
@@ -232,12 +223,11 @@ public partial class FrontedDesignerWindow : FluentWindow
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        var token = _tutorialLifetime.Token;
+        var token = _windowLifetime.Token;
         try
         {
             _isLoaded = true;
             DesignerDiagnostic(LogLevel.Information, "Designer initialization started.");
-            TutorialSignalPublisher.Publish(TutorialSignalIds.DesignerV3Opened);
             AttachViewModel();
             // 首次打开先加载布局，避免等待全部窗口的译名配置；译名随后异步补齐。
             await RefreshWindowCatalogAsync(loadDisplayNames: false);
@@ -253,10 +243,6 @@ public partial class FrontedDesignerWindow : FluentWindow
                 DesignerDiagnostic(LogLevel.Information, "Designer window display names loaded.");
             }
 
-            QueueDesignerTutorial();
-            DesignerDiagnostic(LogLevel.Information, "Designer tutorial queued; awaiting result.");
-            var tutorialResult = await _designerTutorialTask!;
-            DesignerDiagnostic(LogLevel.Information, $"Designer tutorial finished. Result={tutorialResult}");
             DesignerDiagnostic(LogLevel.Information, "Designer initialization completed.");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -288,7 +274,7 @@ public partial class FrontedDesignerWindow : FluentWindow
         {
             if (loadDisplayNames)
             {
-                await _viewModel.RefreshWindowDisplayNamesAsync().WaitAsync(_tutorialLifetime.Token);
+                await _viewModel.RefreshWindowDisplayNamesAsync().WaitAsync(_windowLifetime.Token);
             }
 
             _lastAcceptedWindow = _viewModel.SelectedWindow;
@@ -340,7 +326,7 @@ public partial class FrontedDesignerWindow : FluentWindow
         }
 
         _isLoaded = false;
-        _tutorialLifetime.Cancel();
+        _windowLifetime.Cancel();
         _initialPreviewReady.TrySetCanceled();
         _previewRenderOperation?.Abort();
         _previewRenderOperation = null;
@@ -388,14 +374,21 @@ public partial class FrontedDesignerWindow : FluentWindow
         _validationDetailsWindow = null;
         CloseHelpWindowSafely();
         _helpWindow = null;
-        _propertyPanelTutorialTriggered = false;
-        _propertyPanelTutorialTask = null;
-        _behaviorPanelTutorialTask = null;
-        _designerTutorialTask = null;
         _propertyGridReady?.TrySetCanceled();
         _propertyGridReady = null;
         _lastSeenSelectedDesignItem = null;
         DesignerDiagnostic(LogLevel.Information, "Designer window cleanup completed.");
     }
 
+    private async Task LoadInitialLayoutAsync()
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        await _viewModel.ReloadLayoutCoreAsync();
+        _lastAcceptedWindow = _viewModel.SelectedWindow;
+        _initialLayoutLoaded = true;
+    }
 }

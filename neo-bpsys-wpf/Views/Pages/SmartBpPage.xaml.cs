@@ -1,7 +1,5 @@
 using neo_bpsys_wpf.Core.Attributes;
 using neo_bpsys_wpf.Core;
-using neo_bpsys_wpf.ProductTour;
-using neo_bpsys_wpf.Tutorial;
 using neo_bpsys_wpf.ViewModels.Pages;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -19,44 +17,6 @@ namespace neo_bpsys_wpf.Views.Pages;
     Core.Enums.BackendPageCategory.External)]
 public partial class SmartBpPage : Page
 {
-    private readonly global::neo_bpsys_wpf.Services.NavigationService? _navigationService;
-    private CancellationTokenSource _tutorialLifetime = new();
-
-    /// <summary>
-    /// 初始化 <see cref="SmartBpPage"/> 类的新实例。
-    /// </summary>
-    /// <param name="tutorialRunner">教程运行器。</param>
-    /// <param name="navigationService">导航服务。</param>
-    public SmartBpPage(
-        ITutorialRunner? tutorialRunner = null,
-        global::neo_bpsys_wpf.Services.NavigationService? navigationService = null)
-    {
-        _navigationService = navigationService;
-        InitializeComponent();
-        Loaded += async (_, _) =>
-        {
-            if (_tutorialLifetime.IsCancellationRequested)
-            {
-                _tutorialLifetime.Dispose();
-                _tutorialLifetime = new CancellationTokenSource();
-            }
-
-            TutorialSignalPublisher.Publish(TutorialSignalIds.NavigationSmartBpOpened);
-            //if (IsCurrentSmartBpPage())
-            //{
-            //    await TryRunTutorialAsync();
-            //}
-        };
-        //IsVisibleChanged += async (_, e) =>
-        //{
-        //    if (Equals(e.NewValue, true) && IsCurrentSmartBpPage())
-        //    {
-        //        await TryRunTutorialAsync();
-        //    }
-        //};
-        Unloaded += (_, _) =>
-        {
-            _tutorialLifetime.Cancel();
-        };
-    }
+    /// <summary>初始化页面。</summary>
+    public SmartBpPage() => InitializeComponent();
 }

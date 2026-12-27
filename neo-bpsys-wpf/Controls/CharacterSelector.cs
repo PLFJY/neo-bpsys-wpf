@@ -1,5 +1,4 @@
 using neo_bpsys_wpf.Core.Models;
-using neo_bpsys_wpf.Tutorial;
 using System.Collections;
 using System.Collections.Generic;
 using System.Windows;
@@ -231,7 +230,6 @@ public class CharacterSelector : Control
     {
         // 注册TextBox的OnTextBoxTextChanged事件处理程序，借助事件冒泡实现搜索
         AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler(OnTextBoxTextChanged), true);
-        AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnTemplateButtonClick), true);
     }
 
     /// <summary>
@@ -289,18 +287,11 @@ public class CharacterSelector : Control
                 IsSearchError = false;
                 if (ItemsSource is SortedDictionary<string, Character> itemSource)
                     Text = itemSource.ElementAt(foundIndex).Key;
-                TutorialSignalPublisher.Publish(TutorialSignalIds.CharacterSelectorSearchCommitted, CreateSignalPayload());
             }
         }
     }
 
-    private void OnTemplateButtonClick(object sender, RoutedEventArgs e)
-    {
-        if (e.OriginalSource is Button)
-        {
-            TutorialSignalPublisher.Publish(TutorialSignalIds.CharacterSelectorSelectionConfirmed, CreateSignalPayload());
-        }
-    }
+
 
 
     /// <summary>
@@ -361,7 +352,6 @@ public class CharacterSelector : Control
             if (Command != null && Command.CanExecute(null))
             {
                 Command.Execute(null);
-                TutorialSignalPublisher.Publish(TutorialSignalIds.CharacterSelectorSelectionConfirmed, CreateSignalPayload());
             }
 
             IsDropDownOpen = false;
@@ -370,12 +360,5 @@ public class CharacterSelector : Control
         }
     }
 
-    private object CreateSignalPayload() => new
-    {
-        Name,
-        Text,
-        SelectedIndex,
-        SelectedValue,
-        SelectedItem
-    };
+
 }

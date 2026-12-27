@@ -8,7 +8,6 @@ using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Enums;
 using neo_bpsys_wpf.Core.Models;
 using neo_bpsys_wpf.Core.Messages;
-using neo_bpsys_wpf.Tutorial;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using Team = neo_bpsys_wpf.Core.Models.Team;
@@ -112,17 +111,11 @@ public partial class PickPageViewModel : ViewModelBase
     }
 
     /// <summary>主队数据。</summary>
-    public Team HomeTeam => _sharedDataService.HomeTeam;
+    public GameTeam HomeTeam => _sharedDataService.HomeTeam;
     /// <summary>客队数据。</summary>
-    public Team AwayTeam => _sharedDataService.AwayTeam;
+    public GameTeam AwayTeam => _sharedDataService.AwayTeam;
 
-    /// <summary>获取主队全局禁选记录区的教程目标标记。</summary>
-    public string HomeSurGlobalBanRecordTargetTag =>
-        HomeTeam.Camp == Camp.Sur ? "CurrentSurvivorGlobalBanRecordPanel" : string.Empty;
 
-    /// <summary>获取客队全局禁选记录区的教程目标标记。</summary>
-    public string AwaySurGlobalBanRecordTargetTag =>
-        AwayTeam.Camp == Camp.Sur ? "CurrentSurvivorGlobalBanRecordPanel" : string.Empty;
 
     /// <summary>求生者选择视图模型列表。</summary>
     public ObservableCollection<SurPickViewModel> SurPickViewModelList { get; set; }
@@ -139,8 +132,6 @@ public partial class PickPageViewModel : ViewModelBase
 
     private void RefreshCurrentSurvivorGlobalBanRecordTarget()
     {
-        OnPropertyChanged(nameof(HomeSurGlobalBanRecordTargetTag));
-        OnPropertyChanged(nameof(AwaySurGlobalBanRecordTargetTag));
     }
 
     //基于模板基类的VM实现
@@ -195,7 +186,6 @@ public partial class PickPageViewModel : ViewModelBase
         {
             await _characterSelectionService.SelectSurvivorAsync(Index, SelectedChara, true, _settingsHostService.Settings.IsRecordGlobalBan);
             PreviewImage = ThisPlayer.Character?.HeaderImage;
-            PublishPickSurvivorSelected(Index);
 
             // 保留 3D 场景选角消息联动。
             if (ThisPlayer.Character != null)
@@ -211,7 +201,6 @@ public partial class PickPageViewModel : ViewModelBase
 
             if (SharedDataService.CurrentGame.SurPlayerList.All(player => player.Character != null))
             {
-                TutorialSignalPublisher.Publish(TutorialSignalIds.PickSurvivorSlotsCompleted);
             }
         }
 
@@ -225,31 +214,13 @@ public partial class PickPageViewModel : ViewModelBase
         private async Task SwapCharacterInPlayersAsync(CharacterChangerCommandParameter parameter)
         {
             await _characterSelectionService.SwapSurvivorsAsync(parameter.Source, parameter.Target);
-            TutorialSignalPublisher.Publish(
-                TutorialSignalIds.CharacterChangerApplied,
-                new { parameter.Source, parameter.Target });
         }
 
         protected override void SyncIsEnabled() => throw new NotImplementedException();
 
         protected override bool IsActionNameCorrect(GameAction? action) => action == GameAction.PickSur;
 
-        private static void PublishPickSurvivorSelected(int index)
-        {
-            var signalId = index switch
-            {
-                0 => TutorialSignalIds.PickCharacterSelectedSurvivor1,
-                1 => TutorialSignalIds.PickCharacterSelectedSurvivor2,
-                2 => TutorialSignalIds.PickCharacterSelectedSurvivor3,
-                3 => TutorialSignalIds.PickCharacterSelectedSurvivor4,
-                _ => null
-            };
 
-            if (signalId != null)
-            {
-                TutorialSignalPublisher.Publish(signalId, new { Index = index });
-            }
-        }
     }
 
     /// <summary>
@@ -351,7 +322,6 @@ public partial class PickPageViewModel : ViewModelBase
                     if (SharedDataService.HomeTeam.GlobalBannedSurRecordList[Index] != value)
                     {
                         SharedDataService.HomeTeam.GlobalBannedSurRecordList[Index] = value;
-                        PublishGlobalBanRecordUpdated(TeamType.HomeTeam, Camp.Sur, Index, value);
                     }
                 });
         }
@@ -392,7 +362,6 @@ public partial class PickPageViewModel : ViewModelBase
                     if (SharedDataService.HomeTeam.GlobalBannedHunRecordList[Index] != value)
                     {
                         SharedDataService.HomeTeam.GlobalBannedHunRecordList[Index] = value;
-                        PublishGlobalBanRecordUpdated(TeamType.HomeTeam, Camp.Hun, Index, value);
                     }
                 });
         }
@@ -430,7 +399,6 @@ public partial class PickPageViewModel : ViewModelBase
                     if (SharedDataService.AwayTeam.GlobalBannedSurRecordList[Index] != value)
                     {
                         SharedDataService.AwayTeam.GlobalBannedSurRecordList[Index] = value;
-                        PublishGlobalBanRecordUpdated(TeamType.AwayTeam, Camp.Sur, Index, value);
                     }
                 });
         }
@@ -468,7 +436,6 @@ public partial class PickPageViewModel : ViewModelBase
                     if (SharedDataService.AwayTeam.GlobalBannedHunRecordList[Index] != value)
                     {
                         SharedDataService.AwayTeam.GlobalBannedHunRecordList[Index] = value;
-                        PublishGlobalBanRecordUpdated(TeamType.AwayTeam, Camp.Hun, Index, value);
                     }
                 });
         }
@@ -483,20 +450,5 @@ public partial class PickPageViewModel : ViewModelBase
         protected override bool IsActionNameCorrect(GameAction? action) => false;
     }
 
-    private static void PublishGlobalBanRecordUpdated(
-        TeamType teamType,
-        Camp camp,
-        int index,
-        Character? character)
-    {
-        TutorialSignalPublisher.Publish(
-            TutorialSignalIds.GlobalBanRecordUpdated,
-            new
-            {
-                TeamType = teamType,
-                Camp = camp,
-                Index = index,
-                CharacterName = character?.Name
-            });
-    }
+
 }

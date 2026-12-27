@@ -12,7 +12,6 @@ using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Models;
 using neo_bpsys_wpf.Core.Models.Archives;
 using neo_bpsys_wpf.Core.Models.SmartBpModule;
-using neo_bpsys_wpf.ProductTour;
 using neo_bpsys_wpf.Services;
 
 namespace neo_bpsys_wpf.Services.SmartBpModule;

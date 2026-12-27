@@ -2,7 +2,7 @@
 
 ## V4 开发基线
 
-[ConfigureServices](../../neo-bpsys-wpf/App.Services.xaml.cs) 当前只注册 HomePage 与对应 ViewModel，并注册 MainWindow、MainWindowViewModel 和 IBackendNavigationService。MainWindow 将独立 RootFrame 放在 RootNavigation 的 Content 中，用 AttachNavigationHost 连接根宿主；主窗口 ViewModel 从注册树生成菜单，App 启动后导航到 Home。核心业务页、Classic 模式和插件导航适配器保留源码，当前未接入，见[模块总览](../architecture/module-overview.md)。
+[ConfigureServices](../../neo-bpsys-wpf/App.Services.xaml.cs) 当前只注册 HomePage 与对应 ViewModel，并注册 MainWindow、MainWindowViewModel 和 IBackendNavigationService。MainWindow 将独立 RootFrame 放在 RootNavigation 的 Content 中，用 AttachNavigationHost 连接根宿主；主窗口 ViewModel 从注册树生成菜单，App 启动后导航到 Home。核心业务页（TeamInfoPage 除外）、Classic 模式和插件导航适配器已恢复编译，Host 注册与运行入口仍按当前 ConfigureServices 判断。主程序不再接入 ProductTour 页面教程与导航接口。见[模块总览](../architecture/module-overview.md)。
 
 ## 后台页面注册
 

@@ -15,9 +15,7 @@ using neo_bpsys_wpf.Core.Models.FrontedLayout.Registrations;
 using neo_bpsys_wpf.Core.Services.FrontedLayout;
 using neo_bpsys_wpf.Helpers;
 using neo_bpsys_wpf.Models.Plugins;
-using neo_bpsys_wpf.ProductTour;
 using neo_bpsys_wpf.Services.Abstractions;
-using neo_bpsys_wpf.Tutorial;
 using neo_bpsys_wpf.ViewModels.Windows;
 using neo_bpsys_wpf.Views.Windows;
 using System.Collections.ObjectModel;
@@ -53,7 +51,6 @@ public sealed partial class FrontManagePageViewModel
     {
         if (windowType is FrontedWindowType.BpWindow)
         {
-            TutorialSignalPublisher.Publish(TutorialSignalIds.BpWindowOpened, new { Window = windowType.ToString() });
             ActivateMainWindow();
         }
     }
@@ -63,7 +60,6 @@ public sealed partial class FrontManagePageViewModel
         var bpWindowId = FrontedWindowHelper.GetFrontedWindowCanonicalId(FrontedWindowType.BpWindow);
         if (string.Equals(windowId, bpWindowId, StringComparison.Ordinal))
         {
-            TutorialSignalPublisher.Publish(TutorialSignalIds.BpWindowOpened, new { WindowId = windowId });
             ActivateMainWindow();
         }
     }

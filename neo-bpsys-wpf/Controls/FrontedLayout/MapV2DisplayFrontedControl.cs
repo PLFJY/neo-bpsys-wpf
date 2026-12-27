@@ -54,7 +54,7 @@ public class MapV2DisplayFrontedControl : FrontedV3ControlBase
             Name = name;
 
             if (string.IsNullOrWhiteSpace(config.MapKey)
-                || !sharedDataService.CurrentGame.MapV2Dictionary.ContainsKey(config.MapKey))
+                || !sharedDataService.CurrentMatch.MapV2Dictionary.ContainsKey(config.MapKey))
             {
                 logger?.LogWarning(
                     "Invalid MapV2Display MapKey. Control: {ControlName}, MapKey: {MapKey}",

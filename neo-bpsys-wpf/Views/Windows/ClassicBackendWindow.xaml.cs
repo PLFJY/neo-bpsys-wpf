@@ -32,7 +32,6 @@ public partial class ClassicBackendWindow : FluentWindow
         IInfoBarService infoBarService,
         IContentDialogService contentDialogService,
         MainWindowViewModel mainWindowViewModel,
-        TeamInfoPageViewModel teamInfoPageViewModel,
         MapBpPageViewModel mapBpPageViewModel,
         BanHunPageViewModel banHunPageViewModel,
         BanSurPageViewModel banSurPageViewModel,
@@ -48,7 +47,6 @@ public partial class ClassicBackendWindow : FluentWindow
 
         DataContext = mainWindowViewModel;
         TopBarRoot.DataContext = mainWindowViewModel;
-        TeamRoot.DataContext = teamInfoPageViewModel;
         MapRoot.DataContext = mapBpPageViewModel;
         BanHunRoot.DataContext = banHunPageViewModel;
         BanHunNumberRoot.DataContext = banHunPageViewModel;
@@ -81,7 +79,7 @@ public partial class ClassicBackendWindow : FluentWindow
 
     private void OpenSettings_Click(object sender, RoutedEventArgs e)
     {
-        OpenPageHost<SettingPage>(AppI18nDictionaries.Common, "Settings");
+        OpenPageHost<SettingsPage>(AppI18nDictionaries.Common, "Settings");
     }
 
     private void OpenPlugins_Click(object sender, RoutedEventArgs e)
@@ -96,7 +94,7 @@ public partial class ClassicBackendWindow : FluentWindow
 
     private void OpenTeamInfo_Click(object sender, RoutedEventArgs e)
     {
-        OpenPageHost<TeamInfoPage>(AppI18nDictionaries.Team, "TeamInfo");
+        TeamRoot.Visibility = Visibility.Collapsed;
     }
 
     private void OpenPageHost<TPage>(string dictionary, string titleKey)

@@ -1,7 +1,7 @@
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Enums;
+using neo_bpsys_wpf.Core.Models.ScoreV3;
 using neo_bpsys_wpf.Core.Models.FrontedLayout;
-using neo_bpsys_wpf.Core.Models.ScoreSystem;
 using neo_bpsys_wpf.Helpers;
 using System.Windows;
 using System.Windows.Controls;
@@ -112,9 +112,7 @@ public partial class FreeInGameScoreEditorWindow : FluentWindow
         var teamType = camp == Camp.Sur
             ? _sharedDataService.CurrentGame.SurTeam.TeamType
             : _sharedDataService.CurrentGame.HunTeam.TeamType;
-        var state = teamType == TeamType.HomeTeam
-            ? _sharedDataService.CurrentGame.MatchScore.FreeScore.Home
-            : _sharedDataService.CurrentGame.MatchScore.FreeScore.Away;
+        var state = _sharedDataService.CurrentMatch.FreeScore;
 
         EditorPanel.Visibility = Visibility.Visible;
         EditorPanel.IsEnabled = true;
@@ -124,9 +122,9 @@ public partial class FreeInGameScoreEditorWindow : FluentWindow
 
         var primaryPath = field switch
         {
-            FreeScoreEditorField.CurrentMinor => nameof(FreeTeamScoreState.CurrentMinorScore),
-            FreeScoreEditorField.TotalMinor => nameof(FreeTeamScoreState.TotalMinorScore),
-            _ => nameof(FreeTeamScoreState.MajorWin)
+            FreeScoreEditorField.CurrentMinor => teamType == TeamType.HomeTeam ? nameof(FreeScoreV3.HomeMinorScore) : nameof(FreeScoreV3.AwayMinorScore),
+            FreeScoreEditorField.TotalMinor => teamType == TeamType.HomeTeam ? nameof(FreeScoreV3.HomeMinorScore) : nameof(FreeScoreV3.AwayMinorScore),
+            _ => teamType == TeamType.HomeTeam ? nameof(FreeScoreV3.HomeMajorWin) : nameof(FreeScoreV3.AwayMajorWin)
         };
         PrimaryLabel.Text = Loc(field switch
         {
@@ -136,7 +134,7 @@ public partial class FreeInGameScoreEditorWindow : FluentWindow
         });
         SecondaryLabel.Text = Loc("MajorTie");
         BindNumberBox(PrimaryValueBox, state, primaryPath);
-        BindNumberBox(SecondaryValueBox, state, nameof(FreeTeamScoreState.MajorTie));
+        BindNumberBox(SecondaryValueBox, state, teamType == TeamType.HomeTeam ? nameof(FreeScoreV3.HomeMajorTie) : nameof(FreeScoreV3.AwayMajorTie));
     }
 
     private static void BindNumberBox(NumberBox numberBox, object source, string path)

@@ -19,7 +19,6 @@ using System.Windows.Threading;
 using neo_bpsys_wpf.Helpers;
 using neo_bpsys_wpf.Controls.Modern.Frame;
 using neo_bpsys_wpf.Controls.Modern.SplitView;
-using neo_bpsys_wpf.ProductTour;
 using WPFLocalizeExtension.Engine;
 using Wpf.Ui.Animations;
 using Wpf.Ui.Controls;
@@ -40,7 +39,7 @@ namespace neo_bpsys_wpf.Controls.Modern.Navigation;
 [TemplatePart(Name = "PART_TopOverflowButton", Type = typeof(System.Windows.Controls.Button))]
 [TemplatePart(Name = "PART_TopOverflowPopup", Type = typeof(System.Windows.Controls.Primitives.Popup))]
 [TemplatePart(Name = "PART_TopOverflowSelector", Type = typeof(ListBox))]
-public partial class ModernNavigationView : ContentControl, ITutorialNavigationTargetHost, IBackendNavigationView
+public partial class ModernNavigationView : ContentControl, IBackendNavigationView
 {
     IEnumerable<ModernNavigationEntry> IBackendNavigationView.MenuEntries => MenuEntries;
     IEnumerable<ModernNavigationEntry> IBackendNavigationView.FooterMenuEntries => FooterMenuEntries;
