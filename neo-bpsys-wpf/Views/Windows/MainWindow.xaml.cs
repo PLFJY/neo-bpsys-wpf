@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using neo_bpsys_wpf.Core;
+using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Helpers;
 using neo_bpsys_wpf.Helpers;
 using neo_bpsys_wpf.Services;
@@ -14,10 +15,12 @@ public partial class MainWindow : FluentWindow
 {
     private readonly IBackendNavigationService _navigationService;
 
-    public MainWindow(IBackendNavigationService navigationService, MainWindowViewModel viewModel)
+    public MainWindow(IBackendNavigationService navigationService, MainWindowViewModel viewModel,
+        IInfoBarService infoBarService)
     {
         _navigationService = navigationService;
         InitializeComponent();
+        infoBarService.SetInfoBarControl(InfoBar);
         DataContext = viewModel;
         navigationService.AttachNavigationHost(RootNavigation, RootFrame);
         Loaded += (_, _) =>

@@ -26,7 +26,7 @@ Application.Current.Dispatcher.Invoke(action);
 
 以后修改下载队列时，应继续通过这个模式更新 `_downloadQueueInternal` 和队列项属性。
 
-### SettingPageViewModel / PluginPageViewModel
+### SettingsPageViewModel / PluginPageViewModel
 
 这些 ViewModel 在处理下载状态或设置同步事件时先检查 `Dispatcher.CheckAccess()`，不在 UI 线程时用 `Dispatcher.Invoke(...)`。
 

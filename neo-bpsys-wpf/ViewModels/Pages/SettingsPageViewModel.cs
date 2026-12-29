@@ -69,19 +69,15 @@ public partial class SettingsPageViewModel : ViewModelBase
     /// </summary>
     /// <param name="updaterService">更新服务</param>
     /// <param name="settingsHostService">设置宿主服务</param>
-    /// <param name="pluginMarketService">插件市场服务</param>
     /// <param name="bpuiFileAssociationService">bpui 文件关联服务</param>
     /// <param name="filePickerService">文件选择服务</param>
     /// <param name="smartBpModuleManager">SmartBP 模块管理器</param>
-    /// <param name="tutorialStateManager">教程状态管理器</param>
-    /// <param name="onboardingCoordinator">首次导览协调器</param>
     /// <param name="serviceProvider">服务Provider</param>
     /// <param name="logger">日志记录器</param>
     /// <param name="globalRestartService">全局重启状态服务</param>
     public SettingsPageViewModel(
         IUpdaterService updaterService,
         ISettingsHostService settingsHostService,
-        IPluginMarketService pluginMarketService,
         IBpuiFileAssociationService bpuiFileAssociationService,
         IFilePickerService filePickerService,
         SmartBpModuleManager smartBpModuleManager,
@@ -108,7 +104,7 @@ public partial class SettingsPageViewModel : ViewModelBase
         _settingsHostService.SettingsChanged += Settings_Replaced;
         SyncMirrorFromSettings();
 
-        SelectedLanguage = _settingsHostService.Settings.Language;
+        _selectedLanguage = _settingsHostService.Settings.Language;
         SmartBpModuleRoot = _smartBpModuleManager.GetPreferredModuleRoot();
         _isSyncingLogLevel = true;
         SelectedLogLevel = App.GetEffectiveLogLevel(_settingsHostService.Settings.LogLevel);
