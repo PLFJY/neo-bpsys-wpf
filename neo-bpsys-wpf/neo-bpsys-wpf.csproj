@@ -397,6 +397,8 @@
     </Target>
     <!-- 恢复的模块使用 SDK 默认编译项。教程、历史实现和 TeamInfoPage 保留源码但不参与编译。 -->
     <ItemGroup Label="V4 pending modules">
+        <!-- 公告中心只使用播放状态。恢复 ProductTour 项目引用时移除此源码链接。 -->
+        <Compile Include="..\neo-bpsys-wpf.ProductTour\TutorialActivity.cs" Link="TutorialActivity.cs" />
         <Compile Remove="**\*.V4Pending.cs" />
         <Compile Remove="**\*.Tutorials.cs" />
         <Compile Remove="**\*.TutorialRuntime.cs" />

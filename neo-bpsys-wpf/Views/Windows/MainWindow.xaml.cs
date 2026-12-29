@@ -16,11 +16,13 @@ public partial class MainWindow : FluentWindow
     private readonly IBackendNavigationService _navigationService;
 
     public MainWindow(IBackendNavigationService navigationService, MainWindowViewModel viewModel,
-        IInfoBarService infoBarService)
+        IInfoBarService infoBarService, ISnackbarService snackbarService, IContentDialogService contentDialogService)
     {
         _navigationService = navigationService;
         InitializeComponent();
         infoBarService.SetInfoBarControl(InfoBar);
+        snackbarService.SetSnackbarPresenter(SnbPre);
+        contentDialogService.SetContentDialogHost(ContentDialogHost);
         DataContext = viewModel;
         navigationService.AttachNavigationHost(RootNavigation, RootFrame);
         Loaded += (_, _) =>
