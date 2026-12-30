@@ -43,7 +43,7 @@ public sealed class GameProgressDisplayParts
     public string HalfText { get; init; } = string.Empty;
 
     /// <summary>
-    /// 完整文本（兼容旧 Format 的单行输出）。
+    /// 完整文本（兼容旧 SelectedFormat 的单行输出）。
     /// </summary>
     public string FullText { get; init; } = string.Empty;
 }

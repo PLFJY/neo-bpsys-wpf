@@ -1,0 +1,219 @@
+<Page
+    x:Class="neo_bpsys_wpf.Views.Pages.MatchLibraryPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:cv="clr-namespace:neo_bpsys_wpf.Converters"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:lex="http://wpflocalizeextension.codeplex.com"
+    xmlns:local="clr-namespace:neo_bpsys_wpf.Views.Pages"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    xmlns:vm="clr-namespace:neo_bpsys_wpf.ViewModels.Pages"
+    Title="MatchLibraryPage"
+    d:DataContext="{d:DesignInstance Type=vm:MatchLibraryPageViewModel,
+                                     IsDesignTimeCreatable=True}"
+    d:DesignHeight="800"
+    d:DesignWidth="1270"
+    lex:ResxLocalizationProvider.DefaultAssembly="neo-bpsys-wpf"
+    lex:ResxLocalizationProvider.DefaultDictionary="neo_bpsys_wpf.Locales.Shell"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+    mc:Ignorable="d">
+    <Page.Resources>
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+        <cv:BooleanToReverseVisibilityConverter x:Key="BooleanToReverseVisibilityConverter" />
+        <cv:ImageExistanceToVisibilityConverter x:Key="ImageExistanceToVisibilityConverter" />
+    </Page.Resources>
+
+    <Grid Margin="10,10,0,0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <TextBlock
+            Grid.Row="0"
+            d:Text="比赛库"
+            Style="{StaticResource ResourceKey=Title}"
+            Text="{lex:Loc MatchLibraryPage}" />
+        <WrapPanel
+            Grid.Row="1"
+            Margin="0,10,0,0"
+            Orientation="Horizontal">
+            <Border
+                Width="340"
+                Height="200"
+                Margin="0,0,8,8"
+                HorizontalAlignment="Left"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                CornerRadius="8">
+                <ui:Button
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Command="{Binding CreateMatchCommand}"
+                    Content="新建比赛"
+                    Icon="{ui:SymbolIcon Add24}" />
+            </Border>
+            <ItemsControl ItemsSource="{Binding Matches}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border
+                            Grid.Row="1"
+                            Width="340"
+                            Height="200"
+                            Margin="0,0,8,8"
+                            HorizontalAlignment="Left"
+                            d:BorderBrush="{DynamicResource SystemAccentColorPrimaryBrush}"
+                            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                            BorderThickness="3"
+                            CornerRadius="8">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsMatchEnabled}" Value="True">
+                                            <Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColorPrimaryBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <Border.InputBindings>
+                                <MouseBinding
+                                    Command="{Binding DataContext.SwitchMatchCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    CommandParameter="{Binding}"
+                                    MouseAction="LeftDoubleClick" />
+                            </Border.InputBindings>
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="1*" />
+                                    <RowDefinition Height="1*" />
+                                    <RowDefinition Height="1*" />
+                                    <RowDefinition Height="1*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1*" />
+                                    <ColumnDefinition Width="80" />
+                                    <ColumnDefinition Width="1*" />
+                                </Grid.ColumnDefinitions>
+                                <Border
+                                    Margin="4,4,0,0"
+                                    Padding="4"
+                                    HorizontalAlignment="Left"
+                                    VerticalAlignment="Top"
+                                    Background="{DynamicResource SystemAccentColorPrimaryBrush}"
+                                    CornerRadius="4"
+                                    Visibility="{Binding IsMatchEnabled, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                    <TextBlock d:Text="已启用" Text="已启用" />
+                                </Border>
+                                <Border
+                                    Grid.Row="1"
+                                    Width="50"
+                                    Height="50"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    Background="{DynamicResource ControlFillColorDefaultBrush}"
+                                    CornerRadius="8">
+                                    <Grid>
+                                        <Image d:Visibility="Collapsed" Source="{Binding ThisMatch.HomeTeam.TeamInfo.Logo}" />
+                                        <ui:SymbolIcon
+                                            FontSize="36"
+                                            Symbol="People24"
+                                            Visibility="{Binding Converter={StaticResource ImageExistanceToVisibilityConverter}, Path=ThisMatch.HomeTeam.TeamInfo.Logo}" />
+                                    </Grid>
+                                </Border>
+                                <TextBlock
+                                    Grid.Row="2"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    d:Text="Team A"
+                                    FontWeight="Bold"
+                                    Text="{Binding ThisMatch.HomeTeam.TeamInfo.Name}"
+                                    TextWrapping="Wrap" />
+                                <StackPanel
+                                    Grid.Row="1"
+                                    Grid.RowSpan="2"
+                                    Grid.Column="1"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center">
+                                    <TextBlock
+                                        HorizontalAlignment="Center"
+                                        FontSize="32"
+                                        FontWeight="Bold"
+                                        Text="VS" />
+                                    <TextBlock
+                                        Margin="0,10,0,0"
+                                        HorizontalAlignment="Center"
+                                        d:Text="赛制"
+                                        Text="{Binding ThisMatch.MatchFormat}" />
+                                </StackPanel>
+                                <Border
+                                    Grid.Row="1"
+                                    Grid.Column="2"
+                                    Width="50"
+                                    Height="50"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    Background="{DynamicResource ControlFillColorDefaultBrush}"
+                                    CornerRadius="8">
+                                    <Grid>
+                                        <Image
+                                            Width="60"
+                                            Height="60"
+                                            d:Visibility="Collapsed"
+                                            Source="{Binding ThisMatch.AwayTeam.TeamInfo.Logo}" />
+                                        <ui:SymbolIcon
+                                            FontSize="36"
+                                            Symbol="People24"
+                                            Visibility="{Binding Converter={StaticResource ImageExistanceToVisibilityConverter}, Path=ThisMatch.AwayTeam.TeamInfo.Logo}" />
+                                    </Grid>
+                                </Border>
+                                <TextBlock
+                                    Grid.Row="2"
+                                    Grid.Column="2"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    d:Text="Team B"
+                                    FontWeight="Bold"
+                                    Text="{Binding ThisMatch.AwayTeam.TeamInfo.Name}"
+                                    TextWrapping="Wrap" />
+                                <StackPanel
+                                    Grid.Row="3"
+                                    Grid.ColumnSpan="3"
+                                    Margin="0,0,8,8"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Bottom"
+                                    MouseLeftButtonDown="MatchActions_OnMouseLeftButtonDown"
+                                    Orientation="Horizontal">
+                                    <ui:Button
+                                        Command="{Binding EditMatchCommand}"
+                                        Content="编辑"
+                                        Icon="{ui:SymbolIcon Edit24}" />
+                                    <ui:Button
+                                        Margin="10,0,0,0"
+                                        Command="{Binding DataContext.DeleteMatchCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        Content="克隆"
+                                        Icon="{ui:SymbolIcon SquareMultiple24}" />
+                                    <ui:Button
+                                        Margin="10,0,0,0"
+                                        Command="{Binding DataContext.DeleteMatchCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        Content="删除"
+                                        Icon="{ui:SymbolIcon Delete24}" />
+                                </StackPanel>
+                                <TextBlock
+                                    Grid.ColumnSpan="3"
+                                    Margin="0,10,10,0"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Top"
+                                    d:Text="开始时间"
+                                    Text="{Binding ThisMatch.StartTime}" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </WrapPanel>
+    </Grid>
+</Page>

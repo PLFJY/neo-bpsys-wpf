@@ -10,7 +10,6 @@ namespace neo_bpsys_wpf.Services;
 /// </summary>
 public sealed class ContentDialogService(ILogger<ContentDialogService> logger) : IContentDialogService
 {
-    private readonly ILogger<ContentDialogService> _logger = logger;
     private ContentDialogHost? _dialogHost;
 
     /// <inheritdoc />
@@ -28,7 +27,7 @@ public sealed class ContentDialogService(ILogger<ContentDialogService> logger) :
         var dialogHost = _dialogHost;
         if (dialogHost is null)
         {
-            _logger.LogError("ContentDialogHost was never set before ShowAsync() was called.");
+            logger.LogError("ContentDialogHost was never set before ShowAsync() was called.");
             throw new InvalidOperationException("The ContentDialogHost was never set.");
         }
 
@@ -56,4 +55,6 @@ public sealed class ContentDialogService(ILogger<ContentDialogService> logger) :
         dialog.DialogHostEx ??= dialogHost;
         return dialog.ShowAsync(cancellationToken);
     }
+    
+    
 }

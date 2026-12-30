@@ -1,4 +1,4 @@
-﻿using neo_bpsys_wpf.Core.Enums;
+using neo_bpsys_wpf.Core.Enums;
 using neo_bpsys_wpf.Core.Events;
 using neo_bpsys_wpf.Core.Models;
 using System.Collections.ObjectModel;
@@ -15,18 +15,20 @@ public interface ISharedDataService : INotifyPropertyChanged
 {
     /// <summary>
     /// 主队
-    /// 该属性对象全场始终不变，信息导入依靠 <see cref="Team.ImportTeamInfo(Team)"/> 方法
+    /// 该属性对象全场始终不变，信息导入依靠 <see cref="GameTeam.ChangeTeam(Team)"/> 方法
     /// </summary>
     GameTeam HomeTeam { get; }
 
     /// <summary>
     /// 客队
-    /// 该属性对象全场始终不变，信息导入依靠 <see cref="Team.ImportTeamInfo(Team)"/> 方法
+    /// 该属性对象全场始终不变，信息导入依靠 <see cref="GameTeam.ChangeTeam(Team)"/> 方法
     /// </summary>
     GameTeam AwayTeam { get; }
 
-    /// <summary>当前比赛。</summary>
-    Match CurrentMatch { get; }
+    /// <summary>
+    /// 当前比赛
+    /// </summary>
+    Match CurrentMatch { get; set; }
 
     /// <summary>
     /// 当前对局
@@ -42,6 +44,11 @@ public interface ISharedDataService : INotifyPropertyChanged
     /// 监管者角色字典
     /// </summary>
     SortedDictionary<string, Character> HunCharaDict { get; set; }
+
+    /// <summary>
+    /// 队伍列表
+    /// </summary>
+    ObservableCollection<Team> TeamList { get; }
 
     /// <summary>
     /// 求生者 (当局禁用) 是否可禁用

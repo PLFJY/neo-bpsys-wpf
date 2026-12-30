@@ -14,7 +14,7 @@
     d:DataContext="{d:DesignInstance Type=vm:HomePageViewModel,
                                      IsDesignTimeCreatable=True}"
     d:DesignHeight="750"
-    d:DesignWidth="685"
+    d:DesignWidth="1270"
     lex:ResxLocalizationProvider.DefaultAssembly="neo-bpsys-wpf"
     lex:ResxLocalizationProvider.DefaultDictionary="neo_bpsys_wpf.Locales.Shell"
     Foreground="{DynamicResource TextFillColorTertiaryBrush}"
@@ -85,10 +85,10 @@
 
             <ui:CardExpander
                 Grid.Row="1"
-                Visibility="Collapsed"
                 Margin="10,10,10,0"
                 VerticalAlignment="Stretch"
-                IsExpanded="{Binding IsExpanded, Mode=OneWay}">
+                IsExpanded="{Binding IsExpanded, Mode=OneWay}"
+                Visibility="Collapsed">
                 <ui:CardExpander.Header>
                     <StackPanel Orientation="Horizontal">
                         <ui:SymbolIcon FontSize="20" Symbol="SlideTextMultiple24" />

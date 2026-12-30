@@ -18,13 +18,12 @@ using Match = neo_bpsys_wpf.Core.Models.Match;
 
 namespace neo_bpsys_wpf.Services;
 
-/// <summary>V4 开发基线的共享比赛状态。</summary>
 public partial class SharedDataService : ISharedDataService
 {
     private readonly ILogger<SharedDataService> _logger;
 
     /// <summary>当前比赛。</summary>
-    public Match CurrentMatch { get; } = new();
+    public Match CurrentMatch { get; set; } = new();
 
     /// <inheritdoc />
     public GameTeam HomeTeam => CurrentMatch.HomeTeam;
@@ -338,6 +337,8 @@ public partial class SharedDataService : ISharedDataService
             IsMapV2CampVisibleChanged?.Invoke(this, EventArgs.Empty);
         }
     }
+
+    public ObservableCollection<Team> TeamList { get; } = [];
 
     #region 事件
 

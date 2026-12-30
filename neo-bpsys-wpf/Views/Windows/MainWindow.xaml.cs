@@ -14,11 +14,16 @@ namespace neo_bpsys_wpf.Views.Windows;
 public partial class MainWindow : FluentWindow
 {
     private readonly IBackendNavigationService _navigationService;
+    private readonly IContentDialogService _contentDialogService;
 
-    public MainWindow(IBackendNavigationService navigationService, MainWindowViewModel viewModel,
-        IInfoBarService infoBarService, ISnackbarService snackbarService, IContentDialogService contentDialogService)
+    public MainWindow(IBackendNavigationService navigationService,
+        MainWindowViewModel viewModel,
+        IInfoBarService infoBarService,
+        ISnackbarService snackbarService, 
+        IContentDialogService contentDialogService)
     {
         _navigationService = navigationService;
+        _contentDialogService = contentDialogService;
         InitializeComponent();
         infoBarService.SetInfoBarControl(InfoBar);
         snackbarService.SetSnackbarPresenter(SnbPre);
@@ -48,21 +53,18 @@ public partial class MainWindow : FluentWindow
         Closing += async (_, e) =>
         {
             e.Cancel = true;
-            var messageBox = new Wpf.Ui.Controls.MessageBox()
+            var result = await _contentDialogService.ShowAsync(new ContentDialog
             {
-                PrimaryButtonText = I18nHelper.GetLocalizedString("Shell", "Exit"),
-                PrimaryButtonIcon = new SymbolIcon() { Symbol = SymbolRegular.ArrowExit20 },
                 Title = I18nHelper.GetLocalizedString("Common", "Warning"),
                 Content = I18nHelper.GetLocalizedString("Shell", "AreYouSureYouWantToExit"),
                 CloseButtonText = I18nHelper.GetLocalizedString("Common", "Close"),
-                CloseButtonIcon = new SymbolIcon() { Symbol = SymbolRegular.Dismiss20 },
-            };
+                CloseButtonIcon = new SymbolIcon(SymbolRegular.Dismiss20),
+                PrimaryButtonText = I18nHelper.GetLocalizedString("Shell", "Exit"),
+                PrimaryButtonIcon = new SymbolIcon(SymbolRegular.ArrowExit20),
+            });
 
-            var result = await messageBox.ShowDialogAsync();
-            if(result == Wpf.Ui.Controls.MessageBoxResult.Primary)
-            {
+            if (result == ContentDialogResult.Primary)
                 AppBase.Current.Shutdown();
-            }
         };
     }
 

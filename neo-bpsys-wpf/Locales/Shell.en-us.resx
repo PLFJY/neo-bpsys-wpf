@@ -1200,4 +1200,10 @@
   <data name="SettingsPage" xml:space="preserve">
     <value>Settings</value>
   </data>
+  <data name="MatchLibraryPage" xml:space="preserve">
+    <value>Match Library</value>
+  </data>
+  <data name="FreeMatch" xml:space="preserve">
+    <value>Free Match</value>
+  </data>
 </root>

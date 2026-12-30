@@ -82,7 +82,10 @@ public partial class App
         services.AddSingleton<IBackendNavigationService>(sp => sp.GetRequiredService<NavigationService>());
         services.AddSingleton<MainWindow>();
         services.AddSingleton<MainWindowViewModel>();
+        services.AddSingleton<ISharedDataService, SharedDataService>();
+
         services.AddBackendPage<HomePage, HomePageViewModel>();
+        services.AddBackendPage<MatchLibraryPage, MatchLibraryPageViewModel>();
 
         services.AddBackendNavigation<MatchManagementWorkspace>();
         services.AddBackendNavigation<MatchControlWorkspace>();

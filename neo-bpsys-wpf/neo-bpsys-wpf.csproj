@@ -233,6 +233,7 @@
         <Resource Include="Assets\wpfui.png" />
     </ItemGroup>
     <ItemGroup>
+        <PackageReference Include="DeepCloner" Version="0.10.4" />
         <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
         <PackageReference Include="F23.StringSimilarity" Version="7.0.1" />
         <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="11.0.1" />

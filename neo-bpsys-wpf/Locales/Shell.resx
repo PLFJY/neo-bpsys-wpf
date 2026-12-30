@@ -1204,4 +1204,13 @@
   <data name="SettingsPage" xml:space="preserve">
     <value>设置</value>
   </data>
+  <data name="MatchLibraryPage" xml:space="preserve">
+    <value>比赛库</value>
+  </data>
+  <data name="MatchLibrary" xml:space="preserve">
+    <value />
+  </data>
+  <data name="FreeMatch" xml:space="preserve">
+    <value>自由对局</value>
+  </data>
 </root>

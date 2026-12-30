@@ -22,7 +22,7 @@ public partial class Match : ObservableObjectBase
     /// <summary>
     /// 开始时间
     /// </summary>
-    public DateTime StartTime { get; }
+    public DateTime StartTime { get; set; }
 
     /// <summary>
     /// 本场赛制，可以随时更换
