@@ -45,7 +45,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <Content Include="Resources\Scene3D\DefaultStage\scene.glb" Condition="Exists('Resources\Scene3D\DefaultStage\scene.glb')">
+        <Content Include="Resources\Scene3D\DefaultStage\scene.glb" Condition="'$(IncludeScene3D)' == 'true' And Exists('Resources\Scene3D\DefaultStage\scene.glb')">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
             <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
         </Content>
@@ -183,6 +183,10 @@
             </_PluginFiles>
         </ItemGroup>
         <Copy SourceFiles="@(_PluginFiles)" DestinationFiles="@(_PluginFiles->'$(PluginsOutDir)%(FolderName)\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+        <!-- 安装器按当前配置的内置插件清单打包，不扫描用户目录。 -->
+        <Error Condition="!Exists('$(PluginsOutDir)%(BuiltinPlugin.FolderName)\manifest.yml') Or !Exists('$(PluginsOutDir)%(BuiltinPlugin.FolderName)\%(BuiltinPlugin.Filename).dll')"
+               Text="内置插件 %(BuiltinPlugin.FolderName) 缺少清单或入口程序集。" />
+        <WriteLinesToFile File="$(PublishDir)BuiltinPlugins.txt" Lines="@(BuiltinPlugin->'%(FolderName)')" Overwrite="true" />
     </Target>
 
     <ItemGroup>
@@ -261,6 +265,7 @@
         <None Include="Resources\**">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </None>
+        <None Remove="Resources\Scene3D\**" Condition="'$(IncludeScene3D)' != 'true'" />
     </ItemGroup>
 
     <ItemGroup>
@@ -392,18 +397,18 @@
         <Delete Files="@(_PublishSymbols);@(_PublishDocs)" />
     </Target>
 
-    <Target Name="BuildScene3DHost" BeforeTargets="Build">
+    <Target Name="BuildScene3DHost" Condition="'$(IncludeScene3D)' == 'true'" BeforeTargets="Build">
         <MSBuild Projects="..\neo-bpsys-wpf.Scene3D.Host\neo-bpsys-wpf.Scene3D.Host.csproj" Targets="Restore;Build"
                  Properties="Configuration=$(Configuration);Scene3DSkipWebBuild=$(Scene3DSkipWebBuild)" />
     </Target>
-    <Target Name="CopyScene3DHost" AfterTargets="Build">
+    <Target Name="CopyScene3DHost" Condition="'$(IncludeScene3D)' == 'true'" AfterTargets="Build">
         <ItemGroup>
             <_Scene3DHostFiles Include="..\neo-bpsys-wpf.Scene3D.Host\bin\$(Configuration)\net10.0\win-x64\**\*" Exclude="..\neo-bpsys-wpf.Scene3D.Host\bin\$(Configuration)\net10.0\win-x64\publish\**;..\neo-bpsys-wpf.Scene3D.Host\bin\$(Configuration)\net10.0\win-x64\**\*.pdb" />
         </ItemGroup>
         <RemoveDir Directories="$(TargetDir)Scene3DHost" />
         <Copy SourceFiles="@(_Scene3DHostFiles)" DestinationFiles="@(_Scene3DHostFiles->'$(TargetDir)Scene3DHost\%(RecursiveDir)%(Filename)%(Extension)')" />
     </Target>
-    <Target Name="PublishScene3DHost" AfterTargets="Publish">
+    <Target Name="PublishScene3DHost" Condition="'$(IncludeScene3D)' == 'true'" AfterTargets="Publish">
         <ItemGroup><_Scene3DHostPublishFiles Include="$(TargetDir)Scene3DHost\**\*" /></ItemGroup>
         <RemoveDir Directories="$(PublishDir)Scene3DHost" />
         <Copy SourceFiles="@(_Scene3DHostPublishFiles)" DestinationFiles="@(_Scene3DHostPublishFiles->'$(PublishDir)Scene3DHost\%(RecursiveDir)%(Filename)%(Extension)')" />

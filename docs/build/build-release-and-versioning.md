@@ -20,11 +20,11 @@ README 中的基础构建命令：
 dotnet publish ".\neo-bpsys-wpf\neo-bpsys-wpf.csproj" -c Release -o ".\build\neo-bpsys-wpf"
 ```
 
-主项目 csproj 会在 Build/Publish 后构建并复制内置插件到输出目录的 `Plugins\...`。发布目录不保留 PDB 和 XML 文档，避免调试符号与 API 文档进入安装包；本地 Build 输出仍保留这些文件。SmartBP 模块发布时同时移除仅用于 32 位 Tesseract 的 `x86` 目录与 PDB，模块仍只支持 x64。
+主项目按 `BuiltinPlugin` 项构建并复制内置插件到输出目录的 `Plugins\...`。Publish 校验清单和入口程序集，并将目录名写入 `BuiltinPlugins.txt`，供[安装器更新内置插件](updater-and-downloads.md)使用。发布目录不保留 PDB 和 XML 文档，避免调试符号与 API 文档进入安装包；本地 Build 输出仍保留这些文件。SmartBP 模块发布时同时移除仅用于 32 位 Tesseract 的 `x86` 目录与 PDB，模块仍只支持 x64。
 
 ## 3D 工作台前端构建
 
-3D 工作台的独立 Host 位于 `neo-bpsys-wpf.Scene3D.Host`。主项目 Build/Publish 会构建它并复制到 `Scene3DHost`，包括 `wwwroot` 及本地解码器。Web 客户端使用 pnpm frozen lockfile 构建；`Scene3DSkipWebBuild=true` 仅允许 Debug 复用已有产物，正式发布禁止跳过。运行时不捆绑 ASP.NET Core Runtime 或 Chromium，用户通过页面按需安装系统运行时。`build.ps1` 在打包前检查 Host、入口 HTML、JS 和解码器是否齐全。
+当前主程序默认不构建或分发 `Scene3DHost` 和 `Resources\Scene3D`。维护时可用 `-p:IncludeScene3D=true` 构建主项目并复制独立 Host、Web 客户端和解码器，此选项不改变运行时服务注册。独立项目 `neo-bpsys-wpf.Scene3D.Host` 仍使用 pnpm frozen lockfile 构建，`Scene3DSkipWebBuild=true` 仅供 Debug 复用已有产物。
 
 ## 构建脚本
 
@@ -44,7 +44,7 @@ dotnet publish ".\neo-bpsys-wpf\neo-bpsys-wpf.csproj" -c Release -o ".\build\neo
 3. 按 `win-x64`、`SelfContained=false` 执行主应用 `dotnet restore`。
 4. 按同一 RID 和 self-contained 配置执行内置插件 `TeamJsonMaker` 的 `dotnet restore`。
 5. 按同一 RID 和 self-contained 配置执行主应用 `dotnet publish`。
-6. 检查 `neo-bpsys-wpf.exe` 是否存在。
+6. 检查主程序、内置插件清单、SpoutBridge 和所需的 VC 运行库。
 7. 从 `neo-bpsys-wpf.exe` 的 `ProductVersion` 读取本次 tag。
 8. 调用 `Installer\Inno Setup 6\ISCC.exe` 构建 lite 安装包。
 9. 计算 `neo-bpsys-wpf_Installer.exe.sha256`。
