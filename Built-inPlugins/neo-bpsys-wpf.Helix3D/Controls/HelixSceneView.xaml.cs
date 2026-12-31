@@ -25,6 +25,12 @@ public partial class HelixSceneView : UserControl
     private bool _leftDragMoved;
     private Point _downPoint;
     private Point _lastPoint;
+    private SceneConfig? _lastScene;
+    private AssetLibraryService? _lastAssets;
+    private RenderQualitySettings? _lastGraphics;
+    private bool _recovering;
+    private bool _faultDuringRecovery;
+    private int _faultRecoveryAttempts;
     private string? _gizmoModelId;
     private string? _gizmoNodeName;
     private string _gizmoMode = "Move";
@@ -738,7 +744,7 @@ public partial class HelixSceneView : UserControl
     private bool EnsureInitialized()
     {
         if (_disposed) return false;
-        if (_initialized) return _renderer.IsReady;
+        if (_initialized) return _renderer.IsReady && !_renderer.IsFaulted;
         _initialized = true;
         var settings = GraphicsSettings ?? (DataContext as Helix3DSettings)?.Graphics ?? new RenderQualitySettings();
         try
@@ -749,6 +755,10 @@ public partial class HelixSceneView : UserControl
                 _renderer.Dispose();
                 return false;
             }
+            _renderer.EngineFaulted -= OnRendererEngineFault;
+            _renderer.EngineFaulted += OnRendererEngineFault;
+            Viewport.EngineFaulted -= OnViewportEngineFault;
+            Viewport.EngineFaulted += OnViewportEngineFault;
             Viewport.Engine = _renderer.Engine;
             Viewport.ViewportClient = _renderer.ViewportClient;
             Viewport.CameraController = null;
@@ -768,11 +778,87 @@ public partial class HelixSceneView : UserControl
         {
             SceneRenderer.DbgWarning("渲染器初始化失败", ex);
             DetachViewport();
+            UnwireRenderer();
             try { _renderer.Dispose(); } catch { }
             _initialized = false;
             StatusText.Text = "渲染器不可用：" + ex.Message;
             StatusPanel.Visibility = Visibility.Visible;
             return false;
+        }
+    }
+
+    private void UnwireRenderer()
+    {
+        _renderer.EngineFaulted -= OnRendererEngineFault;
+        _renderer.RendererChanged -= ApplyRendererEffect;
+        _renderer.ShaderStatusChanged -= OnShaderStatusChanged;
+    }
+
+    private void OnViewportEngineFault(object? sender, Exception error)
+    {
+        if (_disposed || _recovering) return;
+        _renderer.NotifyEngineFault(error);
+    }
+
+    private void OnRendererEngineFault(Exception error)
+    {
+        if (_disposed) return;
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(() => OnRendererEngineFault(error)));
+            return;
+        }
+        if (_recovering)
+        {
+            _faultDuringRecovery = true;
+            return;
+        }
+        if (_faultRecoveryAttempts >= 1)
+        {
+            ShowFaultStatus(error);
+            return;
+        }
+        _ = RecoverRendererAsync(error);
+    }
+
+    private void ShowFaultStatus(Exception error)
+    {
+        StatusText.Text = "渲染器不可用：GPU 停止响应（" + error.Message + "）";
+        StatusPanel.Visibility = Visibility.Visible;
+    }
+
+    private async Task RecoverRendererAsync(Exception error)
+    {
+        _recovering = true;
+        _faultDuringRecovery = false;
+        _faultRecoveryAttempts++;
+        SceneRenderer.DbgWarning("GPU 渲染器故障，尝试重新初始化视图", error);
+        StatusText.Text = "渲染器不可用：GPU 停止响应，正在重新初始化渲染器…";
+        StatusPanel.Visibility = Visibility.Visible;
+        try
+        {
+            if (_lastScene is null)
+            {
+                ShowFaultStatus(error);
+                return;
+            }
+            try { Viewport.Engine = null; } catch { }
+            UnwireRenderer();
+            _renderer.Dispose();
+            _renderer = new SceneRenderer();
+            _initialized = false;
+            await LoadSceneAsync(_lastScene, _lastAssets!, _lastGraphics, CancellationToken.None);
+            if (_faultDuringRecovery || _renderer.IsFaulted)
+                throw new InvalidOperationException("GPU 仍未恢复");
+        }
+        catch (Exception ex)
+        {
+            SceneRenderer.DbgWarning("渲染器故障恢复失败", ex);
+            ShowFaultStatus(ex);
+        }
+        finally
+        {
+            _recovering = false;
         }
     }
 
@@ -1004,6 +1090,18 @@ public partial class HelixSceneView : UserControl
     public async Task LoadSceneAsync(SceneConfig scene, AssetLibraryService assets, RenderQualitySettings? graphics = null, CancellationToken ct = default)
     {
         if (_disposed) return;
+        if (!_recovering) _faultRecoveryAttempts = 0;
+        _lastScene = scene;
+        _lastAssets = assets;
+        _lastGraphics = graphics;
+        if (_renderer.IsFaulted || Viewport.IsEngineFaulted)
+        {
+            try { Viewport.Engine = null; } catch { }
+            UnwireRenderer();
+            _renderer.Dispose();
+            _renderer = new SceneRenderer();
+            _initialized = false;
+        }
         if (!_initialized && graphics is not null) GraphicsSettings = graphics;
         // The owner always calls LoadSceneAsync with the final package settings.
         // Creating the WPF interop engine only here avoids a second native engine
@@ -1014,6 +1112,8 @@ public partial class HelixSceneView : UserControl
         {
             if (attempt > 0)
             {
+                UnwireRenderer();
+                try { _renderer.Dispose(); } catch { }
                 _renderer = new SceneRenderer();
                 await Task.Delay(250 * attempt, ct);
             }
@@ -1104,8 +1204,8 @@ public partial class HelixSceneView : UserControl
         _disposed = true;
         _axesTimer.Stop();
         ResetInteraction();
-        _renderer.RendererChanged -= ApplyRendererEffect;
-        _renderer.ShaderStatusChanged -= OnShaderStatusChanged;
+        Viewport.EngineFaulted -= OnViewportEngineFault;
+        UnwireRenderer();
         // Let the viewport release its WPF interop resources while it still owns a live
         // render context (the same order as the upstream WPF sample). Detaching the engine
         // first rebuilds the viewport session during WPF shutdown and can deadlock the GPU.

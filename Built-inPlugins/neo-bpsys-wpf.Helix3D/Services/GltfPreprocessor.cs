@@ -1,9 +1,7 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats;
-using SixLabors.ImageSharp.Formats.Png;
+using SkiaSharp;
 
 namespace neo_bpsys_wpf.Helix3D.Services;
 
@@ -221,11 +219,22 @@ internal static class GltfPreprocessor
     {
         try
         {
-            var info = Image.Identify(bytes);
-            return info is not null && (info.Width > MaxOutputDimension || info.Height > MaxOutputDimension ||
-                                        (long)info.Width * info.Height > 16_000_000L);
+            var size = ReadImageSize(bytes);
+            return size is not null && (size.Value.Width > MaxOutputDimension || size.Value.Height > MaxOutputDimension ||
+                                        (long)size.Value.Width * size.Value.Height > 16_000_000L);
         }
         catch { return false; }
+    }
+
+    private static SKSizeI? ReadImageSize(byte[] bytes)
+    {
+        if (bytes.Length == 0 || bytes.Length > MaxImageBytes) return null;
+        using var stream = new MemoryStream(bytes, writable: false);
+        using var codec = SKCodec.Create(stream);
+        if (codec is null) return null;
+        var info = codec.Info;
+        if (info.Width <= 0 || info.Height <= 0) return null;
+        return new SKSizeI(info.Width, info.Height);
     }
 
     private static byte[]? ToPng(byte[] bytes, CancellationToken ct = default)
@@ -236,21 +245,42 @@ internal static class GltfPreprocessor
         try
         {
             if (bytes.Length == 0 || bytes.Length > MaxImageBytes) return null;
-            var info = Image.Identify(bytes);
-            if (info is null || info.Width <= 0 || info.Height <= 0) return null;
-            if (info.Width > MaxSourceDimension || info.Height > MaxSourceDimension ||
-                (long)info.Width * info.Height > MaxSourcePixels) return null;
-            var scale = Math.Min(1f, MaxOutputDimension / (float)Math.Max(info.Width, info.Height));
+            var size = ReadImageSize(bytes);
+            if (size is null) return null;
+            var width = size.Value.Width;
+            var height = size.Value.Height;
+            if (width > MaxSourceDimension || height > MaxSourceDimension ||
+                (long)width * height > MaxSourcePixels) return null;
+            var scale = Math.Min(1f, MaxOutputDimension / (float)Math.Max(width, height));
             var target = scale < 1f
-                ? new Size(Math.Max(1, (int)MathF.Round(info.Width * scale)), Math.Max(1, (int)MathF.Round(info.Height * scale)))
-                : (Size?)null;
-            var options = new DecoderOptions { MaxFrames = 1, SkipMetadata = true, TargetSize = target };
-            using var input = new MemoryStream(bytes, writable: false);
-            using var image = Image.Load(options, input);
+                ? new SKSizeI(Math.Max(1, (int)MathF.Round(width * scale)), Math.Max(1, (int)MathF.Round(height * scale)))
+                : new SKSizeI(width, height);
             ct.ThrowIfCancellationRequested();
-            using var output = new MemoryStream();
-            image.Save(output, new PngEncoder());
-            return output.ToArray();
+            SKBitmap? bitmap;
+            using (var input = new MemoryStream(bytes, writable: false))
+            using (var codec = SKCodec.Create(input))
+            {
+                if (codec is null) return null;
+                var targetInfo = new SKImageInfo(target.Width, target.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
+                bitmap = SKBitmap.Decode(codec, targetInfo);
+                if (bitmap is null)
+                {
+                    // Some codecs cannot scale while decoding; decode at full size and scale after.
+                    using var fullStream = new MemoryStream(bytes, writable: false);
+                    using var fullCodec = SKCodec.Create(fullStream);
+                    if (fullCodec is null) return null;
+                    using var full = SKBitmap.Decode(fullCodec);
+                    if (full is null) return null;
+                    bitmap = full.Resize(targetInfo, SKSamplingOptions.Default);
+                }
+            }
+            if (bitmap is null) return null;
+            using (bitmap)
+            {
+                using var output = new MemoryStream();
+                if (!bitmap.Encode(output, SKEncodedImageFormat.Png, 100)) return null;
+                return output.ToArray();
+            }
         }
         catch (OperationCanceledException) { throw; }
         catch

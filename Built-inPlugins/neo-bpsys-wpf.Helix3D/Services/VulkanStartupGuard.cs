@@ -189,30 +189,30 @@ internal static class VulkanStartupGuard
             var created = Vulkan.vkCreateInstance(&createInfo, null, &instance);
             if (created != VkResult.Success)
                 return (false, "", "Vulkan 实例创建失败（" + created + "）");
+            var instanceApi = Vulkan.GetApi(instance);
             try
             {
-                Vulkan.vkLoadInstance(instance);
                 uint count = 0;
-                var enumerated = Vulkan.vkEnumeratePhysicalDevices(instance, &count, null);
+                var enumerated = instanceApi.vkEnumeratePhysicalDevices(&count, null);
                 if (enumerated != VkResult.Success || count == 0)
                     return (false, "", "未检测到可用的 Vulkan 物理设备");
                 var probeCount = Math.Min(count, 16u);
                 var devices = stackalloc VkPhysicalDevice[(int)probeCount];
-                if (Vulkan.vkEnumeratePhysicalDevices(instance, &count, devices) != VkResult.Success || count == 0)
+                if (instanceApi.vkEnumeratePhysicalDevices(&count, devices) != VkResult.Success || count == 0)
                     return (false, "", "无法枚举 Vulkan 物理设备");
                 var used = Math.Min(count, probeCount);
                 var ids = new StringBuilder();
                 for (var i = 0; i < used; i++)
                 {
                     VkPhysicalDeviceProperties properties;
-                    Vulkan.vkGetPhysicalDeviceProperties(devices[i], &properties);
+                    instanceApi.vkGetPhysicalDeviceProperties(devices[i], &properties);
                     ids.Append($"{properties.vendorID:X8}-{properties.deviceID:X8}-{properties.driverVersion:X8};");
                 }
                 return (true, ids.ToString(), "");
             }
             finally
             {
-                Vulkan.vkDestroyInstance(instance, null);
+                instanceApi?.vkDestroyInstance(null);
             }
         }
         catch (Exception ex)

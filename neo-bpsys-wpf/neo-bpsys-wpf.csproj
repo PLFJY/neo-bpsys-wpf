@@ -40,8 +40,7 @@
     <!-- Built-in plugins (list) -->
 
     <ItemGroup>
-        <Content Include="..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md"
-                 CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+        <Content Include="..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
 
     <ItemGroup>
@@ -99,31 +98,21 @@
     </PropertyGroup>
 
     <Target Name="LocateVsMsbuildForSpoutBridge" Condition="'$(_SpoutBridgeVcTargetsReady)' != 'true'">
-        <Exec Command="&quot;$(_SpoutBridgeVsWhereExe)&quot; -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe"
-              ConsoleToMSBuild="true"
-              Condition="'$(_SpoutBridgeVsWhereExe)' != ''">
+        <Exec Command="&quot;$(_SpoutBridgeVsWhereExe)&quot; -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe" ConsoleToMSBuild="true" Condition="'$(_SpoutBridgeVsWhereExe)' != ''">
             <Output TaskParameter="ConsoleOutput" PropertyName="_SpoutBridgeVsMsbuildPath" />
         </Exec>
         <PropertyGroup Condition="'$(_SpoutBridgeVsMsbuildPath)' != ''">
             <_SpoutBridgeVsMsbuildPath>$(_SpoutBridgeVsMsbuildPath.Trim())</_SpoutBridgeVsMsbuildPath>
         </PropertyGroup>
-        <Error Condition="'$(_SpoutBridgeVsMsbuildPath)' == ''"
-               Text="SpoutBridge 需要完整的 Visual Studio MSBuild 来构建 C++ 项目，但未检测到。请安装 Visual Studio 的「使用 C++ 的桌面开发」工作负载（含 MSBuild 与 VC 工具集）。" />
+        <Error Condition="'$(_SpoutBridgeVsMsbuildPath)' == ''" Text="SpoutBridge 需要完整的 Visual Studio MSBuild 来构建 C++ 项目，但未检测到。请安装 Visual Studio 的「使用 C++ 的桌面开发」工作负载（含 MSBuild 与 VC 工具集）。" />
     </Target>
 
     <Target Name="BuildSpoutBridge" BeforeTargets="BeforeBuild" DependsOnTargets="LocateVsMsbuildForSpoutBridge">
-        <MSBuild Condition="'$(_SpoutBridgeVcTargetsReady)' == 'true'"
-                 Projects="Native\SpoutBridge\SpoutBridge.vcxproj"
-                 Targets="Build"
-                 Properties="Configuration=$(SpoutBridgeConfig);Platform=x64;OutDir=$(_SpoutBridgeOutDir)" />
-        <Exec Condition="'$(_SpoutBridgeVcTargetsReady)' != 'true' And '$(_SpoutBridgeVsMsbuildPath)' != ''"
-              Command="&quot;$(_SpoutBridgeVsMsbuildPath)&quot; &quot;$(MSBuildProjectDirectory)\Native\SpoutBridge\SpoutBridge.vcxproj&quot; /p:Configuration=$(SpoutBridgeConfig) /p:Platform=x64 /p:OutDir=&quot;$(_SpoutBridgeOutDir)&quot; /v:minimal /nologo" />
-        <Error Condition="!Exists('$(_SpoutBridgeDllPath)')"
-               Text="SpoutBridge.dll 构建失败，未生成原生桥接库。" />
+        <MSBuild Condition="'$(_SpoutBridgeVcTargetsReady)' == 'true'" Projects="Native\SpoutBridge\SpoutBridge.vcxproj" Targets="Build" Properties="Configuration=$(SpoutBridgeConfig);Platform=x64;OutDir=$(_SpoutBridgeOutDir)" />
+        <Exec Condition="'$(_SpoutBridgeVcTargetsReady)' != 'true' And '$(_SpoutBridgeVsMsbuildPath)' != ''" Command="&quot;$(_SpoutBridgeVsMsbuildPath)&quot; &quot;$(MSBuildProjectDirectory)\Native\SpoutBridge\SpoutBridge.vcxproj&quot; /p:Configuration=$(SpoutBridgeConfig) /p:Platform=x64 /p:OutDir=&quot;$(_SpoutBridgeOutDir)&quot; /v:minimal /nologo" />
+        <Error Condition="!Exists('$(_SpoutBridgeDllPath)')" Text="SpoutBridge.dll 构建失败，未生成原生桥接库。" />
         <Copy SourceFiles="$(_SpoutBridgeDllPath)" DestinationFolder="$(OutputPath)" SkipUnchangedFiles="true" />
-        <Exec Condition="'$(_SpoutBridgeVcRedistRoot)' == '' And '$(_SpoutBridgeVsWhereExe)' != ''"
-              Command="&quot;$(_SpoutBridgeVsWhereExe)&quot; -latest -products * -property installationPath"
-              ConsoleToMSBuild="true">
+        <Exec Condition="'$(_SpoutBridgeVcRedistRoot)' == '' And '$(_SpoutBridgeVsWhereExe)' != ''" Command="&quot;$(_SpoutBridgeVsWhereExe)&quot; -latest -products * -property installationPath" ConsoleToMSBuild="true">
             <Output TaskParameter="ConsoleOutput" PropertyName="_SpoutBridgeVsInstallDir" />
         </Exec>
         <PropertyGroup>
@@ -135,11 +124,8 @@
             <_SpoutBridgeVcRuntimeDll Include="$(_SpoutBridgeVcRedistRoot)\*\x64\Microsoft.VC*.CRT\vcruntime140.dll" />
             <_SpoutBridgeVcRuntimeDll Include="$(_SpoutBridgeVcRedistRoot)\*\x64\Microsoft.VC*.CRT\vcruntime140_1.dll" />
         </ItemGroup>
-        <Error Condition="'@(_SpoutBridgeVcRuntimeDll)' == ''"
-               Text="未找到 Visual C++ 运行库（msvcp140.dll/vcruntime140.dll）。请安装 Visual Studio 的「使用 C++ 的桌面开发」工作负载后再构建。" />
-        <Copy SourceFiles="@(_SpoutBridgeVcRuntimeDll)"
-              DestinationFolder="$(OutputPath)"
-              SkipUnchangedFiles="true" />
+        <Error Condition="'@(_SpoutBridgeVcRuntimeDll)' == ''" Text="未找到 Visual C++ 运行库（msvcp140.dll/vcruntime140.dll）。请安装 Visual Studio 的「使用 C++ 的桌面开发」工作负载后再构建。" />
+        <Copy SourceFiles="@(_SpoutBridgeVcRuntimeDll)" DestinationFolder="$(OutputPath)" SkipUnchangedFiles="true" />
     </Target>
 
     <Target Name="CopySpoutBridgeToPublish" AfterTargets="Publish">
@@ -188,8 +174,7 @@
         </ItemGroup>
         <Copy SourceFiles="@(_PluginFiles)" DestinationFiles="@(_PluginFiles->'$(PluginsOutDir)%(FolderName)\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
         <!-- 安装器按当前配置的内置插件清单打包，不扫描用户目录。 -->
-        <Error Condition="!Exists('$(PluginsOutDir)%(BuiltinPlugin.FolderName)\manifest.yml') Or !Exists('$(PluginsOutDir)%(BuiltinPlugin.FolderName)\%(BuiltinPlugin.Filename).dll')"
-               Text="内置插件 %(BuiltinPlugin.FolderName) 缺少清单或入口程序集。" />
+        <Error Condition="!Exists('$(PluginsOutDir)%(BuiltinPlugin.FolderName)\manifest.yml') Or !Exists('$(PluginsOutDir)%(BuiltinPlugin.FolderName)\%(BuiltinPlugin.Filename).dll')" Text="内置插件 %(BuiltinPlugin.FolderName) 缺少清单或入口程序集。" />
         <WriteLinesToFile File="$(PublishDir)BuiltinPlugins.txt" Lines="@(BuiltinPlugin->'%(FolderName)')" Overwrite="true" />
     </Target>
 
@@ -251,7 +236,7 @@
         <Resource Include="Assets\wpfui.png" />
     </ItemGroup>
     <ItemGroup>
-        <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+        <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
         <PackageReference Include="F23.StringSimilarity" Version="7.0.1" />
         <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="11.0.1" />
         <PackageReference Include="Microsoft.Extensions.Http" Version="11.0.1" />
@@ -262,7 +247,7 @@
         <PackageReference Include="WPF-UI.DependencyInjection" Version="4.3.0" />
         <PackageReference Include="WPF-UI.Markdown" Version="4.3.0" />
         <PackageReference Include="WPFLocalizeExtension" Version="3.10.0" />
-        <PackageReference Include="YamlDotNet" Version="18.1.1" />
+        <PackageReference Include="YamlDotNet" Version="18.1.2" />
     </ItemGroup>
 
     <ItemGroup>
@@ -402,8 +387,7 @@
     </Target>
 
     <Target Name="BuildScene3DHost" Condition="'$(IncludeScene3D)' == 'true'" BeforeTargets="Build">
-        <MSBuild Projects="..\neo-bpsys-wpf.Scene3D.Host\neo-bpsys-wpf.Scene3D.Host.csproj" Targets="Restore;Build"
-                 Properties="Configuration=$(Configuration);Scene3DSkipWebBuild=$(Scene3DSkipWebBuild)" />
+        <MSBuild Projects="..\neo-bpsys-wpf.Scene3D.Host\neo-bpsys-wpf.Scene3D.Host.csproj" Targets="Restore;Build" Properties="Configuration=$(Configuration);Scene3DSkipWebBuild=$(Scene3DSkipWebBuild)" />
     </Target>
     <Target Name="CopyScene3DHost" Condition="'$(IncludeScene3D)' == 'true'" AfterTargets="Build">
         <ItemGroup>

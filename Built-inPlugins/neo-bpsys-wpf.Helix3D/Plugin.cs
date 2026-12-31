@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using HelixToolkit.Nex.Textures;
 using neo_bpsys_wpf.Core.Abstractions;
 using neo_bpsys_wpf.Core.Extensions.Registry;
 using neo_bpsys_wpf.Helix3D.Services;
@@ -14,6 +15,10 @@ public sealed class Plugin : PluginBase
     /// <inheritdoc />
     public override void Initialize(HostBuilderContext context, IServiceCollection services)
     {
+        // Nex 1.5 no longer bundles the raster image codecs in the core Textures package;
+        // register them before any glTF/texture loading so PNG/JPG/WebP/BMP/GIF/TIFF keep working.
+        SkiaSharpCodec.Register();
+        TiffCodec.Register();
         if (VulkanStartupGuard.TryRunProbe()) return;
         ArgumentNullException.ThrowIfNull(services);
         if (string.IsNullOrWhiteSpace(PluginConfigFolder))

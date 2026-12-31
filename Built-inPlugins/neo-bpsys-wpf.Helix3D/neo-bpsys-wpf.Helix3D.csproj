@@ -24,10 +24,13 @@
   <ItemGroup>
     <Resource Include="Controls\ColorGrade.ps" />
     <ProjectReference Include="..\..\neo-bpsys-wpf.PluginSdk\neo-bpsys-wpf.PluginSdk.csproj" Private="false" />
-    <PackageReference Include="HelixToolkit.Nex.Wpf" Version="1.4.0" />
-    <PackageReference Include="HelixToolkit.Nex.glTF" Version="1.4.0" />
+    <PackageReference Include="HelixToolkit.Nex.Wpf" Version="1.5.0" />
+    <PackageReference Include="HelixToolkit.Nex.glTF" Version="1.5.0" />
+    <!-- Nex 1.5 moved PNG/JPG/WebP/BMP/GIF and TIFF decoding out of the core
+         Textures package. Register both codecs at startup (Plugin.Initialize). -->
+    <PackageReference Include="HelixToolkit.Nex.Textures.SkiaSharp" Version="1.5.0" />
+    <PackageReference Include="HelixToolkit.Nex.Textures.Tiff" Version="1.5.0" />
     <PackageReference Include="AssimpNetter" Version="6.0.6" />
-    <PackageReference Include="SixLabors.ImageSharp" Version="3.2.1" />
     <PackageReference Include="PixiEditor.ColorPicker" Version="3.4.2.3" />
   </ItemGroup>
 

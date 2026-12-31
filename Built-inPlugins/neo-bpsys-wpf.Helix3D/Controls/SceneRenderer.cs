@@ -62,7 +62,7 @@ public sealed class SceneRenderer : IDisposable
     private PerspectiveCamera? _camera;
     private ICameraController? _controller;
     private IViewportClient? _client;
-    private PBRMaterialProperties? _pbrEventAnchor;
+    private bool _engineFaulted;
     private readonly List<ImportResult> _imports = [];
     private readonly List<(ImportResult Import, List<Node> Layers, int Frames)> _retiredImports = [];
     private readonly List<(Node Node, int Frames)> _retiredNodes = [];
@@ -231,6 +231,25 @@ public sealed class SceneRenderer : IDisposable
 
     /// <summary>Renderer is ready for scene data.</summary>
     public bool IsReady => _engine is not null && _world is not null && _root is not null;
+    /// <summary>Whether GPU work stopped completing or the device was lost; the renderer is halted.</summary>
+    public bool IsFaulted => _engineFaulted;
+    /// <summary>Raised on the dispatching thread when the GPU engine enters a fatal fault state.</summary>
+    public event Action<Exception>? EngineFaulted;
+
+    /// <summary>
+    /// Marks the engine as faulted after the viewport detects a fatal GPU wait failure, so the
+    /// renderer stops calling into the unusable engine and no longer blocks the UI thread.
+    /// </summary>
+    /// <param name="error">The fatal GPU wait or device-lost exception.</param>
+    public void NotifyEngineFault(Exception error) => HandleEngineFault(error);
+
+    private void HandleEngineFault(Exception error)
+    {
+        if (_engineFaulted) return;
+        _engineFaulted = true;
+        LogWarning("GPU 渲染引擎已停止响应，暂停渲染并释放等待", error);
+        EngineFaulted?.Invoke(error);
+    }
     /// <summary>The engine instance for the WPF viewport.</summary>
     public Engine? Engine => _engine;
     /// <summary>The per-viewport client.</summary>
@@ -242,11 +261,11 @@ public sealed class SceneRenderer : IDisposable
     public void Initialize(RenderQualitySettings settings)
     {
         if (_disposed || _engine is not null) return;
-        // Nex 1.4 DrawStreamBase never advances its per-frame ring slot during incremental
-        // updates. With two frames in flight the CPU can overwrite the MeshDraw buffer a
-        // previous submit is still reading (invalid 64-bit GPU addresses -> MMU fault ->
-        // WaitForIdle never completes). Serializing submissions makes the ring buffer safe.
+        // Keep one frame in flight: NexShaderGraphPass retires native shader pipelines on the
+        // next frame, and the renderer's deferred scene/import disposal relies on serialized
+        // submissions. Nex 1.5 still expects MaxFrameInFlight == 1 for that pass.
         GraphicsSettings.MaxFrameInFlight = 1;
+        _engineFaulted = false;
         _quality = settings;
         _uiDispatcher = Dispatcher.CurrentDispatcher;
         VulkanStartupGuard.EnsureReady(settings);
@@ -300,7 +319,6 @@ public sealed class SceneRenderer : IDisposable
         }
         _world = _engine.CreateWorldDataProvider();
         if (!_world.Initialize()) throw new InvalidOperationException("无法初始化渲染数据");
-        InstallSharedPbrPoolAnchor();
         _root = new Node(_world.World, "Helix3DScene");
         _camera = new PerspectiveCamera { Position = new Vector3(0, 1.25f, -4.4f), Target = new Vector3(0, 1.05f, 0), Fov = 38f * MathF.PI / 180f, FarPlane = 200f };
         _controller = new OrbitCameraController(_camera);
@@ -371,57 +389,6 @@ public sealed class SceneRenderer : IDisposable
         catch (Exception ex)
         {
             LogWarning("恢复 RenderToFinalNode 异常", ex);
-        }
-    }
-
-    // Nex 1.4 broadcasts PBR material updates through a process-wide event bus, while each
-    // engine owns an independent material pool. Keeping one high anchor slot in every pool
-    // stops events from another window from addressing past this pool's last slot, as long as
-    // the number of live materials stays within this budget. 2048 covers a conservative worst
-    // case of 150 concurrently loaded models, each with 4 glTF materials and 9 SOFT shadow
-    // layers (150 * (4 + 9) = 1950), plus the anchor and a small margin. Exceeding the budget
-    // still grows the pool and can trigger Nex's cross-engine partial PBR upload exception;
-    // the real fix belongs in Helix Toolkit Nex.
-    private const int SharedPbrPoolSize = 2048;
-    private const int SharedPbrPoolWarningThreshold = SharedPbrPoolSize - 16;
-
-    /// <summary>
-    /// Keeps one high material slot in every engine's pool so cross-engine PBR events from
-    /// another window cannot address past this pool's last slot.
-    /// </summary>
-    private void InstallSharedPbrPoolAnchor()
-    {
-        if (_world is null) return;
-        try
-        {
-            var manager = _world.ResourceManager.PBRPropertyManager;
-            var entries = new List<PBRMaterialProperties>(SharedPbrPoolSize);
-            for (var i = 0; i < SharedPbrPoolSize; i++) entries.Add(manager.Create(PBRShadingMode.PBR));
-            var anchor = entries.OrderBy(m => m.Index).Last();
-            foreach (var entry in entries)
-            {
-                if (!ReferenceEquals(entry, anchor)) entry.Dispose();
-            }
-            _pbrEventAnchor = anchor;
-            Dbg($"pbr pool anchored index={anchor.Index} headroom={SharedPbrPoolSize}");
-        }
-        catch (Exception ex)
-        {
-            LogWarning("PBR 共享池锚点初始化失败", ex);
-        }
-    }
-
-    private void LogPbrPoolHeadroom()
-    {
-        try
-        {
-            var count = _world?.ResourceManager.PBRPropertyManager.Count ?? 0;
-            if (count >= SharedPbrPoolWarningThreshold)
-                Dbg($"pbr pool live materials={count} approaching headroom={SharedPbrPoolSize}; cross-engine PBR updates may exceed the anchor");
-        }
-        catch (Exception ex)
-        {
-            LogWarning("PBR 共享池占用检查失败", ex);
         }
     }
 
@@ -703,11 +670,6 @@ public sealed class SceneRenderer : IDisposable
         EnsureWorldTransforms();
         ComputeSlotBounds(slot);
         CreateShadowLayers(slot);
-        LogPbrPoolHeadroom();
-        // Adding rows to the static index buffer repacks Geometry.IndexOffset, while Nex
-        // keeps FirstIndex cached in every already-built MeshDraw. Force all streams to
-        // rebuild on the next frame so existing models never keep a stale index offset.
-        RequestMeshDrawStreamRebuild("model slot created");
         return wrapper;
     }
 
@@ -777,7 +739,7 @@ public sealed class SceneRenderer : IDisposable
                 {
                     var builder = new MeshBuilder();
                     builder.AddEllipsoid(new Vector3(ox, 0f, oz), rx, 0.0025f, rz, 24, 4);
-                    geometry = builder.ToMesh().ToGeometry();
+                    geometry = builder.ToGeometry();
                     // MeshDrawInfo is only valid when the geometry is registered with the manager.
                     var handle = _world.ResourceManager.Geometries.Add(geometry);
                     if (!handle.Valid)
@@ -1900,13 +1862,16 @@ public sealed class SceneRenderer : IDisposable
     private void ProcessRetiredImports()
     {
         if (_retiredImports.Count == 0 && _retiredNodes.Count == 0) return;
+        if (_engineFaulted) return;
         var gpuIdle = false;
-        var disposedAny = false;
         void WaitGpuIdle()
         {
             if (gpuIdle) return;
             gpuIdle = true;
-            try { _engine?.WaitForIdle(); } catch { }
+            if (_engineFaulted) return;
+            try { _engine?.WaitForIdle(); }
+            catch (Exception ex) when (VulkanFault.IsFatal(ex)) { HandleEngineFault(ex); }
+            catch (Exception ex) { LogWarning("等待 GPU 空闲失败", ex); }
         }
         for (var i = _retiredImports.Count - 1; i >= 0; i--)
         {
@@ -1916,14 +1881,14 @@ public sealed class SceneRenderer : IDisposable
                 _retiredImports[i] = (entry.Import, entry.Layers, entry.Frames - 1);
                 continue;
             }
-            _retiredImports.RemoveAt(i);
             WaitGpuIdle();
+            if (_engineFaulted) return;
+            _retiredImports.RemoveAt(i);
             foreach (var layer in entry.Layers)
             {
                 DisposeModelNode(layer);
             }
             try { entry.Import.Dispose(); } catch { }
-            disposedAny = true;
         }
         for (var i = _retiredNodes.Count - 1; i >= 0; i--)
         {
@@ -1933,39 +1898,10 @@ public sealed class SceneRenderer : IDisposable
                 _retiredNodes[i] = (entry.Node, entry.Frames - 1);
                 continue;
             }
-            _retiredNodes.RemoveAt(i);
             WaitGpuIdle();
+            if (_engineFaulted) return;
+            _retiredNodes.RemoveAt(i);
             DisposeModelNode(entry.Node);
-            disposedAny = true;
-        }
-        if (disposedAny)
-        {
-            // Disposed static geometries leave the shared index pool. Ask every MeshDrawStream
-            // to rebuild once the deferred removals are applied on the next frame.
-            RequestMeshDrawStreamRebuild("retired GPU resources disposed");
-        }
-    }
-
-    /// <summary>
-    /// Nex 1.4.0 keeps FirstIndex (Geometry.IndexOffset) cached in every MeshDraw and does
-    /// not rebuild already-built MeshDrawStream streams when StaticMeshIndexData repacks
-    /// the shared static index buffer for geometry adds/removals. The only public trigger
-    /// that marks every MeshDrawStream for rebuild is a PBR material TypeChange, so toggle
-    /// the anchor slot to Unlit and back to PBR; the anchor's final state is unchanged.
-    /// </summary>
-    private void RequestMeshDrawStreamRebuild(string reason)
-    {
-        var anchor = _pbrEventAnchor;
-        if (anchor is null) return;
-        try
-        {
-            anchor.MaterialTypeName = nameof(PBRShadingMode.Unlit);
-            anchor.MaterialTypeName = nameof(PBRShadingMode.PBR);
-            Dbg($"mesh draw stream rebuild requested ({reason})");
-        }
-        catch (Exception ex)
-        {
-            LogWarning("无法请求重建网格绘制命令", ex);
         }
     }
 
@@ -2504,6 +2440,7 @@ public sealed class SceneRenderer : IDisposable
     /// <summary>Evaluates shot motion and authored procedural animation for one frame.</summary>
     internal void Tick(float _)
     {
+        if (_disposed || _engineFaulted) return;
         _frameCount++;
         // MaxFrameInFlight is pinned to 1 in Initialize, so Engine.BeginFrame waits the
         // previous submission before Data.Update. Waiting for the whole GPU here every
@@ -3041,7 +2978,12 @@ public sealed class SceneRenderer : IDisposable
         _imports.Clear();
         if (imports.Length > 0 || _retiredImports.Count > 0 || _retiredNodes.Count > 0 || shadowLayers.Length > 0)
         {
-            try { _engine?.WaitForIdle(); } catch { }
+            if (!_engineFaulted)
+            {
+                try { _engine?.WaitForIdle(); }
+                catch (Exception ex) when (VulkanFault.IsFatal(ex)) { HandleEngineFault(ex); }
+                catch (Exception ex) { LogWarning("释放场景前等待 GPU 空闲失败", ex); }
+            }
         }
         foreach (var layer in shadowLayers)
             DisposeModelNode(layer);
@@ -3061,10 +3003,6 @@ public sealed class SceneRenderer : IDisposable
         foreach (var (node, _) in _retiredNodes)
             DisposeModelNode(node);
         _retiredNodes.Clear();
-        if (!_disposed)
-        {
-            RequestMeshDrawStreamRebuild("scene released");
-        }
         _root = null;
     }
 
@@ -3117,8 +3055,11 @@ public sealed class SceneRenderer : IDisposable
         // without disposal leaks one Vulkan device and its render targets per editor or
         // front-window open/close (and per failed initialization retry).
         var engine = _engine;
-        try { engine?.WaitForIdle(); }
-        catch (Exception ex) { LogWarning("等待 GPU 空闲失败，继续释放渲染器", ex); }
+        if (!_engineFaulted)
+        {
+            try { engine?.WaitForIdle(); }
+            catch (Exception ex) { LogWarning("等待 GPU 空闲失败，继续释放渲染器", ex); }
+        }
         try { ReleaseSceneNodes(); }
         catch (Exception ex) { LogWarning("释放场景节点失败", ex); }
         try { _world?.Dispose(); }
@@ -3131,7 +3072,6 @@ public sealed class SceneRenderer : IDisposable
         _engine = null;
         _context = null;
         _root = null;
-        _pbrEventAnchor = null;
         _shaderGraphPass = null;
         _assetsForRuntime = null;
         _client = null;
