@@ -9,7 +9,7 @@
 
     <Major Condition="'$(Major)' == ''">3</Major>
     <Season Condition="'$(Season)' == ''">46</Season>
-    <Essence Condition="'$(Essence)' == ''">1</Essence>
+    <Essence Condition="'$(Essence)' == ''">2</Essence>
     <Feature Condition="'$(Feature)' == ''">1</Feature>
     <Patch Condition="'$(Patch)' == ''">0</Patch>
     <Revision>$([MSBuild]::Add($([MSBuild]::Multiply($(Feature), 1000)), $(Patch)))</Revision>
