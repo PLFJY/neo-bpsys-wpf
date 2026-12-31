@@ -19,6 +19,7 @@ public static class ProductTourServiceCollectionExtensions
         var options = new ProductTourOptions();
         configure?.Invoke(options);
         services.TryAddSingleton(options);
+        services.TryAddSingleton<TutorialActivity>();
         services.TryAddSingleton<ITutorialPackageRegistry, TutorialPackageRegistry>();
         services.TryAddSingleton<ITutorialSequenceRegistry, TutorialSequenceRegistry>();
         services.TryAddSingleton<ITutorialFlowRegistry, TutorialFlowRegistry>();
@@ -58,7 +59,8 @@ public static class ProductTourServiceCollectionExtensions
             sp.GetRequiredService<ITutorialStateStore>(),
             sp.GetRequiredService<ITutorialSessionSuppression>(),
             sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<TutorialRunner>>(),
-            sp.GetRequiredService<ITutorialDebugService>()));
+            sp.GetRequiredService<ITutorialDebugService>(),
+            sp.GetRequiredService<TutorialActivity>()));
         services.TryAddSingleton<IOnboardingCoordinator, OnboardingCoordinator>();
         services.TryAddSingleton<IGameTutorialSandboxService, NoOpGameTutorialSandboxService>();
         services.TryAddSingleton<ITutorialLanguageService, NoOpTutorialLanguageService>();

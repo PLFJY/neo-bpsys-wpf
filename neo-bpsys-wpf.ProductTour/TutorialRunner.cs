@@ -43,6 +43,7 @@ public interface ITutorialRunner
 /// <summary>默认教程运行器。</summary>
 public sealed class TutorialRunner : ITutorialRunner
 {
+    private readonly TutorialActivity _activity;
     private readonly TutorialService _tutorialService;
     private readonly ITutorialPlaybackCoordinator _playbackCoordinator;
     private readonly ITutorialPackageRegistry _packageRegistry;
@@ -73,8 +74,10 @@ public sealed class TutorialRunner : ITutorialRunner
         ITutorialStateStore stateStore,
         ITutorialSessionSuppression sessionSuppression,
         ILogger<TutorialRunner> logger,
-        ITutorialDebugService? debugService = null)
+        ITutorialDebugService? debugService = null,
+        TutorialActivity? activity = null)
     {
+        _activity = activity ?? new TutorialActivity();
         _tutorialService = tutorialService;
         _playbackCoordinator = playbackCoordinator;
         _packageRegistry = packageRegistry;
@@ -93,10 +96,11 @@ public sealed class TutorialRunner : ITutorialRunner
     {
         try
         {
+            using var scope = new TutorialActivity.Scope(_activity);
             return await _playbackCoordinator.RunSequenceAsync(
                 owner,
                 tutorialKey,
-                token => RunSequenceCoreAsync(owner, tutorialKey, token),
+                token => RunSequenceCoreAsync(owner, tutorialKey, scope, token),
                 cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -130,12 +134,13 @@ public sealed class TutorialRunner : ITutorialRunner
                 return TutorialRunResult.CompletedAlready;
             }
 
+            using var scope = new TutorialActivity.Scope(_activity);
             var result = await _tutorialService.RunPackageAsync(
                 owner,
                 package.Id,
                 TutorialTriggerMode.Manual,
                 null,
-                token);
+                token, scope);
             if (result == TutorialRunResult.SkippedPermanently)
             {
                 await _tutorialService.MarkSequenceCompletedAsync(definition.PageKey, token);
@@ -168,11 +173,12 @@ public sealed class TutorialRunner : ITutorialRunner
                 return TutorialRunResult.CompletedAlready;
             }
 
+            using var scope = new TutorialActivity.Scope(_activity);
             var packageIds = flow.Items.OfType<PackageFlowItem>().Select(item => item.PackageId).ToArray();
             _debugService.SetCurrentQueue(owner, flowId, packageIds);
             while (true)
             {
-                var result = await _tutorialService.RunFlowAsync(owner, flowId, force, token);
+                var result = await _tutorialService.RunFlowAsync(owner, flowId, force, token, scope);
                 if (result == TutorialRunResult.Canceled && _debugService.ConsumeRestart(owner, flowId))
                 {
                     continue;
@@ -185,6 +191,7 @@ public sealed class TutorialRunner : ITutorialRunner
     private async Task<TutorialRunResult> RunSequenceCoreAsync(
         FrameworkElement owner,
         string tutorialKey,
+        TutorialActivity.Scope scope,
         CancellationToken cancellationToken)
     {
         if (_sessionSuppression.IsTutorialDisplaySuppressed
@@ -217,7 +224,7 @@ public sealed class TutorialRunner : ITutorialRunner
                 pending.PackageId,
                 TutorialTriggerMode.AutoOnLoaded,
                 null,
-                cancellationToken);
+                cancellationToken, scope);
             _logger.LogInformation(
                 "Tutorial package result. TutorialKey={TutorialKey}, PackageId={PackageId}, Result={Result}",
                 tutorialKey,

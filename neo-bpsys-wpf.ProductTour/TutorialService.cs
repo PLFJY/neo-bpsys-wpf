@@ -156,7 +156,8 @@ internal sealed class TutorialService : ITutorialStateManager, ITutorialStepCanc
         string packageId,
         TutorialTriggerMode triggerMode,
         string? flowId = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        TutorialActivity.Scope? scope = null)
     {
         var package = _packageRegistry.GetPackage(packageId);
         if (package == null)
@@ -171,6 +172,7 @@ internal sealed class TutorialService : ITutorialStateManager, ITutorialStepCanc
             return TutorialRunResult.NotReady;
         }
 
+        scope?.Start();
         _runObserver.OnPackageStarted(package.PackageId, package.PageKey, triggerMode);
         var result = await RunPackageItemsAsync(owner, package.Items, flowId, package.PackageId, cancellationToken);
         if (result == TutorialRunResult.TargetMissing)
@@ -212,7 +214,8 @@ internal sealed class TutorialService : ITutorialStateManager, ITutorialStepCanc
         FrameworkElement owner,
         string flowId,
         bool force = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        TutorialActivity.Scope? scope = null)
     {
         var flow = _flowRegistry.GetFlow(flowId);
         if (flow == null)
@@ -229,6 +232,7 @@ internal sealed class TutorialService : ITutorialStateManager, ITutorialStepCanc
             return TutorialRunResult.NotPending;
         }
 
+        scope?.Start();
         try
         {
             foreach (var item in flow.Items)
