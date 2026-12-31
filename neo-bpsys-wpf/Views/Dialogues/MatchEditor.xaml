@@ -29,56 +29,53 @@
         <Grid.Resources>
             <Style BasedOn="{StaticResource {x:Type ComboBox}}" TargetType="ComboBox">
                 <Setter Property="Margin" Value="8,0,0,8" />
+                <Setter Property="MinWidth" Value="200" />
+            </Style>
+            <Style BasedOn="{StaticResource {x:Type TextBlock}}" TargetType="TextBlock">
+                <Setter Property="Margin" Value="0,0,0,8" />
+                <Setter Property="VerticalAlignment" Value="Center" />
             </Style>
         </Grid.Resources>
         <TextBlock
             Grid.Row="0"
             Grid.Column="0"
-            VerticalAlignment="Center"
             Text="主队" />
         <ComboBox
             Grid.Row="0"
             Grid.Column="1"
-            MinWidth="200"
             ItemsSource="{Binding TeamList}"
             SelectedItem="{Binding HomeTeam}" />
         <TextBlock
             Grid.Row="1"
             Grid.Column="0"
-            VerticalAlignment="Center"
             Text="客队" />
         <ComboBox
             Grid.Row="1"
             Grid.Column="1"
-            MinWidth="200"
             ItemsSource="{Binding TeamList}"
             SelectedItem="{Binding AwayTeam}" />
         <TextBlock
             Grid.Row="2"
             Grid.Column="0"
-            VerticalAlignment="Center"
             Text="赛制" />
         <ComboBox
             Grid.Row="2"
             Grid.Column="1"
-            MinWidth="200"
             ItemsSource="{Binding MatchFormatList}"
             SelectedItem="{Binding SelectedFormat}">
             <ComboBox.ItemTemplate>
                 <DataTemplate>
-                    <TextBlock Text="{lex:Loc {Binding}}" />
+                    <TextBlock Text="{lex:Loc {Binding}, FallbackBehavior=Key}" />
                 </DataTemplate>
             </ComboBox.ItemTemplate>
         </ComboBox>
         <TextBlock
             Grid.Row="3"
             Grid.Column="0"
-            VerticalAlignment="Center"
             Text="比赛时间" />
         <DatePicker
             Grid.Row="3"
             Grid.Column="1"
-            MinWidth="200"
             Margin="8,0,0,8"
             SelectedDate="{Binding StartTime}" />
     </Grid>

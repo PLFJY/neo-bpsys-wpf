@@ -26,19 +26,59 @@ namespace neo_bpsys_wpf.Views.Dialogues
             InitializeComponent();
             TeamList = teams;
             DataContext = this;
-
         }
 
         public ObservableCollection<Team> TeamList { get; }
 
         public List<MatchFormat> MatchFormatList { get; } = [.. Enum.GetValues<MatchFormat>()];
 
-        public Team? HomeTeam { get; set; }
 
-        public Team? AwayTeam { get; set; }
+        public Team? HomeTeam
+        {
+            get { return (Team?)GetValue(HomeTeamProperty); }
+            set { SetValue(HomeTeamProperty, value); }
+        }
+
+        // Using a DependencyProperty as the backing store for HomeTeam.  This enables animation, styling, binding, etc...
+        public static readonly DependencyProperty HomeTeamProperty =
+            DependencyProperty.Register(nameof(HomeTeam), typeof(Team), typeof(MatchEditor),
+                new PropertyMetadata(null));
+
+
+        public Team? AwayTeam
+        {
+            get { return (Team?)GetValue(AwayTeamProperty); }
+            set { SetValue(AwayTeamProperty, value); }
+        }
+
+        // Using a DependencyProperty as the backing store for AwayTeam.  This enables animation, styling, binding, etc...
+        public static readonly DependencyProperty AwayTeamProperty =
+            DependencyProperty.Register(nameof(AwayTeam), typeof(Team), typeof(MatchEditor),
+                new PropertyMetadata(null));
+
+        private static readonly DependencyPropertyKey CanSavePropertyKey =
+            DependencyProperty.RegisterReadOnly(nameof(CanSave), typeof(bool), typeof(MatchEditor),
+                new PropertyMetadata(false));
+
+        public static readonly DependencyProperty CanSaveProperty =
+            CanSavePropertyKey.DependencyProperty;
+
+        public bool CanSave => (bool)GetValue(CanSaveProperty);
 
         public DateTime StartTime { get; set; } = DateTime.Now;
 
         public MatchFormat SelectedFormat { get; set; } = MatchFormat.Bo5;
+
+        private static void OnTeamChanged(
+            DependencyObject d,
+            DependencyPropertyChangedEventArgs e)
+        {
+            var editor = (MatchEditor)d;
+
+            editor.SetValue(
+                CanSavePropertyKey,
+                editor.HomeTeam is not null
+                && editor.AwayTeam is not null);
+        }
     }
 }

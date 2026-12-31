@@ -52,7 +52,7 @@
                     Content="新建比赛"
                     Icon="{ui:SymbolIcon Add24}" />
             </Border>
-            <ItemsControl ItemsSource="{Binding Matches}">
+            <ItemsControl ItemsSource="{Binding MatchList}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <WrapPanel Orientation="Horizontal" />
@@ -188,18 +188,21 @@
                                     MouseLeftButtonDown="MatchActions_OnMouseLeftButtonDown"
                                     Orientation="Horizontal">
                                     <ui:Button
-                                        Command="{Binding EditMatchCommand}"
+                                        Command="{Binding DataContext.EditMatchCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                         Content="编辑"
+                                        CommandParameter="{Binding}"
                                         Icon="{ui:SymbolIcon Edit24}" />
                                     <ui:Button
                                         Margin="10,0,0,0"
                                         Command="{Binding DataContext.DeleteMatchCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                         Content="克隆"
+                                        CommandParameter="{Binding}"
                                         Icon="{ui:SymbolIcon SquareMultiple24}" />
                                     <ui:Button
                                         Margin="10,0,0,0"
                                         Command="{Binding DataContext.DeleteMatchCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                         Content="删除"
+                                        CommandParameter="{Binding}"
                                         Icon="{ui:SymbolIcon Delete24}" />
                                 </StackPanel>
                                 <TextBlock
