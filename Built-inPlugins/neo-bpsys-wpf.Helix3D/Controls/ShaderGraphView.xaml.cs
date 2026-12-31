@@ -44,18 +44,12 @@ public partial class ShaderGraphView : UserControl
     private double _zoom = 1;
     private readonly SceneConfig _scene;
     private readonly bool _isRenderer;
-    private float _rendererBrightness;
-    private float _rendererContrast;
-    private float _rendererSaturation;
-    private float _rendererHueShift;
-    private float _rendererHighlight;
     private string _activeOutputId = "";
     private string _paletteQuery = "";
     private readonly Stack<GraphSnapshot> _undo = new();
     private readonly Stack<GraphSnapshot> _redo = new();
     private readonly List<ShaderNode> _clipboard = new();
     private bool _fieldEditOpen;
-    private static readonly ShaderNode RendererSettingsNode = new() { Id = "__renderer__" };
     private const string ImagePortId = "Image";
     private const string NodeDragFormat = "Helix3D.ShaderNodeType";
     private const int MaxShownDiagnostics = 4;
@@ -339,13 +333,8 @@ public partial class ShaderGraphView : UserControl
         _shader = shader;
         _scene = scene ?? new SceneConfig();
         _isRenderer = _scene.Renderers.Any(r => r.Id == shader.Id);
-        _rendererBrightness = shader.Brightness;
-        _rendererContrast = shader.Contrast;
-        _rendererSaturation = shader.Saturation;
-        _rendererHueShift = shader.HueShift;
-        _rendererHighlight = shader.Highlight;
         _activeOutputId = shader.ActiveOutputNodeId ?? "";
-        _curve = CloneCurve(shader.Curve);
+        _curve = new ColorCurveConfig();
         _nodes = shader.Nodes.Select(CloneNode).ToList();
         _links = shader.Links.Select(l => new ShaderLink { FromNode = l.FromNode, ToNode = l.ToNode, ToPort = l.ToPort }).ToList();
         if (_nodes.Count == 0) _nodes.Add(new ShaderNode { Type = ShaderNodeType.Output, X = 550, Y = 120 });
@@ -447,15 +436,6 @@ public partial class ShaderGraphView : UserControl
         _shader.ActiveOutputNodeId = _activeOutputId;
         _shader.Nodes = _nodes.Select(CloneNode).ToList();
         _shader.Links = _links.Select(CloneLink).ToList();
-        _shader.Curve = CloneCurve(_curve);
-        if (_isRenderer)
-        {
-            _shader.Brightness = _rendererBrightness;
-            _shader.Contrast = _rendererContrast;
-            _shader.Saturation = _rendererSaturation;
-            _shader.HueShift = _rendererHueShift;
-            _shader.Highlight = _rendererHighlight;
-        }
         ShaderGraphRuntime.Sanitize(_shader, _isRenderer);
         PreviewChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -960,8 +940,7 @@ public partial class ShaderGraphView : UserControl
             {
                 InspectorKind.Text = "画面渲染器";
                 InspectorTitle.Text = string.IsNullOrWhiteSpace(_shader.Name) ? "渲染器" : _shader.Name;
-                InspectorSummary.Text = "选择节点可编辑节点参数；以下全局调整作用于最终画面。";
-                AppendRendererGlobals();
+                InspectorSummary.Text = "选择节点可编辑节点参数；后处理由画面输出节点控制。";
                 return;
             }
             InspectorKind.Text = "未选择";
@@ -1082,7 +1061,7 @@ public partial class ShaderGraphView : UserControl
             InspectorParams.Children.Add(curveHeader);
             var curveNote = new TextBlock
             {
-                Text = "本节点使用独立的颜色曲线；新建节点时初始为当前共享曲线。",
+                Text = "颜色曲线只在模型节点图内逐像素生效，不再改写材质常量颜色。",
                 FontSize = 11, TextWrapping = TextWrapping.Wrap, LineHeight = 16, Margin = new Thickness(1, 0, 0, 8)
             };
             ShaderUiTheme.ThemeText(curveNote, secondary: true);
@@ -1114,26 +1093,8 @@ public partial class ShaderGraphView : UserControl
                 HintText.Text = "已更新本节点的颜色曲线。";
             };
             InspectorParams.Children.Add(curveButton);
-            var resetButton = new Button
-            {
-                Content = "改用共享曲线", HorizontalAlignment = HorizontalAlignment.Left,
-                Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(0, 0, 0, 6),
-                ToolTip = "丢弃本节点的独立曲线，跟随节点图共享曲线"
-            };
-            ShaderUiTheme.UseTheme(resetButton, Control.BackgroundProperty, "ControlFillColorSecondaryBrush", Color.FromRgb(46, 56, 72));
-            ShaderUiTheme.UseTheme(resetButton, Control.ForegroundProperty, "TextFillColorPrimaryBrush", Color.FromRgb(238, 243, 250));
-            resetButton.Click += (_, _) =>
-            {
-                PushUndo();
-                node.Curve = null;
-                UpdateInspector();
-                ApplyLive();
-                HintText.Text = "本节点已改用共享颜色曲线。";
-            };
-            InspectorParams.Children.Add(resetButton);
         }
 
-        if (_isRenderer && node.Type == ShaderNodeType.Output) AppendRendererGlobals();
     }
 
     private List<ShaderPortSpec> OrderedPorts(ShaderNode node)
@@ -1396,34 +1357,6 @@ public partial class ShaderGraphView : UserControl
             : $"已连接到输出节点的“画面”端口；设为当前输出节点后生效。";
         RenderGraph();
         ApplyLive();
-    }
-
-    private void AppendRendererGlobals()
-    {
-        InspectorParams.Children.Add(new TextBlock
-        {
-            Text = "渲染器全局调整", Style = (Style)FindResource("SectionLabel"),
-            Margin = new Thickness(2, 8, 0, 6)
-        });
-        AddRendererGlobalRow("亮度倍率", "Brightness", () => _rendererBrightness, v => _rendererBrightness = v, 0.1f, 4f);
-        AddRendererGlobalRow("对比度倍率", "Contrast", () => _rendererContrast, v => _rendererContrast = v, 0.1f, 4f);
-        AddRendererGlobalRow("饱和度倍率", "Saturation", () => _rendererSaturation, v => _rendererSaturation = v, 0.1f, 4f);
-        AddRendererGlobalRow("色相偏移", "HueShift", () => _rendererHueShift, v => _rendererHueShift = v, -180f, 180f);
-        AddRendererGlobalRow("高光倍率", "Highlight", () => _rendererHighlight, v => _rendererHighlight = v, 0f, 4f);
-    }
-
-    private void AddRendererGlobalRow(string label, string key, Func<float> getter, Action<float> setter, float min, float max)
-    {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8), MinHeight = 26 };
-        var caption = new TextBlock
-        {
-            Text = label, Width = 80, VerticalAlignment = VerticalAlignment.Center, FontSize = 11,
-            TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = label
-        };
-        ShaderUiTheme.ThemeText(caption, secondary: true);
-        row.Children.Add(caption);
-        row.Children.Add(CreateScalarEditor(RendererSettingsNode, key, getter, setter, min, max, 92, inline: false, _inspectorFields));
-        InspectorParams.Children.Add(row);
     }
 
     private FrameworkElement BuildNodeContent(ShaderNode node)
@@ -2150,15 +2083,6 @@ public partial class ShaderGraphView : UserControl
         _shader.ActiveOutputNodeId = _activeOutputId;
         _shader.Nodes = _nodes.Select(CloneNode).ToList();
         _shader.Links = _links.Select(CloneLink).ToList();
-        _shader.Curve = CloneCurve(_curve);
-        if (_isRenderer)
-        {
-            _shader.Brightness = _rendererBrightness;
-            _shader.Contrast = _rendererContrast;
-            _shader.Saturation = _rendererSaturation;
-            _shader.HueShift = _rendererHueShift;
-            _shader.Highlight = _rendererHighlight;
-        }
         ShaderGraphRuntime.Sanitize(_shader, _isRenderer);
         _activeOutputId = _shader.ActiveOutputNodeId;
         if (string.IsNullOrEmpty(_activeOutputId) || !_nodes.Any(n => n.Id == _activeOutputId && n.Type == ShaderNodeType.Output))

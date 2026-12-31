@@ -405,4 +405,219 @@ internal static class ShaderGraphRuntime
         foreach (var pair in source.Outputs) target.Outputs[pair.Key] = pair.Value;
         return target;
     }
+
+    /// <summary>把旧版着色参数一次性迁移为节点图节点与连线，并清空旧字段，旧场景和新默认场景都因此只走节点图。</summary>
+    public static void MigrateLegacyShader(ShaderConfig shader, bool isRenderer)
+    {
+        if (shader.LegacyMigrated) return;
+        shader.Nodes ??= [];
+        shader.Links ??= [];
+        var output = FindOutput(shader);
+        if (output is null)
+        {
+            output = new ShaderNode { Type = ShaderNodeType.Output, X = 560, Y = 140 };
+            shader.Nodes.Add(output);
+        }
+        var legacyCurve = shader.Curve ?? new ColorCurveConfig();
+        var hasCurve = !IsIdentityCurve(legacyCurve);
+        float nextX = 40;
+        var nextY = 80f;
+
+        ShaderNode Add(ShaderNodeType type, float? value = null, ColorValue? color = null)
+        {
+            var node = new ShaderNode { Type = type, X = nextX, Y = nextY };
+            nextX += 180;
+            if (value is { } scalar) node.Value = scalar;
+            if (color is { } c) node.Color = c;
+            if (type == ShaderNodeType.ColorCurve) node.Curve = CloneCurve(legacyCurve);
+            shader.Nodes.Add(node);
+            return node;
+        }
+
+        ShaderLink Connect(ShaderNode from, ShaderNode to, string port)
+        {
+            var link = new ShaderLink { FromNode = from.Id, ToNode = to.Id, ToPort = port };
+            shader.Links.Add(link);
+            return link;
+        }
+
+        if (isRenderer)
+        {
+            var imageLink = ShaderGraphSemantics.FindInputLink(shader.Links, output.Id, "Image");
+            var originalTailId = imageLink?.FromNode;
+            ShaderNode? tail = imageLink is null ? null : shader.Nodes.FirstOrDefault(n => n.Id == imageLink.FromNode);
+            if (tail is null)
+            {
+                var image = Add(ShaderNodeType.Image);
+                image.X = 40;
+                image.Y = 120;
+                tail = image;
+            }
+            if (MathF.Abs(shader.HueShift) > 0.0001f)
+            {
+                var node = Add(ShaderNodeType.HueShift, shader.HueShift);
+                Connect(tail, node, "A");
+                tail = node;
+            }
+            if (MathF.Abs(shader.Highlight - 1f) > 0.0001f)
+            {
+                var node = Add(ShaderNodeType.Highlight, shader.Highlight);
+                Connect(tail, node, "A");
+                tail = node;
+            }
+            if (hasCurve)
+            {
+                var node = Add(ShaderNodeType.ColorCurve);
+                Connect(tail, node, "A");
+                tail = node;
+            }
+            if (imageLink is null || tail.Id != originalTailId)
+            {
+                if (imageLink is not null) shader.Links.Remove(imageLink);
+                Connect(tail, output, "Image");
+            }
+            void MultiplyOutput(string port, float factor)
+            {
+                if (MathF.Abs(factor - 1f) <= 0.0001f) return;
+                var current = output.InputValues.TryGetValue(port, out var v) ? v : 1f;
+                output.InputValues[port] = current * factor;
+            }
+            void AddOutput(string port, float delta)
+            {
+                if (MathF.Abs(delta) <= 0.0001f) return;
+                var current = output.InputValues.TryGetValue(port, out var v) ? v : 0f;
+                output.InputValues[port] = current + delta;
+            }
+            MultiplyOutput("Contrast", shader.Contrast);
+            MultiplyOutput("Saturation", shader.Saturation);
+            AddOutput("Exposure", MathF.Log2(MathF.Max(0.01f, shader.Brightness)));
+        }
+        else
+        {
+            var overrides = ParseLegacyOverrides(shader.Source);
+            var tint = MultiplyColor(shader.Tint, overrides.Tint ?? ColorValue.White);
+            if (ShaderGraphSemantics.FindInputLink(shader.Links, output.Id, "BaseColor") is null)
+            {
+                var color = Add(ShaderNodeType.Color, color: tint);
+                var tail = color;
+                void Chain(ShaderNodeType type, float value)
+                {
+                    var node = Add(type, value);
+                    Connect(tail, node, "A");
+                    tail = node;
+                }
+                if (MathF.Abs(shader.Saturation - 1f) > 0.0001f) Chain(ShaderNodeType.Saturation, shader.Saturation);
+                if (MathF.Abs(shader.Contrast - 1f) > 0.0001f) Chain(ShaderNodeType.Contrast, shader.Contrast);
+                if (MathF.Abs(shader.Brightness - 1f) > 0.0001f) Chain(ShaderNodeType.Brightness, shader.Brightness);
+                if (MathF.Abs(shader.Highlight - 1f) > 0.0001f) Chain(ShaderNodeType.Highlight, shader.Highlight);
+                if (MathF.Abs(shader.HueShift) > 0.0001f) Chain(ShaderNodeType.HueShift, shader.HueShift);
+                if (hasCurve)
+                {
+                    var node = Add(ShaderNodeType.ColorCurve);
+                    Connect(tail, node, "A");
+                    tail = node;
+                }
+                Connect(tail, output, "BaseColor");
+            }
+            void ScalarPort(string port, float value)
+            {
+                if (ShaderGraphSemantics.FindInputLink(shader.Links, output.Id, port) is not null) return;
+                var node = Add(ShaderNodeType.Scalar, value);
+                Connect(node, output, port);
+            }
+            ScalarPort("Metallic", overrides.Metallic ?? shader.Metallic);
+            ScalarPort("Roughness", overrides.Roughness ?? shader.Roughness);
+            ScalarPort("Ambient", overrides.Ambient ?? shader.Ambient);
+            ScalarPort("Opacity", overrides.Opacity ?? 1f);
+            if (ShaderGraphSemantics.FindInputLink(shader.Links, output.Id, "Emissive") is null && overrides.Emissive is { } emissive)
+            {
+                var strength = overrides.EmissiveStrength ?? 1f;
+                var node = Add(ShaderNodeType.Color,
+                    color: new ColorValue(emissive.R * strength, emissive.G * strength, emissive.B * strength, 1f));
+                Connect(node, output, "Emissive");
+            }
+        }
+
+        shader.Tint = ColorValue.White;
+        shader.Metallic = 0.05f;
+        shader.Roughness = 0.55f;
+        shader.Ambient = 0.35f;
+        shader.Source = "";
+        shader.Curve = new ColorCurveConfig();
+        shader.HueShift = 0f;
+        shader.Contrast = 1f;
+        shader.Highlight = 1f;
+        shader.Saturation = 1f;
+        shader.Brightness = 1f;
+        shader.LegacyMigrated = true;
+    }
+
+    private sealed class LegacyOverrides
+    {
+        public float? Metallic;
+        public float? Roughness;
+        public float? Ambient;
+        public float? Opacity;
+        public float? EmissiveStrength;
+        public ColorValue? Tint;
+        public ColorValue? Emissive;
+    }
+
+    private static LegacyOverrides ParseLegacyOverrides(string source)
+    {
+        var result = new LegacyOverrides();
+        if (string.IsNullOrWhiteSpace(source)) return result;
+        foreach (var raw in source.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line = raw.Trim();
+            if (line.StartsWith("//", StringComparison.Ordinal) || line.StartsWith("/*", StringComparison.Ordinal) ||
+                line.StartsWith("#version", StringComparison.Ordinal) || line.StartsWith("precision", StringComparison.Ordinal)) continue;
+            line = line.Replace(";", " ", StringComparison.Ordinal).Trim();
+            if (line.StartsWith("#define", StringComparison.OrdinalIgnoreCase)) line = line[7..].Trim();
+            if (line.StartsWith("uniform ", StringComparison.OrdinalIgnoreCase)) line = line[8..].Trim();
+            if (line.StartsWith("float ", StringComparison.OrdinalIgnoreCase)) line = line[6..].Trim();
+            if (line.StartsWith("const ", StringComparison.OrdinalIgnoreCase)) line = line[6..].Trim();
+            var parts = line.Split(['=', ' ', '\t'], 2, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 2) continue;
+            var value = parts[1].Trim();
+            switch (parts[0].ToLowerInvariant())
+            {
+                case "metallic": if (TryFloat(value, out var metallic)) result.Metallic = metallic; break;
+                case "roughness": if (TryFloat(value, out var roughness)) result.Roughness = roughness; break;
+                case "ambient": if (TryFloat(value, out var ambient)) result.Ambient = ambient; break;
+                case "opacity": if (TryFloat(value, out var opacity)) result.Opacity = opacity; break;
+                case "emissive_strength": if (TryFloat(value, out var strength)) result.EmissiveStrength = strength; break;
+                case "tint": result.Tint = ColorValue.Parse(value); break;
+                case "emissive": result.Emissive = ColorValue.Parse(value); break;
+            }
+        }
+        return result;
+    }
+
+    private static bool TryFloat(string value, out float number) =>
+        float.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out number);
+
+    private static ColorValue MultiplyColor(ColorValue a, ColorValue b) =>
+        new(a.R * b.R, a.G * b.G, a.B * b.B, a.A * b.A);
+
+    private static bool IsIdentityCurve(ColorCurveConfig curve)
+    {
+        static bool Linear(List<CurvePoint>? points)
+        {
+            if (points is null || points.Count != 3) return false;
+            var ordered = points.OrderBy(p => p.X).ToList();
+            return MathF.Abs(ordered[0].X) < 0.0001f && MathF.Abs(ordered[0].Y) < 0.0001f &&
+                   MathF.Abs(ordered[1].X - 0.5f) < 0.0001f && MathF.Abs(ordered[1].Y - 0.5f) < 0.0001f &&
+                   MathF.Abs(ordered[2].X - 1f) < 0.0001f && MathF.Abs(ordered[2].Y - 1f) < 0.0001f;
+        }
+        return Linear(curve.Master) && Linear(curve.Red) && Linear(curve.Green) && Linear(curve.Blue);
+    }
+
+    private static ColorCurveConfig CloneCurve(ColorCurveConfig curve) => new()
+    {
+        Master = curve.Master.Select(p => new CurvePoint { X = p.X, Y = p.Y }).ToList(),
+        Red = curve.Red.Select(p => new CurvePoint { X = p.X, Y = p.Y }).ToList(),
+        Green = curve.Green.Select(p => new CurvePoint { X = p.X, Y = p.Y }).ToList(),
+        Blue = curve.Blue.Select(p => new CurvePoint { X = p.X, Y = p.Y }).ToList()
+    };
 }

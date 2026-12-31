@@ -1390,7 +1390,7 @@ public partial class Helix3DEditorWindow : Window
         };
         var copy = new ShaderConfig
         {
-            Name = shader.Name + " 副本", Enabled = shader.Enabled, Preset = shader.Preset,
+            Name = shader.Name + " 副本", Enabled = shader.Enabled, Preset = shader.Preset, LegacyMigrated = shader.LegacyMigrated,
             Tint = Copy(shader.Tint), Metallic = shader.Metallic, Roughness = shader.Roughness, Ambient = shader.Ambient,
             FileName = shader.FileName, TextureAssetId = shader.TextureAssetId, AssetId = shader.AssetId, Source = shader.Source,
             Curve = CopyCurve(shader.Curve), HueShift = shader.HueShift, Contrast = shader.Contrast,
@@ -1881,7 +1881,6 @@ public partial class Helix3DEditorWindow : Window
                 AddText("名称", () => model.Name, v => model.Name = v);
                 AddCheck("显示", () => model.Visible, v => model.Visible = v);
                 AddCheck("生成阴影贴图", () => model.CastShadow, v => { model.CastShadow = v; Scene.Renderer.RefreshShadows(); });
-                AddCheck("显示阴影贴图", () => model.ReceiveShadow, v => { model.ReceiveShadow = v; Scene.Renderer.RefreshShadows(); });
                 var modelShaderPanel = new StackPanel { Orientation = Orientation.Horizontal };
                 modelShaderPanel.Children.Add(new TextBlock
                 {
@@ -2124,47 +2123,19 @@ public partial class Helix3DEditorWindow : Window
                         RefreshShaderPicker();
                         _ = CommitAsync("渲染器：" + shader.Name);
                     });
-                    AddNumber("亮度", () => shader.Brightness, v => shader.Brightness = Math.Clamp(v, 0f, 3f), 0.05f);
-                    AddNumber("对比度", () => shader.Contrast, v => shader.Contrast = Math.Clamp(v, 0f, 3f), 0.05f);
-                    AddNumber("饱和度", () => shader.Saturation, v => shader.Saturation = Math.Clamp(v, 0f, 3f), 0.05f);
-                    AddNumber("色相偏移（度）", () => shader.HueShift, v => shader.HueShift = Math.Clamp(v, -180f, 180f), 5f);
-                    AddNumber("高光", () => shader.Highlight, v => shader.Highlight = Math.Clamp(v, 0f, 3f), 0.05f);
-                    AddCurveEditor(shader.Curve, () => Scene.Renderer.RefreshRendererEffect());
+                    InspectorPanel.Children.Add(new TextBlock
+                    {
+                        Text = "亮度、对比度、饱和度、色相、高光与颜色曲线已迁移到节点图，可在“编辑节点图”中的画面输出节点和颜色曲线节点调整。",
+                        Opacity = 0.7, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0)
+                    });
                     break;
                 }
                 AddHeader("着色器");
                 AddText("名称", () => shader.Name, v => shader.Name = v);
-                AddColor("主色", () => shader.Tint, v => shader.Tint = v,
-                    () => Scene.Renderer.RefreshAppearance());
-                AddNumber("金属度", () => shader.Metallic, v => shader.Metallic = Math.Clamp(v, 0, 1), 0.05f);
-                AddNumber("粗糙度", () => shader.Roughness, v => shader.Roughness = Math.Clamp(v, 0, 1), 0.05f);
-                AddNumber("环境光", () => shader.Ambient, v => shader.Ambient = Math.Max(0, v), 0.05f);
-                AddNumber("色相偏移（度）", () => shader.HueShift, v => shader.HueShift = Math.Clamp(v, -180f, 180f), 5f);
-                AddNumber("对比度", () => shader.Contrast, v => shader.Contrast = Math.Clamp(v, 0f, 3f), 0.05f);
-                AddNumber("高光", () => shader.Highlight, v => shader.Highlight = Math.Clamp(v, 0f, 3f), 0.05f);
-                AddNumber("饱和度", () => shader.Saturation, v => shader.Saturation = Math.Clamp(v, 0f, 3f), 0.05f);
-                AddNumber("亮度", () => shader.Brightness, v => shader.Brightness = Math.Clamp(v, 0f, 3f), 0.05f);
-                AddCurveEditor(shader.Curve, () => Scene.Renderer.RefreshAppearance());
-                AddText("文件名", () => shader.FileName, v => shader.FileName = v);
-                AddText("贴图资产 ID", () => shader.TextureAssetId, v => shader.TextureAssetId = v);
-                InspectorPanel.Children.Add(new TextBlock { Text = "片段着色器", Margin = new Thickness(0, 9, 0, 3) });
-                var source = new TextBox
-                {
-                    Text = shader.Source, AcceptsReturn = true, AcceptsTab = true, Height = 180,
-                    FontFamily = new FontFamily("Consolas"), TextWrapping = TextWrapping.NoWrap,
-                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto
-                };
-                source.LostFocus += async (_, _) =>
-                {
-                    if (source.Text == shader.Source) return;
-                    shader.Source = source.Text;
-                    await CommitAsync("着色器已更新");
-                };
-                InspectorPanel.Children.Add(source);
                 InspectorPanel.Children.Add(new TextBlock
                 {
-                    Text = "这段 GLSL 不会被编译，只读取 metallic、roughness、ambient、opacity、emissive_strength、tint、emissive 七个参数；节点图里的同名输出优先。",
-                    Opacity = 0.65, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0)
+                    Text = "主色、金属度、粗糙度、环境光、自发光、色相、对比度、高光、饱和度、亮度与颜色曲线已迁移到节点图，可在“编辑节点图”中调整。",
+                    Opacity = 0.7, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0)
                 });
                 break;
             default:
@@ -3149,6 +3120,7 @@ public partial class Helix3DEditorWindow : Window
         {
             EnsureShaders();
             var shader = new ShaderConfig { Name = "着色器 " + (_package.Scene.Shaders.Count + 1) };
+            ShaderGraphRuntime.MigrateLegacyShader(shader, false);
             _package.Scene.Shaders.Add(shader);
             await CommitAsync("已添加着色器");
             if (_closed) return;
@@ -3200,22 +3172,24 @@ public partial class Helix3DEditorWindow : Window
         try
         {
             var scene = _package.Scene;
+            var output = new ShaderNode
+            {
+                Type = ShaderNodeType.Output, X = 550, Y = 120,
+                InputValues = new(StringComparer.Ordinal)
+                {
+                    ["Exposure"] = 0f, ["Contrast"] = 1f, ["Saturation"] = 1f, ["Temperature"] = 0f,
+                    ["Tint"] = 0f, ["Vignette"] = 0f, ["Grain"] = 0f, ["Pixelate"] = 0f,
+                    ["Invert"] = 0f, ["Scanline"] = 0f, ["Sepia"] = 0f, ["Gamma"] = 1f
+                }
+            };
+            var image = new ShaderNode { Type = ShaderNodeType.Image, X = 300, Y = 120 };
             var renderer = new ShaderConfig
             {
                 Name = "渲染器 " + (scene.Renderers.Count + 1),
-                Nodes =
-                [
-                    new ShaderNode
-                    {
-                        Type = ShaderNodeType.Output, X = 550, Y = 120,
-                        InputValues = new(StringComparer.Ordinal)
-                        {
-                            ["Exposure"] = 0f, ["Contrast"] = 1f, ["Saturation"] = 1f, ["Temperature"] = 0f,
-                            ["Tint"] = 0f, ["Vignette"] = 0f, ["Grain"] = 0f, ["Pixelate"] = 0f,
-                            ["Invert"] = 0f, ["Scanline"] = 0f, ["Sepia"] = 0f, ["Gamma"] = 1f
-                        }
-                    }
-                ]
+                LegacyMigrated = true,
+                ActiveOutputNodeId = output.Id,
+                Nodes = [image, output],
+                Links = [new ShaderLink { FromNode = image.Id, ToNode = output.Id, ToPort = "Image" }]
             };
             scene.Renderers.Add(renderer);
             scene.ActiveRendererId = renderer.Id;

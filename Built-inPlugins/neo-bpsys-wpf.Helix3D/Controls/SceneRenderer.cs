@@ -72,7 +72,7 @@ public sealed class SceneRenderer : IDisposable
     private readonly Dictionary<string, int> _characterRequestVersions = new(StringComparer.Ordinal);
     private int _characterRequestVersion;
     private bool _sceneLoaded;
-    private readonly record struct MaterialSnapshot(Color4 Albedo, float Metallic, float Roughness, Color4 Ambient, float Opacity, Color4 Emissive);
+    private readonly record struct MaterialSnapshot(Color4 Albedo, float Metallic, float Roughness, Color4 Ambient, float Opacity, Color4 Emissive, string MaterialTypeName);
     private sealed class ModelSlot(Node wrapper, Node fit, ModelInstance model, ImportResult import)
     {
         public Node Wrapper { get; } = wrapper;
@@ -209,6 +209,7 @@ public sealed class SceneRenderer : IDisposable
     private float _shotStarted;
     private bool _disposed;
     private RenderQualitySettings _quality = new();
+    private ShadowQuality _appliedShadowQuality = (ShadowQuality)(-1);
     private long _frameCount;
     private readonly ILogger<SceneRenderer> _log = PluginLogger.For<SceneRenderer>();
 
@@ -278,7 +279,7 @@ public sealed class SceneRenderer : IDisposable
             EnableExternalMemoryWin32 = true,
             RequiredDeviceLuid = d3d.AdapterLuid
         });
-        var builder = EngineBuilder.Create(_context).WithDefaultNodes().WithInteropTarget(EngineInteropTarget.WPF)
+        var builder = EngineBuilder.Create(_context).WithDefaultNodes().WithShadowMap().WithInteropTarget(EngineInteropTarget.WPF)
             .WithToneMappingMode(ToneMappingMode.ACESFilm);
         // Experimental native pass: keep it off until its bindless scene sample is validated.
         if (settings.AntiAliasing == AntiAliasingMode.Smaa) builder.WithSMAA();
@@ -701,203 +702,19 @@ public sealed class SceneRenderer : IDisposable
 
     private void CreateShadowLayers(ModelSlot slot)
     {
-        if (_root is null || _world is null) return;
-        var quality = _quality?.Shadows ?? ShadowQuality.Off;
-        if (quality is ShadowQuality.Off or ShadowQuality.Low) return;
-        // The built-in stage is scenery, not a shadow caster: projecting its bounds onto
-        // itself would paint a huge dark ellipse across the whole floor.
-        if (slot.Model.AssetId == BuiltinAssets.DefaultStageId) return;
-        try
-        {
-            // Nex 1.3 has no shadow-map node. Build a ground-projected blob shadow whose edge
-            // softness follows the quality preset: HARD is one crisp disc, PCF is a small
-            // 5-sample kernel, SOFT blends a wider 9-sample kernel.
-            var samples = quality switch
-            {
-                ShadowQuality.Medium => new[] { (0f, 0f, 0.56f, 0.34f, 0.34f) },
-                ShadowQuality.High => new[]
-                {
-                    (0f, 0f, 0.50f, 0.31f, 0.090f),
-                    (0.10f, 0f, 0.45f, 0.28f, 0.065f), (-0.10f, 0f, 0.45f, 0.28f, 0.065f),
-                    (0f, 0.07f, 0.45f, 0.26f, 0.065f), (0f, -0.07f, 0.45f, 0.26f, 0.065f)
-                },
-                _ => new[]
-                {
-                    (0f, 0f, 0.50f, 0.31f, 0.060f),
-                    (0.16f, 0f, 0.43f, 0.27f, 0.038f), (-0.16f, 0f, 0.43f, 0.27f, 0.038f),
-                    (0f, 0.11f, 0.43f, 0.25f, 0.038f), (0f, -0.11f, 0.43f, 0.25f, 0.038f),
-                    (0.12f, 0.08f, 0.38f, 0.23f, 0.028f), (-0.12f, 0.08f, 0.38f, 0.23f, 0.028f),
-                    (0.12f, -0.08f, 0.38f, 0.23f, 0.028f), (-0.12f, -0.08f, 0.38f, 0.23f, 0.028f)
-                }
-            };
-            for (var layer = 0; layer < samples.Length; layer++)
-            {
-                var (ox, oz, rx, rz, opacity) = samples[layer];
-                Geometry? geometry = null;
-                PBRMaterialProperties? material = null;
-                try
-                {
-                    var builder = new MeshBuilder();
-                    builder.AddEllipsoid(new Vector3(ox, 0f, oz), rx, 0.0025f, rz, 24, 4);
-                    geometry = builder.ToGeometry();
-                    // MeshDrawInfo is only valid when the geometry is registered with the manager.
-                    var handle = _world.ResourceManager.Geometries.Add(geometry);
-                    if (!handle.Valid)
-                        throw new InvalidOperationException("Failed to register shadow layer geometry.");
-                    material = _world.ResourceManager.PBRPropertyManager.Create(PBRShadingMode.PBR);
-                    material.Albedo = new Color4(0.01f, 0.015f, 0.025f, 1f);
-                    material.Opacity = opacity;
-                    material.Metallic = 0f;
-                    material.Roughness = 1f;
-                    material.Ambient = new Color4(0.01f, 0.015f, 0.025f, 1f);
-                    var shadow = new MeshNode(_world.World, $"shadow:{slot.Model.Id}:{layer}")
-                    {
-                        Geometry = geometry,
-                        MaterialProperties = material,
-                        IsTransparent = true
-                    };
-                    _root.AddChild(shadow);
-                    slot.ShadowLayers.Add(shadow);
-                    // Ownership moved to the shadow layer; it releases both resources at a safe point.
-                    geometry = null;
-                    material = null;
-                }
-                finally
-                {
-                    if (geometry is not null) { try { geometry.Dispose(); } catch { } }
-                    if (material is not null) { try { material.Dispose(); } catch { } }
-                }
-            }
-            UpdateShadowLayers();
-        }
-        catch (Exception ex)
-        {
-            LogWarning("阴影层创建失败，已跳过", ex);
-        }
+        // Nex 1.5 的 ShadowMapNode 提供真实级联软阴影，旧投影层不再生成。
+        _ = slot;
     }
 
     private void UpdateShadowLayers()
     {
-        if (_quality?.Shadows is ShadowQuality.Off or ShadowQuality.Low) return;
-        foreach (var slot in _models.Values)
-        {
-            if (slot.ShadowLayers.Count == 0) continue;
-            var visible = slot.Wrapper.Enabled && slot.Model.Visible && slot.Model.CastShadow;
-            var position = slot.Wrapper.Transform.Translation;
-            var scale = slot.Wrapper.Transform.Scale;
-            var absX = MathF.Abs(scale.X);
-            var absY = MathF.Abs(scale.Y);
-            var absZ = MathF.Abs(scale.Z);
-            var width = MathF.Max(slot.BoundsSize.X * absX, slot.BoundsSize.Z * absZ);
-            var height = slot.BoundsSize.Y * absY;
-            if (!float.IsFinite(width) || width < 1e-3f) width = 0.6f;
-            if (!float.IsFinite(height) || height < 1e-3f) height = 1f;
-            // Project the model bounds along the strongest shadow-casting light so that the
-            // soft blob reads as a cast shadow rather than a fixed disc under the feet.
-            FindShadowDirection(slot, out var offset);
-            var offsetLength = offset.Length();
-            var centerX = position.X + offset.X * 0.5f;
-            var centerZ = position.Z + offset.Z * 0.5f;
-            var rotation = offsetLength > 1e-3f
-                ? Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Atan2(offset.X, offset.Z))
-                : Quaternion.Identity;
-            var groundY = position.Y + 0.006f;
-            for (var i = 0; i < slot.ShadowLayers.Count; i++)
-            {
-                var layer = slot.ShadowLayers[i];
-                var box = (layer as MeshNode)?.Geometry?.BoundingBoxLocal ?? default;
-                var baseRx = box.IsEmpty ? 0.5f : MathF.Max((box.Maximum.X - box.Minimum.X) * 0.5f, 0.01f);
-                var baseRz = box.IsEmpty ? 0.31f : MathF.Max((box.Maximum.Z - box.Minimum.Z) * 0.5f, 0.01f);
-                var layerHalfWidth = width * 0.44f;
-                var layerHalfLength = MathF.Max(width * 0.26f, 0.08f) + offsetLength * 0.5f;
-                var layerCenter = new Vector3(centerX, groundY, centerZ);
-                layer.Enabled = visible && ShadowReceivesOnAnyModel(slot, layerCenter, layerHalfWidth, layerHalfLength);
-                layer.Transform.Rotation = rotation;
-                layer.Transform.Translation = new Vector3(centerX, groundY + i * 0.0007f, centerZ);
-                var sx = Math.Clamp(layerHalfWidth / baseRx, 0.05f, 20f);
-                var sz = Math.Clamp(layerHalfLength / baseRz, 0.05f, 20f);
-                layer.Transform.Scale = new Vector3(sx, 1f, sz);
-            }
-        }
+        // 阴影由 ShadowMapNode 每帧按当前模型、光源和阴影质量重建。
     }
 
-    /// <summary>刷新模型阴影层（生成/接收开关变化后调用）。</summary>
+    /// <summary>刷新模型阴影（生成/接收开关变化后调用）。</summary>
     public void RefreshShadows()
     {
         if (!_disposed) UpdateShadowLayers();
-    }
-
-    private bool ShadowReceivesOnAnyModel(ModelSlot caster, Vector3 center, float radiusX, float radiusZ)
-    {
-        var hasReceiver = false;
-        foreach (var other in _models.Values)
-        {
-            if (ReferenceEquals(other, caster)) continue;
-            if (!other.Wrapper.Enabled || !other.Model.Visible) continue;
-            var p = other.Wrapper.Transform.Translation;
-            var s = other.Wrapper.Transform.Scale;
-            var halfX = MathF.Abs(other.BoundsSize.X * s.X) * 0.5f;
-            var halfZ = MathF.Abs(other.BoundsSize.Z * s.Z) * 0.5f;
-            if (halfX < 1e-3f || halfZ < 1e-3f) continue;
-            if (MathF.Abs(center.X - p.X) > halfX + radiusX * 0.35f ||
-                MathF.Abs(center.Z - p.Z) > halfZ + radiusZ * 0.35f) continue;
-            hasReceiver = true;
-            if (other.Model.ReceiveShadow) return true;
-        }
-        return !hasReceiver;
-    }
-
-    private void FindShadowDirection(ModelSlot slot, out Vector3 offset)
-    {
-        offset = Vector3.Zero;
-        var position = slot.Wrapper.Transform.Translation;
-        var height = MathF.Max(slot.BoundsSize.Y * MathF.Abs(slot.Wrapper.Transform.Scale.Y), 0.1f);
-        var center = position + new Vector3(0f, height * 0.5f, 0f);
-        var bestScore = 0f;
-        foreach (var (config, _) in _lights)
-        {
-            if (!config.Enabled || !config.CastShadows || config.Intensity <= 1e-4f) continue;
-            var lightPosition = ToVector(config.Position);
-            Vector3 dir;
-            float score;
-            if (config.Kind == LightKind.Directional)
-            {
-                dir = ToVector(config.Direction);
-                score = config.Intensity * 4f + 1f;
-            }
-            else
-            {
-                dir = center - lightPosition;
-                var distance = dir.Length();
-                if (distance < 1e-4f) continue;
-                if (config.Kind == LightKind.Point)
-                {
-                    var range = MathF.Max(config.Range, 0.01f);
-                    if (distance > range) continue;
-                    score = config.Intensity / (1f + distance * distance);
-                }
-                else
-                {
-                    if (distance > MathF.Max(config.Range, 0.01f)) continue;
-                    var spotAxis = Vector3.Normalize(ToVector(config.Direction));
-                    var cosAngle = Vector3.Dot(-dir / distance, spotAxis);
-                    var outer = MathF.Cos(Math.Clamp(config.OuterAngle, 1f, 179f) * MathF.PI / 360f);
-                    if (cosAngle < outer) continue;
-                    score = config.Intensity / (1f + distance) * 1.5f;
-                }
-            }
-            var length = dir.Length();
-            if (length < 1e-5f) continue;
-            dir /= length;
-            if (dir.Y > -0.05f) continue;
-            if (score <= bestScore) continue;
-            bestScore = score;
-            var projected = height / -dir.Y;
-            var offsetVector = new Vector3(dir.X, 0f, dir.Z) * projected;
-            if (offsetVector.Length() > 12f)
-                offsetVector = Vector3.Normalize(offsetVector) * 12f;
-            offset = offsetVector;
-        }
     }
 
     /// <summary>Returns editable node names for a loaded model instance.</summary>
@@ -968,7 +785,7 @@ public sealed class SceneRenderer : IDisposable
                 && !_materialDefaults.ContainsKey(mesh))
             {
                 _materialDefaults[mesh] = new MaterialSnapshot(material.Albedo, material.Metallic, material.Roughness,
-                    material.Ambient, material.Opacity, material.Emissive);
+                    material.Ambient, material.Opacity, material.Emissive, material.MaterialTypeName);
             }
             foreach (var child in node.Children ?? []) stack.Push(child);
         }
@@ -993,11 +810,20 @@ public sealed class SceneRenderer : IDisposable
             .GroupBy(b => b.ShaderId).Select(g => new ShaderBinding { ShaderId = g.Key, Weight = g.Sum(b => b.Weight) })
             .ToList();
         var total = bindings.Sum(b => b.Weight);
+        string? graphMaterialType = null;
+        if (total > 0 && scene is not null && _world is not null)
+        {
+            graphMaterialType = ShaderGraphMaterialLibrary.EnsureMaterial(
+                _world.ResourceManager.PBRMaterialManager, scene, model, out _);
+            if (graphMaterialType is null)
+                LogWarning($"模型 {model.Name} 的节点图未能编译为 GPU 材质，已回退到常量求值。", null);
+        }
+        var useGpuGraph = graphMaterialType is not null;
         float? metallic = null, roughness = null, ambientScale = null, opacity = null;
         var tint = ColorValue.White;
         ColorValue? emissive = null;
         var emissiveStrength = 1f;
-        if (total > 0 && scene is not null)
+        if (!useGpuGraph && total > 0 && scene is not null)
         {
             metallic = 0; roughness = 0; opacity = 0; ambientScale = 0;
             var tr = 0f; var tg = 0f; var tb = 0f; var ta = 0f; var hasEmissive = false;
@@ -1010,15 +836,12 @@ public sealed class SceneRenderer : IDisposable
                 var graph = EvaluateGraph(shader);
                 var localTint = MultiplyColor(shader.Tint, source.Tint ?? ColorValue.White);
                 localTint = MultiplyColor(localTint, graph.Tint ?? ColorValue.White);
-                localTint = AdjustShaderColor(shader, localTint);
                 tr += localTint.R * w; tg += localTint.G * w; tb += localTint.B * w; ta += localTint.A * w;
                 metallic += ((graph.Metallic ?? source.Metallic ?? shader.Metallic) * w);
                 roughness += ((graph.Roughness ?? source.Roughness ?? shader.Roughness) * w);
                 ambientScale += (((graph.Ambient ?? source.Ambient ?? shader.Ambient) / 0.35f) * w);
                 opacity += ((graph.Opacity ?? source.Opacity ?? 1f) * w);
                 var localEmissive = graph.Emissive ?? source.Emissive;
-                if (localEmissive is { } gradedEmissive)
-                    localEmissive = AdjustShaderColor(shader, gradedEmissive);
                 if (localEmissive is { } le)
                 {
                     hasEmissive = true;
@@ -1037,7 +860,7 @@ public sealed class SceneRenderer : IDisposable
             emissive = model.EmissiveColor;
             emissiveStrength = model.EmissiveStrength;
         }
-        else if (emissive is { } sourceEmissive)
+        else if (!useGpuGraph && emissive is { } sourceEmissive)
         {
             emissive = sourceEmissive;
             emissiveStrength = emissiveStrength;
@@ -1050,6 +873,7 @@ public sealed class SceneRenderer : IDisposable
             var node = stack.Pop();
             if (node is MeshNode { IsMeshValid: true } mesh)
             {
+                mesh.CastShadow = model.CastShadow && model.Visible;
                 var materials = mesh.MaterialProperties;
                 if (materials is { Valid: true })
                 {
@@ -1061,13 +885,15 @@ public sealed class SceneRenderer : IDisposable
                         materials.Ambient = baseline.Ambient;
                         materials.Opacity = baseline.Opacity;
                         materials.Emissive = baseline.Emissive;
+                        materials.MaterialTypeName = baseline.MaterialTypeName;
                     }
+                    if (graphMaterialType is not null) materials.MaterialTypeName = graphMaterialType;
                     var a = materials.Albedo;
-                    if (tint != ColorValue.White)
+                    if (!useGpuGraph && tint != ColorValue.White)
                         materials.Albedo = new Color4(a.Red * tint.R, a.Green * tint.G, a.Blue * tint.B, a.Alpha);
-                    if (metallic is { } mv) materials.Metallic = Math.Clamp(mv, 0f, 1f);
-                    if (roughness is { } rv) materials.Roughness = Math.Clamp(rv, 0f, 1f);
-                    if (ambientScale is { } av && MathF.Abs(av - 1f) > 0.0001f)
+                    if (!useGpuGraph && metallic is { } mv) materials.Metallic = Math.Clamp(mv, 0f, 1f);
+                    if (!useGpuGraph && roughness is { } rv) materials.Roughness = Math.Clamp(rv, 0f, 1f);
+                    if (!useGpuGraph && ambientScale is { } av && MathF.Abs(av - 1f) > 0.0001f)
                     {
                         var ambient = materials.Ambient;
                         materials.Ambient = new Color4(ambient.Red * av, ambient.Green * av, ambient.Blue * av, ambient.Alpha);
@@ -1087,7 +913,7 @@ public sealed class SceneRenderer : IDisposable
                             materials.Ambient = new Color4(ambient.Red + lift, ambient.Green + lift, ambient.Blue + lift, ambient.Alpha);
                         }
                     }
-                    if (opacity is { } ov) materials.Opacity = Math.Clamp(ov, 0f, 1f);
+                    if (!useGpuGraph && opacity is { } ov) materials.Opacity = Math.Clamp(ov, 0f, 1f);
                     if (emissive is { } ev)
                         materials.Emissive = new Color4(ev.R * emissiveStrength, ev.G * emissiveStrength, ev.B * emissiveStrength, 1f);
                 }
@@ -1097,34 +923,6 @@ public sealed class SceneRenderer : IDisposable
     }
 
     private static ColorValue MultiplyColor(ColorValue a, ColorValue b) => new(a.R * b.R, a.G * b.G, a.B * b.B, a.A * b.A);
-
-    private static ColorValue AdjustShaderColor(ShaderConfig shader, ColorValue c)
-    {
-        var l = c.R * .2126f + c.G * .7152f + c.B * .0722f;
-        var saturation = MathF.Max(0f, shader.Saturation);
-        var r = l + (c.R - l) * saturation;
-        var g = l + (c.G - l) * saturation;
-        var b = l + (c.B - l) * saturation;
-        var contrast = shader.Contrast;
-        r = Math.Clamp((r - .5f) * contrast + .5f, 0f, 1f);
-        g = Math.Clamp((g - .5f) * contrast + .5f, 0f, 1f);
-        b = Math.Clamp((b - .5f) * contrast + .5f, 0f, 1f);
-        r *= MathF.Max(0f, shader.Brightness * shader.Highlight);
-        g *= MathF.Max(0f, shader.Brightness * shader.Highlight);
-        b *= MathF.Max(0f, shader.Brightness * shader.Highlight);
-        var hueAngle = shader.HueShift * MathF.PI / 180f;
-        if (MathF.Abs(hueAngle) > 1e-5f)
-        {
-            var cos = MathF.Cos(hueAngle);
-            var sin = MathF.Sin(hueAngle);
-            var nr = (.213f + cos * .787f - sin * .213f) * r + (.715f - cos * .715f - sin * .715f) * g + (.072f - cos * .072f + sin * .928f) * b;
-            var ng = (.213f - cos * .213f + sin * .143f) * r + (.715f + cos * .285f + sin * .140f) * g + (.072f - cos * .072f - sin * .283f) * b;
-            var nb = (.213f - cos * .213f - sin * .787f) * r + (.715f - cos * .715f + sin * .715f) * g + (.072f + cos * .928f + sin * .072f) * b;
-            r = nr; g = ng; b = nb;
-        }
-        var graded = shader.Curve.Apply(new(Math.Clamp(r, 0f, 1f), Math.Clamp(g, 0f, 1f), Math.Clamp(b, 0f, 1f), c.A));
-        return graded;
-    }
 
     /// <summary>Re-evaluates the active shader on all scene and runtime models without reimporting them.</summary>
     public void RefreshAppearance()
@@ -1170,14 +968,9 @@ public sealed class SceneRenderer : IDisposable
         var whiteBalance = shot?.WhiteBalance ?? 6500f;
         return baseParams with
         {
-            Exposure = baseParams.Exposure + MathF.Log2(MathF.Max(0.01f, renderer.Brightness)) +
-                       (shot?.Exposure ?? 0f) + _cameraExposureAdd,
-            Contrast = baseParams.Contrast * renderer.Contrast,
-            Saturation = baseParams.Saturation * renderer.Saturation,
-            Hue = baseParams.Hue + renderer.HueShift,
-            Highlight = baseParams.Highlight * renderer.Highlight,
+            Exposure = baseParams.Exposure + (shot?.Exposure ?? 0f) + _cameraExposureAdd,
             Temperature = baseParams.Temperature + (6500f - whiteBalance) / 6500f * 2f + _cameraTemperatureAdd,
-            Curve = renderer.Curve,
+            Curve = new ColorCurveConfig(),
             ColorFilter = colorFilter
         };
     }
@@ -3090,7 +2883,50 @@ public sealed class SceneRenderer : IDisposable
         {
             owner.Tick(deltaTime);
             context.RenderParams.BackgroundColor = owner._backgroundColor;
+            owner.ApplyNativeShadowSettings(context);
             return camera;
         }
+    }
+
+    private void ApplyNativeShadowSettings(RenderContext context)
+    {
+        var quality = _quality?.Shadows ?? ShadowQuality.Off;
+        if (_appliedShadowQuality == quality) return;
+        _appliedShadowQuality = quality;
+        var shadow = context.ShadowMap;
+        shadow.Enabled = quality != ShadowQuality.Off;
+        shadow.CascadeCount = quality switch
+        {
+            ShadowQuality.Ultra => 4,
+            ShadowQuality.High => 3,
+            ShadowQuality.Medium => 2,
+            _ => 1
+        };
+        shadow.Resolution = quality switch
+        {
+            ShadowQuality.Ultra => 4096u,
+            ShadowQuality.High or ShadowQuality.Medium => 2048u,
+            _ => 1024u
+        };
+        shadow.FilterSamples = quality switch
+        {
+            ShadowQuality.Ultra => 32,
+            ShadowQuality.High => 16,
+            ShadowQuality.Medium => 8,
+            _ => 4
+        };
+        shadow.Softness = quality switch
+        {
+            ShadowQuality.Ultra => 0.09f,
+            ShadowQuality.High => 0.07f,
+            ShadowQuality.Medium => 0.05f,
+            _ => 0.03f
+        };
+        shadow.MaxDistance = 40f;
+        shadow.DepthBias = 1.25f;
+        shadow.SlopeScaledDepthBias = 2f;
+        shadow.NormalBias = 1.5f;
+        shadow.Strength = 0.9f;
+        shadow.FadeFraction = 0.15f;
     }
 }

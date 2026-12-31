@@ -559,6 +559,8 @@ public sealed class ShaderConfig
     public List<ShaderLink> Links { get; set; } = [];
     /// <summary>多输出节点图中显式选中的输出节点 ID；为空时使用节点列表中的第一个输出节点。</summary>
     public string ActiveOutputNodeId { get; set; } = "";
+    /// <summary>旧版参数是否已迁移到节点图；新创建的节点图直接标记为已迁移。</summary>
+    public bool LegacyMigrated { get; set; }
     /// <summary>预设。</summary>
     public ShaderPreset Preset { get; set; } = ShaderPreset.Natural;
     /// <summary>资产库中自定义着色器源码的资产 ID；为空时使用预设。</summary>
@@ -692,6 +694,7 @@ public sealed class SceneConfig
         s.Renderers.Add(CreateRenderer("复古", 0.04f, 0.95f, 0.70f, 0.12f, 0, 0.48f, 0.12f, 0, 0, 0.65f, 0.2f, 1));
         s.Renderers.Add(CreateRenderer("像素", 0.02f, 1.08f, 1.05f, 0.03f, 0, 0.22f, 0.04f, 0.25f, 0, 0, 0, 1));
         s.ActiveRendererId = s.Renderers[0].Id;
+        EnsureBuiltInShaders(s);
         return s;
     }
 
@@ -734,8 +737,16 @@ public sealed class SceneConfig
         scene.Shader = scene.Shaders[0];
         if (string.IsNullOrEmpty(scene.ActiveShaderId) || !scene.Shaders.Any(s => s.Id == scene.ActiveShaderId))
             scene.ActiveShaderId = scene.Shaders[0].Id;
-        foreach (var shader in scene.Shaders) ShaderGraphRuntime.Sanitize(shader, isRenderer: false);
-        foreach (var renderer in scene.Renderers) ShaderGraphRuntime.Sanitize(renderer, isRenderer: true);
+        foreach (var shader in scene.Shaders)
+        {
+            ShaderGraphRuntime.MigrateLegacyShader(shader, isRenderer: false);
+            ShaderGraphRuntime.Sanitize(shader, isRenderer: false);
+        }
+        foreach (var renderer in scene.Renderers)
+        {
+            ShaderGraphRuntime.MigrateLegacyShader(renderer, isRenderer: true);
+            ShaderGraphRuntime.Sanitize(renderer, isRenderer: true);
+        }
     }
 
     private static void AddBuiltInShader(SceneConfig scene, string name, float metallic, float roughness, ColorValue tint, float ambient)

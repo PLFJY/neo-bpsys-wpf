@@ -147,10 +147,22 @@ vec4 sg_adjustColor(vec4 c, float hue, float contrast, float highlight, float sa
     /// <param name="shader">待编译的渲染器着色器配置。</param>
     /// <param name="prelude">GPU 端提供的 GLSL 外壳（前导与结尾）。</param>
     /// <returns>编译结果，包含完整源码、确定性缓存键与中文诊断。</returns>
-    public static ShaderCompileResult CompileRenderer(ShaderConfig shader, ShaderGlslPrelude? prelude)
+    public static ShaderCompileResult CompileRenderer(ShaderConfig shader, ShaderGlslPrelude? prelude) =>
+        CompileGraph(shader, prelude, isRenderer: true);
+
+    /// <summary>
+    /// 编译模型材质节点图：从输出节点的底色、金属度、粗糙度、环境光、透明度和自发光端口反向收集可达节点，
+    /// 生成可注入 PBR 片元着色器的 GLSL 代码片段。
+    /// </summary>
+    /// <param name="shader">待编译的模型着色器配置。</param>
+    /// <returns>编译结果；成功时 FragmentSource 为不含版本声明的 GLSL 函数片段。</returns>
+    public static ShaderCompileResult CompileModel(ShaderConfig shader) =>
+        CompileGraph(shader, new ShaderGlslPrelude(), isRenderer: false);
+
+    private static ShaderCompileResult CompileGraph(ShaderConfig shader, ShaderGlslPrelude? prelude, bool isRenderer)
     {
         prelude ??= new ShaderGlslPrelude();
-        var cacheKey = ComputeCacheKey(shader, prelude);
+        var cacheKey = ComputeCacheKey(shader, prelude, isRenderer);
         var diagnostics = new List<ShaderCompileDiagnostic>();
         var diagnosticKeys = new HashSet<string>(StringComparer.Ordinal);
 
@@ -243,25 +255,29 @@ vec4 sg_adjustColor(vec4 c, float hue, float contrast, float highlight, float sa
             return source;
         }
 
-        var outputPorts = ShaderNodeCatalog.Inputs(ShaderNodeType.Output, isRenderer: true);
+        var outputPorts = ShaderNodeCatalog.Inputs(ShaderNodeType.Output, isRenderer);
         CheckUnknownPorts(output, outputPorts);
 
-        var imageSpec = ShaderGraphSemantics.FindPort(output, ImagePortId, isRenderer: true);
-        if (imageSpec is null)
+        ShaderNode? rootSource = null;
+        if (isRenderer)
         {
-            AddDiagnostic(output.Id, ImagePortId, $"输出节点({output.Id}) 缺少“画面”输入端口。");
-            return Failed();
-        }
+            var imageSpec = ShaderGraphSemantics.FindPort(output, ImagePortId, isRenderer);
+            if (imageSpec is null)
+            {
+                AddDiagnostic(output.Id, ImagePortId, $"输出节点({output.Id}) 缺少“画面”输入端口。");
+                return Failed();
+            }
 
-        var imageLink = ShaderGraphSemantics.FindInputLink(links, output.Id, ImagePortId);
-        if (imageLink is null)
-        {
-            AddDiagnostic(output.Id, imageSpec.Id, "输出节点的“画面”端口未连接。");
-            return Failed();
-        }
+            var imageLink = ShaderGraphSemantics.FindInputLink(links, output.Id, ImagePortId);
+            if (imageLink is null)
+            {
+                AddDiagnostic(output.Id, imageSpec.Id, "输出节点的“画面”端口未连接。");
+                return Failed();
+            }
 
-        var rootSource = ValidateLink(output, imageSpec, imageLink);
-        if (rootSource is null) return Failed();
+            rootSource = ValidateLink(output, imageSpec, imageLink);
+            if (rootSource is null) return Failed();
+        }
 
         var states = new Dictionary<string, int>(StringComparer.Ordinal); // 1=visiting, 2=done
         var kinds = new Dictionary<string, ShaderPortValueKind>(StringComparer.Ordinal);
@@ -283,7 +299,7 @@ vec4 sg_adjustColor(vec4 c, float hue, float contrast, float highlight, float sa
 
         ShaderPortValueKind AnyInputKind(ShaderNode node, string portId)
         {
-            var spec = ShaderGraphSemantics.FindPort(node, portId, isRenderer: true);
+            var spec = ShaderGraphSemantics.FindPort(node, portId, isRenderer);
             return spec is null ? ShaderPortValueKind.Scalar : ResolveInputKind(node, spec);
         }
 
@@ -325,7 +341,7 @@ vec4 sg_adjustColor(vec4 c, float hue, float contrast, float highlight, float sa
                 }
             }
             states[node.Id] = 1;
-            var ports = ShaderNodeCatalog.Inputs(node.Type, isRenderer: true);
+            var ports = ShaderNodeCatalog.Inputs(node.Type, isRenderer);
             CheckUnknownPorts(node, ports);
             foreach (var port in ports)
             {
@@ -340,8 +356,26 @@ vec4 sg_adjustColor(vec4 c, float hue, float contrast, float highlight, float sa
             ordered.Add(node);
         }
 
-        Resolve(rootSource);
+        if (rootSource is not null)
+        {
+            Resolve(rootSource);
+        }
+        else
+        {
+            foreach (var port in outputPorts)
+            {
+                var link = ShaderGraphSemantics.FindInputLink(links, output.Id, port.Id);
+                if (link is null) continue;
+                var source = ValidateLink(output, port, link);
+                if (source is not null) Resolve(source);
+            }
+        }
         if (diagnostics.Count > 0) return Failed();
+        if (!isRenderer && ordered.Any(n => n.Type == ShaderNodeType.Image))
+        {
+            AddDiagnostic(output.Id, "", "模型材质节点图不支持“图像”节点；画布输入只能用于画面渲染器。");
+            return Failed();
+        }
 
         // ---- 代码生成（所有依赖已按拓扑序在 ordered 中，且校验通过） ----
         var varNames = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -351,7 +385,7 @@ vec4 sg_adjustColor(vec4 c, float hue, float contrast, float highlight, float sa
 
         (string Expr, ShaderPortValueKind Kind) Input(ShaderNode node, string portId)
         {
-            var spec = ShaderGraphSemantics.FindPort(node, portId, isRenderer: true);
+            var spec = ShaderGraphSemantics.FindPort(node, portId, isRenderer);
             if (spec is null) return ("0.0", ShaderPortValueKind.Scalar);
             var link = ShaderGraphSemantics.FindInputLink(links, node.Id, spec.Id);
             if (link is not null && link.FromNode != node.Id &&
@@ -632,8 +666,16 @@ vec4 sg_adjustColor(vec4 c, float hue, float contrast, float highlight, float sa
             varNames[node.Id] = variable;
         }
 
-        var rootInput = Input(output, ImagePortId);
-        var rootColor = AsColor(rootInput.Expr, rootInput.Kind);
+        string rootColor;
+        if (isRenderer)
+        {
+            var rootInput = Input(output, ImagePortId);
+            rootColor = AsColor(rootInput.Expr, rootInput.Kind);
+        }
+        else
+        {
+            rootColor = "";
+        }
 
         var generated = new StringBuilder();
         generated.Append("// Generated by ShaderGraphCompiler v").Append(CompilerVersion).Append('\n');
@@ -644,13 +686,76 @@ vec4 sg_adjustColor(vec4 c, float hue, float contrast, float highlight, float sa
             generated.Append('\n').Append(definition);
             if (!definition.EndsWith('\n')) generated.Append('\n');
         }
-        generated.Append("\nvec4 evalGraph(vec2 uv) {\n");
-        foreach (var line in nodeLines) generated.Append(line).Append('\n');
-        generated.Append("    vec4 sgOut = ").Append(rootColor).Append(";\n");
-        generated.Append("    return clamp(sgOut, vec4(0.0), vec4(1.0));\n");
-        generated.Append("}\n");
+        generated.Append('\n');
+        if (isRenderer)
+        {
+            generated.Append("vec4 evalGraphBase(vec2 uv) {\n");
+            foreach (var line in nodeLines) generated.Append(line).Append('\n');
+            generated.Append("    vec4 sgOut = ").Append(rootColor).Append(";\n");
+            generated.Append("    return clamp(sgOut, vec4(0.0), vec4(1.0));\n");
+            generated.Append("}\n");
+            generated.Append("vec4 evalGraph(vec2 uv) {\n");
+            generated.Append("    float sgPixelate = ").Append(Input(output, "Pixelate").Expr).Append(";\n");
+            generated.Append("    vec2 sgSampleUv = uv;\n");
+            generated.Append("    if (sgPixelate > 0.001) {\n");
+            generated.Append("        float sgCells = mix(360.0, 42.0, clamp(sgPixelate, 0.0, 1.0));\n");
+            generated.Append("        sgSampleUv = (floor(uv * sgCells) + 0.5) / sgCells;\n");
+            generated.Append("    }\n");
+            generated.Append("    vec4 sgC = evalGraphBase(sgSampleUv);\n");
+            generated.Append("    sgC.rgb *= pow(2.0, ").Append(Input(output, "Exposure").Expr).Append(");\n");
+            generated.Append("    sgC.rgb = (sgC.rgb - 0.5) * ").Append(Input(output, "Contrast").Expr).Append(" + 0.5;\n");
+            generated.Append("    float sgL = dot(sgC.rgb, vec3(0.2126, 0.7152, 0.0722));\n");
+            generated.Append("    sgC.rgb = mix(vec3(sgL), sgC.rgb, ").Append(Input(output, "Saturation").Expr).Append(");\n");
+            generated.Append("    float sgTemperature = ").Append(Input(output, "Temperature").Expr).Append(";\n");
+            generated.Append("    float sgTint = ").Append(Input(output, "Tint").Expr).Append(";\n");
+            generated.Append("    sgC.r += sgTemperature * 0.18 * (1.0 + sgL);\n");
+            generated.Append("    sgC.b -= sgTemperature * 0.22 * (1.0 + sgL);\n");
+            generated.Append("    sgC.g += sgTint * 0.18;\n");
+            generated.Append("    sgC.r -= sgTint * 0.08;\n");
+            generated.Append("    sgC.rgb = clamp(sgC.rgb, vec3(0.0), vec3(1.0));\n");
+            generated.Append("    float sgSepia = clamp(").Append(Input(output, "Sepia").Expr).Append(", 0.0, 1.0);\n");
+            generated.Append("    vec3 sgWarm = vec3(sgL * 1.07, sgL * 0.97, sgL * 0.78);\n");
+            generated.Append("    sgC.rgb = mix(sgC.rgb, sgWarm, sgSepia);\n");
+            generated.Append("    sgC.rgb = mix(sgC.rgb, vec3(1.0) - sgC.rgb, clamp(").Append(Input(output, "Invert").Expr).Append(", 0.0, 1.0));\n");
+            generated.Append("    sgC.rgb *= ").Append(AsColor(Input(output, "ColorFilter").Expr, Input(output, "ColorFilter").Kind)).Append(".rgb;\n");
+            generated.Append("    vec2 sgQ = (uv - vec2(0.5)) * vec2(1.0, 0.75);\n");
+            generated.Append("    float sgVig = smoothstep(0.28, 0.78, length(sgQ));\n");
+            generated.Append("    sgC.rgb *= 1.0 - clamp(").Append(Input(output, "Vignette").Expr).Append(", 0.0, 1.0) * sgVig * 0.75;\n");
+            generated.Append("    float sgNoise = fract(sin(dot(uv * 715.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;\n");
+            generated.Append("    sgC.rgb += sgNoise * ").Append(Input(output, "Grain").Expr).Append(" * 0.22;\n");
+            generated.Append("    sgC.rgb *= 1.0 - ").Append(Input(output, "Scanline").Expr).Append(" * (0.5 + 0.5 * sin(uv.y * 720.0));\n");
+            generated.Append("    sgC.rgb = pow(clamp(sgC.rgb, vec3(0.0), vec3(1.0)), vec3(1.0 / max(0.2, ").Append(Input(output, "Gamma").Expr).Append(")));\n");
+            generated.Append("    return vec4(clamp(sgC.rgb, vec3(0.0), vec3(1.0)), clamp(sgC.a, 0.0, 1.0));\n");
+            generated.Append("}\n");
+        }
+        else
+        {
+            generated.Append("struct ModelGraphOutput {\n")
+                .Append("    vec4 BaseColor;\n")
+                .Append("    float Metallic;\n")
+                .Append("    float Roughness;\n")
+                .Append("    float Ambient;\n")
+                .Append("    float Opacity;\n")
+                .Append("    vec4 Emissive;\n")
+                .Append("};\n");
+            generated.Append("ModelGraphOutput evalGraph(vec2 uv) {\n");
+            foreach (var line in nodeLines) generated.Append(line).Append('\n');
+            generated.Append("    ModelGraphOutput sgOut;\n");
+            foreach (var port in outputPorts)
+            {
+                var value = Input(output, port.Id);
+                var expression = port.Kind == ShaderPortValueKind.Color
+                    ? $"clamp({AsColor(value.Expr, value.Kind)}, vec4(0.0), vec4(1.0))"
+                    : $"clamp({value.Expr}, 0.0, 1.0)";
+                generated.Append("    sgOut.").Append(port.Id).Append(" = ").Append(expression).Append(";\n");
+            }
+            generated.Append("    return sgOut;\n");
+            generated.Append("}\n");
+        }
 
-        var fragmentSource = (prelude.Preamble ?? "") + "\n" + generated + "\n" + (prelude.Epilogue ?? "");
+        var fragmentSource = isRenderer
+            ? (prelude.Preamble ?? "") + "\n" + generated + "\n" + (prelude.Epilogue ?? "")
+            : generated.ToString();
         return new ShaderCompileResult
         {
             Success = true,
@@ -739,9 +844,10 @@ vec4 sg_adjustColor(vec4 c, float hue, float contrast, float highlight, float sa
         return sb.ToString();
     }
 
-    private static string ComputeCacheKey(ShaderConfig? shader, ShaderGlslPrelude prelude)
+    private static string ComputeCacheKey(ShaderConfig? shader, ShaderGlslPrelude prelude, bool isRenderer = true)
     {
         var sb = new StringBuilder();
+        sb.Append(isRenderer ? "renderer;" : "model;");
 
         void AppendText(string? text)
         {
