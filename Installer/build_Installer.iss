@@ -58,10 +58,9 @@ english.DeleteSmartBpModule=Delete the independent SmartBP module? Choose No to 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkablealone
 
+#include "ApplicationFiles.iss"
+
 [Files]
-Source: "..\build\neo-bpsys-wpf\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
-; CUDA 依赖和下载缓存归模块管理，即使发布目录误带这些目录也不得通过软件更新覆盖。
-Source: "..\build\neo-bpsys-wpf\*"; DestDir: "{app}"; Excludes: "Runtime\Paddle\cuda,Runtime\Paddle\Dependencies,Runtime\Paddle\Downloads,PaddleRuntimeDownload"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 ; Dependency installer is included; InitializeSetup skips it only under Wine.

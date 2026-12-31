@@ -176,7 +176,7 @@ $publishArguments = @(
     "-r", $RuntimeIdentifier,
     "--self-contained", $SelfContained,
     "/p:SmartBpModuleVersion=$SmartBpModuleVersion",
-    "/p:Scene3DSkipWebBuild=false"
+    "/p:IncludeScene3D=false"
 )
 if ($Configuration -in @('Beta', 'Preview')) {
     $publishArguments += "/p:BuildMeta=$BuildMeta"
@@ -192,14 +192,10 @@ if (-not (Test-Path -LiteralPath $MainExe)) {
     throw "dotnet publish finished but main executable was not produced."
 }
 
-$Scene3DOutput = Join-Path $BuildPath "Scene3DHost"
-foreach ($requiredFile in @("neo-bpsys-wpf.Scene3D.Host.dll", "neo-bpsys-wpf.Scene3D.Host.runtimeconfig.json", "wwwroot\index.html", "wwwroot\decoders\draco\draco_decoder.wasm", "wwwroot\decoders\basis\basis_transcoder.wasm")) {
-    if (-not (Test-Path -LiteralPath (Join-Path $Scene3DOutput $requiredFile) -PathType Leaf)) {
-        throw "Required Scene3D artifact missing: $requiredFile"
+foreach ($requiredFile in @("BuiltinPlugins.txt", "SpoutBridge.dll", "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")) {
+    if (-not (Test-Path -LiteralPath (Join-Path $BuildPath $requiredFile) -PathType Leaf)) {
+        throw "Required application artifact missing: $requiredFile"
     }
-}
-if (-not (Get-ChildItem -LiteralPath (Join-Path $Scene3DOutput "wwwroot\assets") -Filter *.js -Recurse -File -ErrorAction SilentlyContinue)) {
-    throw "Required Scene3D JavaScript assets are missing."
 }
 $ReleaseTag = (Get-Item -LiteralPath $MainExe).VersionInfo.ProductVersion.Trim()
 if ([string]::IsNullOrWhiteSpace($ReleaseTag)) {
