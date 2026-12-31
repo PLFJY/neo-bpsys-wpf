@@ -15,6 +15,9 @@ float gamma : register(c11);
 float phase : register(c12);
 float hue : register(c13);
 float highlight : register(c14);
+float filterR : register(c15);
+float filterG : register(c16);
+float filterB : register(c17);
 
 float4 main(float2 uv : TEXCOORD0) : COLOR0
 {
@@ -51,6 +54,7 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0
     float3 warm = float3(l * 1.07, l * 0.97, l * 0.78);
     c.rgb = lerp(c.rgb, warm, saturate(sepia));
     c.rgb = lerp(c.rgb, 1.0 - c.rgb, saturate(invert));
+    c.rgb *= float3(filterR, filterG, filterB);
     float2 q = (uv - 0.5) * float2(1.0, 0.75);
     float vig = smoothstep(0.28, 0.78, length(q));
     c.rgb *= 1.0 - saturate(vignette) * vig * 0.75;

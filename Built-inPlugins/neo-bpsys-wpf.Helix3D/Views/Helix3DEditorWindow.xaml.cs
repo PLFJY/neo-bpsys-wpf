@@ -38,6 +38,7 @@ public partial class Helix3DEditorWindow : Window
     private ShaderGraphView? _shaderGraphView;
     private Helix3DPackage? _keyframeViewPackage;
     private ShaderConfig? _graphShader;
+    private SceneRenderer? _statusRenderer;
     private string? _keyframeTarget;
     private string? _keyframeClipId;
     private bool IsKeyframeDockActive => _keyframeView is not null && KeyframeHost.Visibility == Visibility.Visible;
@@ -177,6 +178,7 @@ public partial class Helix3DEditorWindow : Window
 
     private void DisposeDockViews()
     {
+        DetachRendererStatus();
         DetachKeyframeParams();
         try { _keyframeView?.Shutdown(); } catch { }
         _keyframeView = null;
@@ -349,6 +351,8 @@ public partial class Helix3DEditorWindow : Window
             Scene.RefreshStatus();
             RefreshTree(select ?? _selected);
             SyncGizmoTarget();
+            AttachRendererStatus();
+            UpdateGraphRendererStatus();
             LogInfo($"editor scene updated models={_package.Scene.Models.Count} previews={_editorPreview.Count}");
         }
         catch (Exception ex)
@@ -1372,18 +1376,51 @@ public partial class Helix3DEditorWindow : Window
 
     private async Task CopyShaderAsync(ShaderConfig shader)
     {
+        var idMap = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var node in shader.Nodes) idMap[node.Id] = Guid.NewGuid().ToString("N");
+        ShaderNode CloneNode(ShaderNode n) => new()
+        {
+            Id = idMap.TryGetValue(n.Id, out var id) ? id : Guid.NewGuid().ToString("N"),
+            Type = n.Type, X = n.X, Y = n.Y, Value = n.Value, Color = Copy(n.Color), Color2 = Copy(n.Color2),
+            InputValues = new Dictionary<string, float>(n.InputValues, StringComparer.OrdinalIgnoreCase),
+            InputColors = new Dictionary<string, ColorValue>(n.InputColors, StringComparer.OrdinalIgnoreCase),
+            Curve = n.Curve is null ? null : CopyCurve(n.Curve),
+            Text = n.Text, Width = n.Width, Height = n.Height,
+            TargetTags = [.. n.TargetTags]
+        };
         var copy = new ShaderConfig
         {
             Name = shader.Name + " 副本", Enabled = shader.Enabled, Preset = shader.Preset,
             Tint = Copy(shader.Tint), Metallic = shader.Metallic, Roughness = shader.Roughness, Ambient = shader.Ambient,
             FileName = shader.FileName, TextureAssetId = shader.TextureAssetId, AssetId = shader.AssetId, Source = shader.Source,
+            Curve = CopyCurve(shader.Curve), HueShift = shader.HueShift, Contrast = shader.Contrast,
+            Highlight = shader.Highlight, Saturation = shader.Saturation, Brightness = shader.Brightness,
+            ActiveOutputNodeId = idMap.TryGetValue(shader.ActiveOutputNodeId, out var activeId) ? activeId : "",
             TargetTags = [.. shader.TargetTags],
-            Nodes = shader.Nodes.Select(n => new ShaderNode { Id = Guid.NewGuid().ToString("N"), Type = n.Type, X = n.X, Y = n.Y, Value = n.Value, Color = Copy(n.Color), Color2 = Copy(n.Color2), TargetTags = [.. n.TargetTags] }).ToList(),
-            Links = []
+            Nodes = shader.Nodes.Select(CloneNode).ToList(),
+            Links = shader.Links.Select(l => new ShaderLink
+            {
+                FromNode = idMap.TryGetValue(l.FromNode, out var from) ? from : l.FromNode,
+                ToNode = idMap.TryGetValue(l.ToNode, out var to) ? to : l.ToNode,
+                ToPort = l.ToPort
+            }).ToList()
         };
         _package.Scene.Shaders.Add(copy);
         await CommitAsync("已复制着色器");
         RefreshTree(copy);
+    }
+
+    private static ColorCurveConfig CopyCurve(ColorCurveConfig? source)
+    {
+        source ??= new ColorCurveConfig();
+        static List<CurvePoint> Points(List<CurvePoint>? points) =>
+            points is null ? [new() { X = 0, Y = 0 }, new() { X = 0.5f, Y = 0.5f }, new() { X = 1, Y = 1 }]
+                : points.Select(p => new CurvePoint { X = p.X, Y = p.Y }).ToList();
+        return new ColorCurveConfig
+        {
+            Master = Points(source.Master), Red = Points(source.Red),
+            Green = Points(source.Green), Blue = Points(source.Blue)
+        };
     }
 
     private async Task DeleteSelectedAsync(object item, System.Collections.IList collection)
@@ -2085,6 +2122,7 @@ public partial class Helix3DEditorWindow : Window
                     {
                         _package.Scene.ActiveRendererId = shader.Id;
                         RefreshShaderPicker();
+                        _ = CommitAsync("渲染器：" + shader.Name);
                     });
                     AddNumber("亮度", () => shader.Brightness, v => shader.Brightness = Math.Clamp(v, 0f, 3f), 0.05f);
                     AddNumber("对比度", () => shader.Contrast, v => shader.Contrast = Math.Clamp(v, 0f, 3f), 0.05f);
@@ -2125,7 +2163,7 @@ public partial class Helix3DEditorWindow : Window
                 InspectorPanel.Children.Add(source);
                 InspectorPanel.Children.Add(new TextBlock
                 {
-                    Text = "导入的着色器文件可在此编辑参数与节点；节点图实时作用于 3D 输出。",
+                    Text = "这段 GLSL 不会被编译，只读取 metallic、roughness、ambient、opacity、emissive_strength、tint、emissive 七个参数；节点图里的同名输出优先。",
                     Opacity = 0.65, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0)
                 });
                 break;
@@ -2143,6 +2181,43 @@ public partial class Helix3DEditorWindow : Window
         InspectorPanel.Children.Add(new TextBlock { Text = text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 4) });
     }
 
+    private void AttachRendererStatus()
+    {
+        var renderer = Scene.Renderer;
+        if (ReferenceEquals(_statusRenderer, renderer)) return;
+        if (_statusRenderer is not null) _statusRenderer.ShaderStatusChanged -= OnRendererShaderStatusChanged;
+        _statusRenderer = renderer;
+        renderer.ShaderStatusChanged += OnRendererShaderStatusChanged;
+    }
+
+    private void DetachRendererStatus()
+    {
+        if (_statusRenderer is not null) _statusRenderer.ShaderStatusChanged -= OnRendererShaderStatusChanged;
+        _statusRenderer = null;
+    }
+
+    private void OnRendererShaderStatusChanged(object? sender, EventArgs e)
+    {
+        if (_closed) return;
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(UpdateGraphRendererStatus);
+            return;
+        }
+        UpdateGraphRendererStatus();
+    }
+
+    private void UpdateGraphRendererStatus()
+    {
+        if (_closed || _shaderGraphView is null || _graphShader is null) return;
+        try
+        {
+            var status = Scene.Renderer.ShaderStatus;
+            _shaderGraphView.UpdateRendererStatus(status is not null && status.RendererId == _graphShader.Id ? status : null);
+        }
+        catch (Exception ex) { LogError("节点图着色状态刷新失败", ex); }
+    }
+
     private void OpenShaderGraph(ShaderConfig shader)
     {
         try
@@ -2154,6 +2229,15 @@ public partial class Helix3DEditorWindow : Window
             {
                 var view = new ShaderGraphView(shader, _package.Scene);
                 view.Saved += (_, _) => _ = CommitAsync("节点图已保存");
+                view.PreviewChanged += (_, _) =>
+                {
+                    try
+                    {
+                        Scene.Renderer.RefreshAppearance();
+                        Scene.Renderer.RefreshRendererEffect();
+                    }
+                    catch (Exception ex) { LogError("节点图预览刷新失败", ex); }
+                };
                 _shaderGraphView = view;
                 _graphShader = shader;
                 ShaderGraphHost.Content = view;
@@ -2163,6 +2247,8 @@ public partial class Helix3DEditorWindow : Window
             DockPlaceholder.Visibility = Visibility.Collapsed;
             Scene.ResetInteraction();
             SyncGizmoTarget();
+            AttachRendererStatus();
+            UpdateGraphRendererStatus();
             StatusText.Text = "已打开节点图（底部面板）";
         }
         catch (Exception ex) { StatusText.Text = "节点图保存失败：" + ex.Message; }

@@ -40,6 +40,12 @@ public sealed class HelixRendererEffect : ShaderEffect
     public static readonly DependencyProperty HueProperty = Float("Hue", 0, 13);
     /// <summary>高光强度。</summary>
     public static readonly DependencyProperty HighlightProperty = Float("Highlight", 1, 14);
+    /// <summary>颜色滤镜红色分量。</summary>
+    public static readonly DependencyProperty FilterRProperty = Float("FilterR", 1, 15);
+    /// <summary>颜色滤镜绿色分量。</summary>
+    public static readonly DependencyProperty FilterGProperty = Float("FilterG", 1, 16);
+    /// <summary>颜色滤镜蓝色分量。</summary>
+    public static readonly DependencyProperty FilterBProperty = Float("FilterB", 1, 17);
     /// <summary>颜色曲线查找表（256×1，依次映射白、红、绿、蓝曲线）。</summary>
     public static readonly DependencyProperty CurveLutProperty =
         RegisterPixelShaderSamplerProperty("CurveLut", typeof(HelixRendererEffect), 1);
@@ -60,7 +66,7 @@ public sealed class HelixRendererEffect : ShaderEffect
     /// <summary>用渲染节点参数更新着色阶段。</summary>
     public void Apply(float exposure, float contrast, float saturation, float temperature, float tint,
         float vignette, float grain, float pixelate, float invert, float sepia, float scanline, float gamma, float phase,
-        float hue = 0, float highlight = 1, ColorCurveConfig? curve = null)
+        float hue = 0, float highlight = 1, ColorCurveConfig? curve = null, ColorValue? colorFilter = null)
     {
         SetValue(ExposureProperty, (double)exposure); SetValue(ContrastProperty, (double)contrast);
         SetValue(SaturationProperty, (double)saturation); SetValue(TemperatureProperty, (double)temperature);
@@ -70,6 +76,8 @@ public sealed class HelixRendererEffect : ShaderEffect
         SetValue(ScanlineProperty, (double)scanline); SetValue(GammaProperty, (double)gamma);
         SetValue(PhaseProperty, (double)phase);
         SetValue(HueProperty, (double)hue); SetValue(HighlightProperty, (double)highlight);
+        var filter = colorFilter ?? ColorValue.White;
+        SetValue(FilterRProperty, (double)filter.R); SetValue(FilterGProperty, (double)filter.G); SetValue(FilterBProperty, (double)filter.B);
         SetValue(CurveLutProperty, new ImageBrush(BuildCurveLut(curve)));
         UpdateValues();
     }
@@ -95,7 +103,7 @@ public sealed class HelixRendererEffect : ShaderEffect
     private void UpdateValues()
     {
         foreach (var dp in new[] { ExposureProperty, ContrastProperty, SaturationProperty, TemperatureProperty, TintProperty,
-                     VignetteProperty, GrainProperty, PixelateProperty, InvertProperty, SepiaProperty, ScanlineProperty, GammaProperty, PhaseProperty, HueProperty, HighlightProperty })
+                     VignetteProperty, GrainProperty, PixelateProperty, InvertProperty, SepiaProperty, ScanlineProperty, GammaProperty, PhaseProperty, HueProperty, HighlightProperty, FilterRProperty, FilterGProperty, FilterBProperty })
             UpdateShaderValue(dp);
     }
 }

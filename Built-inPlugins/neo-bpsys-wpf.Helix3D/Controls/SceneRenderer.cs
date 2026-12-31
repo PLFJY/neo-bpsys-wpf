@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
+using System.Text.Json;
+using System.Windows.Threading;
 using HelixToolkit.Nex.Engine;
 using HelixToolkit.Nex.Engine.CameraControllers;
 using HelixToolkit.Nex.Engine.Cameras;
@@ -24,6 +26,29 @@ using Microsoft.Extensions.Logging;
 using neo_bpsys_wpf.Helix3D.Services;
 
 namespace neo_bpsys_wpf.Helix3D.Controls;
+
+/// <summary>
+/// 当前活动画面渲染器的节点图（Image 模式）通道状态快照。不可变，可在任意线程读取。
+/// </summary>
+/// <param name="RendererId">当前活动渲染器 ID。</param>
+/// <param name="IsImageMode">节点图是否处于 Image 模式（旧 WPF 调色效果应禁用；此时可能尚无可用管线或编译失败）。</param>
+/// <param name="IsCompiled">当前是否有生效的节点图管线（可能来自上一次成功编译）。</param>
+/// <param name="IsPending">最新一次图编辑正在编译/等待管线生效。</param>
+/// <param name="IsFailed">最近一次编译或管线创建失败。</param>
+/// <param name="FailureSummary">失败摘要；无失败时为 null。</param>
+/// <param name="Diagnostics">最近一次编译诊断；成功或已清除时为空。</param>
+public sealed record RendererShaderStatus(
+    string RendererId,
+    bool IsImageMode,
+    bool IsCompiled,
+    bool IsPending,
+    bool IsFailed,
+    string? FailureSummary,
+    IReadOnlyList<ShaderCompileDiagnostic> Diagnostics)
+{
+    /// <summary>无渲染器或未处于 Image 模式时的空状态。</summary>
+    public static readonly RendererShaderStatus Empty = new("", false, false, false, false, null, Array.Empty<ShaderCompileDiagnostic>());
+}
 
 /// <summary>
 /// Owns one Nex GPU engine and scene graph. UI controls only bind a viewport to this object.
@@ -135,6 +160,27 @@ public sealed class SceneRenderer : IDisposable
     private float _baseExposure = 1f;
     /// <summary>当前场景的 GPU 画面渲染参数变化。</summary>
     public event Action<RendererEffectParameters>? RendererChanged;
+    /// <summary>节点图（Image 模式）通道状态变化；在 UI 线程触发。</summary>
+    public event EventHandler? ShaderStatusChanged;
+
+    private NexShaderGraphPass? _shaderGraphPass;
+    private readonly object _shaderSync = new();
+    private System.Threading.Timer? _shaderDebounce;
+    private Dispatcher? _uiDispatcher;
+    private long _shaderVersion;
+    private string _publishedRendererId = "";
+    private bool _publishedIsImage;
+    private string _publishedSignature = "";
+    private string _lastCompiledSignature = "";
+    private string _submittedKey = "";
+    // 当前期望生效的节点图缓存键：仅在回到非 Image 模式或末端通道不可用时清空。
+    // 用于识别过期管线事件（旧的慢编译在切换图后激活/失败）并触发当前期望图的重新提交。
+    private string _desiredKey = "";
+    private volatile RendererShaderStatus _shaderStatus = RendererShaderStatus.Empty;
+    private const int ShaderCompileDebounceMs = 120;
+
+    /// <summary>当前活动画面渲染器的节点图通道状态；任意线程可读。</summary>
+    public RendererShaderStatus ShaderStatus => _shaderStatus;
     private CameraShotConfig? _shot;
     private string _appliedShotId = "";
     private float? _shotFocusX;
@@ -202,6 +248,7 @@ public sealed class SceneRenderer : IDisposable
         // WaitForIdle never completes). Serializing submissions makes the ring buffer safe.
         GraphicsSettings.MaxFrameInFlight = 1;
         _quality = settings;
+        _uiDispatcher = Dispatcher.CurrentDispatcher;
         VulkanStartupGuard.EnsureReady(settings);
         using var d3d = new D3D11DeviceManager();
         _context = VulkanBuilder.CreateHeadless(new VulkanContextConfig
@@ -219,7 +266,9 @@ public sealed class SceneRenderer : IDisposable
         else if (settings.AntiAliasing == AntiAliasingMode.Fxaa) builder.WithFXAA();
         if (settings.BloomEnabled) builder.WithBloom();
         if (settings.SsaoEnabled) builder.WithSSAO(ToSsaoQuality(settings.SsaoQuality));
+        var shaderPass = new NexShaderGraphPass();
         _engine = builder.Build();
+        InstallShaderGraphPass(_engine, shaderPass);
         _baseExposure = settings.Exposure;
         try
         {
@@ -257,6 +306,72 @@ public sealed class SceneRenderer : IDisposable
         _controller = new OrbitCameraController(_camera);
         _client = new RenderClient(this, _camera);
         LogInfo($"renderer initialized engine={_engine is not null} world={_world is not null}");
+    }
+
+    /// <summary>
+    /// 按 Nex 探针验证的方式安装末端节点图通道：Build 之后移除
+    /// <see cref="RenderToFinalNode"/> 并以同名 Output 阶段 pass 的
+    /// <see cref="NexShaderGraphPass"/> 取而代之。仅 builder.AddNode 而不移除旧节点时，
+    /// 旧节点仍会写入 FinalOutputTex，节点图不会在画面上生效。
+    /// </summary>
+    private void InstallShaderGraphPass(Engine engine, NexShaderGraphPass pass)
+    {
+        RenderToFinalNode? finalNode = null;
+        try
+        {
+            finalNode = engine.GetRenderNode<RenderToFinalNode>();
+            if (finalNode is not null)
+            {
+                engine.WaitForIdle();
+                engine.RemoveNode(finalNode);
+            }
+        }
+        catch (Exception ex)
+        {
+            LogWarning("移除 RenderToFinalNode 失败，节点图通道未安装", ex);
+            return;
+        }
+
+        try
+        {
+            if (!engine.AddNode(pass))
+            {
+                LogWarning("节点图末端通道注册失败，回退到 RenderToFinalNode");
+                try { engine.RemoveNode(pass); }
+                catch (Exception ex) { LogWarning("清理未生效的节点图通道失败", ex); }
+                RestoreFinalNode(engine, finalNode);
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            LogWarning("节点图末端通道注册异常，回退到 RenderToFinalNode", ex);
+            try { engine.RemoveNode(pass); }
+            catch (Exception cleanupEx) { LogWarning("清理未生效的节点图通道失败", cleanupEx); }
+            RestoreFinalNode(engine, finalNode);
+            return;
+        }
+
+        _shaderGraphPass = pass;
+        pass.PipelineActivated += OnShaderPipelineActivated;
+        pass.PipelineFailed += OnShaderPipelineFailed;
+        LogInfo("节点图末端通道已安装于 RenderStage.Output（替换 RenderToFinalNode）");
+    }
+
+    private void RestoreFinalNode(Engine engine, RenderToFinalNode? finalNode)
+    {
+        if (finalNode is null) return;
+        try
+        {
+            if (engine.AddNode(finalNode))
+                LogWarning("已恢复 RenderToFinalNode 作为末端输出节点");
+            else
+                LogWarning("恢复 RenderToFinalNode 失败（AddNode 返回 false）");
+        }
+        catch (Exception ex)
+        {
+            LogWarning("恢复 RenderToFinalNode 异常", ex);
+        }
     }
 
     // Nex 1.4 broadcasts PBR material updates through a process-wide event bus, while each
@@ -384,6 +499,7 @@ public sealed class SceneRenderer : IDisposable
             var rendererParams = EvaluateRenderer(scene);
             ApplyRendererTone(rendererParams);
             RendererChanged?.Invoke(rendererParams);
+            PublishRendererShader(scene);
             UpdateShadowLayers();
             LogInfo($"scene loaded models={_models.Count} lights={_lights.Count} shot={_shot?.Name ?? "<null>"}");
         }
@@ -452,6 +568,7 @@ public sealed class SceneRenderer : IDisposable
         var rendererParams = EvaluateRenderer(scene);
         ApplyRendererTone(rendererParams);
         RendererChanged?.Invoke(rendererParams);
+        PublishRendererShader(scene);
         UpdateShadowLayers();
         LogInfo($"scene updated models={_models.Count} lights={_lights.Count}");
     }
@@ -1055,6 +1172,7 @@ public sealed class SceneRenderer : IDisposable
         {
             if (slot.Model.Visible) ApplyAppearance(slot.Model, _scene, slot.Import.RootNode);
         }
+        PublishRendererShader(_scene);
     }
 
     /// <summary>Re-evaluates the active post-process renderer without reloading models.</summary>
@@ -1062,6 +1180,7 @@ public sealed class SceneRenderer : IDisposable
     {
         if (_scene is null) return;
         RendererChanged?.Invoke(EvaluateRenderer(_scene));
+        PublishRendererShader(_scene);
     }
 
     private void ApplyRendererTone(RendererEffectParameters p)
@@ -1078,84 +1197,10 @@ public sealed class SceneRenderer : IDisposable
     {
         var renderer = scene.Renderers.FirstOrDefault(r => r.Id == scene.ActiveRendererId) ?? scene.Renderers.FirstOrDefault();
         if (renderer is null) return RendererEffectParameters.Identity;
-        var output = renderer.Nodes.LastOrDefault(n => n.Type == ShaderNodeType.Output);
-        if (output is null) return RendererEffectParameters.Identity;
-        var nodes = renderer.Nodes.GroupBy(n => n.Id).ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
-        float Input(ShaderNode node, string port, float fallback)
-        {
-            var link = renderer.Links.LastOrDefault(l => l.ToNode == node.Id && string.Equals(l.ToPort, port, StringComparison.OrdinalIgnoreCase));
-            if (link is null || !nodes.ContainsKey(link.FromNode))
-                return node.InputValues.TryGetValue(port, out var v) ? v : fallback;
-            return Eval(link.FromNode, []);
-        }
-        float Eval(string id, HashSet<string> visiting)
-        {
-            if (!nodes.TryGetValue(id, out var n) || !visiting.Add(id)) return 0f;
-            try
-            {
-                var a = Input(n, "A", n.Type == ShaderNodeType.Scalar ? n.Value : 1f);
-                var b = Input(n, "B", n.Type == ShaderNodeType.Multiply ? 1f : 0f);
-                return n.Type switch
-                {
-                    ShaderNodeType.Scalar => n.Value,
-                    ShaderNodeType.Color => n.Color.R * .2126f + n.Color.G * .7152f + n.Color.B * .0722f,
-                    ShaderNodeType.Ramp => a + ((n.Color2.R * .2126f + n.Color2.G * .7152f + n.Color2.B * .0722f) -
-                                                (n.Color.R * .2126f + n.Color.G * .7152f + n.Color.B * .0722f)) * Math.Clamp(a, 0, 1),
-                    ShaderNodeType.Multiply => a * b,
-                    ShaderNodeType.Mix => a + (b - a) * Math.Clamp(Input(n, "Factor", n.Value), 0, 1),
-                    ShaderNodeType.Add => a + b,
-                    ShaderNodeType.Subtract => a - b,
-                    ShaderNodeType.Power => MathF.Pow(MathF.Max(0f, a), b),
-                    ShaderNodeType.Sine => MathF.Sin(a * MathF.PI * 0.5f),
-                    ShaderNodeType.GreaterThan => a > b ? 1f : 0f,
-                    ShaderNodeType.GreaterEqual => a >= b ? 1f : 0f,
-                    ShaderNodeType.LessThan => a < b ? 1f : 0f,
-                    ShaderNodeType.LessEqual => a <= b ? 1f : 0f,
-                    ShaderNodeType.Equal => MathF.Abs(a - b) < 0.0001f ? 1f : 0f,
-                    ShaderNodeType.NotEqual => MathF.Abs(a - b) >= 0.0001f ? 1f : 0f,
-                    ShaderNodeType.And => a > 0.5f && b > 0.5f ? 1f : 0f,
-                    ShaderNodeType.Or => a > 0.5f || b > 0.5f ? 1f : 0f,
-                    ShaderNodeType.Not => a > 0.5f ? 0f : 1f,
-                    ShaderNodeType.If => a > 0.5f
-                        ? Input(n, "True", b)
-                        : Input(n, "False", b),
-                    ShaderNodeType.Clamp => ClampScalar(a, Input(n, "Min", 0f), Input(n, "Max", 1f)),
-                    ShaderNodeType.Lerp => a + (b - a) * Math.Clamp(Input(n, "Factor", n.Value), 0f, 1f),
-                    ShaderNodeType.Smooth => SmoothScalar(a, b, Input(n, "Factor", n.Value)),
-                    ShaderNodeType.Threshold => a >= Input(n, "Threshold", n.Value) ? 1f : 0f,
-                    ShaderNodeType.Luminance => a,
-                    ShaderNodeType.Invert => 1f - a,
-                    ShaderNodeType.ColorMix => a + (b - a) * Math.Clamp(Input(n, "Factor", n.Value), 0f, 1f),
-                    ShaderNodeType.ColorAdd => a + b,
-                    ShaderNodeType.ColorMultiply => a * b,
-                    ShaderNodeType.ColorSubtract => a - b,
-                    ShaderNodeType.ColorRamp => a + (b - a) * Math.Clamp(Input(n, "Factor", n.Value), 0f, 1f),
-                    ShaderNodeType.ColorCurve => renderer.Curve.Apply(new ColorValue(a, a, a, 1f)).R,
-                    ShaderNodeType.HueShift => a,
-                    ShaderNodeType.Contrast => Math.Clamp((a - 0.5f) * Input(n, "Value", n.Value) + 0.5f, 0f, 1f),
-                    ShaderNodeType.Highlight => a * Input(n, "Value", n.Value),
-                    ShaderNodeType.Saturation => a,
-                    ShaderNodeType.Brightness => a * Input(n, "Value", n.Value),
-                    ShaderNodeType.Gamma => MathF.Pow(MathF.Max(0f, a), 1f / MathF.Max(0.01f, Input(n, "Value", n.Value))),
-                    _ => 0f
-                };
-            }
-            finally { visiting.Remove(id); }
-        }
-        static float ClampScalar(float value, float min, float max)
-        {
-            if (min > max) (min, max) = (max, min);
-            return Math.Clamp(value, min, max);
-        }
-        static float SmoothScalar(float from, float to, float factor)
-        {
-            factor = Math.Clamp(factor, 0f, 1f);
-            factor = factor * factor * (3f - 2f * factor);
-            return from + (to - from) * factor;
-        }
-        float P(string id, float fallback) => renderer.Links.Any(l => l.ToNode == output.Id && l.ToPort == id && nodes.ContainsKey(l.FromNode))
-            ? Eval(renderer.Links.Last(l => l.ToNode == output.Id && l.ToPort == id).FromNode, [])
-            : output.InputValues.TryGetValue(id, out var v) ? v : fallback;
+        var evaluation = ShaderGraphRuntime.Evaluate(renderer, isRenderer: true);
+        if (!evaluation.HasOutput) return RendererEffectParameters.Identity;
+        float P(string id, float fallback) => evaluation.TryGet(id, out var value) ? value.AsScalar() : fallback;
+        var colorFilter = evaluation.TryGet("ColorFilter", out var filterValue) ? filterValue.AsColor() : ColorValue.White;
         var baseParams = new RendererEffectParameters(P("Exposure", 0), P("Contrast", 1), P("Saturation", 1),
             P("Temperature", 0), P("Tint", 0), P("Vignette", 0), P("Grain", 0), P("Pixelate", 0),
             P("Invert", 0), P("Sepia", 0), P("Scanline", 0), P("Gamma", 1));
@@ -1170,176 +1215,375 @@ public sealed class SceneRenderer : IDisposable
             Hue = baseParams.Hue + renderer.HueShift,
             Highlight = baseParams.Highlight * renderer.Highlight,
             Temperature = baseParams.Temperature + (6500f - whiteBalance) / 6500f * 2f + _cameraTemperatureAdd,
-            Curve = renderer.Curve
+            Curve = renderer.Curve,
+            ColorFilter = colorFilter
         };
     }
 
-    private readonly record struct GraphValue(float Scalar, ColorValue Color, bool IsColor)
+    private void SyncRendererShaderFromScene()
     {
-        public static GraphValue FromScalar(float value) => new(value, new(value, value, value, 1f), false);
-        public static GraphValue FromColor(ColorValue value) => new(0f, value, true);
+        if (_disposed || _shaderGraphPass is null || _scene is null) return;
+        ShaderConfig? renderer;
+        try
+        {
+            renderer = _scene.Renderers.FirstOrDefault(r => r.Id == _scene.ActiveRendererId) ?? _scene.Renderers.FirstOrDefault();
+        }
+        catch { return; }
+        bool imageMode;
+        try { imageMode = renderer is not null && ShaderGraphRuntime.IsImageMode(renderer); }
+        catch { imageMode = false; }
+        var id = renderer?.Id ?? "";
+        bool changed;
+        lock (_shaderSync)
+        {
+            changed = _publishedIsImage != imageMode || !string.Equals(_publishedRendererId, id, StringComparison.Ordinal);
+        }
+        if (changed) PublishRendererShader(_scene);
+    }
+
+    /// <summary>
+    /// 统一发布当前活动画面渲染器的着色器状态：保留 <see cref="RendererChanged"/> 与旧 WPF 效果参数，
+    /// 同时判定节点图 Image 模式。Image 模式在约 120ms 去抖后编译节点图并提交给 Nex 末端通道；
+    /// 非 Image 模式立即清除通道并恢复旧效果。相同图快照/缓存键不会重复编译或重复创建管线。
+    /// </summary>
+    /// <param name="scene">要发布的场景；为 null 时使用当前场景。</param>
+    public void PublishRendererShader(SceneConfig? scene = null)
+    {
+        if (_disposed) return;
+        scene ??= _scene;
+        ShaderConfig? renderer = null;
+        if (scene is not null)
+        {
+            try { renderer = scene.Renderers.FirstOrDefault(r => r.Id == scene.ActiveRendererId) ?? scene.Renderers.FirstOrDefault(); }
+            catch (Exception ex) { LogWarning("读取活动渲染器失败", ex); }
+        }
+        var rendererId = renderer?.Id ?? "";
+        bool imageMode = false;
+        var signature = "";
+        if (renderer is not null)
+        {
+            try { imageMode = ShaderGraphRuntime.IsImageMode(renderer); }
+            catch (Exception ex) { LogWarning("节点图 Image 模式判定失败", ex); }
+            if (imageMode)
+            {
+                try
+                {
+                    signature = JsonSerializer.Serialize(renderer);
+                }
+                catch (Exception ex)
+                {
+                    LogWarning("节点图快照序列化失败", ex);
+                    imageMode = false;
+                }
+            }
+        }
+        bool changed = false;
+        lock (_shaderSync)
+        {
+            if (_disposed) return;
+            if (imageMode && _shaderGraphPass is null)
+            {
+                // 末端通道未安装（InstallShaderGraphPass 失败）：不进入 Image 模式，
+                // 保持旧 WPF 效果并暴露失败状态，而不是按 Image 模式去抖编译一个无法生效的图。
+                _shaderVersion++;
+                _publishedRendererId = rendererId;
+                _publishedIsImage = false;
+                _publishedSignature = "";
+                _lastCompiledSignature = "";
+                _submittedKey = "";
+                _desiredKey = "";
+                _shaderDebounce?.Change(Timeout.Infinite, Timeout.Infinite);
+                var next = new RendererShaderStatus(
+                    rendererId, false, false, false, true, ShaderPassUnavailableSummary, Array.Empty<ShaderCompileDiagnostic>());
+                if (next != _shaderStatus)
+                {
+                    _shaderStatus = next;
+                    changed = true;
+                }
+            }
+            else if (!imageMode)
+            {
+                _shaderVersion++;
+                _publishedRendererId = rendererId;
+                _publishedIsImage = false;
+                _publishedSignature = "";
+                _lastCompiledSignature = "";
+                _submittedKey = "";
+                _desiredKey = "";
+                _shaderDebounce?.Change(Timeout.Infinite, Timeout.Infinite);
+                _shaderGraphPass?.Clear();
+                var next = new RendererShaderStatus(rendererId, false, false, false, false, null, Array.Empty<ShaderCompileDiagnostic>());
+                if (next != _shaderStatus)
+                {
+                    _shaderStatus = next;
+                    changed = true;
+                }
+            }
+            else if (!string.IsNullOrEmpty(signature) &&
+                     string.Equals(signature, _lastCompiledSignature, StringComparison.Ordinal) &&
+                     string.Equals(rendererId, _publishedRendererId, StringComparison.Ordinal))
+            {
+                // 图内容与上次编译相同：不重复编译、不重复提交管线。
+                _publishedIsImage = true;
+                _publishedSignature = signature;
+            }
+            else
+            {
+                _shaderVersion++;
+                _publishedRendererId = rendererId;
+                _publishedIsImage = true;
+                _publishedSignature = signature;
+                var active = _shaderGraphPass?.HasActivePipeline == true;
+                _shaderStatus = new RendererShaderStatus(rendererId, true, active, true, false, null, Array.Empty<ShaderCompileDiagnostic>());
+                changed = true;
+                if (_shaderDebounce is null)
+                {
+                    _shaderDebounce = new System.Threading.Timer(OnShaderCompileDebounce, null, Timeout.Infinite, Timeout.Infinite);
+                }
+                _shaderDebounce.Change(ShaderCompileDebounceMs, Timeout.Infinite);
+            }
+        }
+        if (changed) RaiseShaderStatusChanged();
+    }
+
+    private void OnShaderCompileDebounce(object? state)
+    {
+        long version = 0;
+        string? snapshot = null;
+        string rendererId = "";
+        lock (_shaderSync)
+        {
+            if (_disposed || !_publishedIsImage) return;
+            if (_shaderGraphPass is null)
+            {
+                // 去抖期间通道变为不可用（如已回退 / 被释放）：放弃编译，发布失败状态并保持旧效果。
+                _publishedIsImage = false;
+                _publishedSignature = "";
+                _lastCompiledSignature = "";
+                _submittedKey = "";
+                _desiredKey = "";
+                _shaderStatus = new RendererShaderStatus(
+                    _publishedRendererId, false, false, false, true, ShaderPassUnavailableSummary, Array.Empty<ShaderCompileDiagnostic>());
+            }
+            else
+            {
+                version = _shaderVersion;
+                snapshot = _publishedSignature;
+                rendererId = _publishedRendererId;
+            }
+        }
+        if (snapshot is null)
+        {
+            RaiseShaderStatusChanged();
+            return;
+        }
+        if (string.IsNullOrEmpty(snapshot)) return;
+        ShaderCompileResult result;
+        try
+        {
+            var shader = JsonSerializer.Deserialize<ShaderConfig>(snapshot);
+            if (shader is null) throw new InvalidOperationException("节点图快照为空。");
+            result = ShaderGraphCompiler.CompileRenderer(shader, NexShaderGraphPass.CreatePrelude());
+        }
+        catch (Exception ex)
+        {
+            lock (_shaderSync)
+            {
+                if (_disposed || version != _shaderVersion || !_publishedIsImage) return;
+                _lastCompiledSignature = _publishedSignature;
+                _submittedKey = "";
+                _shaderGraphPass?.RejectPending();
+                ApplyCompileFailureLocked("着色器编译异常：" + ex.Message, Array.Empty<ShaderCompileDiagnostic>());
+            }
+            RaiseShaderStatusChanged();
+            return;
+        }
+        bool changed = false;
+        lock (_shaderSync)
+        {
+            if (_disposed || version != _shaderVersion || !_publishedIsImage) return;
+            _lastCompiledSignature = _publishedSignature;
+            if (result.Success)
+            {
+                var active = _shaderGraphPass?.HasActivePipeline == true;
+                // 只有实际生效管线的 key 才能跳过提交；_submittedKey 仅用于匹配待处理的 Activate/Failed 事件。
+                bool sameActiveKey = active && string.Equals(result.CacheKey, _shaderGraphPass?.ActiveKey, StringComparison.Ordinal);
+                _desiredKey = result.CacheKey;
+                if (sameActiveKey)
+                {
+                    // 缓存键与当前已生效管线相同：不重建管线，但必须作废可能仍在渲染线程编译中的旧请求
+                    // （例如慢编译的图 B 期间切回原图 A），否则 B 完成后会把旧画面替换掉。
+                    _submittedKey = "";
+                    _shaderGraphPass?.RejectPending();
+                    _shaderStatus = _shaderStatus with
+                    {
+                        RendererId = rendererId,
+                        IsImageMode = true,
+                        IsCompiled = true,
+                        IsPending = false,
+                        IsFailed = false,
+                        FailureSummary = null,
+                        Diagnostics = Array.Empty<ShaderCompileDiagnostic>()
+                    };
+                }
+                else
+                {
+                    _submittedKey = result.CacheKey;
+                    _shaderStatus = new RendererShaderStatus(rendererId, true, active, true, false, null, Array.Empty<ShaderCompileDiagnostic>());
+                    _shaderGraphPass?.SetCompiled(result);
+                }
+                changed = true;
+            }
+            else
+            {
+                _submittedKey = "";
+                _shaderGraphPass?.RejectPending();
+                ApplyCompileFailureLocked("着色器编译失败", result.Diagnostics);
+                changed = true;
+            }
+        }
+        if (changed) RaiseShaderStatusChanged();
+    }
+
+    private void ApplyCompileFailureLocked(string summary, IReadOnlyList<ShaderCompileDiagnostic> diagnostics)
+    {
+        var active = _shaderGraphPass?.HasActivePipeline == true;
+        _shaderStatus = new RendererShaderStatus(
+            _publishedRendererId,
+            true,
+            active,
+            false,
+            true,
+            summary,
+            diagnostics ?? Array.Empty<ShaderCompileDiagnostic>());
+    }
+
+    private void OnShaderPipelineActivated(string key)
+    {
+        bool changed = false;
+        lock (_shaderSync)
+        {
+            if (_disposed) return;
+            if (!string.Equals(key, _desiredKey, StringComparison.Ordinal))
+            {
+                changed = HandleStalePipelineEventLocked();
+            }
+            else
+            {
+                _submittedKey = "";
+                _shaderStatus = _shaderStatus with
+                {
+                    RendererId = _publishedRendererId,
+                    IsImageMode = true,
+                    IsCompiled = true,
+                    IsPending = false,
+                    IsFailed = false,
+                    FailureSummary = null,
+                    Diagnostics = Array.Empty<ShaderCompileDiagnostic>()
+                };
+                changed = true;
+            }
+        }
+        if (changed) RaiseShaderStatusChanged();
+    }
+
+    private void OnShaderPipelineFailed(string key, string error)
+    {
+        bool changed = false;
+        lock (_shaderSync)
+        {
+            if (_disposed) return;
+            if (!string.Equals(key, _desiredKey, StringComparison.Ordinal))
+            {
+                changed = HandleStalePipelineEventLocked();
+            }
+            else
+            {
+                _submittedKey = "";
+                var active = _shaderGraphPass?.HasActivePipeline == true;
+                _shaderStatus = new RendererShaderStatus(
+                    _publishedRendererId,
+                    true,
+                    active,
+                    false,
+                    true,
+                    "管线创建失败：" + error,
+                    Array.Empty<ShaderCompileDiagnostic>());
+                changed = true;
+            }
+        }
+        if (changed) RaiseShaderStatusChanged();
+    }
+
+    /// <summary>
+    /// 管线事件携带的缓存键与当前期望键不一致（过期/被取代的编译结果）：忽略该事件，不作废当前期望图，
+    /// 清空 <c>_lastCompiledSignature</c> 让当前期望图重新走编译提交，并把状态回到待生效（保留旧管线）。
+    /// 调用方必须持有 <c>_shaderSync</c>。
+    /// </summary>
+    private bool HandleStalePipelineEventLocked()
+    {
+        _submittedKey = "";
+        _lastCompiledSignature = "";
+        if (!_publishedIsImage || _shaderGraphPass is null || string.IsNullOrEmpty(_publishedSignature))
+            return false;
+        _shaderVersion++;
+        _shaderStatus = new RendererShaderStatus(
+            _publishedRendererId,
+            true,
+            _shaderGraphPass.HasActivePipeline,
+            true,
+            false,
+            null,
+            Array.Empty<ShaderCompileDiagnostic>());
+        if (_shaderDebounce is null)
+            _shaderDebounce = new System.Threading.Timer(OnShaderCompileDebounce, null, Timeout.Infinite, Timeout.Infinite);
+        // 立即重新编译并提交当前期望图（尽快覆盖掉通道里可能已被过期事件替换的管线）。
+        _shaderDebounce.Change(0, Timeout.Infinite);
+        return true;
+    }
+
+    private const string ShaderPassUnavailableSummary = "节点图末端通道不可用，已回退到旧版末端输出。";
+
+    private void RaiseShaderStatusChanged()
+    {
+        var handler = ShaderStatusChanged;
+        if (handler is null) return;
+        var dispatcher = _uiDispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
+        {
+            handler(this, EventArgs.Empty);
+            return;
+        }
+        try
+        {
+            dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!_disposed) ShaderStatusChanged?.Invoke(this, EventArgs.Empty);
+            }));
+        }
+        catch (Exception ex) { DbgWarning("派发节点图状态事件失败", ex); }
     }
 
     private static ShaderOverrides EvaluateGraph(ShaderConfig shader)
     {
         var result = new ShaderOverrides();
-        if (shader.Nodes.Count == 0) return result;
-        var active = shader.Nodes.ToList();
-        var nodes = active.GroupBy(n => n.Id).ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
-        var output = active.LastOrDefault(n => n.Type == ShaderNodeType.Output);
+        var evaluation = ShaderGraphRuntime.Evaluate(shader, isRenderer: false);
+        if (!evaluation.HasOutput) return result;
+        var output = ShaderGraphRuntime.FindOutput(shader);
         if (output is null) return result;
-        ColorValue AsColor(GraphValue value) => value.IsColor ? value.Color : new(value.Scalar, value.Scalar, value.Scalar, 1f);
-        float AsScalar(GraphValue value) => value.IsColor ? value.Color.R * .2126f + value.Color.G * .7152f + value.Color.B * .0722f : value.Scalar;
-        GraphValue Mix(GraphValue a, GraphValue b, float factor)
-        {
-            factor = Math.Clamp(factor, 0f, 1f);
-            if (a.IsColor || b.IsColor)
-            {
-                var ca = AsColor(a); var cb = AsColor(b);
-                return GraphValue.FromColor(new(ca.R + (cb.R - ca.R) * factor, ca.G + (cb.G - ca.G) * factor, ca.B + (cb.B - ca.B) * factor, ca.A + (cb.A - ca.A) * factor));
-            }
-            return GraphValue.FromScalar(a.Scalar + (b.Scalar - a.Scalar) * factor);
-        }
-        GraphValue Input(ShaderNode node, string port, GraphValue fallback, HashSet<string> visiting)
-        {
-            var link = shader.Links.LastOrDefault(l => l.ToNode == node.Id && string.Equals(l.ToPort, port, StringComparison.OrdinalIgnoreCase));
-            if (link is not null && nodes.ContainsKey(link.FromNode)) return Eval(link.FromNode, visiting);
-            if (fallback.IsColor && node.InputColors.TryGetValue(port, out var color)) return GraphValue.FromColor(color);
-            if (!fallback.IsColor && node.InputValues.TryGetValue(port, out var scalar)) return GraphValue.FromScalar(scalar);
-            return fallback;
-        }
-        GraphValue Eval(string id, HashSet<string> visiting)
-        {
-            if (!nodes.TryGetValue(id, out var node) || !visiting.Add(id)) return GraphValue.FromScalar(0f);
-            try
-            {
-                return node.Type switch
-                {
-                    ShaderNodeType.Color => GraphValue.FromColor(node.Color),
-                    ShaderNodeType.Scalar => GraphValue.FromScalar(node.Value),
-                    ShaderNodeType.Ramp => Mix(GraphValue.FromColor(node.Color), GraphValue.FromColor(node.Color2), AsScalar(Input(node, "Factor", GraphValue.FromScalar(node.Value), visiting))),
-                    ShaderNodeType.Multiply => Multiply(Input(node, "A", GraphValue.FromScalar(1f), visiting), Input(node, "B", GraphValue.FromScalar(1f), visiting)),
-                    ShaderNodeType.Mix => Mix(Input(node, "A", GraphValue.FromScalar(0f), visiting), Input(node, "B", GraphValue.FromScalar(1f), visiting), AsScalar(Input(node, "Factor", GraphValue.FromScalar(node.Value), visiting))),
-                    ShaderNodeType.Add => Add(Input(node, "A", GraphValue.FromScalar(0f), visiting), Input(node, "B", GraphValue.FromScalar(0f), visiting)),
-                    ShaderNodeType.Subtract => Subtract(Input(node, "A", GraphValue.FromScalar(0f), visiting), Input(node, "B", GraphValue.FromScalar(0f), visiting)),
-                    ShaderNodeType.Power => GraphValue.FromScalar(MathF.Pow(MathF.Max(0f, AsScalar(Input(node, "A", GraphValue.FromScalar(1f), visiting))), AsScalar(Input(node, "B", GraphValue.FromScalar(1f), visiting)))),
-                    ShaderNodeType.Sine => GraphValue.FromScalar(MathF.Sin(AsScalar(Input(node, "A", GraphValue.FromScalar(0f), visiting)) * MathF.PI * 0.5f)),
-                    ShaderNodeType.GreaterThan => GraphValue.FromScalar(AsScalar(Input(node, "A", GraphValue.FromScalar(0f), visiting)) > AsScalar(Input(node, "B", GraphValue.FromScalar(0f), visiting)) ? 1f : 0f),
-                    ShaderNodeType.GreaterEqual => GraphValue.FromScalar(AsScalar(Input(node, "A", GraphValue.FromScalar(0f), visiting)) >= AsScalar(Input(node, "B", GraphValue.FromScalar(0f), visiting)) ? 1f : 0f),
-                    ShaderNodeType.LessThan => GraphValue.FromScalar(AsScalar(Input(node, "A", GraphValue.FromScalar(0f), visiting)) < AsScalar(Input(node, "B", GraphValue.FromScalar(0f), visiting)) ? 1f : 0f),
-                    ShaderNodeType.LessEqual => GraphValue.FromScalar(AsScalar(Input(node, "A", GraphValue.FromScalar(0f), visiting)) <= AsScalar(Input(node, "B", GraphValue.FromScalar(0f), visiting)) ? 1f : 0f),
-                    ShaderNodeType.Equal => GraphValue.FromScalar(MathF.Abs(AsScalar(Input(node, "A", GraphValue.FromScalar(0f), visiting)) - AsScalar(Input(node, "B", GraphValue.FromScalar(0f), visiting))) < 0.0001f ? 1f : 0f),
-                    ShaderNodeType.NotEqual => GraphValue.FromScalar(MathF.Abs(AsScalar(Input(node, "A", GraphValue.FromScalar(0f), visiting)) - AsScalar(Input(node, "B", GraphValue.FromScalar(0f), visiting))) >= 0.0001f ? 1f : 0f),
-                    ShaderNodeType.And => GraphValue.FromScalar(AsScalar(Input(node, "A", GraphValue.FromScalar(0f), visiting)) > .5f && AsScalar(Input(node, "B", GraphValue.FromScalar(0f), visiting)) > .5f ? 1f : 0f),
-                    ShaderNodeType.Or => GraphValue.FromScalar(AsScalar(Input(node, "A", GraphValue.FromScalar(0f), visiting)) > .5f || AsScalar(Input(node, "B", GraphValue.FromScalar(0f), visiting)) > .5f ? 1f : 0f),
-                    ShaderNodeType.Not => GraphValue.FromScalar(AsScalar(Input(node, "A", GraphValue.FromScalar(0f), visiting)) > .5f ? 0f : 1f),
-                    ShaderNodeType.If => AsScalar(Input(node, "Condition", GraphValue.FromScalar(0f), visiting)) > .5f
-                        ? Input(node, "True", Input(node, "A", GraphValue.FromScalar(0f), visiting), visiting)
-                        : Input(node, "False", Input(node, "B", GraphValue.FromScalar(0f), visiting), visiting),
-                    ShaderNodeType.Clamp => ClampValue(Input(node, "A", GraphValue.FromScalar(node.Value), visiting),
-                        AsScalar(Input(node, "Min", GraphValue.FromScalar(0f), visiting)), AsScalar(Input(node, "Max", GraphValue.FromScalar(1f), visiting))),
-                    ShaderNodeType.Lerp => Mix(Input(node, "A", GraphValue.FromScalar(0f), visiting), Input(node, "B", GraphValue.FromScalar(1f), visiting),
-                        Math.Clamp(AsScalar(Input(node, "Factor", GraphValue.FromScalar(node.Value), visiting)), 0f, 1f)),
-                    ShaderNodeType.Smooth => SmoothValue(Input(node, "A", GraphValue.FromScalar(0f), visiting), Input(node, "B", GraphValue.FromScalar(1f), visiting),
-                        AsScalar(Input(node, "Factor", GraphValue.FromScalar(node.Value), visiting))),
-                    ShaderNodeType.Threshold => GraphValue.FromScalar(AsScalar(Input(node, "A", GraphValue.FromScalar(0f), visiting)) >= AsScalar(Input(node, "Threshold", GraphValue.FromScalar(node.Value), visiting)) ? 1f : 0f),
-                    ShaderNodeType.Luminance => GraphValue.FromScalar(AsScalar(Input(node, "A", GraphValue.FromColor(node.Color), visiting))),
-                    ShaderNodeType.Invert => InvertValue(Input(node, "A", GraphValue.FromScalar(0f), visiting)),
-                    ShaderNodeType.ColorMix => Mix(Input(node, "A", GraphValue.FromColor(node.Color), visiting), Input(node, "B", GraphValue.FromColor(node.Color2), visiting),
-                        AsScalar(Input(node, "Factor", GraphValue.FromScalar(node.Value), visiting))),
-                    ShaderNodeType.ColorAdd => Add(Input(node, "A", GraphValue.FromColor(node.Color), visiting), Input(node, "B", GraphValue.FromColor(node.Color2), visiting)),
-                    ShaderNodeType.ColorMultiply => Multiply(Input(node, "A", GraphValue.FromColor(node.Color), visiting), Input(node, "B", GraphValue.FromColor(node.Color2), visiting)),
-                    ShaderNodeType.ColorSubtract => Subtract(Input(node, "A", GraphValue.FromColor(node.Color), visiting), Input(node, "B", GraphValue.FromColor(node.Color2), visiting)),
-                    ShaderNodeType.ColorRamp => Mix(GraphValue.FromColor(node.Color), GraphValue.FromColor(node.Color2), AsScalar(Input(node, "Factor", GraphValue.FromScalar(node.Value), visiting))),
-                    ShaderNodeType.ColorCurve => GraphValue.FromColor(shader.Curve.Apply(AsColor(Input(node, "A", GraphValue.FromColor(node.Color), visiting)))),
-                    ShaderNodeType.HueShift => AdjustColor(Input(node, "A", GraphValue.FromColor(node.Color), visiting), hue: AsScalar(Input(node, "Value", GraphValue.FromScalar(node.Value), visiting))),
-                    ShaderNodeType.Contrast => AdjustColor(Input(node, "A", GraphValue.FromColor(node.Color), visiting), contrast: AsScalar(Input(node, "Value", GraphValue.FromScalar(node.Value), visiting))),
-                    ShaderNodeType.Highlight => AdjustColor(Input(node, "A", GraphValue.FromColor(node.Color), visiting), highlight: AsScalar(Input(node, "Value", GraphValue.FromScalar(node.Value), visiting))),
-                    ShaderNodeType.Saturation => AdjustColor(Input(node, "A", GraphValue.FromColor(node.Color), visiting), saturation: AsScalar(Input(node, "Value", GraphValue.FromScalar(node.Value), visiting))),
-                    ShaderNodeType.Brightness => AdjustColor(Input(node, "A", GraphValue.FromColor(node.Color), visiting), brightness: AsScalar(Input(node, "Value", GraphValue.FromScalar(node.Value), visiting))),
-                    ShaderNodeType.Gamma => AdjustColor(Input(node, "A", GraphValue.FromColor(node.Color), visiting), gamma: AsScalar(Input(node, "Value", GraphValue.FromScalar(node.Value), visiting))),
-                    _ => GraphValue.FromScalar(0f)
-                };
-            }
-            finally { visiting.Remove(id); }
-        }
-        GraphValue Multiply(GraphValue a, GraphValue b)
-        {
-            if (a.IsColor || b.IsColor)
-            {
-                var ca = AsColor(a); var cb = AsColor(b);
-                return GraphValue.FromColor(new(ca.R * cb.R, ca.G * cb.G, ca.B * cb.B, ca.A * cb.A));
-            }
-            return GraphValue.FromScalar(a.Scalar * b.Scalar);
-        }
-        GraphValue Add(GraphValue a, GraphValue b)
-        {
-            if (a.IsColor || b.IsColor) { var ca = AsColor(a); var cb = AsColor(b); return GraphValue.FromColor(new(ca.R + cb.R, ca.G + cb.G, ca.B + cb.B, MathF.Max(ca.A, cb.A))); }
-            return GraphValue.FromScalar(a.Scalar + b.Scalar);
-        }
-        GraphValue Subtract(GraphValue a, GraphValue b)
-        {
-            if (a.IsColor || b.IsColor) { var ca = AsColor(a); var cb = AsColor(b); return GraphValue.FromColor(new(ca.R - cb.R, ca.G - cb.G, ca.B - cb.B, ca.A)); }
-            return GraphValue.FromScalar(a.Scalar - b.Scalar);
-        }
-        GraphValue ClampValue(GraphValue value, float min, float max)
-        {
-            if (min > max) (min, max) = (max, min);
-            var c = AsColor(value);
-            return value.IsColor
-                ? GraphValue.FromColor(new(Math.Clamp(c.R, min, max), Math.Clamp(c.G, min, max), Math.Clamp(c.B, min, max), c.A))
-                : GraphValue.FromScalar(Math.Clamp(value.Scalar, min, max));
-        }
-        GraphValue SmoothValue(GraphValue a, GraphValue b, float factor)
-        {
-            factor = Math.Clamp(factor, 0f, 1f);
-            factor = factor * factor * (3 - 2 * factor);
-            return Mix(a, b, factor);
-        }
-        GraphValue InvertValue(GraphValue value)
-        {
-            if (!value.IsColor) return GraphValue.FromScalar(1f - value.Scalar);
-            var c = value.Color;
-            return GraphValue.FromColor(new(1f - c.R, 1f - c.G, 1f - c.B, c.A));
-        }
-        GraphValue AdjustColor(GraphValue value, float hue = 0, float contrast = 1, float highlight = 1, float saturation = 1, float brightness = 1, float gamma = 1)
-        {
-            if (!value.IsColor)
-            {
-                var s = MathF.Pow(MathF.Max(0f, value.Scalar), 1f / MathF.Max(0.01f, gamma));
-                s = Math.Clamp((s - .5f) * contrast + .5f, 0, 1) * brightness;
-                return GraphValue.FromScalar(s);
-            }
-            var c = value.Color;
-            var l = c.R * .2126f + c.G * .7152f + c.B * .0722f;
-            var sat = MathF.Max(0f, saturation);
-            var r = l + (c.R - l) * sat; var g = l + (c.G - l) * sat; var b = l + (c.B - l) * sat;
-            r = Math.Clamp((r - .5f) * contrast + .5f, 0, 1);
-            g = Math.Clamp((g - .5f) * contrast + .5f, 0, 1);
-            b = Math.Clamp((b - .5f) * contrast + .5f, 0, 1);
-            r = MathF.Pow(MathF.Max(0f, r), 1f / MathF.Max(0.01f, gamma)) * brightness * highlight;
-            g = MathF.Pow(MathF.Max(0f, g), 1f / MathF.Max(0.01f, gamma)) * brightness * highlight;
-            b = MathF.Pow(MathF.Max(0f, b), 1f / MathF.Max(0.01f, gamma)) * brightness * highlight;
-            var angle = hue * MathF.PI / 180f;
-            if (MathF.Abs(angle) > 1e-5f)
-            {
-                var cos = MathF.Cos(angle); var sin = MathF.Sin(angle);
-                var nr = (.213f + cos * .787f - sin * .213f) * r + (.715f - cos * .715f - sin * .715f) * g + (.072f - cos * .072f + sin * .928f) * b;
-                var ng = (.213f - cos * .213f + sin * .143f) * r + (.715f + cos * .285f + sin * .140f) * g + (.072f - cos * .072f - sin * .283f) * b;
-                var nb = (.213f - cos * .213f - sin * .787f) * r + (.715f - cos * .715f + sin * .715f) * g + (.072f + cos * .928f + sin * .072f) * b;
-                r = nr; g = ng; b = nb;
-            }
-            return GraphValue.FromColor(new(Math.Clamp(r, 0, 1), Math.Clamp(g, 0, 1), Math.Clamp(b, 0, 1), c.A));
-        }
-        bool Connected(string port) => shader.Links.Any(l => l.ToNode == output.Id && l.ToPort == port && nodes.ContainsKey(l.FromNode));
-        bool HasDefault(string port) => output.InputValues.ContainsKey(port) || output.InputColors.ContainsKey(port);
-        var empty = new HashSet<string>();
-        if (Connected("BaseColor") || HasDefault("BaseColor")) result.Tint = AsColor(Input(output, "BaseColor", GraphValue.FromColor(ColorValue.White), empty));
-        if (Connected("Metallic") || HasDefault("Metallic")) result.Metallic = AsScalar(Input(output, "Metallic", GraphValue.FromScalar(0.05f), empty));
-        if (Connected("Roughness") || HasDefault("Roughness")) result.Roughness = AsScalar(Input(output, "Roughness", GraphValue.FromScalar(0.55f), empty));
-        if (Connected("Ambient") || HasDefault("Ambient")) result.Ambient = AsScalar(Input(output, "Ambient", GraphValue.FromScalar(0.35f), empty));
-        if (Connected("Opacity") || HasDefault("Opacity")) result.Opacity = AsScalar(Input(output, "Opacity", GraphValue.FromScalar(1f), empty));
-        if (Connected("Emissive") || HasDefault("Emissive")) result.Emissive = AsColor(Input(output, "Emissive", GraphValue.FromColor(new(0, 0, 0, 1)), empty));
+        var nodeIds = shader.Nodes.Where(n => n is not null).Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
+        bool Connected(string port) => shader.Links.Any(l => l.ToNode == output.Id && l.FromNode != output.Id &&
+            string.Equals(l.ToPort, port, StringComparison.OrdinalIgnoreCase) && nodeIds.Contains(l.FromNode));
+        bool HasDefault(string port) => output.InputValues.Keys.Any(k => string.Equals(k, port, StringComparison.OrdinalIgnoreCase)) ||
+                                        output.InputColors.Keys.Any(k => string.Equals(k, port, StringComparison.OrdinalIgnoreCase));
+        ColorValue AsColor(string port, ColorValue fallback) => evaluation.TryGet(port, out var value) ? value.AsColor() : fallback;
+        float AsScalar(string port, float fallback) => evaluation.TryGet(port, out var value) ? value.AsScalar() : fallback;
+        if (Connected("BaseColor") || HasDefault("BaseColor")) result.Tint = AsColor("BaseColor", ColorValue.White);
+        if (Connected("Metallic") || HasDefault("Metallic")) result.Metallic = AsScalar("Metallic", 0.05f);
+        if (Connected("Roughness") || HasDefault("Roughness")) result.Roughness = AsScalar("Roughness", 0.55f);
+        if (Connected("Ambient") || HasDefault("Ambient")) result.Ambient = AsScalar("Ambient", 0.35f);
+        if (Connected("Opacity") || HasDefault("Opacity")) result.Opacity = AsScalar("Opacity", 1f);
+        if (Connected("Emissive") || HasDefault("Emissive")) result.Emissive = AsColor("Emissive", new(0, 0, 0, 1));
         return result;
     }
 
@@ -2265,6 +2509,7 @@ public sealed class SceneRenderer : IDisposable
         // previous submission before Data.Update. Waiting for the whole GPU here every
         // frame is unnecessary and turns any device fault into a WPF UI-thread deadlock.
         ProcessRetiredImports();
+        SyncRendererShaderFromScene();
         if (_frameCount % 120 == 1)
             Dbg($"tick {_frameCount} cam={_camera?.Position} target={_camera?.Target} models={_models.Count} imported={_imports.Count} lights={_lights.Count}");
         if (_camera is null || _shot is null && _scene is null) return;
@@ -2454,6 +2699,7 @@ public sealed class SceneRenderer : IDisposable
             _lastCameraEffectKey = FormattableString.Invariant(
                 $"{_cameraExposureAdd:0.###}|{_cameraTemperatureAdd:0.###}|{_shot?.Exposure:0.###}|{_shot?.WhiteBalance:0.###}");
             RendererChanged?.Invoke(EvaluateRenderer(_scene));
+            PublishRendererShader(_scene);
             return;
         }
         if (kind.Equals("light", StringComparison.OrdinalIgnoreCase))
@@ -2601,6 +2847,7 @@ public sealed class SceneRenderer : IDisposable
             {
                 _lastCameraEffectKey = key;
                 RendererChanged?.Invoke(EvaluateRenderer(_scene));
+                PublishRendererShader(_scene);
             }
         }
         _worldTransformsDirty = true;
@@ -2843,6 +3090,27 @@ public sealed class SceneRenderer : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        var shaderPass = _shaderGraphPass;
+        lock (_shaderSync)
+        {
+            _shaderVersion++;
+            _submittedKey = "";
+            _desiredKey = "";
+            _publishedIsImage = false;
+            _publishedSignature = "";
+            _lastCompiledSignature = "";
+            try { _shaderDebounce?.Dispose(); }
+            catch (Exception ex) { LogWarning("释放节点图去抖计时器失败", ex); }
+            _shaderDebounce = null;
+            shaderPass?.Clear();
+        }
+        if (shaderPass is not null)
+        {
+            shaderPass.PipelineActivated -= OnShaderPipelineActivated;
+            shaderPass.PipelineFailed -= OnShaderPipelineFailed;
+        }
+        _shaderStatus = RendererShaderStatus.Empty;
+        RaiseShaderStatusChanged();
         // Release the owned native objects in dependency order: the viewport has already
         // been disposed by HelixSceneView, so the scene graph can be torn down first, then
         // the engine/resource manager, and finally the Vulkan context/device. Dropping these
@@ -2864,6 +3132,7 @@ public sealed class SceneRenderer : IDisposable
         _context = null;
         _root = null;
         _pbrEventAnchor = null;
+        _shaderGraphPass = null;
         _assetsForRuntime = null;
         _client = null;
         _controller = null;

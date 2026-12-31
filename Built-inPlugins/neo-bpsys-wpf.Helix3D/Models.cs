@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using neo_bpsys_wpf.Helix3D.Controls;
 
 namespace neo_bpsys_wpf.Helix3D;
 
@@ -445,7 +446,8 @@ public enum ShaderNodeType
     GreaterThan, GreaterEqual, LessThan, LessEqual, Equal, NotEqual, And, Or, Not, If,
     Clamp, Lerp, Smooth, Threshold, Luminance, Invert,
     ColorMix, ColorAdd, ColorMultiply, ColorSubtract, ColorRamp, ColorCurve,
-    HueShift, Contrast, Highlight, Saturation, Brightness, Gamma
+    HueShift, Contrast, Highlight, Saturation, Brightness, Gamma,
+    Reroute, Comment, Image
 }
 
 /// <summary>颜色曲线控制点。</summary>
@@ -515,6 +517,14 @@ public sealed class ShaderNode
     public Dictionary<string, float> InputValues { get; set; } = [];
     /// <summary>未连接颜色输入的默认色（按输入端口名保存）。</summary>
     public Dictionary<string, ColorValue> InputColors { get; set; } = [];
+    /// <summary>颜色曲线节点独占的曲线；为空时沿用所属着色器的共享曲线，旧数据无需迁移。</summary>
+    public ColorCurveConfig? Curve { get; set; }
+    /// <summary>注释节点的文本内容。</summary>
+    public string Text { get; set; } = "";
+    /// <summary>注释节点的面板宽度与高度（画布像素）；其他节点忽略。</summary>
+    public float Width { get; set; } = 220f;
+    /// <summary>注释节点的面板高度（画布像素）。</summary>
+    public float Height { get; set; } = 120f;
     /// <summary>旧版标签数据；不参与渲染或序列化。</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public List<string> TargetTags { get; set; } = [];
@@ -547,6 +557,8 @@ public sealed class ShaderConfig
     public List<ShaderNode> Nodes { get; set; } = [];
     /// <summary>节点图连线。</summary>
     public List<ShaderLink> Links { get; set; } = [];
+    /// <summary>多输出节点图中显式选中的输出节点 ID；为空时使用节点列表中的第一个输出节点。</summary>
+    public string ActiveOutputNodeId { get; set; } = "";
     /// <summary>预设。</summary>
     public ShaderPreset Preset { get; set; } = ShaderPreset.Natural;
     /// <summary>资产库中自定义着色器源码的资产 ID；为空时使用预设。</summary>
@@ -590,6 +602,8 @@ public readonly record struct RendererEffectParameters(
     public float Highlight { get; init; } = 1f;
     /// <summary>画面调色曲线（白/红/绿/蓝）；为空时使用恒等映射。</summary>
     public ColorCurveConfig? Curve { get; init; }
+    /// <summary>逐通道颜色滤镜（RGB 乘子），默认白色不改变画面。</summary>
+    public ColorValue ColorFilter { get; init; } = ColorValue.White;
     /// <summary>默认（不改变画面）。</summary>
     public static readonly RendererEffectParameters Identity = new(0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1);
 }
@@ -720,6 +734,8 @@ public sealed class SceneConfig
         scene.Shader = scene.Shaders[0];
         if (string.IsNullOrEmpty(scene.ActiveShaderId) || !scene.Shaders.Any(s => s.Id == scene.ActiveShaderId))
             scene.ActiveShaderId = scene.Shaders[0].Id;
+        foreach (var shader in scene.Shaders) ShaderGraphRuntime.Sanitize(shader, isRenderer: false);
+        foreach (var renderer in scene.Renderers) ShaderGraphRuntime.Sanitize(renderer, isRenderer: true);
     }
 
     private static void AddBuiltInShader(SceneConfig scene, string name, float metallic, float roughness, ColorValue tint, float ambient)

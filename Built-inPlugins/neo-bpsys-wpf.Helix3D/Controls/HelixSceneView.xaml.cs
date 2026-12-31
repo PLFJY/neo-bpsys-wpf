@@ -755,7 +755,10 @@ public partial class HelixSceneView : UserControl
             Viewport.IsHitTestVisible = IsInteractive;
             _renderer.RendererChanged -= ApplyRendererEffect;
             _renderer.RendererChanged += ApplyRendererEffect;
+            _renderer.ShaderStatusChanged -= OnShaderStatusChanged;
+            _renderer.ShaderStatusChanged += OnShaderStatusChanged;
             ViewportHost.Effect = _rendererEffect;
+            ApplyShaderMode();
             StatusPanel.Visibility = ShowStatusOverlay ? Visibility.Visible : Visibility.Collapsed;
             if (ShowStatusOverlay) StatusText.Text = "中键拖动旋转视角 · 右键拖动平移 · 滚轮缩放 · 左键单击选择";
             UpdateViewAxes();
@@ -1037,7 +1040,45 @@ public partial class HelixSceneView : UserControl
     {
         if (_disposed) return;
         _rendererEffect.Apply(p.Exposure, p.Contrast, p.Saturation, p.Temperature, p.Tint,
-            p.Vignette, p.Grain, p.Pixelate, p.Invert, p.Sepia, p.Scanline, p.Gamma, 0f, p.Hue, p.Highlight, p.Curve);
+            p.Vignette, p.Grain, p.Pixelate, p.Invert, p.Sepia, p.Scanline, p.Gamma, 0f, p.Hue, p.Highlight, p.Curve, p.ColorFilter);
+        ApplyShaderMode();
+    }
+
+    private void OnShaderStatusChanged(object? sender, EventArgs e)
+    {
+        if (_disposed) return;
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(ApplyShaderMode));
+            return;
+        }
+        ApplyShaderMode();
+    }
+
+    /// <summary>
+    /// Image 模式（节点图 GPU 通道生效）时移除旧 WPF 调色效果，避免重复调色；
+    /// 非 Image 模式或节点图通道无可用画面时恢复旧 WPF 效果。
+    /// </summary>
+    private void ApplyShaderMode()
+    {
+        if (_disposed) return;
+        bool imageMode = _renderer.ShaderStatus.IsImageMode;
+        var effect = ViewportHost.Effect;
+        if (imageMode)
+        {
+            if (effect is not null)
+            {
+                ViewportHost.Effect = null;
+                ViewportHost.InvalidateVisual();
+                Viewport.InvalidateVisual();
+            }
+        }
+        else if (!ReferenceEquals(effect, _rendererEffect))
+        {
+            ViewportHost.Effect = _rendererEffect;
+            ViewportHost.InvalidateVisual();
+            Viewport.InvalidateVisual();
+        }
     }
 
     /// <summary>Releases any drag capture so a closed editor cannot leave the mouse stuck.</summary>
@@ -1063,6 +1104,8 @@ public partial class HelixSceneView : UserControl
         _disposed = true;
         _axesTimer.Stop();
         ResetInteraction();
+        _renderer.RendererChanged -= ApplyRendererEffect;
+        _renderer.ShaderStatusChanged -= OnShaderStatusChanged;
         // Let the viewport release its WPF interop resources while it still owns a live
         // render context (the same order as the upstream WPF sample). Detaching the engine
         // first rebuilds the viewport session during WPF shutdown and can deadlock the GPU.

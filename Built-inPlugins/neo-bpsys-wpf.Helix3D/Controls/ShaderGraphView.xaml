@@ -70,10 +70,18 @@
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Margin" Value="0,6,0,4" />
         </Style>
+        <Style x:Key="DiagnosticButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="6,3" />
+            <Setter Property="Margin" Value="0,0,0,3" />
+            <Setter Property="FontSize" Value="11" />
+        </Style>
     </UserControl.Resources>
     <Grid Margin="0,4,0,0">
         <Grid.RowDefinitions>
             <RowDefinition Height="36" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -86,6 +94,15 @@
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Right" Margin="10,0,0,0">
+                    <Button Style="{StaticResource ActionButton}" Margin="0,0,6,0" Click="OnUndo" ToolTip="撤销 (Ctrl+Z)">
+                        <ui:SymbolIcon Symbol="ArrowUndo24" FontSize="13" />
+                    </Button>
+                    <Button Style="{StaticResource ActionButton}" Margin="0,0,6,0" Click="OnRedo" ToolTip="重做 (Ctrl+Y)">
+                        <ui:SymbolIcon Symbol="ArrowRedo24" FontSize="13" />
+                    </Button>
+                    <Button Style="{StaticResource ActionButton}" Margin="0,0,6,0" Click="OnDuplicateSelected" ToolTip="复制所选节点 (Ctrl+D)">
+                        <ui:SymbolIcon Symbol="Copy24" FontSize="13" />
+                    </Button>
                     <Button Style="{StaticResource ActionButton}" Margin="0,0,6,0" Click="OnDeleteSelected" ToolTip="删除所选节点">
                         <StackPanel Orientation="Horizontal">
                             <ui:SymbolIcon Symbol="Delete24" FontSize="13" Margin="0,0,4,0" VerticalAlignment="Center" />
@@ -101,11 +118,42 @@
                 </StackPanel>
                 <TextBlock x:Name="HintText" VerticalAlignment="Center" Margin="14,0" FontSize="11"
                            Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"
-                           Text="拖动输出端到输入端即可连线，点击已连接输入可断开。" />
+                           Text="拖输出端到输入端连线；中键平移，滚轮缩放，Home 适配视图。" />
             </DockPanel>
         </Border>
 
-        <Grid Grid.Row="1">
+        <!-- 状态条独占一行，不覆盖画布，也不遮挡节点交互。 -->
+        <Border Grid.Row="1" x:Name="StatusStrip" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1,0,1,1" Padding="10,5">
+            <StackPanel>
+                <DockPanel LastChildFill="True">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">
+                        <Border x:Name="ModeBadge" CornerRadius="4" Padding="7,2" VerticalAlignment="Center"
+                                Background="{DynamicResource ControlFillColorDefaultBrush}">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon x:Name="ModeIcon" Symbol="ImageSparkle24" FontSize="12" VerticalAlignment="Center" />
+                                <TextBlock x:Name="ModeText" Text="旧模式 · 参数调色" FontSize="11" FontWeight="SemiBold"
+                                           Margin="5,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="CompileBadge" CornerRadius="4" Padding="7,2" Margin="8,0,0,0" VerticalAlignment="Center"
+                                Visibility="Collapsed" Background="{DynamicResource ControlFillColorDefaultBrush}">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon x:Name="CompileIcon" Symbol="CheckmarkCircle24" FontSize="12" VerticalAlignment="Center" />
+                                <TextBlock x:Name="CompileText" Text="生效中" FontSize="11" FontWeight="SemiBold"
+                                           Margin="5,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                    <TextBlock x:Name="StatusSummaryText" VerticalAlignment="Center" Margin="10,0,0,0" FontSize="11"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"
+                               Visibility="Collapsed" Text="" />
+                </DockPanel>
+                <StackPanel x:Name="DiagnosticsPanel" Margin="0,5,0,0" Visibility="Collapsed" />
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="190" />
                 <ColumnDefinition Width="6" />
@@ -118,6 +166,11 @@
                     BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="0,0,0,6" Padding="8,6">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Top" Text="添加节点" Style="{StaticResource SectionLabel}" Margin="0,0,0,4" />
+                    <TextBox x:Name="PaletteSearch" DockPanel.Dock="Top" Margin="0,0,0,6" FontSize="11"
+                             ToolTip="按名称或分类搜索节点" TextChanged="OnPaletteSearchChanged" />
+                    <TextBlock DockPanel.Dock="Top" Text="点击添加，或拖到画布。" FontSize="10"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,-2,0,6"
+                               TextWrapping="Wrap" />
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,4,0">
                         <StackPanel x:Name="PalettePanel" />
                     </ScrollViewer>
@@ -127,7 +180,8 @@
             <Border Grid.Column="2" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
                     BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" ClipToBounds="True">
                 <ScrollViewer x:Name="GraphScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled" PanningMode="None" Focusable="False">
-                    <Canvas x:Name="GraphCanvas" ClipToBounds="False" Focusable="False"
+                    <Canvas x:Name="GraphCanvas" ClipToBounds="False" Focusable="False" AllowDrop="True" Background="Transparent"
+                            DragOver="OnGraphDragOver" Drop="OnGraphDrop"
                             Width="{Binding ActualWidth, ElementName=GraphScroll}"
                             Height="{Binding ActualHeight, ElementName=GraphScroll}">
                         <Canvas.RenderTransform>
@@ -150,7 +204,7 @@
                         <TextBlock x:Name="InspectorSummary" Text="" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,3,0,0"
                                    TextWrapping="Wrap" LineHeight="15" />
                     </StackPanel>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,4,0">
+                    <ScrollViewer x:Name="InspectorScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,4,0">
                         <StackPanel x:Name="InspectorParams" />
                     </ScrollViewer>
                 </DockPanel>
