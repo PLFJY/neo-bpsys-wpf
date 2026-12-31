@@ -133,9 +133,16 @@ $ModuleBuildPath = Join-Path $RepoRoot "build\SmartBpModule"
 $ProjPath  = Join-Path $RepoRoot "neo-bpsys-wpf\neo-bpsys-wpf.csproj"
 $ModuleProjPath = Join-Path $RepoRoot "neo-bpsys-wpf.SmartBp.Module\neo-bpsys-wpf.SmartBp.Module.csproj"
 $TeamJsonMakerProjPath = Join-Path $RepoRoot "Built-inPlugins\neo-bpsys-wpf.TeamJsonMaker\neo-bpsys-wpf.TeamJsonMaker.csproj"
-$WebRendererProjPath = Join-Path $RepoRoot "Built-inPlugins\neo-bpsys-wpf.WebRenderer\neo-bpsys-wpf.WebRenderer.csproj"
 $RuntimeIdentifier = "win-x64"
 $SelfContained = "false"
+
+if ($Configuration -in @('Beta', 'Preview')) {
+    $gitHashRaw = & git rev-parse --short=7 HEAD
+    if ($LASTEXITCODE -ne 0 -or -not $gitHashRaw) {
+        throw 'Failed to get git hash. Ensure git is installed and this is a git repository.'
+    }
+    $BuildMeta = $gitHashRaw.Trim()
+}
 
 # Clean build output before packaging.
 $repoFullPath = [System.IO.Path]::GetFullPath($RepoRoot)
@@ -148,13 +155,6 @@ if (Test-Path -LiteralPath $buildRootFullPath) {
     Remove-Item -LiteralPath $buildRootFullPath -Recurse -Force
 }
 New-Item -ItemType Directory -Path $BuildPath | Out-Null
-
-# Get git hash (fail fast if git not available / not a repo)
-$gitHashRaw = & git rev-parse --short=7 HEAD
-if ($LASTEXITCODE -ne 0 -or -not $gitHashRaw) {
-    throw "Failed to get git hash. Ensure git is installed and this is a git repository."
-}
-$GitHash = $gitHashRaw.Trim()
 
 # Build (dotnet publish)
 Invoke-External -FilePath "dotnet" -Arguments @(
@@ -169,23 +169,19 @@ Invoke-External -FilePath "dotnet" -Arguments @(
     "/p:SelfContained=$SelfContained"
 ) -ErrorMessage "TeamJsonMaker plugin restore failed"
 
-Invoke-External -FilePath "dotnet" -Arguments @(
-    "restore", $WebRendererProjPath,
-    "-r", $RuntimeIdentifier,
-    "/p:SelfContained=$SelfContained"
-) -ErrorMessage "Web Renderer plugin restore failed"
-
-Invoke-External -FilePath "dotnet" -Arguments @(
+$publishArguments = @(
     "publish", $ProjPath,
     "-c", $Configuration,
     "-o", $BuildPath,
     "-r", $RuntimeIdentifier,
     "--self-contained", $SelfContained,
-    "/p:BuildMeta=$GitHash",
     "/p:SmartBpModuleVersion=$SmartBpModuleVersion",
-    "/p:RequireWebRenderer=true",
-    "/p:WebRendererSkipWebBuild=false"
-) -ErrorMessage "dotnet publish failed"
+    "/p:IncludeScene3D=false"
+)
+if ($Configuration -in @('Beta', 'Preview')) {
+    $publishArguments += "/p:BuildMeta=$BuildMeta"
+}
+Invoke-External -FilePath "dotnet" -Arguments $publishArguments -ErrorMessage "dotnet publish failed"
 
 # Validate build artifact exists (required by Inno Setup script)
 $MainExe = Join-Path $BuildPath "neo-bpsys-wpf.exe"
@@ -196,15 +192,10 @@ if (-not (Test-Path -LiteralPath $MainExe)) {
     throw "dotnet publish finished but main executable was not produced."
 }
 
-# Official installers always include the complete Web Renderer plugin.
-$WebRendererOutput = Join-Path $BuildPath "Plugins\top.plfjy.bpsys.WebRenderer"
-foreach ($requiredFile in @("neo-bpsys-wpf.WebRenderer.dll", "manifest.yml", "Host\neo-bpsys-wpf.WebRenderer.Host.exe", "Host\wwwroot\index.html", "Host\wwwroot\.web-renderer-build.stamp")) {
-    if (-not (Test-Path -LiteralPath (Join-Path $WebRendererOutput $requiredFile) -PathType Leaf)) {
-        throw "Required Web Renderer artifact missing: $requiredFile"
+foreach ($requiredFile in @("BuiltinPlugins.txt", "SpoutBridge.dll", "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")) {
+    if (-not (Test-Path -LiteralPath (Join-Path $BuildPath $requiredFile) -PathType Leaf)) {
+        throw "Required application artifact missing: $requiredFile"
     }
-}
-if (-not (Get-ChildItem -LiteralPath (Join-Path $WebRendererOutput "Host\wwwroot\assets") -Filter *.js -Recurse -File -ErrorAction SilentlyContinue)) {
-    throw "Required Web Renderer JavaScript assets are missing."
 }
 $ReleaseTag = (Get-Item -LiteralPath $MainExe).VersionInfo.ProductVersion.Trim()
 if ([string]::IsNullOrWhiteSpace($ReleaseTag)) {

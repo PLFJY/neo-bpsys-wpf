@@ -196,6 +196,27 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <Border Margin="0,0,0,10" Style="{StaticResource Card}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            FontSize="16"
+                            FontWeight="DemiBold"
+                            Text="{lex:Loc HardwareAlphaFrontedEnabled}" />
+                        <ui:ToggleSwitch
+                            Margin="10,0,0,0"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="{lex:Loc HardwareAlphaFrontedEnabled}"
+                            IsChecked="{Binding IsHardwareAlphaFrontedEnabled, Mode=TwoWay}" />
+                    </StackPanel>
+                    <TextBlock
+                        Margin="0,6,0,0"
+                        Opacity="0.7"
+                        Text="{lex:Loc HardwareAlphaFrontedEnabledDescription}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

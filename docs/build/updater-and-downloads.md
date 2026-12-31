@@ -4,6 +4,8 @@
 
 `UpdaterService` 实现应用更新检查、安装包下载、SHA-256 校验和静默安装启动。它不是插件市场下载器，也不是 OCR 模型下载器。
 
+更新是否可用按远端 Release Tag 与本地 `AppVersion` 的字符串不等判断，采用 `StringComparison.OrdinalIgnoreCase`。不按数字大小拒绝降级，也不重排 Release；发布旧 tag 可让用户回滚。Tag、下载 URL 和资产身份仍使用远端原始值。
+
 更新信息先从 GitHub Releases API 获取：
 
 ```text
@@ -47,6 +49,12 @@ await UpdaterService.UpdateCheck(false, Mirror);
 
 为保持旧 updater 兼容，不得重命名这两个 asset，也不得让 `neo-bpsys-wpf_Installer.exe.sha256` 指向 full 安装包或 SmartBP 模块。
 
+校验顺序：
+
+1. 优先使用 GitHub Release API 为 asset 提供的 `digest`（形如 `sha256:...`）。它随 release JSON 经 TLS 来自 `api.github.com`，与安装包下载通道（可经 GhProxy 镜像）相互独立。
+2. 仅当 `digest` 缺失时才下载 `neo-bpsys-wpf_Installer.exe.sha256`；该文件直接从 GitHub release 资源地址获取，不经镜像，避免镜像同时替换安装包与哈希。
+3. 安装包与哈希地址必须是 https，且主机为 `github.com` 或 `*.githubusercontent.com`；不满足时拒绝下载。哈希不匹配则删除临时文件并提示校验失败。
+
 Release 中还会发布：
 
 | 文件 | 用途 |
@@ -79,6 +87,8 @@ manifest 中的 `Asset.Name`、`Asset.Url`、`Asset.Size` 和 `Asset.Sha256` 指
 
 构造 `UpdaterService` 时会清理残留 installer 和 sha256 文件。
 
+普通版、完整版和静默更新共用 [ApplicationFiles.iss](../../Installer/ApplicationFiles.iss)。安装器按本次发布的 `BuiltinPlugins.txt` 逐个替换 `{app}\Plugins` 中的内置插件目录，清理旧版 WebRenderer 和已并入主程序的 Spout2WindowBridge 插件目录。其他插件目录、用户插件、启用状态及配置保留。内置插件删除或改目录名时，需在该脚本的 `[InstallDelete]` 中列出退役目录。
+
 软件更新保留已安装的 CUDA 依赖：自动更新运行 lite 安装包，不先卸载模块；lite 与 full 安装脚本均显式排除任意层级的 `Runtime/Paddle/cuda`、`Runtime/Paddle/Dependencies`、`Runtime/Paddle/Downloads` 和 `PaddleRuntimeDownload`，即使发布目录误带同名内容，也不通过安装包写入这些目录。
 
 full 安装包优先沿用状态文件中已有、可写且安全的模块根目录，其次读取宿主注册表记录，最后才使用默认目录；静默更新同样遵循此规则。状态文件按 UTF-8 读取并解析标准 JSON 字符串转义（含 Unicode 代理对），full 安装器也以 UTF-8 写入，避免中文或其他非 ASCII 模块路径被误判为不存在。这样不会因为默认路径重置而让已有 CUDA 依赖失去引用。模块内更新由模块管理器保留整组目录，即使新归档携带冲突文件，也以已安装内容为准。系统 CUDA/cuDNN 不属于应用安装器的文件范围。
@@ -102,7 +112,7 @@ SmartBpModuleManifest.json
 
 客户端不需要账号、Token 或修改模块 Manifest 中的 GitHub 地址。应用更新会验证主安装包 `.sha256`，SmartBP 会验证 Manifest 声明的归档大小和 SHA-256。
 
-## 三类下载的差异
+## 各类下载的差异
 
 | 类型 | 服务 | 下载内容 | 校验 |
 | --- | --- | --- | --- |
@@ -110,6 +120,7 @@ SmartBpModuleManifest.json
 | 插件市场 | `PluginMarketService` + `PluginPageViewModel` | 插件 `.zip` 或 `.7z` | 市场条目有 `Sha256` 时校验归档文件 |
 | SmartBP 模块 | `SmartBpModuleManager` + `FileDownloadService` | 当前 tag 的 `SmartBpModuleManifest.json` 和 `SmartBpModule.7z`；另有明确的手动归档导入入口 | 校验模块身份、文件 SHA-256 与模块内 `Integrity.Files`；来源失败后自动切换并保留 Workers Manifest 兜底 |
 | OCR 模型 | 模块内 `OcrService` | PaddleOCR det/cls/rec 模型归档 | 依赖下载/解压和模型文件完整性检查 |
+| 3D 角色模型 | `Scene3DCharacterDownloadService` + `IFileDownloadService` | 官方 glTF/GLB、外部 buffers 和 images | 官方 HTTPS 主机、glTF 2.0/GLB 与依赖路径校验；按角色验证、独立发布 |
 
 应用更新安装前保留文件句柄完成摘要复核，随后使用 Windows Shell 的 `runas` 请求 UAC 提升。用户取消 UAC（1223）时保留已验证安装包和摘要状态，可再次点击安装；再次安装仍会重新校验文件。
 
@@ -127,3 +138,19 @@ SmartBP 模块和插件包的 `.zip` / `.7z` 解压由运行时共享归档服�
 6. 安装包启动失败或被安全软件拦截。
 
 相关日志写入 `%APPDATA%\neo-bpsys-wpf\Log`。设置页会显示下载进度、速度和下载完成状态。
+
+## 3D 角色模型与场景资源
+
+3D 工作台启用后直接提供程序化默认地面，不依赖角色下载。用户主动点击「下载模型 / 更新模型」时，从 `https://id5.res.netease.com/` 获取资源；BP 流程只读本地文件，不触发网络。
+
+官方模型 URL 参考 [3DViewerIDVPlugin 的资源目录](https://github.com/jefcrb/3DViewerIDVPlugin/blob/master/characters_catalog.json)，下载流程独立实现。
+
+下载清单位于 [`characters_catalog.json`](../../neo-bpsys-wpf/Resources/Scene3D/characters_catalog.json)，随版本发布。每项显式包含 `characterId`（现有角色数据的 `ImageFileName` 稳定标识）、`camp`（`Sur` / `Hun`）、官方 `modelUrl` 和资源 `revision`。双阵营身份独立列项，显示名从当前语言角色字典获取，不做中文职业名模糊匹配。维护者增加角色前应核对项目角色数据与官方网站实际 URL；同 URL 内容变化时递增该条目的 `revision`，不需要改动其他角色。
+
+`CharacterModelCatalog` 提供清单和离线地址，`Scene3DCharacterDownloadService` 复用统一下载服务，最多四个角色并发、每文件单连接，传输失败最多尝试三次。按文件头识别 JSON glTF / GLB，下载相对 buffers 和 images，内嵌资源无需额外请求。外部引用只允许当前官方模型目录内的安全相对路径，拒绝绝对路径和越界资源。
+
+每个角色先下载到 `%APPDATA%\neo-bpsys-wpf\Scene3D\Characters\.downloading-{guid}`，经实际解析器验证后记录每个文件的 SHA-256，再通过同卷目录重命名发布。缓存键包含角色标识、阵营、URL 和 revision；单角色失败不影响其他角色发布。取消清理本次未发布的暂存文件，已经完成的角色保留；重试校验正式目录的摘要，完整且未变的条目不产生请求。更新不会覆盖其他角色或用户源文件，不扫描和删除以前的资源目录。下载结束或取消后刷新当前阵容，无需重启。
+
+GLB 场景是独立用户资源，由 `Scene3DContentService` 复制到 `%APPDATA%\neo-bpsys-wpf\Scene3D\Scenes\{guid}`；主配置保存场景文件、名称及简化选项。加载和校验失败不替换当前快照；启动恢复失败会显示默认地面与错误提示，并保留已保存的选择供排查。工作台和输出窗口订阅同一冻结快照。恢复默认只清空场景选择，不删除已有文件。切换场景后沿用自动运镜暂停与重新配置机制。
+
+用户操作、Blender 转换设置及渲染边界见 [3D 场景导入教程](../user/scene3d-import.md)。

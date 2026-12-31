@@ -14,6 +14,7 @@ using neo_bpsys_wpf.Services.Abstractions;
 using neo_bpsys_wpf.Services.SmartBpModule;
 using neo_bpsys_wpf.Themes;
 using neo_bpsys_wpf.Tutorial;
+using neo_bpsys_wpf.Views.Windows;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
@@ -149,6 +150,8 @@ public partial class App : AppBase
         //读取设置
         var settingsHostService = IAppHost.Host.Services.GetRequiredService<ISettingsHostService>();
         await settingsHostService.LoadConfig();
+        Core.Rendering.FrontedRenderPolicy.ConfigureHardwareAlphaSetting(
+            () => settingsHostService.Settings.IsHardwareAlphaFrontedEnabled);
         IAppHost.Host.Services
             .GetRequiredService<IBpuiFileAssociationService>()
             .EnsureAssociationState(settingsHostService.Settings.AssociateBpuiFiles);
@@ -185,6 +188,8 @@ public partial class App : AppBase
         };
         //主题初始化为深色
         ApplicationThemeManager.Apply(ApplicationTheme.Dark, Wpf.Ui.Controls.WindowBackdropType.Mica);
+        //性能诊断开启时启动 UI 线程心跳，便于定位主题切换/批量开窗的卡顿
+        neo_bpsys_wpf.Core.Rendering.FrontedRenderDiagnostics.StartUiHeartbeat();
 
         //设置语言
         var settingService = IAppHost.Host.Services.GetRequiredService<ISettingsHostService>();
@@ -205,7 +210,7 @@ public partial class App : AppBase
             _ = bpuiFileActivationService.OpenPackageAsync(initialPackagePath);
         }
 
-        MainWindow = (FluentWindow)IAppHost.Host.Services.GetRequiredService<INavigationWindow>();
+        MainWindow = IAppHost.Host.Services.GetRequiredService<MainWindow>();
 
         _ = RunRemoteAnnouncementStartupAsync(
             IAppHost.Host.Services.GetRequiredService<IRemoteAnnouncementService>(), logger);

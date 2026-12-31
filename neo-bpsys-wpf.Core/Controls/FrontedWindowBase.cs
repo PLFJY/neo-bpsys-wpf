@@ -1,10 +1,13 @@
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Microsoft.Extensions.Logging;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Events;
@@ -12,6 +15,7 @@ using neo_bpsys_wpf.Core.Enums;
 using neo_bpsys_wpf.Core.Helpers;
 using neo_bpsys_wpf.Core.Models.FrontedLayout;
 using neo_bpsys_wpf.Core.Models.FrontedLayout.Behaviors;
+using neo_bpsys_wpf.Core.Rendering;
 using neo_bpsys_wpf.Core.Services.FrontedLayout;
 using Wpf.Ui.Appearance;
 
@@ -32,12 +36,29 @@ public class FrontedWindowBase : Window
     private IFrontedBehaviorRuntime? _behaviorRuntime;
     private ILogger? _logger;
     private Canvas? _baseCanvas;
+    private Viewbox? _viewbox;
+    private bool _isOffscreenMode;
+    private bool _offscreenWasVisibleBefore;
+    private double _offscreenSavedLeft = double.NaN;
+    private double _offscreenSavedTop = double.NaN;
+    private double _offscreenSavedOpacity = 1D;
+    private bool _offscreenSavedShowInTaskbar = true;
+    private bool _offscreenSavedShowActivated = true;
+    private bool _offscreenExStyleSaved;
+    private IntPtr _offscreenSavedExStyle;
     private bool _isV3LayoutHost;
     private bool _isBoModeSubscribed;
     private bool _isApplicationThemeSubscribed;
     private bool _hasInitialWindowSettingsApplied;
     private bool _allowServiceClose;
+    private bool _requestedAllowsTransparency;
+    private bool _useHardwareAlpha;
+    private bool _alphaUpgradeStarted;
+    private HwndSource? _hwndSource;
+    private Brush? _layoutBackgroundBrush;
+    private FrontedWindowAlphaHost? _alphaHost;
     private FrontedWindowConfig? _lastRenderedConfig;
+    private FrontedWindowConfig? _initialConfig;
     private readonly SemaphoreSlim _layoutLoadGate = new(1, 1);
     private readonly SemaphoreSlim _behaviorLifecycleGate = new(1, 1);
     private readonly CancellationTokenSource _windowLifetime = new();
@@ -59,9 +80,24 @@ public class FrontedWindowBase : Window
     public bool IsLayoutDirty { get; private set; }
 
     /// <summary>
+    /// 获取窗口是否以 A8 硬件透明方式呈现。
+    /// </summary>
+    /// <remarks>
+    /// 该模式下 <see cref="Window.AllowsTransparency"/> 恒为 <see langword="false"/>，
+    /// 透明由 DWM 合成实现。布局重新加载时不应因透明度属性差异重建窗口。
+    /// </remarks>
+    public bool UsesHardwareAlphaPresentation => _useHardwareAlpha;
+
+    /// <summary>
     /// 获取行为运行时是否已附加到此窗口。
     /// </summary>
     public bool IsBehaviorAttached { get; private set; }
+
+    /// <summary>
+    /// 获取窗口是否处于离屏渲染模式。离屏模式下窗口保持可见但移动到屏幕外，
+    /// 以便 DWM / Windows Graphics Capture 以硬件合成方式捕获，用户不可见。
+    /// </summary>
+    public bool IsOffscreenMode => _isOffscreenMode;
 
     /// <summary>
     /// 前台窗口基类构造
@@ -200,6 +236,7 @@ public class FrontedWindowBase : Window
             Stretch = Stretch.Fill,
             Child = _baseCanvas
         };
+        _viewbox = viewbox;
         ApplyFrontedRenderQualityOptions(viewbox);
 
         Content = viewbox;
@@ -208,6 +245,8 @@ public class FrontedWindowBase : Window
         Unloaded += OnV3HostUnloaded;
         Closed += OnV3HostClosed;
         IsVisibleChanged += OnV3HostIsVisibleChanged;
+
+        FrontedRenderDiagnostics.Register(_v3CanonicalWindowId, this, CreatePerfDescriptor);
         if (_settingsHostService is not null)
         {
             _settingsHostService.LanguageSettingChanged += OnLanguageSettingChanged;
@@ -288,6 +327,7 @@ public class FrontedWindowBase : Window
                 return;
             }
 
+            _initialConfig = config;
             await RunOnDispatcherAsync(() =>
             {
                 ApplyWindowSettings(config.WindowSettings, includeSourceAffectingSettings: true);
@@ -321,6 +361,8 @@ public class FrontedWindowBase : Window
             return;
         }
 
+        FrontedRenderDiagnostics.AssertUiThread("FrontedWindowBase.LoadOrReloadContentAsync");
+
         var token = _windowLifetime.Token;
         var entered = false;
         try
@@ -338,13 +380,34 @@ public class FrontedWindowBase : Window
                 return;
             }
 
-            var config = await _layoutService.LoadWindowConfigAsync(_v3CanonicalWindowId, token);
+            var initialConfig = _initialConfig;
+            _initialConfig = null;
+            var config = !force && initialConfig is not null
+                ? initialConfig
+                : await _layoutService.LoadWindowConfigAsync(_v3CanonicalWindowId, token);
+            FrontedOpenTrace.Mark(_v3CanonicalWindowId, "configLoaded");
             if (config is null)
             {
                 _logger?.LogWarning(
                     "Fronted v3 window layout config not found. Window: {WindowTypeName}",
                     _v3CanonicalWindowId);
                 return;
+            }
+
+            // 预解码在线程池完成后再渲染：图片解码（大背景图约 15 ms、控件图各数 ms）
+            // 不再阻塞 UI 线程的首帧，避免开窗瞬间的界面停顿。失败时渲染路径会同步兜底。
+            try
+            {
+                await _renderer.PrewarmImagesAsync(config, token);
+                FrontedOpenTrace.Mark(_v3CanonicalWindowId, "imagesPrewarmed");
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogDebug(ex, "Fronted v3 图片预解码失败，回退为渲染时同步解码。Window: {WindowTypeName}", _v3CanonicalWindowId);
             }
 
             await RunOnDispatcherAsync(async () =>
@@ -367,10 +430,12 @@ public class FrontedWindowBase : Window
                     CanvasName = FrontedLayoutConstants.BaseCanvasName
                 });
 
+                FrontedOpenTrace.Mark(_v3CanonicalWindowId, "rendered");
                 _lastRenderedConfig = config;
                 IsContentRendered = true;
                 IsLayoutDirty = false;
                 await AttachBehaviorRuntimeAsync();
+                FrontedOpenTrace.Mark(_v3CanonicalWindowId, "behaviorsAttached");
             });
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -418,7 +483,7 @@ public class FrontedWindowBase : Window
             || _baseCanvas is null
             || _behaviorRuntime is null
             || _lastRenderedConfig is null
-            || !IsVisible
+            || (!IsVisible && !_isOffscreenMode)
             || IsBehaviorAttached)
         {
             return;
@@ -431,7 +496,7 @@ public class FrontedWindowBase : Window
             await _behaviorLifecycleGate.WaitAsync();
             try
             {
-                if (_isClosed || !IsVisible || generation != _behaviorGeneration || IsBehaviorAttached) return;
+                if (_isClosed || (!IsVisible && !_isOffscreenMode) || generation != _behaviorGeneration || IsBehaviorAttached) return;
                 using var cancellation = new CancellationTokenSource();
                 _behaviorAttachCancellation = cancellation;
                 try
@@ -446,7 +511,7 @@ public class FrontedWindowBase : Window
                         IsDesignerPreview = false,
                         Logger = _logger
                     }, cancellation.Token);
-                    IsBehaviorAttached = !_isClosed && IsVisible && generation == _behaviorGeneration;
+                    IsBehaviorAttached = !_isClosed && (IsVisible || _isOffscreenMode) && generation == _behaviorGeneration;
                     if (!IsBehaviorAttached) await _behaviorRuntime.DetachAsync(_v3CanonicalWindowId);
                 }
                 catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -459,8 +524,224 @@ public class FrontedWindowBase : Window
         });
     }
 
+    /// <summary>
+    /// 让窗口进入离屏渲染模式。窗口保持显示但移动到屏幕外，由 Windows Graphics Capture
+    /// 以硬件合成方式捕获；内容仍会被加载并附加行为运行时。
+    /// </summary>
+    /// <remarks>
+    /// 必须在 UI 线程调用。窗口被移动到屏幕外且不显示在任务栏、Alt+Tab 与 Win+Tab 中、不激活，
+    /// 用户不可见；退出时会恢复进入前的可见性、位置、透明度、任务栏与窗口样式。
+    /// </remarks>
+    public async Task EnterOffscreenModeAsync()
+    {
+        FrontedRenderDiagnostics.AssertUiThread("FrontedWindowBase.EnterOffscreenModeAsync");
+        if (_isOffscreenMode)
+        {
+            await EnsureOffscreenWindowShownAsync();
+            return;
+        }
+
+        SaveOffscreenWindowState();
+        _isOffscreenMode = true;
+
+        try
+        {
+            await EnsureInitialWindowSettingsAppliedAsync();
+            await EnsureOffscreenWindowShownAsync();
+            await LoadOrReloadContentAsync();
+        }
+        catch
+        {
+            _isOffscreenMode = false;
+            RestoreOffscreenWindowState();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// 退出离屏渲染模式并恢复进入前的窗口状态。若窗口最终不可见，会停止行为运行时，
+    /// 以便下次正常显示时重新附加。
+    /// </summary>
+    public Task ExitOffscreenModeAsync()
+    {
+        FrontedRenderDiagnostics.AssertUiThread("FrontedWindowBase.ExitOffscreenModeAsync");
+        if (!_isOffscreenMode)
+        {
+            return Task.CompletedTask;
+        }
+
+        _isOffscreenMode = false;
+        RestoreOffscreenWindowState();
+        if (!IsVisible)
+        {
+            DetachBehaviorRuntime(FrontedBehaviorStopReason.WindowHidden);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private void SaveOffscreenWindowState()
+    {
+        _offscreenWasVisibleBefore = IsVisible;
+        _offscreenSavedLeft = Left;
+        _offscreenSavedTop = Top;
+        _offscreenSavedOpacity = Opacity;
+        _offscreenSavedShowInTaskbar = ShowInTaskbar;
+        _offscreenSavedShowActivated = ShowActivated;
+        _offscreenExStyleSaved = false;
+        _offscreenSavedExStyle = IntPtr.Zero;
+    }
+
+    private async Task EnsureOffscreenWindowShownAsync()
+    {
+        var hwnd = new WindowInteropHelper(this).EnsureHandle();
+        if (hwnd != IntPtr.Zero && !_offscreenExStyleSaved)
+        {
+            _offscreenSavedExStyle = GetWindowLongPtr(hwnd, GwlExStyle);
+            _offscreenExStyleSaved = true;
+        }
+
+        bool needShow = PresentationSource.FromVisual(this) is null || !IsVisible;
+        if (WindowState != WindowState.Normal) WindowState = WindowState.Normal;
+        if (Left != -32000D) Left = -32000D;
+        if (Top != -32000D) Top = -32000D;
+        if (Opacity != 1D) Opacity = 1D;
+        if (ShowInTaskbar) ShowInTaskbar = false;
+        if (ShowActivated) ShowActivated = false;
+        if (WindowStartupLocation != WindowStartupLocation.Manual) WindowStartupLocation = WindowStartupLocation.Manual;
+        if (needShow)
+        {
+            Show();
+            await Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.ApplicationIdle);
+        }
+
+        ApplyOffscreenWindowStyle();
+        TryStartHardwareAlphaUpgrade();
+    }
+
+    private void RestoreOffscreenWindowState()
+    {
+        if (_isClosed)
+        {
+            return;
+        }
+
+        bool wasVisible = _offscreenWasVisibleBefore;
+        Opacity = _offscreenSavedOpacity;
+        ShowInTaskbar = _offscreenSavedShowInTaskbar;
+        ShowActivated = _offscreenSavedShowActivated;
+        WindowState = WindowState.Normal;
+
+        double left = _offscreenSavedLeft;
+        double top = _offscreenSavedTop;
+        if (!double.IsFinite(left) || !double.IsFinite(top))
+        {
+            var settings = _lastRenderedConfig?.WindowSettings;
+            if (settings?.WindowLeft is double layoutLeft && double.IsFinite(layoutLeft))
+            {
+                left = layoutLeft;
+            }
+
+            if (settings?.WindowTop is double layoutTop && double.IsFinite(layoutTop))
+            {
+                top = layoutTop;
+            }
+        }
+
+        if (!double.IsFinite(left) || !double.IsFinite(top))
+        {
+            var workArea = SystemParameters.WorkArea;
+            var windowWidth = double.IsFinite(Width) ? Width : 0;
+            var windowHeight = double.IsFinite(Height) ? Height : 0;
+            var slot = (StringComparer.Ordinal.GetHashCode(_v3CanonicalWindowId ?? string.Empty) & 0x7fffffff) % 8;
+            left = workArea.Left + Math.Max(0, (workArea.Width - windowWidth) / 2) + (slot - 4) * 24;
+            top = workArea.Top + Math.Max(0, (workArea.Height - windowHeight) / 2) + (slot - 4) * 16;
+        }
+
+        Left = left;
+        Top = top;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+
+        if (wasVisible)
+        {
+            if (!IsVisible)
+            {
+                Show();
+            }
+        }
+        else if (IsVisible)
+        {
+            Hide();
+        }
+
+        RestoreOffscreenWindowStyle();
+    }
+
+    private void ApplyOffscreenWindowStyle()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero)
+        {
+            return;
+        }
+
+        if (!_offscreenExStyleSaved)
+        {
+            _offscreenSavedExStyle = GetWindowLongPtr(hwnd, GwlExStyle);
+            _offscreenExStyleSaved = true;
+        }
+
+        long style = GetWindowLongPtr(hwnd, GwlExStyle).ToInt64();
+        style &= ~WsExAppWindow;
+        style |= WsExToolWindow | WsExNoActivate;
+        SetWindowLongPtr(hwnd, GwlExStyle, new IntPtr(style));
+        SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SwpFrameChanged | SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate);
+    }
+
+    private void RestoreOffscreenWindowStyle()
+    {
+        if (!_offscreenExStyleSaved)
+        {
+            return;
+        }
+
+        _offscreenExStyleSaved = false;
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero)
+        {
+            return;
+        }
+
+        // 离屏期间 AlphaHost 可能给窗口加上 WS_EX_LAYERED；恢复离屏前的样式时
+        // 必须保留这个在离屏期间新增的位，否则 A8 硬件透明窗口会失去透明合成。
+        const long wsExLayered = 0x00080000L;
+        long restored = _offscreenSavedExStyle.ToInt64();
+        long current = GetWindowLongPtr(hwnd, GwlExStyle).ToInt64();
+        if ((current & wsExLayered) != 0)
+        {
+            restored |= wsExLayered;
+        }
+
+        SetWindowLongPtr(hwnd, GwlExStyle, new IntPtr(restored));
+        SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SwpFrameChanged | SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate);
+        _offscreenSavedExStyle = IntPtr.Zero;
+    }
+
+    private IntPtr OffscreenWindowProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WmStyleChanging && _isOffscreenMode && wParam.ToInt64() == GwlExStyle && lParam != IntPtr.Zero)
+        {
+            var style = Marshal.PtrToStructure<WindowStyleStruct>(lParam);
+            style.NewStyle = (style.NewStyle & ~WsExAppWindow) | WsExToolWindow | WsExNoActivate;
+            Marshal.StructureToPtr(style, lParam, false);
+        }
+
+        return IntPtr.Zero;
+    }
+
     private void ApplyWindowSettings(FrontedWindowSettings settings, bool includeSourceAffectingSettings)
     {
+        FrontedRenderDiagnostics.AssertUiThread("FrontedWindowBase.ApplyWindowSettings");
         if (IsPositiveFinite(settings.WindowWidth))
         {
             Width = settings.WindowWidth;
@@ -473,13 +754,13 @@ public class FrontedWindowBase : Window
 
         Topmost = settings.Topmost;
 
-        if (settings.WindowLeft.HasValue)
+        if (!_isOffscreenMode && settings.WindowLeft.HasValue)
         {
             Left = settings.WindowLeft.Value;
             WindowStartupLocation = WindowStartupLocation.Manual;
         }
 
-        if (settings.WindowTop.HasValue)
+        if (!_isOffscreenMode && settings.WindowTop.HasValue)
         {
             Top = settings.WindowTop.Value;
             WindowStartupLocation = WindowStartupLocation.Manual;
@@ -487,7 +768,21 @@ public class FrontedWindowBase : Window
 
         if (includeSourceAffectingSettings && PresentationSource.FromVisual(this) is null)
         {
-            AllowsTransparency = settings.AllowsTransparency;
+            _requestedAllowsTransparency = settings.AllowsTransparency;
+
+            // 请求透明时优先走 A8 硬件透明路径：窗口本身保持 AllowsTransparency=false，
+            // 由 OnSourceInitialized 完成 X8→A8 的渲染目标重建与 WS_EX_LAYERED 升级。
+            // 升级不可用或失败时回退到旧的 AllowsTransparency=true（GDI 合成）路径。
+            if (settings.AllowsTransparency && FrontedRenderPolicy.CanUseHardwareAlpha())
+            {
+                _useHardwareAlpha = true;
+                AllowsTransparency = false;
+            }
+            else
+            {
+                _useHardwareAlpha = false;
+                AllowsTransparency = settings.AllowsTransparency;
+            }
         }
 
         if (!TryCreateBackgroundBrush(settings.BackgroundColor, out var brush))
@@ -501,6 +796,7 @@ public class FrontedWindowBase : Window
         // 背景是布局窗口设置的所有权值，必须写入本地值，不能保留主题样式的
         // Background 来源，否则主题字典切换时样式会重新覆盖透明背景。
         SetValue(BackgroundProperty, brush);
+        _layoutBackgroundBrush = brush;
 
         if (Content is Viewbox viewbox)
         {
@@ -530,6 +826,137 @@ public class FrontedWindowBase : Window
         RenderOptions.SetBitmapScalingMode(element, BitmapScalingMode.HighQuality);
     }
 
+    /// <inheritdoc/>
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+
+        var hwnd = new WindowInteropHelper(this).Handle;
+        var windowSource = PresentationSource.FromVisual(this) as HwndSource
+            ?? (hwnd != IntPtr.Zero ? HwndSource.FromHwnd(hwnd) : null);
+        if (windowSource is not null)
+        {
+            _hwndSource = windowSource;
+            windowSource.AddHook(OffscreenWindowProc);
+        }
+
+        TryStartHardwareAlphaUpgrade();
+    }
+
+    /// <inheritdoc/>
+    protected override void OnContentRendered(EventArgs e)
+    {
+        base.OnContentRendered(e);
+        TryStartHardwareAlphaUpgrade();
+    }
+
+    private void TryStartHardwareAlphaUpgrade()
+    {
+        if (!_useHardwareAlpha || _isClosed || _alphaUpgradeStarted)
+        {
+            return;
+        }
+
+        // EnsureHandle()（离屏路径在 Show 之前）也会触发 OnSourceInitialized，
+        // 此时窗口视觉尚未接入 PresentationSource，但可以通过 HWND 取得 HwndSource。
+        // A8 升级必须等窗口真正显示、CompositionTarget 可用后再开始，否则会把
+        // 尚不可用的状态误判为升级失败并让窗口以不透明背景显示成黑底。
+        if (PresentationSource.FromVisual(this) is not HwndSource source || source.CompositionTarget is null)
+        {
+            return;
+        }
+
+        _alphaUpgradeStarted = true;
+
+        try
+        {
+            _alphaHost = new FrontedWindowAlphaHost(
+                this,
+                source,
+                _logger,
+                () => _v3CanonicalWindowId ?? GetType().Name);
+            _alphaHost.Failed += OnAlphaHostFailed;
+            _alphaHost.BeginUpgrade();
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(
+                ex,
+                "Fronted window hardware alpha setup threw; falling back to legacy transparency for this session. Window: {WindowId}",
+                _v3CanonicalWindowId);
+            FrontedRenderPolicy.DisableHardwareAlphaForSession();
+            _alphaHost = null;
+        }
+    }
+
+    private void OnAlphaHostFailed(object? sender, string reason)
+    {
+        _logger?.LogError(
+            "Fronted window hardware alpha failed; legacy transparency will be used for later windows. Window: {WindowId}, Reason: {Reason}",
+            _v3CanonicalWindowId,
+            reason);
+    }
+
+    private FrontedWindowPerfDescriptor CreatePerfDescriptor()
+    {
+        return new FrontedWindowPerfDescriptor(
+            _v3CanonicalWindowId ?? GetType().Name,
+            double.IsNaN(Width) ? 0D : Width,
+            double.IsNaN(Height) ? 0D : Height,
+            ResolvePresentationMode(),
+            DescribeAlphaState(),
+            _alphaHost?.UpgradeDuration.TotalMilliseconds ?? 0D,
+            1D,
+            DescribeBackground(),
+            AllowsTransparency,
+            DescribeChrome());
+    }
+
+    private string DescribeAlphaState()
+    {
+        if (_alphaHost is null)
+        {
+            return "None";
+        }
+
+        return _alphaHost.FaultReason is { Length: > 0 } reason
+            ? $"{_alphaHost.State}:{reason}"
+            : _alphaHost.State.ToString();
+    }
+
+    private string DescribeBackground()
+    {
+        return Background switch
+        {
+            SolidColorBrush solid => solid.Color.ToString(),
+            null => "null",
+            _ => Background.GetType().Name
+        };
+    }
+
+    private string DescribeChrome()
+    {
+        var chrome = System.Windows.Shell.WindowChrome.GetWindowChrome(this);
+        return chrome is null
+            ? "none"
+            : $"glass={chrome.GlassFrameThickness},caption={chrome.CaptionHeight}";
+    }
+
+    private string ResolvePresentationMode()
+    {
+        if (_alphaHost is { IsApplied: true })
+        {
+            return "HardwareAlpha";
+        }
+
+        if (_useHardwareAlpha)
+        {
+            return "HardwareAlphaFailed";
+        }
+
+        return _requestedAllowsTransparency ? "LegacyLayered" : "Opaque";
+    }
+
     private void OnV3HostLoaded(object sender, RoutedEventArgs e)
     {
         ApplyCurrentApplicationTheme();
@@ -544,6 +971,11 @@ public class FrontedWindowBase : Window
 
     private void OnV3HostUnloaded(object sender, RoutedEventArgs e)
     {
+        if (_isOffscreenMode)
+        {
+            return;
+        }
+
         UnsubscribeBoModeChanged();
         DetachBehaviorRuntime(FrontedBehaviorStopReason.WindowHidden);
     }
@@ -567,6 +999,14 @@ public class FrontedWindowBase : Window
 
         DetachBehaviorRuntime(FrontedBehaviorStopReason.WindowHidden);
         IsVisibleChanged -= OnV3HostIsVisibleChanged;
+
+        if (_v3CanonicalWindowId is not null)
+        {
+            FrontedRenderDiagnostics.Unregister(_v3CanonicalWindowId);
+        }
+
+        _alphaHost?.Detach();
+        _alphaHost = null;
     }
 
     private void OnApplicationThemeChanged(ApplicationTheme currentApplicationTheme, Color systemAccent)
@@ -576,7 +1016,7 @@ public class FrontedWindowBase : Window
 
     private void ApplyCurrentApplicationTheme()
     {
-        if (Application.Current is null || !IsVisible)
+        if (Application.Current is null || (!IsVisible && !_isOffscreenMode))
         {
             return;
         }
@@ -593,12 +1033,23 @@ public class FrontedWindowBase : Window
 
     private void ApplyThemeOnDispatcher()
     {
-        if (Application.Current is null || !IsVisible)
+        FrontedRenderDiagnostics.AssertUiThread("FrontedWindowBase.ApplyThemeOnDispatcher");
+        if (Application.Current is null || (!IsVisible && !_isOffscreenMode))
         {
             return;
         }
 
-        ApplicationThemeManager.Apply(this);
+        // 不再逐窗口调用 ApplicationThemeManager.Apply(this)：全局 Apply 已经替换了
+        // Application 资源字典，窗口内的 DynamicResource 会自动更新；逐窗口再扫一遍
+        // 资源字典会让每个前台窗口在主题切换时各阻塞一次 UI 线程（9 窗 = 数百 ms）。
+        // 这里只需要把 A8 呈现依赖的透明背景重新断言回来。
+
+        // 主题应用可能把窗口背景改回不透明画刷，A8 呈现下必须重新断言透明背景。
+        if (_useHardwareAlpha)
+        {
+            SetValue(BackgroundProperty, _layoutBackgroundBrush ?? Brushes.Transparent);
+            _alphaHost?.RequestRetry();
+        }
     }
 
     private void OnLanguageSettingChanged(object? sender, LanguageChangedEventArgs e)
@@ -665,6 +1116,11 @@ public class FrontedWindowBase : Window
             return;
         }
 
+        if (_isOffscreenMode)
+        {
+            return;
+        }
+
         UnsubscribeBoModeChanged();
         DetachBehaviorRuntime(FrontedBehaviorStopReason.WindowHidden);
     }
@@ -695,7 +1151,7 @@ public class FrontedWindowBase : Window
     {
         MarkLayoutDirty();
 
-        if (!IsVisible)
+        if (!IsVisible && !_isOffscreenMode)
         {
             return;
         }
@@ -809,4 +1265,51 @@ public class FrontedWindowBase : Window
         Hide();
         base.OnClosing(e);
     }
+
+    private const int GwlExStyle = -20;
+    private const int WmStyleChanging = 0x007C;
+    private const uint WsExToolWindow = 0x00000080U;
+    private const uint WsExAppWindow = 0x00040000U;
+    private const uint WsExNoActivate = 0x08000000U;
+    private const uint SwpNoSize = 0x0001;
+    private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoZOrder = 0x0004;
+    private const uint SwpNoActivate = 0x0010;
+    private const uint SwpFrameChanged = 0x0020;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WindowStyleStruct
+    {
+        public uint Style;
+        public uint NewStyle;
+    }
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW", SetLastError = true)]
+    private static extern IntPtr GetWindowLongPtr32(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
+    private static extern IntPtr GetWindowLongPtr64(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongW", SetLastError = true)]
+    private static extern IntPtr SetWindowLongPtr32(IntPtr hWnd, int nIndex, IntPtr value);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
+    private static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int nIndex, IntPtr value);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(
+        IntPtr hWnd,
+        IntPtr hWndInsertAfter,
+        int x,
+        int y,
+        int cx,
+        int cy,
+        uint flags);
+
+    private static IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex) =>
+        IntPtr.Size == 8 ? GetWindowLongPtr64(hWnd, nIndex) : GetWindowLongPtr32(hWnd, nIndex);
+
+    private static IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr value) =>
+        IntPtr.Size == 8 ? SetWindowLongPtr64(hWnd, nIndex, value) : SetWindowLongPtr32(hWnd, nIndex, value);
 }

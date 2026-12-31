@@ -42,6 +42,7 @@ public class SettingsHostService : ISettingsHostService
             _settings = value;
             _settings.PropertyChanged += OnSettingsPropertyChanged;
 
+            ApplyMotionSettings();
             SettingsChanged?.Invoke(this, value);
             if (!Equals(previousCulture, value.CultureInfo))
             {
@@ -103,6 +104,28 @@ public class SettingsHostService : ISettingsHostService
         }
     }
 
+    /// <summary>先完整写入同目录临时文件，再原子替换主配置；失败由调用方处理。</summary>
+    /// <returns>配置提交完成的任务。</returns>
+    /// <exception cref="IOException">写入或替换失败，原有配置保留。</exception>
+    /// <exception cref="UnauthorizedAccessException">配置文件不可写或被独占锁定。</exception>
+    public async Task SaveConfigCheckedAsync()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_configFilePath)!);
+        var json = JsonSerializer.Serialize(Settings, _jsonSerializerOptions);
+        var appDataPath = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData).Replace(@"\", @"\\");
+        json = json.Replace(appDataPath, "%APPDATA%");
+        var temporary = _configFilePath + ".saving-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            await File.WriteAllTextAsync(temporary, json);
+            File.Move(temporary, _configFilePath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporary)) File.Delete(temporary);
+        }
+    }
+
     /// <summary>
     /// 加载设置
     /// </summary>
@@ -142,11 +165,32 @@ public class SettingsHostService : ISettingsHostService
             var settings = JsonSerializer.Deserialize<Settings>(json, _jsonSerializerOptions);
             if (settings != null)
             {
+                using var document = JsonDocument.Parse(json);
+                var fields = document.RootElement.EnumerateObject().ToArray();
+                var hasMotion = fields.Any(field => field.Name.Equals(nameof(Settings.PageTransitionAnimationMode), StringComparison.OrdinalIgnoreCase));
+                var legacyMotion = fields.FirstOrDefault(field => field.Name.Equals("IsPageTransitionAnimationEnabled", StringComparison.OrdinalIgnoreCase));
+                if (!hasMotion)
+                    settings.PageTransitionAnimationMode = legacyMotion.Value.ValueKind is JsonValueKind.True or JsonValueKind.False
+                        ? (legacyMotion.Value.GetBoolean() ? PageTransitionAnimationMode.Fast : PageTransitionAnimationMode.Disabled)
+                        : InitialMotionMode();
+                if (!Enum.IsDefined(settings.PageTransitionAnimationMode))
+                    throw new JsonException("Unsupported page transition animation mode.");
+                var migrateMotion = !hasMotion || legacyMotion.Value.ValueKind != JsonValueKind.Undefined;
                 var migrateReleaseMirror = settings.ReleaseAssetGhProxyMirror is null;
                 settings.ReleaseAssetGhProxyMirror ??= settings.GhProxyMirror;
+                // v4：WPF-A8 优化由默认关闭改为默认开启。旧版配置里的 false 无法区分默认值与
+                // 用户显式关闭，统一按新的默认值开启；用户可在前台管理页重新关闭。
+                var migrateHardwareAlphaDefault =
+                    settings.Version is < SettingsConfigVersionHelper.CurrentSettingsVersion;
+                if (migrateHardwareAlphaDefault)
+                {
+                    settings.IsHardwareAlphaFrontedEnabled = true;
+                    settings.Version = SettingsConfigVersionHelper.CurrentSettingsVersion;
+                }
+
                 Settings = settings;
                 Settings.Version ??= SettingsConfigVersionHelper.CurrentSettingsVersion;
-                if (migrateReleaseMirror)
+                if (migrateMotion || migrateReleaseMirror || migrateHardwareAlphaDefault)
                     await SaveConfigAsync();
             }
             else
@@ -177,7 +221,7 @@ public class SettingsHostService : ISettingsHostService
     /// <returns>保存处理完成后结束的任务。</returns>
     public async Task ResetConfigAsync()
     {
-        Settings = new Settings();
+        Settings = new Settings { PageTransitionAnimationMode = InitialMotionMode() };
         Settings.ReleaseAssetGhProxyMirror = Settings.GhProxyMirror;
         await SaveConfigAsync();
     }
@@ -188,8 +232,21 @@ public class SettingsHostService : ISettingsHostService
     [Obsolete("Window configuration reset is retired. Reset layouts through the Designer.")]
     public Task ResetConfigAsync(FrontedWindowType windowType) => Task.CompletedTask;
 
+    private static PageTransitionAnimationMode InitialMotionMode() => SystemParameters.ClientAreaAnimation
+        ? PageTransitionAnimationMode.Fast : PageTransitionAnimationMode.Disabled;
+
+    private void ApplyMotionSettings()
+    {
+        void Apply() => Controls.Modern.Motion.ApplicationMotion.Mode = Settings.PageTransitionAnimationMode;
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess()) Apply();
+        else dispatcher.Invoke(Apply);
+    }
+
     private void OnSettingsPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (string.IsNullOrEmpty(args.PropertyName) || args.PropertyName == nameof(Settings.PageTransitionAnimationMode))
+            ApplyMotionSettings();
         if (string.IsNullOrEmpty(args.PropertyName)
             || args.PropertyName == nameof(_settings.CultureInfo)
             || args.PropertyName == nameof(_settings.Language))

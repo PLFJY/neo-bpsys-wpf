@@ -3,7 +3,9 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using neo_bpsys_wpf.Core.Abstractions;
 using neo_bpsys_wpf.Core.Abstractions.Services;
+using neo_bpsys_wpf.Core.Models.FrontedLayout;
 using neo_bpsys_wpf.Core.Models.FrontedLayout.Behaviors;
+using neo_bpsys_wpf.Helpers;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
@@ -290,13 +292,16 @@ public sealed partial class FrontedBehaviorEventDebuggerViewModel : ViewModelBas
             return false;
         }
 
+        var windowTypeText = record.WindowType;
+        var canvasNameText = record.CanvasName;
+
         return Contains(record.EventType, EventTypeFilter)
-               && Contains(record.WindowType ?? string.Empty, WindowTypeFilter)
+               && Contains(windowTypeText, WindowTypeFilter)
                && (string.IsNullOrWhiteSpace(FilterText)
                    || Contains(record.EventType, FilterText)
-                   || Contains(record.WindowType ?? string.Empty, FilterText)
+                   || Contains(windowTypeText, FilterText)
                    || Contains(record.WindowId ?? string.Empty, FilterText)
-                   || Contains(record.CanvasName ?? string.Empty, FilterText)
+                   || Contains(canvasNameText, FilterText)
                    || Contains(record.Source ?? string.Empty, FilterText)
                    || Contains(record.PayloadSummary, FilterText));
     }
@@ -403,14 +408,18 @@ public sealed class FrontedBehaviorEventDebugRecordViewModel
     public string? WindowId => Record.WindowId;
 
     /// <summary>
-    /// 可选的窗口类型名称。
+    /// 窗口类型显示文本。全局事件（无窗口类型）显示本地化的“全局”。
     /// </summary>
-    public string? WindowType => Record.WindowType;
+    public string WindowType => string.IsNullOrWhiteSpace(Record.WindowType)
+        ? I18nHelper.GetLocalizedString(AppI18nDictionaries.Designer, "GlobalEvent")
+        : Record.WindowType!;
 
     /// <summary>
-    /// 可选的 Canvas 名称。
+    /// Canvas 名称显示文本。缺省时显示基础画布名称。
     /// </summary>
-    public string? CanvasName => Record.CanvasName;
+    public string CanvasName => string.IsNullOrWhiteSpace(Record.CanvasName)
+        ? FrontedLayoutConstants.BaseCanvasName
+        : Record.CanvasName!;
 
     /// <summary>
     /// 可选的事件源名称。

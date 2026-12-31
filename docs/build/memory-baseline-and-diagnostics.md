@@ -51,20 +51,6 @@ dotnet-gcdump collect -p $mainPid -o after-designer.gcdump
 | 捕获 | WGC/BitBlt 启停、换源、目标关闭，检查旧帧与回调 | [线程与捕获生命周期](../architecture/threading-dispatcher-and-async.md)：帧锁、世代、停止清空；复用设备仅在服务退出释放 |
 | SmartBP | 自动识别启停、换局、模块退出，区分历史帧和 native runtime | [SmartBP](../business/smartbp-and-ocr.md)：192 MiB 估算帧预算（允许当前单帧超限）、容器结束释放 Provider，ALC/native 预加载仍为进程寿命 |
 | Behavior | 重载、Hide/Show、关闭与 Attach 交错 | [Behavior](../frontend/fronted-behavior-system.md)：旧请求失效、所有图阶段取消、Dispose 后不 Reset 复活 session |
-| WebRenderer | 分别记录主进程与 sidecar；反复 bootstrap/换包 | [WebRuntimeValue.cs](../../Built-inPlugins/neo-bpsys-wpf.WebRenderer/Services/WebRuntimeValue.cs) 的资产 active 集合、generation 与异步编码收口；不把旧已修复竞态写成当前已知泄漏 |
-
-## Web sidecar 独立采集
-
-默认 StartWithApplication=false，未使用时没有 sidecar。旧用户保存的 true 保持有效。PID 优先从 WebRendererSidecarService.Status.ProcessId 获取，也可查进程：
-
-```powershell
-$sidecarPid = (Get-Process -Name 'neo-bpsys-wpf.WebRenderer.Host' -ErrorAction SilentlyContinue).Id
-dotnet-counters monitor -p $sidecarPid System.Runtime
-dotnet-gcdump collect -p $sidecarPid -o sidecar-baseline.gcdump
-```
-
-主进程与 sidecar 分开报告；下载缓存、浏览器进程和 OS 图形资源也不等同于托管堆。stop/restart 只终止当前会话所属 sidecar，不误杀其他 dotnet 进程。
-
 ## 验证方法
 
 验证回收可临时使用 WeakReference 与现有会话完成信号、Dispatcher 排空；不要在生产 singleton 保存监测对象列表或新增常驻轮询 Timer。不要为测试改变生产生命周期。按[测试资产政策](testing-guidelines.md)选择必要回归，开发测量先运行后清理，不把某次环境的结果当当前性能承诺。崩溃/卡死转储收集见[故障诊断](../diagnostics/crash-collection.md)。

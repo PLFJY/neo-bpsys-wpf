@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.20348</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>neo_bpsys_wpf.ModernControlsGallery</RootNamespace>
+    <AssemblyName>neo-bpsys-wpf.ModernControlsGallery</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\neo-bpsys-wpf\neo-bpsys-wpf.csproj" />
+  </ItemGroup>
+</Project>

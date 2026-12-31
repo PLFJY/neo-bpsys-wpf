@@ -13,12 +13,14 @@
 
 1. 改动前先读对应源码和接口，再按下表选一份主文档；不要把旧文档或历史方案当作当前实现。
 2. 页面、窗口、控件和服务通过现有 DI 扩展注册。后台使用 `AddBackendPage<TView,TViewModel>()`；前台注册与控件扩展分别见[窗口运行时](docs/frontend/frontend-windows-and-layout.md)和[插件 SDK](docs/plugin/plugin-development.md)。
-3. WPF `Page` 只能由 Window、Frame 或正确的导航宿主承载；禁止直接放入 ContentControl、Border、Grid、TabItem 或插件/模块嵌入 host。嵌入片段用 UserControl/Control，否则会触发 `Page can have only Window or Frame as parent.`。Page 子内容不要另包 ScrollViewer，ModernFrame 已提供滚动宿主。
+3. WPF `Page` 只能由 Window、Frame 或正确的导航宿主承载；禁止直接放入 ContentControl、Border、Grid、TabItem 或插件/模块嵌入 host。嵌入片段用 UserControl/Control，否则会触发 `Page can have only Window or Frame as parent.`。Page 子内容不要另包 ScrollViewer，ModernFrame 已提供滚动宿主；需缓存页面时使用显式 `ModernNavigationCacheMode`，其 V3 兼容默认和 DI 生命周期说明见[ModernFrame](docs/backend/modern-frame.md)。
+   ModernNavigationView 是只呈现调用方 Content 的模板化 ContentControl，不内建 ModernFrame；需要页面历史时显式组合 ModernFrame，业务路由由项目自有 IBackendNavigationService 管理。默认模板和 WinUI Source Parity 边界见 `docs/backend/modern-navigation-view.md`。旧插件的 WPF-UI INavigationService 仅由应用层兼容适配器提供 Navigate/GoBack，不将 WPF-UI INavigationView 作为控件基类或路由宿主。
 4. **保持既有行为和数据契约自然可运行。** 新功能增量接入：旧字段、字面量和流程保持原语义，只有使用新接入点、字段或模式才启用新规则。未经明确指定迁移策略，不得通过读取期补字段、转换器、运行时猜测、fallback、手工补默认值或重写持久化来掩盖新旧语义冲突。模式差异用显式字段、连接或版本契约表达，并在实际使用新能力时准确校验。
 5. 用户可见文本使用 WPFLocalizeExtension 与对应 Locales/*.resx，遵循[本地化契约](docs/resources/localization.md)。禁止用 Phase 等内部开发阶段代号作 UI 占位；未实现能力写“将在后续版本中提供”。真实预览标签如 `[Text]` 不受此限。大部分按钮应有 WPF-UI 图标。
 6. `IsActive` 仅用于框架/运行时激活语义；业务字段用 IsVisible、IsEnabled、IsSelected、IsActivePackage 等明确名称，Visibility 不得绑定泛名 IsActive。详见[命名规范](docs/naming-rules.md)。
 7. 所有公共属性、公共方法须有 XML 注释，按适用情况说明参数、返回值及异常。
 8. UI 更新遵守 Dispatcher 规则；插件在 Host build 前注入 DI，安装/更新通常需重启。插件是全信任代码，审核、微步云扫描和人工审查构成风险控制，不是沙箱。
+9. 新增或修改 WPF 绑定时，只读展示属性显式使用 `Mode=OneWay`；仅在确需回写且源属性有有效 setter 时使用 `TwoWay` / `OneWayToSource`，不得添加无意义 setter 绕过绑定异常。涉及绑定、Style 或模板的改动须按[绑定与模板运行时验证](docs/build/testing-guidelines.md#绑定与模板运行时验证)验证。
 
 ## 工作区与 Git 安全
 

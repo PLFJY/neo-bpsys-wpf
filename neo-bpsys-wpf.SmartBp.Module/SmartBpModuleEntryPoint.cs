@@ -134,6 +134,8 @@ public sealed class SmartBpModuleEntryPoint : ISmartBpModuleEntryPoint, ITutoria
         services.AddSingleton(hostServices.GetRequiredService<IGitHubDownloadUrlResolver>());
         services.AddSingleton(hostServices.GetRequiredService<ISmartBpAutoRecognitionGlobalControl>());
         services.AddSingleton(hostServices.GetRequiredService<ISmartBpAutoRecognitionGlobalControlSink>());
+        // 旧宿主可能没有该桥接；没有时 3D 运镜会回退到引导结束判定。
+        services.AddSingleton<ISmartBpLivePhaseSink>(_ => hostServices.GetService<ISmartBpLivePhaseSink>()!);
         services.AddSingleton(hostServices.GetRequiredService<ITutorialRunner>());
         services.AddSingleton(loggerFactory);
         services.AddSingleton(typeof(ILogger<>), typeof(Logger<>));

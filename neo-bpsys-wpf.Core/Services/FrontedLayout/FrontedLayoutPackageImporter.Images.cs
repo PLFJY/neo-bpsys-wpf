@@ -96,6 +96,13 @@ public sealed partial class FrontedLayoutPackageImporter
     {
         foreach (var value in EnumerateResourceStrings(node, null))
         {
+            // 包内相对路径不得借 ".." 跳出包根目录（运行时解析器还会再校验一次，这里提前失败关闭）。
+            if (!string.IsNullOrWhiteSpace(value)
+                && value.Replace('\\', '/').Split('/').Any(static segment => segment == ".."))
+            {
+                return $"Package resource path is not allowed to traverse parent directories: {value}";
+            }
+
             if (string.IsNullOrWhiteSpace(value)
                 || value.StartsWith("Resources/", StringComparison.OrdinalIgnoreCase)
                 || value.StartsWith("pack://application:", StringComparison.OrdinalIgnoreCase))
@@ -106,6 +113,11 @@ public sealed partial class FrontedLayoutPackageImporter
             if (Path.IsPathRooted(Environment.ExpandEnvironmentVariables(value)))
             {
                 return $"Absolute resource paths are not allowed in package layouts: {value}";
+            }
+
+            if (value.IndexOf('\0') >= 0)
+            {
+                return $"Package resource path contains a null character: {value}";
             }
 
             if (!value.StartsWith("bpui://", StringComparison.OrdinalIgnoreCase))

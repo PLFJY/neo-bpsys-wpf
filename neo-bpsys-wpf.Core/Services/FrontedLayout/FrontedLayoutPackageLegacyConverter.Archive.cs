@@ -105,12 +105,7 @@ public sealed partial class FrontedLayoutPackageLegacyConverter
                 throw new InvalidDataException("PackageExtractedTooLarge");
             }
 
-            if (string.IsNullOrWhiteSpace(entryName)
-                || Path.IsPathRooted(entryName)
-                || entryName.Split('/', StringSplitOptions.RemoveEmptyEntries).Any(segment => segment is "." or ".."))
-            {
-                throw new InvalidDataException($"Unsafe zip entry: {entry.FullName}");
-            }
+            FrontedLayoutPackageEntryPathGuard.ThrowIfUnsafe(entryName);
 
             var destinationPath = Path.GetFullPath(Path.Combine(stagingRoot, entryName.Replace('/', Path.DirectorySeparatorChar)));
             if (!destinationPath.StartsWith(fullStagingRoot, StringComparison.OrdinalIgnoreCase))
@@ -170,8 +165,8 @@ public sealed partial class FrontedLayoutPackageLegacyConverter
             return appVersion;
         }
 
-        return Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3)
-               ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)
+        return Assembly.GetEntryAssembly()?.GetName().Version?.ToString(4)
+               ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString(4)
                ?? "3.0.0";
     }
 
@@ -183,20 +178,19 @@ public sealed partial class FrontedLayoutPackageLegacyConverter
             return null;
         }
 
+        if (version.StartsWith("beta-v", StringComparison.OrdinalIgnoreCase)
+            || version.StartsWith("preview-v", StringComparison.OrdinalIgnoreCase))
+        {
+            return FrontedPackageVersionComparer.TryParseNumeric(version, out var channelVersion)
+                ? channelVersion.ToString(4) : null;
+        }
+
         var normalized = version.Trim();
-        if (normalized.StartsWith('v') || normalized.StartsWith('V'))
-        {
-            normalized = normalized[1..];
-        }
-
+        if (normalized.StartsWith('v') || normalized.StartsWith('V')) normalized = normalized[1..];
         var metadataIndex = normalized.IndexOfAny(['+', '-']);
-        if (metadataIndex > 0)
-        {
-            normalized = normalized[..metadataIndex];
-        }
-
+        if (metadataIndex > 0) normalized = normalized[..metadataIndex];
         return Version.TryParse(normalized, out var parsed)
-            ? parsed.ToString(parsed.Build >= 0 ? 3 : 2)
+            ? parsed.ToString(parsed.Revision >= 0 ? 4 : parsed.Build >= 0 ? 3 : 2)
             : null;
     }
 

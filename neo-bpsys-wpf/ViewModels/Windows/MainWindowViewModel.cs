@@ -6,12 +6,14 @@ using Microsoft.Extensions.Logging;
 using neo_bpsys_wpf.Core;
 using neo_bpsys_wpf.Core.Abstractions;
 using neo_bpsys_wpf.Core.Abstractions.Services;
+using neo_bpsys_wpf.Core.Attributes;
 using neo_bpsys_wpf.Core.Enums;
 using neo_bpsys_wpf.Core.Events;
 using neo_bpsys_wpf.Core.Helpers;
 using neo_bpsys_wpf.Core.Messages;
 using neo_bpsys_wpf.Core.Services.Registry;
 using neo_bpsys_wpf.Helpers;
+using neo_bpsys_wpf.Controls.Modern.Navigation;
 using neo_bpsys_wpf.ProductTour;
 using neo_bpsys_wpf.Tutorial;
 using neo_bpsys_wpf.Views.Pages;
@@ -171,7 +173,7 @@ public partial class MainWindowViewModel :
         void RefreshAppUpdate()
         {
             void Refresh() => HasAppUpdate = !string.IsNullOrEmpty(updaterService.NewVersionInfo?.TagName)
-                && updaterService.NewVersionInfo.TagName != AppConstants.AppVersion;
+                && !string.Equals(updaterService.NewVersionInfo.TagName, AppConstants.AppVersion, StringComparison.OrdinalIgnoreCase);
             if (Application.Current?.Dispatcher is { } dispatcher && !dispatcher.CheckAccess()) dispatcher.Invoke(Refresh);
             else Refresh();
         }
@@ -239,19 +241,19 @@ public partial class MainWindowViewModel :
 
     private void BuildNavigationMenuItems()
     {
-        foreach (var info in BackendPagesRegistryService.Registered)
+        foreach (var info in BackendPagesRegistryService.BuildTree().Children)
         {
-            if (info.PageType == null) continue;
+            if (info.ContentType == null) continue;
             switch (info.Category)
             {
                 case BackendPageCategory.Internal:
-                    MenuItems.Add(new NavigationViewItem(info.Name, info.Icon, info.PageType));
+                    MenuItems.Add(CreateModernNavigationItem(info));
                     break;
                 case BackendPageCategory.External:
-                    var item = new NavigationViewItem(info.Name, info.Icon, info.PageType);
-                    if (info.PageType == typeof(PluginPage))
+                    var item = CreateModernNavigationItem(info);
+                    if (info.ContentType == typeof(PluginPage))
                         item.InfoBadge = CreateUpdateBadge(nameof(PluginUpdateCount), nameof(HasPluginUpdates));
-                    if (info.PageType == typeof(SettingPage))
+                    if (info.ContentType == typeof(SettingPage))
                         item.InfoBadge = CreateUpdateBadge(nameof(AppUpdateCount), nameof(HasAppUpdate));
                     FooterMenuItems.Insert(0, item);
                     break;
@@ -260,6 +262,14 @@ public partial class MainWindowViewModel :
             }
         }
     }
+
+    private static ModernNavigationViewItem CreateModernNavigationItem(BackendNavigationNode info) => new()
+    {
+        Content = info.Name,
+        Icon = info.Icon,
+        TargetPageType = info.ContentType,
+        TargetPageTag = info.Id
+    };
 
     private InfoBadge CreateUpdateBadge(string countProperty, string visibilityProperty)
     {
@@ -287,7 +297,19 @@ public partial class MainWindowViewModel :
             {
                 _themeChangePending = false;
                 await Task.Delay(60);
+                // 主题实际应用可能来自主题按钮以外的入口（系统主题跟随、快捷键、插件），
+                // 这里再广播一次，保证主窗口遮罩与页面级淡入淡出不会因属性路径缺失而丢失。
+                Helpers.ThemeTransitionBus.NotifyStarted();
+                var themeStopwatch = System.Diagnostics.Stopwatch.StartNew();
                 ApplicationThemeManager.Apply(ApplicationTheme);
+                themeStopwatch.Stop();
+                neo_bpsys_wpf.Core.Rendering.FrontedRenderDiagnostics.RecordEvent(
+                    $"themeApply:{ApplicationTheme}",
+                    themeStopwatch.Elapsed.TotalMilliseconds);
+                _logger.LogInformation(
+                    "Theme switch applied: {Theme}, {ElapsedMs:F1} ms",
+                    ApplicationTheme,
+                    themeStopwatch.Elapsed.TotalMilliseconds);
             }
             while (_themeChangePending);
         }
@@ -633,7 +655,7 @@ public partial class MainWindowViewModel :
         { GameProgress.Game3OvertimeSecondHalf, "Game3OvertimeSecondHalf" }
     };
 
-    public ObservableCollection<NavigationViewItem> MenuItems { get; } = [];
+    public ObservableCollection<ModernNavigationViewItem> MenuItems { get; } = [];
 
-    public ObservableCollection<NavigationViewItem> FooterMenuItems { get; } = [];
+    public ObservableCollection<ModernNavigationViewItem> FooterMenuItems { get; } = [];
 }

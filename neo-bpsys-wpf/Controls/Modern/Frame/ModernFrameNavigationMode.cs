@@ -15,5 +15,10 @@ public enum ModernFrameNavigationMode
     /// <summary>
     /// 后退导航。
     /// </summary>
-    Back
+    Back,
+
+    /// <summary>
+    /// 前进导航。
+    /// </summary>
+    Forward
 }

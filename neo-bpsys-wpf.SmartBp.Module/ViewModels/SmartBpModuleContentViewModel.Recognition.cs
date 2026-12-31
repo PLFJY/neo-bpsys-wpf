@@ -1276,6 +1276,7 @@ public partial class SmartBpModuleContentViewModel
             _automaticRecognitionUnavailableFrameCount = 0;
             IsRecognizing = true; LastError = "";
             var result = await _autoRecognitionCoordinator.RunOneTickAsync(frame);
+            ReportLivePhase(result);
             ApplyRegionGatedResult(result);
             if (result.SceneGate?.ShouldPauseAutomaticRecognition == true && IsPreviewLoopRunning)
             {
@@ -1284,6 +1285,14 @@ public partial class SmartBpModuleContentViewModel
         }
         catch (OperationCanceledException) { }
         finally { IsRecognizing = false; Interlocked.Exchange(ref _recognitionBusy, 0); }
+    }
+
+    private void ReportLivePhase(SmartBpAutoRecognitionTickResult result)
+    {
+        var phase = result.PhaseResult?.Phase ?? result.BusinessState?.Phase;
+        if (string.IsNullOrWhiteSpace(phase) || string.Equals(phase, "未知", StringComparison.Ordinal))
+            phase = null;
+        _livePhaseSink?.Update(phase);
     }
 
     private async Task StopAutomaticRecognitionForCaptureIssueAsync(string messageKey)

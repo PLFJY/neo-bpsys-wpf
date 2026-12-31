@@ -6,16 +6,19 @@ using neo_bpsys_wpf.Core.Helpers;
 using neo_bpsys_wpf.Helpers;
 using neo_bpsys_wpf.Models.RemoteAnnouncements;
 using neo_bpsys_wpf.Services.Abstractions;
+using neo_bpsys_wpf.ProductTour;
 using System.Collections.ObjectModel;
 using System.Globalization;
-using System.Windows;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace neo_bpsys_wpf.ViewModels;
 
 /// <summary>公告中心的共享界面状态。</summary>
-public partial class AnnouncementCenterViewModel : ObservableObject
+public partial class AnnouncementCenterViewModel : ObservableObject, IDisposable
 {
+    private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
+    private readonly TutorialActivity _activity;
     private readonly IRemoteAnnouncementService _service;
     private readonly ISettingsHostService _settings;
     private readonly ILogger<AnnouncementCenterViewModel> _logger;
@@ -27,15 +30,37 @@ public partial class AnnouncementCenterViewModel : ObservableObject
     /// <param name="service">公告缓存服务。</param>
     /// <param name="settings">语言设置服务。</param>
     /// <param name="logger">日志记录器。</param>
+    /// <param name="activity">教程播放状态。</param>
     public AnnouncementCenterViewModel(IRemoteAnnouncementService service,
-        ISettingsHostService settings, ILogger<AnnouncementCenterViewModel> logger)
+        ISettingsHostService settings, ILogger<AnnouncementCenterViewModel> logger, TutorialActivity activity)
     {
+        _activity = activity;
+        _activity.RunningChanged += OnRunningChanged;
         _service = service;
         _settings = settings;
         _logger = logger;
         _service.AnnouncementsChanged += OnAnnouncementsChanged;
-        _settings.LanguageSettingChanged += (_, _) => Dispatch(Rebuild);
+        _settings.LanguageSettingChanged += OnLanguageChanged;
         Rebuild();
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        _activity.RunningChanged -= OnRunningChanged;
+        _service.AnnouncementsChanged -= OnAnnouncementsChanged;
+        _settings.LanguageSettingChanged -= OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e) => Dispatch(Rebuild);
+
+    private void OnRunningChanged(object? sender, EventArgs e)
+    {
+        if (!_activity.IsRunning) return;
+        Dispatch(() =>
+        {
+            if (IsOpen || _pendingAutoOpen) ReadLater();
+        });
     }
 
     /// <summary>按发布时间倒序排列的本地公告。</summary>
@@ -50,12 +75,15 @@ public partial class AnnouncementCenterViewModel : ObservableObject
         if (!isOpen) return;
 
         ExpandLatestAndUnseen();
-        _ = RefreshAnnouncementsAsync();
     }
 
     /// <summary>未读公告数量。</summary>
     [ObservableProperty]
     public partial int UnseenCount { get; set; }
+
+    /// <summary>公告正在从远程源同步。</summary>
+    [ObservableProperty]
+    public partial bool IsRefreshing { get; set; }
 
     /// <summary>是否有可显示公告。</summary>
     public bool HasAnnouncements => Announcements.Count > 0;
@@ -67,22 +95,34 @@ public partial class AnnouncementCenterViewModel : ObservableObject
     public void NotifyShellReady()
     {
         _shellReady = true;
-        if (_pendingAutoOpen && UnseenCount > 0)
-        {
-            _pendingAutoOpen = false;
-            IsOpen = true;
-        }
+        if (_pendingAutoOpen) OpenAutomatically();
     }
 
     /// <summary>打开公告中心，并在打开时发起一次远程刷新。</summary>
     [RelayCommand]
-    public void Open() => IsOpen = true;
+    public async Task OpenAsync()
+    {
+        if (_activity.IsRunning) return;
+        IsOpen = true;
+        await RefreshAnnouncementsAsync();
+    }
+
+    private void OpenAutomatically()
+    {
+        _pendingAutoOpen = false;
+        if (_activity.IsRunning || UnseenCount <= 0) return;
+        IsOpen = true;
+        _ = RefreshAnnouncementsAsync();
+    }
 
     /// <summary>按用户操作重新同步远程公告；失败时保持当前本地列表。</summary>
     /// <returns>刷新任务。</returns>
     [RelayCommand]
     public async Task RefreshAnnouncementsAsync()
     {
+        if (IsRefreshing) return;
+
+        IsRefreshing = true;
         try
         {
             await _service.RefreshOnDemandAsync();
@@ -90,6 +130,10 @@ public partial class AnnouncementCenterViewModel : ObservableObject
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Manual remote announcement refresh failed.");
+        }
+        finally
+        {
+            IsRefreshing = false;
         }
     }
 
@@ -120,15 +164,21 @@ public partial class AnnouncementCenterViewModel : ObservableObject
         IsOpen = false;
     }
 
-    private void OnAnnouncementsChanged(object? sender, EventArgs e) => Dispatch(() =>
+    private void OnAnnouncementsChanged(object? sender, EventArgs e)
     {
-        Rebuild();
-        if (_startupAutoOpenEvaluated || !_service.IsStartupCheckCompleted) return;
-        _startupAutoOpenEvaluated = true;
-        if (UnseenCount <= 0) return;
-        if (_shellReady) IsOpen = true;
-        else _pendingAutoOpen = true;
-    });
+        // 同步完成和 UI 回调之间，教程可能结束，也可能刚刚开始。
+        var startupCompleted = _service.IsStartupCheckCompleted;
+        var duringTour = _activity.IsRunning;
+        Dispatch(() =>
+        {
+            Rebuild();
+            if (_startupAutoOpenEvaluated || !startupCompleted) return;
+            _startupAutoOpenEvaluated = true;
+            if (UnseenCount <= 0 || duringTour) return;
+            if (_shellReady) OpenAutomatically();
+            else _pendingAutoOpen = !_activity.IsRunning;
+        });
+    }
 
     private void Rebuild()
     {
@@ -177,11 +227,10 @@ public partial class AnnouncementCenterViewModel : ObservableObject
         return values.Values.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value)) ?? "";
     }
 
-    private static void Dispatch(Action action)
+    private void Dispatch(Action action)
     {
-        var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is null || dispatcher.CheckAccess()) action();
-        else dispatcher.BeginInvoke(action);
+        if (_dispatcher.CheckAccess()) action();
+        else _dispatcher.BeginInvoke(action);
     }
 }
 

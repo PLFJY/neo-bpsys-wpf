@@ -1,8 +1,6 @@
-using System.Globalization;
+﻿using System.Globalization;
 using neo_bpsys_wpf.Core;
 using neo_bpsys_wpf.Core.Abstractions.Services;
-
-// NOTE: PackageHashSha256 占位值，需在有网络环境时通过 Phase 5 脚本计算填入
 
 namespace neo_bpsys_wpf.SmartBp.Module.PaddleRuntime;
 
@@ -128,56 +126,56 @@ public sealed class PaddleRuntimeManifestProvider : IPaddleRuntimeManifestProvid
     private static IReadOnlyList<PaddleRuntimePackageInfo> BuildPackages()
     {
         var version = PaddleInferenceRuntimeVersion;
-        // TODO: Phase 5 下载实际包后计算并填入真实 SHA-256
-        const string placeholderHash = "";
+        // 均为 nuget.org v3-flatcontainer 上 3.3.1.70 版本包的实测 SHA-256（下载后计算），
+        // 用于安装前校验，防止被投毒的 runtime 包进入 LoadLibraryExW 加载路径。
         var expectedNativeFiles = new[] { "paddle_inference_c.dll" };
 
         return
         [
             new PaddleRuntimePackageInfo(
                 PackageId: "Sdcb.PaddleInference.runtime.win64.cu118_cudnn89_sm61",
+                PackageHashSha256: "42a24e80df1759287e05feb6644912c7ba951271f73a238b8977cc9bc8567157",
                 Version: version,
                 ComputeCapabilityMajor: 6,
                 ComputeCapabilityMinor: 1,
                 CudaVersion: "11.8",
                 CudnnVersion: "8.9",
-                PackageHashSha256: placeholderHash,
                 ExpectedNativeFiles: expectedNativeFiles),
             new PaddleRuntimePackageInfo(
                 PackageId: "Sdcb.PaddleInference.runtime.win64.cu118_cudnn89_sm75",
+                PackageHashSha256: "5b66290461c72995217de7a86d13e906674294fcb3ad1dd3c536b390cbfb3fc1",
                 Version: version,
                 ComputeCapabilityMajor: 7,
                 ComputeCapabilityMinor: 5,
                 CudaVersion: "11.8",
                 CudnnVersion: "8.9",
-                PackageHashSha256: placeholderHash,
                 ExpectedNativeFiles: expectedNativeFiles),
             new PaddleRuntimePackageInfo(
                 PackageId: "Sdcb.PaddleInference.runtime.win64.cu118_cudnn89_sm86",
+                PackageHashSha256: "7efa5873879aefa381d418d4dd2e5edd151908dab2760c33f20abdf2613996db",
                 Version: version,
                 ComputeCapabilityMajor: 8,
                 ComputeCapabilityMinor: 6,
                 CudaVersion: "11.8",
                 CudnnVersion: "8.9",
-                PackageHashSha256: placeholderHash,
                 ExpectedNativeFiles: expectedNativeFiles),
             new PaddleRuntimePackageInfo(
                 PackageId: "Sdcb.PaddleInference.runtime.win64.cu118_cudnn89_sm89",
+                PackageHashSha256: "807842c9e2c1d678574963ddb692cabc34d048b5669326108e833a3ac346e1a7",
                 Version: version,
                 ComputeCapabilityMajor: 8,
                 ComputeCapabilityMinor: 9,
                 CudaVersion: "11.8",
                 CudnnVersion: "8.9",
-                PackageHashSha256: placeholderHash,
                 ExpectedNativeFiles: expectedNativeFiles),
             new PaddleRuntimePackageInfo(
                 PackageId: "Sdcb.PaddleInference.runtime.win64.cu129_cudnn910_sm120",
+                PackageHashSha256: "76e73456aa9d8b7ec745693511c4cfd3a5d178bc53587fef8ceade385e9b3bea",
                 Version: version,
                 ComputeCapabilityMajor: 12,
                 ComputeCapabilityMinor: 0,
                 CudaVersion: "12.9",
                 CudnnVersion: "9.10",
-                PackageHashSha256: placeholderHash,
                 ExpectedNativeFiles: expectedNativeFiles),
         ];
     }

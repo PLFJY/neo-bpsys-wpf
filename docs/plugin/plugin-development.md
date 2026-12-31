@@ -46,6 +46,14 @@ services.AddBackendPage<MainPage, MainPageViewModel>();
 
 插件安装、更新、启用状态在 Host build 前处理，新增页面、服务、前台窗口通常需要重启后生效。
 
+### 后台导航 API
+
+现代主窗口不再实现 WPF-UI 的 `INavigationWindow`，ModernNavigationView 也不实现 WPF-UI 的 `INavigationView`。宿主仍注册 WPF-UI `INavigationService` 兼容适配器，插件现有的 `Navigate(Type)`、`Navigate(string)`、`GoBack()` 与 `NavigateWithHierarchy(...)` 调用继续路由到根后台。
+
+插件不要调用该兼容服务的 `GetNavigationControl()` 或 `SetNavigationControl(...)`；这两种控件访问操作会抛出 `NotSupportedException`，因为现代导航控件不再继承 WPF-UI 导航接口。宿主业务代码注入项目自有 `IBackendNavigationService`；插件如需跨根/局部路由，应继续通过导航服务发起页面导航，不缓存或修改 NavigationView 实例。
+
+直接订阅 `ModernNavigationView` 的插件需迁移到其 .NET 事件契约：`ItemInvoked` 使用 `ModernNavigationViewItemInvokedEventArgs`（包含 entry、源项、目标页及 `Handled` / `NavigationSucceeded`），`SelectionChanged` 使用 `ModernNavigationViewSelectionChangedEventArgs`（包含旧/新 entry）。原 WPF-UI `INavigationView` 事件和 `RoutedEventArgs` 处理器不再兼容。
+
 ## 插件服务/配置
 
 ```csharp
@@ -305,7 +313,6 @@ Plugin business logic
   -> FrontedBehaviorEvent
   -> IFrontedEventBus
      -> WPF V3 Runtime
-     -> WebRenderer
   -> TriggerEvaluator
   -> Behavior Graph
   -> Animation Runtime
@@ -392,7 +399,7 @@ public sealed class ExampleController(
 - `DateTime`、`DateTimeOffset`
 - 上述值类型的 nullable 版本
 
-复杂对象、集合和任意 DTO 不属于插件事件协议。枚举会规范化为稳定 enum name；`Guid` 和日期会规范化为 invariant 字符串，以便 WPF filter、Graph 与 WebRenderer IPC 使用同一语义。注册字段与发布字典中的 key 不带 `Event.` 前缀。
+复杂对象、集合和任意 DTO 不属于插件事件协议。枚举会规范化为稳定 enum name；`Guid` 和日期会规范化为 invariant 字符串，以便 WPF filter、Graph 等消费者使用同一语义。注册字段与发布字典中的 key 不带 `Event.` 前缀。
 
 ### Designer 使用
 

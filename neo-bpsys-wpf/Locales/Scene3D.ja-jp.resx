@@ -1,0 +1,735 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms</value>
+  </resheader>
+  <data name="Scene3DSetupTitle" xml:space="preserve">
+    <value>3D リソース</value>
+  </data>
+  <data name="Scene3DEnableFeature" xml:space="preserve">
+    <value>3D 機能を有効にする</value>
+  </data>
+  <data name="Scene3DCharacters" xml:space="preserve">
+    <value>キャラクターモデル</value>
+  </data>
+  <data name="Scene3DDownloadModels" xml:space="preserve">
+    <value>モデルをダウンロード</value>
+  </data>
+  <data name="Scene3DUpdateModels" xml:space="preserve">
+    <value>モデルを更新</value>
+  </data>
+  <data name="Scene3DRetryModels" xml:space="preserve">
+    <value>失敗したモデルを再試行</value>
+  </data>
+  <data name="Scene3DCancelDownload" xml:space="preserve">
+    <value>ダウンロードをキャンセル</value>
+  </data>
+  <data name="Scene3DModelCount" xml:space="preserve">
+    <value>ダウンロード済み {0} / {1} キャラクター</value>
+  </data>
+  <data name="Scene3DPreparingDownload" xml:space="preserve">
+    <value>キャラクターリソースを確認中…</value>
+  </data>
+  <data name="Scene3DDownloadFileProgress" xml:space="preserve">
+    <value>{0}/{1} · {2} · 現在のファイル {3:F1} MiB ({4:F1} MiB/s)</value>
+  </data>
+  <data name="Scene3DDownloadCountProgress" xml:space="preserve">
+    <value>{0}/{1} · {2}</value>
+  </data>
+  <data name="Scene3DDownloadCompleted" xml:space="preserve">
+    <value>モデルを更新しました。オフラインで使用できます。</value>
+  </data>
+  <data name="Scene3DDownloadCancelled" xml:space="preserve">
+    <value>キャンセルしました。完了済みのキャラクターは使用できます。</value>
+  </data>
+  <data name="Scene3DDownloadFailed" xml:space="preserve">
+    <value>ダウンロードに失敗しました。再試行できます。完了済みのキャラクターは使用できます。</value>
+  </data>
+  <data name="Scene3DDownloadPartialFailure" xml:space="preserve">
+    <value>{0} キャラクターのダウンロードに失敗しました。他のモデルは保存済みです。再試行してください。</value>
+  </data>
+  <data name="Scene3DDownloadError" xml:space="preserve">
+    <value>モデルのダウンロードに失敗しました：{0}</value>
+  </data>
+  <data name="Scene3DModelMissing" xml:space="preserve">
+    <value>このキャラクターモデルは未ダウンロードです。</value>
+  </data>
+  <data name="Scene3DModelLoadFailed" xml:space="preserve">
+    <value>モデルを読み込めませんでした。モデルを更新して再試行してください。</value>
+  </data>
+  <data name="Scene3DScene" xml:space="preserve">
+    <value>シーン</value>
+  </data>
+  <data name="Scene3DDefaultScene" xml:space="preserve">
+    <value>デフォルトシーン</value>
+  </data>
+  <data name="Scene3DDefaultModel" xml:space="preserve">
+    <value>デフォルトモデル（The Mourning Theatre）</value>
+  </data>
+  <data name="Scene3DImportScene" xml:space="preserve">
+    <value>シーンをインポート（GLB / PMX）</value>
+  </data>
+  <data name="Scene3DRestoreScene" xml:space="preserve">
+    <value>デフォルトシーンに戻す</value>
+  </data>
+  <data name="Scene3DMoreScenes" xml:space="preserve">
+    <value>シーンを入手</value>
+  </data>
+  <data name="Scene3DSceneTutorial" xml:space="preserve">
+    <value>シーンのインポートガイド</value>
+  </data>
+  <data name="Scene3DSceneFilter" xml:space="preserve">
+    <value>3D シーン (*.glb;*.pmx)|*.glb;*.pmx</value>
+  </data>
+  <data name="Scene3DSimplifyPrompt" xml:space="preserve">
+    <value>三角形 {0:N0}、頂点 {1:N0}、マテリアル部品 {2} 個が含まれています。
+
+パフォーマンス向上のため約20万ポリゴンを目標に簡略化しますか？</value>
+  </data>
+  <data name="Scene3DSceneImportError" xml:space="preserve">
+    <value>シーンを読み込めませんでした。以前のシーンは保持されます：{0}</value>
+  </data>
+  <data name="Scene3DSceneRestoreError" xml:space="preserve">
+    <value>保存済みのシーンを復元できないため、デフォルトの地面を表示しています：{0}</value>
+  </data>
+  <data name="Scene3DSettingsError" xml:space="preserve">
+    <value>設定を保存できませんでした：{0}</value>
+  </data>
+  <data name="Scene3DLinkError" xml:space="preserve">
+    <value>リンクを開けませんでした：{0}</value>
+  </data>
+  <data name="Scene3DCalibrationHint" xml:space="preserve">
+    <value>5つのスロットの位置・回転・スケールを調整してください。ダウンロード済みの場合はサンプルキャラクターが表示されます。未ダウンロードの場合は座標を設定できます。その後カメラワークを再設定してください。</value>
+  </data>
+  <data name="Scene3DFinishCalibration" xml:space="preserve">
+    <value>調整を完了</value>
+  </data>
+  <data name="Scene3DRecalibrate" xml:space="preserve">
+    <value>キャラクターの位置を再調整</value>
+  </data>
+  <data name="Scene3DHunterSlot" xml:space="preserve">
+    <value>ハンター</value>
+  </data>
+  <data name="Scene3DSurvivorSlot" xml:space="preserve">
+    <value>サバイバー {0}</value>
+  </data>
+  <data name="Scene3DCameraViews" xml:space="preserve">
+    <value>カメラプリセット</value>
+  </data>
+  <data name="Scene3DViewFront" xml:space="preserve">
+    <value>正面</value>
+  </data>
+  <data name="Scene3DViewLeft" xml:space="preserve">
+    <value>左側</value>
+  </data>
+  <data name="Scene3DViewRight" xml:space="preserve">
+    <value>右側</value>
+  </data>
+  <data name="Scene3DViewAbove" xml:space="preserve">
+    <value>俯瞰</value>
+  </data>
+  <data name="Scene3DViewWide" xml:space="preserve">
+    <value>全景</value>
+  </data>
+  <data name="Scene3DWebRetry" xml:space="preserve"><value>再検出 / 再試行</value></data>
+  <data name="Scene3DWebInstallRuntime" xml:space="preserve"><value>ASP.NET Core Runtime をインストール</value></data>
+  <data name="Scene3DWebRuntimePage" xml:space="preserve"><value>ランタイムのダウンロード</value></data>
+  <data name="Scene3DWebPause" xml:space="preserve"><value>一時停止</value></data>
+  <data name="Scene3DWebResume" xml:space="preserve"><value>再開</value></data>
+  <data name="Scene3DWebOpen" xml:space="preserve"><value>出力をブラウザーで開く</value></data>
+  <data name="Scene3DWebCopy" xml:space="preserve"><value>OBS ブラウザソースの URL をコピー</value></data>
+  <data name="Scene3DWebDisabled" xml:space="preserve"><value>3D を有効にするとワークベンチが表示されます。</value></data>
+  <data name="Scene3DWebRuntimeMissing" xml:space="preserve"><value>3D 出力には ASP.NET Core Runtime 10 (x64) が必要です。インストール後に再検出してください。</value></data>
+  <data name="Scene3DWebViewMissing" xml:space="preserve"><value>WebView2 Runtime がありません。Microsoft 公式ページからインストールしてください。</value></data>
+  <data name="Scene3DWebStarting" xml:space="preserve"><value>3D Web 出力を起動中…</value></data>
+  <data name="Scene3DWebRestart" xml:space="preserve"><value>ランタイムのインストールが完了しました。タイトルバーから再起動してください。</value></data>
+  <data name="Scene3DWebInstalling" xml:space="preserve"><value>ランタイムをセットアップ中…</value></data>
+  <data name="Scene3DWebSettings" xml:space="preserve"><value>Web 出力設定</value></data>
+  <data name="Scene3DWebTransparent" xml:space="preserve"><value>透明な背景</value></data>
+  <data name="Scene3DWebPort" xml:space="preserve"><value>ポート（1024–65535、出力の再起動後に適用）</value></data>
+  <data name="Scene3DWebPreviewFps" xml:space="preserve"><value>プレビュー FPS（1–120）</value></data>
+  <data name="Scene3DWebOutputFps" xml:space="preserve"><value>出力 FPS（1–120）</value></data>
+  <data name="Scene3DWebRestartHost" xml:space="preserve"><value>Web 出力を再起動</value></data>
+  <data name="Scene3DWorkbenchPosition" xml:space="preserve"><value>選択スロットの位置</value></data>
+  <data name="Scene3DWorkbenchRotation" xml:space="preserve"><value>回転</value></data>
+  <data name="Scene3DWorkbenchScale" xml:space="preserve"><value>拡大率</value></data>
+  <data name="Scene3DWorkbenchResetSlot" xml:space="preserve"><value>選択スロットをリセット</value></data>
+  <data name="Scene3DWorkbenchSmartBp" xml:space="preserve"><value>SmartBP 連動</value></data>
+  <data name="Scene3DWorkbenchCameraOutput" xml:space="preserve"><value>カメラと Web 出力</value></data>
+  <data name="Scene3DWorkbenchCameraOutputHelp" xml:space="preserve"><value>マウス、WASD、タイムラインのカメラ変更を OBS ブラウザソースに同期します。</value></data>
+  <data name="Scene3DWorkbenchShots" xml:space="preserve"><value>カメラショット</value></data>
+  <data name="Scene3DWorkbenchShotsHelp" xml:space="preserve"><value>現在のカメラをショットとして保存します。切り替えると移動、回転、ズームを再生します。</value></data>
+  <data name="Scene3DWorkbenchCaptureShot" xml:space="preserve"><value>現在のカメラを記録</value></data>
+  <data name="Scene3DWorkbenchActivateShot" xml:space="preserve"><value>ショットを再生</value></data>
+  <data name="Scene3DWorkbenchStop" xml:space="preserve"><value>停止</value></data>
+  <data name="Scene3DWorkbenchDelete" xml:space="preserve"><value>削除</value></data>
+  <data name="Scene3DWorkbenchName" xml:space="preserve"><value>名前</value></data>
+  <data name="Scene3DWorkbenchTrigger" xml:space="preserve"><value>トリガーアクション</value></data>
+  <data name="Scene3DWorkbenchTriggerHelp" xml:space="preserve"><value>対戦ガイドが指定のアクションに達すると再生します。None は自動トリガーを無効にします。</value></data>
+  <data name="Scene3DWorkbenchStartCamera" xml:space="preserve"><value>開始カメラ</value></data>
+  <data name="Scene3DWorkbenchFov" xml:space="preserve"><value>視野角</value></data>
+  <data name="Scene3DWorkbenchUseCurrentCamera" xml:space="preserve"><value>現在のカメラを使用</value></data>
+  <data name="Scene3DWorkbenchEnableKeyframes" xml:space="preserve"><value>キーフレームを有効化（カメラ移動・回転後に追加）</value></data>
+  <data name="Scene3DWorkbenchKeyframePrefix" xml:space="preserve"><value>キーフレーム </value></data>
+  <data name="Scene3DWorkbenchAdd" xml:space="preserve"><value>追加</value></data>
+  <data name="Scene3DWorkbenchPositionPrefix" xml:space="preserve"><value>位置 </value></data>
+  <data name="Scene3DWorkbenchFacingPrefix" xml:space="preserve"><value>向き </value></data>
+  <data name="Scene3DWorkbenchFovPrefix" xml:space="preserve"><value>視野角 </value></data>
+  <data name="Scene3DWorkbenchEasing" xml:space="preserve"><value>イージング</value></data>
+  <data name="Scene3DWorkbenchTransition" xml:space="preserve"><value>遷移 (ms)</value></data>
+  <data name="Scene3DWorkbenchEffects" xml:space="preserve"><value>カメラ効果（併用可能）</value></data>
+  <data name="Scene3DWorkbenchAnimation" xml:space="preserve"><value>アニメーション</value></data>
+  <data name="Scene3DWorkbenchDuration" xml:space="preserve"><value>時間</value></data>
+  <data name="Scene3DWorkbenchAmplitude" xml:space="preserve"><value>振幅</value></data>
+  <data name="Scene3DWorkbenchLoop" xml:space="preserve"><value>ループ</value></data>
+  <data name="Scene3DWorkbenchSaveShot" xml:space="preserve"><value>ショット設定を保存</value></data>
+  <data name="Scene3DWorkbenchLighting" xml:space="preserve"><value>照明</value></data>
+  <data name="Scene3DWorkbenchLightingHelp" xml:space="preserve"><value>照明の強度と色温度を調整します。変更は保存され、Web 出力に同期されます。</value></data>
+  <data name="Scene3DWorkbenchAmbient" xml:space="preserve"><value>環境光</value></data>
+  <data name="Scene3DWorkbenchKeyLight" xml:space="preserve"><value>主光源</value></data>
+  <data name="Scene3DWorkbenchFillLight" xml:space="preserve"><value>補助光</value></data>
+  <data name="Scene3DWorkbenchRimLight" xml:space="preserve"><value>輪郭光</value></data>
+  <data name="Scene3DWorkbenchPointLight" xml:space="preserve"><value>点光源</value></data>
+  <data name="Scene3DWorkbenchWarmth" xml:space="preserve"><value>色温度</value></data>
+  <data name="Scene3DWorkbenchResetLighting" xml:space="preserve"><value>照明をリセット</value></data>
+  <data name="Scene3DWorkbenchBackground" xml:space="preserve"><value>背景画像</value></data>
+  <data name="Scene3DWorkbenchBackgroundHelp" xml:space="preserve"><value>背景画像を選択します。変更は保存され、Web 出力に同期されます。</value></data>
+  <data name="Scene3DWorkbenchChooseBackground" xml:space="preserve"><value>背景画像を選択</value></data>
+  <data name="Scene3DWorkbenchClear" xml:space="preserve"><value>クリア</value></data>
+  <data name="Scene3DWorkbenchGuide" xml:space="preserve"><value>対戦ガイドカメラ</value></data>
+  <data name="Scene3DWorkbenchGuideHelp" xml:space="preserve"><value>キャラクター選択時にカメラを移動し、待機中はランダム再生します。手動ショットの再生終了後に自動移動を再開します。静止またはループするショットは手動で再開してください。自由操作後は設定した時間が経過すると再開します。エリア選択以降は自動切り替えを停止します。</value></data>
+  <data name="Scene3DWorkbenchSceneChanged" xml:space="preserve"><value>シーンが変更されました。下のプリセットを調整して「適用」を押すと、自動カメラ移動を再開します。</value></data>
+  <data name="Scene3DWorkbenchSwitchingPaused" xml:space="preserve"><value>自動切り替えを停止中（エリア選択以降）</value></data>
+  <data name="Scene3DWorkbenchManualControl" xml:space="preserve"><value>手動操作中</value></data>
+  <data name="Scene3DResumeAutomatic" xml:space="preserve"><value>自動カメラを再開</value></data>
+  <data name="Scene3DWorkbenchEnableGuide" xml:space="preserve"><value>対戦ガイドカメラを有効化</value></data>
+  <data name="Scene3DWorkbenchIdleCycle" xml:space="preserve"><value>待機中にランダム再生</value></data>
+  <data name="Scene3DWorkbenchIdleInterval" xml:space="preserve"><value>待機間隔 (ms)</value></data>
+  <data name="Scene3DWorkbenchPickDuration" xml:space="preserve"><value>選択時の移動時間 (ms)</value></data>
+  <data name="Scene3DWorkbenchIdleDuration" xml:space="preserve"><value>ランダム移動時間 (ms)</value></data>
+  <data name="Scene3DWorkbenchRecoveryDelay" xml:space="preserve"><value>自由操作後の復帰時間 (ms)</value></data>
+  <data name="Scene3DWorkbenchPresetHelp" xml:space="preserve"><value>各プリセットの開始・終了キーフレーム（X/Y/Z、ヨー、ピッチ、視野角）を編集して適用してください。</value></data>
+  <data name="Scene3DWorkbenchPresetEditHelp" xml:space="preserve"><value>WASD/QE で移動、左ドラッグで回転、右ドラッグで平行移動します。編集中は自動移動を停止します。同じ編集ボタンで終了するか、「適用」で保存して終了します。</value></data>
+  <data name="Scene3DWorkbenchPickPresets" xml:space="preserve"><value>選択時プリセット（サバイバー 1–4 / ハンター）</value></data>
+  <data name="Scene3DWorkbenchApply" xml:space="preserve"><value>適用</value></data>
+  <data name="Scene3DWorkbenchEditStart" xml:space="preserve"><value>開始点を編集（WASD/QE/マウス）</value></data>
+  <data name="Scene3DWorkbenchEditEnd" xml:space="preserve"><value>終了点を編集</value></data>
+  <data name="Scene3DWorkbenchStartFields" xml:space="preserve"><value>開始：X / Y / Z / ヨー / ピッチ / 視野角</value></data>
+  <data name="Scene3DWorkbenchEndFields" xml:space="preserve"><value>終了：X / Y / Z / ヨー / ピッチ / 視野角</value></data>
+  <data name="Scene3DWorkbenchIdleMoves" xml:space="preserve"><value>待機中のランダム移動</value></data>
+  <data name="Scene3DImageFilter" xml:space="preserve"><value>画像 (*.png;*.jpg;*.jpeg;*.bmp;*.webp)|*.png;*.jpg;*.jpeg;*.bmp;*.webp|すべてのファイル (*.*)|*.*</value></data>
+  <data name="Scene3DChooseSky" xml:space="preserve"><value>背景画像を選択</value></data>
+  <data name="Scene3DSkyError" xml:space="preserve"><value>背景画像を設定できません：{0}</value></data>
+  <data name="Scene3DErrorTitle" xml:space="preserve"><value>エラー</value></data>
+  <data name="Scene3DSelectSlotFirst" xml:space="preserve"><value>先にキャラクタースロットを選択してください。</value></data>
+  <data name="Scene3DCharacterImportTitle" xml:space="preserve"><value>キャラクターモデルをインポート</value></data>
+  <data name="Scene3DCharacterFilter" xml:space="preserve"><value>3D モデル (*.gltf;*.glb)|*.gltf;*.glb|glTF 2.0 (*.gltf)|*.gltf|GLB (*.glb)|*.glb|すべてのファイル (*.*)|*.*</value></data>
+  <data name="Scene3DCharacterLoadError" xml:space="preserve"><value>モデルの読み込みに失敗しました：{0}</value></data>
+  <data name="Scene3DWebPreviewRatio" xml:space="preserve"><value>プレビューのピクセル倍率上限（0.25–2）</value></data>
+  <data name="Scene3DWebOutputRatio" xml:space="preserve"><value>出力のピクセル倍率上限（0.25–2）</value></data>
+  <data name="Scene3DEntranceEffect" xml:space="preserve"><value>キャラクター登場効果</value></data>
+  <data name="Scene3DEntranceRise" xml:space="preserve"><value>上昇</value></data>
+  <data name="Scene3DEntranceBurnDissolve" xml:space="preserve"><value>燃える紙のように現れる</value></data>
+  <data name="Scene3DSelectPmxResources" xml:space="preserve"><value>PMX のリソースフォルダー（テクスチャを含む）を選択</value></data>
+  <data name="Scene3DEntranceFade" xml:space="preserve"><value>フェードイン</value></data>
+  <data name="Scene3DEntranceScale" xml:space="preserve"><value>拡大</value></data>
+  <data name="Scene3DEntranceDirect" xml:space="preserve"><value>すぐに表示</value></data>
+  <data name="Scene3DEntranceDuration" xml:space="preserve"><value>登場時間（ミリ秒、100–30000）</value></data>
+  <data name="Scene3DEntranceEasing" xml:space="preserve"><value>登場のイージング</value></data>
+  <data name="Scene3DEntranceLinear" xml:space="preserve"><value>等速</value></data>
+  <data name="Scene3DEntranceSine" xml:space="preserve"><value>正弦の緩急</value></data>
+  <data name="Scene3DEntranceCubic" xml:space="preserve"><value>三次の緩急</value></data>
+  <data name="Scene3DEntrancePlayAnimation" xml:space="preserve"><value>登場時の骨格アニメーションを再生</value></data>
+  <data name="Scene3DIdleClip" xml:space="preserve"><value>待機アニメーション</value></data>
+  <data name="Scene3DEntranceClip" xml:space="preserve"><value>登場アニメーション</value></data>
+  <data name="Scene3DNoEntranceClip" xml:space="preserve"><value>個別の登場アニメーションなし</value></data>
+  <data name="Scene3DUnnamedClip" xml:space="preserve"><value>アニメーション {0}</value></data>
+  <data name="Scene3DWeatherTitle" xml:space="preserve"><value>天気</value></data>
+  <data name="Scene3DWeatherPreset" xml:space="preserve"><value>天気プリセット</value></data>
+  <data name="Scene3DWeatherName" xml:space="preserve"><value>カスタムプリセット名</value></data>
+  <data name="Scene3DWeatherType" xml:space="preserve"><value>天気の種類</value></data>
+  <data name="Scene3DWeatherClear" xml:space="preserve"><value>晴れ</value></data>
+  <data name="Scene3DWeatherRain" xml:space="preserve"><value>雨</value></data>
+  <data name="Scene3DWeatherSnow" xml:space="preserve"><value>雪</value></data>
+  <data name="Scene3DWeatherIntensity" xml:space="preserve"><value>降水の強さ（0–1）</value></data>
+  <data name="Scene3DWeatherSpeed" xml:space="preserve"><value>落下速度（0.1–40）</value></data>
+  <data name="Scene3DWeatherWindX" xml:space="preserve"><value>X 方向の風速（-20–20）</value></data>
+  <data name="Scene3DWeatherWindZ" xml:space="preserve"><value>Z 方向の風速（-20–20）</value></data>
+  <data name="Scene3DWeatherAmbient" xml:space="preserve"><value>環境光の倍率（0–2）</value></data>
+  <data name="Scene3DWeatherFog" xml:space="preserve"><value>霧の密度（0–0.1）</value></data>
+  <data name="Scene3DWeatherApply" xml:space="preserve"><value>適用</value></data>
+  <data name="Scene3DWeatherSave" xml:space="preserve"><value>プリセットを保存</value></data>
+  <data name="Scene3DWeatherCopy" xml:space="preserve"><value>プリセットを複製</value></data>
+  <data name="Scene3DWeatherDelete" xml:space="preserve"><value>プリセットを削除</value></data>
+  <data name="Scene3DWeatherReset" xml:space="preserve"><value>既定に戻す</value></data>
+  <data name="Scene3DWeatherInvalid" xml:space="preserve"><value>パラメーターの範囲を確認してください。保存にはプリセット名も必要です。</value></data>
+  <data name="Scene3DDirectorOpen" xml:space="preserve"><value>ディレクターコンソールを開く</value></data>
+  <data name="Scene3DDirectorTitle" xml:space="preserve"><value>3D ディレクターコンソール</value></data>
+  <data name="Scene3DDirectorDefault" xml:space="preserve"><value>既定のレイアウト</value></data>
+  <data name="Scene3DDirectorShot0" xml:space="preserve"><value>全景</value></data>
+  <data name="Scene3DDirectorShot1" xml:space="preserve"><value>サバイバー 1</value></data>
+  <data name="Scene3DDirectorShot2" xml:space="preserve"><value>サバイバー 2</value></data>
+  <data name="Scene3DDirectorShot3" xml:space="preserve"><value>サバイバー 3</value></data>
+  <data name="Scene3DDirectorShot4" xml:space="preserve"><value>サバイバー 4</value></data>
+  <data name="Scene3DDirectorShot5" xml:space="preserve"><value>ハンターの接写</value></data>
+  <data name="Scene3DDirectorShot6" xml:space="preserve"><value>周回</value></data>
+  <data name="Scene3DDirectorShot7" xml:space="preserve"><value>ラインナップ</value></data>
+  <data name="Scene3DDirectorShot8" xml:space="preserve"><value>ゆっくりズームイン</value></data>
+  <data name="Scene3DDirectorShot9" xml:space="preserve"><value>ステージ横移動</value></data>
+  <data name="Scene3DDirectorShot10" xml:space="preserve"><value>遠景からゆっくり接近</value></data>
+  <data name="Scene3DDirectorShot11" xml:space="preserve"><value>斜めから正面へ</value></data>
+  <data name="Scene3DDirectorShot12" xml:space="preserve"><value>高さをゆるやかに見せる</value></data>
+  <data name="Scene3DDirectorShot13" xml:space="preserve"><value>ステージを弧状に巡る</value></data>
+  <data name="Scene3DDirectorActionShot" xml:space="preserve"><value>カメラショット</value></data>
+  <data name="Scene3DDirectorActionStop" xml:space="preserve"><value>カメラ停止</value></data>
+  <data name="Scene3DDirectorActionPauseAutomatic" xml:space="preserve"><value>自動カメラを一時停止</value></data>
+  <data name="Scene3DDirectorActionResumeAutomatic" xml:space="preserve"><value>自動カメラを再開</value></data>
+  <data name="Scene3DDirectorActionReplayCharacter" xml:space="preserve"><value>登場を再生</value></data>
+  <data name="Scene3DDirectorActionWeather" xml:space="preserve"><value>天気</value></data>
+  <data name="Scene3DDirectorActionToggleScene" xml:space="preserve"><value>シーン表示を切り替え</value></data>
+  <data name="Scene3DDirectorActionToggleBackground" xml:space="preserve"><value>背景の透明を切り替え</value></data>
+  <data name="Scene3DDirectorLayoutName" xml:space="preserve"><value>レイアウト名</value></data>
+  <data name="Scene3DDirectorColumns" xml:space="preserve"><value>列数</value></data>
+  <data name="Scene3DDirectorNewLayout" xml:space="preserve"><value>レイアウトを新規作成</value></data>
+  <data name="Scene3DDirectorCopyLayout" xml:space="preserve"><value>レイアウトを複製</value></data>
+  <data name="Scene3DDirectorDeleteLayout" xml:space="preserve"><value>レイアウトを削除</value></data>
+  <data name="Scene3DDirectorButtonName" xml:space="preserve"><value>ボタン名</value></data>
+  <data name="Scene3DDirectorAction" xml:space="preserve"><value>アクション</value></data>
+  <data name="Scene3DDirectorTarget" xml:space="preserve"><value>対象</value></data>
+  <data name="Scene3DDirectorIcon" xml:space="preserve"><value>アイコン（Symbol 名）</value></data>
+  <data name="Scene3DDirectorColor" xml:space="preserve"><value>アクセント色</value></data>
+  <data name="Scene3DDirectorThemeColor" xml:space="preserve"><value>テーマに従う</value></data>
+  <data name="Scene3DDirectorBlue" xml:space="preserve"><value>青</value></data>
+  <data name="Scene3DDirectorGreen" xml:space="preserve"><value>緑</value></data>
+  <data name="Scene3DDirectorOrange" xml:space="preserve"><value>オレンジ</value></data>
+  <data name="Scene3DDirectorRed" xml:space="preserve"><value>赤</value></data>
+  <data name="Scene3DDirectorCopyButton" xml:space="preserve"><value>ボタンを複製</value></data>
+  <data name="Scene3DDirectorDeleteButton" xml:space="preserve"><value>ボタンを削除</value></data>
+  <data name="Scene3DDirectorAddButton" xml:space="preserve"><value>ボタンを追加</value></data>
+  <data name="Scene3DDirectorNewButton" xml:space="preserve"><value>新しいボタン</value></data>
+  <data name="Scene3DDirectorStop" xml:space="preserve"><value>停止</value></data>
+  <data name="Scene3DDirectorEdit" xml:space="preserve"><value>編集</value></data>
+  <data name="Scene3DDirectorSave" xml:space="preserve"><value>保存</value></data>
+  <data name="Scene3DDirectorCancel" xml:space="preserve"><value>キャンセル</value></data>
+  <data name="Scene3DDirectorReset" xml:space="preserve"><value>既定に戻す</value></data>
+  <data name="Scene3DDirectorInvalid" xml:space="preserve"><value>レイアウト名とボタン名、設定フォルダーへの書き込み権限を確認してください。</value></data>
+  <data name="Scene3DDirectorLoadError" xml:space="preserve"><value>レイアウトを読み込めませんでした。元のファイルは保持されています。新しいレイアウトを編集して保存できます。</value></data>
+  <data name="Scene3DDirectorUnavailable" xml:space="preserve"><value>利用できません</value></data>
+  <data name="Scene3DDirectorOffline" xml:space="preserve"><value>Web 出力は停止中です</value></data>
+  <data name="Scene3DDirectorNoShot" xml:space="preserve"><value>自由カメラ</value></data>
+  <data name="Scene3DDirectorManual" xml:space="preserve"><value>手動操作</value></data>
+  <data name="Scene3DDirectorPaused" xml:space="preserve"><value>自動切り替え停止中</value></data>
+  <data name="Scene3DDirectorAuto" xml:space="preserve"><value>自動カメラ</value></data>
+  <data name="Scene3DDirectorAllCharacters" xml:space="preserve"><value>すべてのキャラクター</value></data>
+  <data name="Scene3DDirectorLoop" xml:space="preserve"><value>ループ中</value></data>
+  <data name="Scene3DModelUnavailable" xml:space="preserve"><value>対応するモデルがありません</value></data>
+  <data name="Scene3DNoCharacter" xml:space="preserve"><value>キャラクター未選択</value></data>
+  <data name="Scene3DShotMotionNone" xml:space="preserve"><value>静止</value></data>
+  <data name="Scene3DShotMotionDolly" xml:space="preserve"><value>前後移動</value></data>
+  <data name="Scene3DShotMotionOrbit" xml:space="preserve"><value>水平周回</value></data>
+  <data name="Scene3DShotMotionZoom" xml:space="preserve"><value>視野角ズーム</value></data>
+  <data name="Scene3DShotMotionPan" xml:space="preserve"><value>パン</value></data>
+  <data name="Scene3DShotMotionTruck" xml:space="preserve"><value>水平移動</value></data>
+  <data name="Scene3DShotMotionPedestal" xml:space="preserve"><value>垂直移動</value></data>
+  <data name="Scene3DShotDuplicate" xml:space="preserve"><value>ショットを複製</value></data>
+  <data name="Scene3DShotCopyName" xml:space="preserve"><value>{0}（コピー）</value></data>
+  <data name="Scene3DKeyframeInsert" xml:space="preserve"><value>現在の視点を挿入</value></data>
+  <data name="Scene3DKeyframeCopy" xml:space="preserve"><value>複製</value></data>
+  <data name="Scene3DKeyframeUp" xml:space="preserve"><value>上へ</value></data>
+  <data name="Scene3DKeyframeDown" xml:space="preserve"><value>下へ</value></data>
+  <data name="Scene3DKeyframeJump" xml:space="preserve"><value>この視点に切り替え</value></data>
+  <data name="Scene3DKeyframeLoop" xml:space="preserve"><value>キーフレームをループ再生</value></data>
+  <data name="Scene3DKeyframeSpherical" xml:space="preserve"><value>カメラの姿勢を滑らかに補間</value></data>
+  <data name="Scene3DShotStorageError" xml:space="preserve"><value>カメラショットの読み込みまたは保存に失敗しました：{0}。読み込めないファイルは上書きされません。</value></data>
+  <data name="Scene3DResourceWarning" xml:space="preserve"><value>シーンまたは背景のリソースを利用できません：{0}</value></data>
+  <data name="Scene3DBeginSceneDraft" xml:space="preserve"><value>シーンを編集</value></data>
+  <data name="Scene3DApplySceneDraft" xml:space="preserve"><value>変更を適用</value></data>
+  <data name="Scene3DCancelSceneDraft" xml:space="preserve"><value>編集をキャンセル</value></data>
+  <data name="Scene3DEditMove" xml:space="preserve"><value>移動</value></data>
+  <data name="Scene3DEditRotate" xml:space="preserve"><value>回転</value></data>
+  <data name="Scene3DEditScale" xml:space="preserve"><value>拡大縮小</value></data>
+  <data name="Scene3DEditWorld" xml:space="preserve"><value>ワールド</value></data>
+  <data name="Scene3DEditLocal" xml:space="preserve"><value>ローカル</value></data>
+  <data name="Scene3DEditGrid" xml:space="preserve"><value>グリッド</value></data>
+  <data name="Scene3DEditSnap" xml:space="preserve"><value>スナップ</value></data>
+  <data name="Scene3DEditAngleSnap" xml:space="preserve"><value>回転スナップ角度（度）</value></data>
+  <data name="Scene3DEditSnapInvalid" xml:space="preserve"><value>有効な間隔（0–1000）と角度（0–180）を入力してください。無効な場合スナップは無効です。</value></data>
+  <data name="Scene3DSkyProjection" xml:space="preserve"><value>画像の投影</value></data>
+  <data name="Scene3DSkyFlat" xml:space="preserve"><value>2D 背景画像</value></data>
+  <data name="Scene3DSkyPanorama" xml:space="preserve"><value>360° パノラマ</value></data>
+  <data name="Scene3DSkyUseEnvironment" xml:space="preserve"><value>環境光と反射を有効にする</value></data>
+  <data name="Scene3DSkyRotation" xml:space="preserve"><value>回転（-180～180°）</value></data>
+  <data name="Scene3DSkyBrightness" xml:space="preserve"><value>背景の明るさ（0–5）</value></data>
+  <data name="Scene3DSkyEnvironmentIntensity" xml:space="preserve"><value>環境の強度（0–5）</value></data>
+  <data name="Scene3DSkyInvalidOptions" xml:space="preserve"><value>指定範囲の数値を入力してください。</value></data>
+  <data name="Scene3DSkyApplyOptions" xml:space="preserve"><value>背景設定を適用</value></data>
+  <data name="Scene3DSkyImportFilter" xml:space="preserve"><value>画像 (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp</value></data>
+  <data name="Scene3DHdrEnvironmentSource" xml:space="preserve"><value>環境光のソース</value></data>
+  <data name="Scene3DHdrSource" xml:space="preserve"><value>HDR 環境マップ</value></data>
+  <data name="Scene3DHdrBackground" xml:space="preserve"><value>HDR を背景に使用</value></data>
+  <data name="Scene3DHdrImport" xml:space="preserve"><value>HDR を読み込む</value></data>
+  <data name="Scene3DHdrNone" xml:space="preserve"><value>HDR は未設定</value></data>
+  <data name="Scene3DHdrFilter" xml:space="preserve"><value>Radiance HDR (*.hdr)|*.hdr</value></data>
+  <data name="Scene3DCubeTitle" xml:space="preserve"><value>キューブスカイボックス</value></data>
+  <data name="Scene3DCubeHelp" xml:space="preserve"><value>各方向に正方形の画像を選択します。一括読込のファイル名は px、nx、py、ny、pz、nz です。</value></data>
+  <data name="Scene3DCubeCount" xml:space="preserve"><value>{0}/6 面を選択</value></data>
+  <data name="Scene3DCubeImportAll" xml:space="preserve"><value>フォルダーを読み込む</value></data>
+  <data name="Scene3DCubeFolderInvalid" xml:space="preserve"><value>px、nx、py、ny、pz、nz の各画像が一つずつ必要です。</value></data>
+  <data name="Scene3DCubeIncomplete" xml:space="preserve"><value>6 面すべてを選択してください。</value></data>
+  <data name="Scene3DCubeConflict" xml:space="preserve"><value>HDR 背景とキューブ背景は同時に有効にできません。</value></data>
+  <data name="Scene3DSceneCatalog" xml:space="preserve"><value>読み込み済みのシーン</value></data>
+  <data name="Scene3DSceneTransform" xml:space="preserve"><value>シーン全体の調整</value></data>
+  <data name="Scene3DSceneTransformHint" xml:space="preserve"><value>GLB または PMX シーン全体の位置、向き、縮尺を調整します。キャラクタースロットには影響しません。</value></data>
+  <data name="Scene3DSceneTransformScale" xml:space="preserve"><value>一様スケール</value></data>
+  <data name="Scene3DSceneTransformApply" xml:space="preserve"><value>調整を適用</value></data>
+  <data name="Scene3DSceneTransformReset" xml:space="preserve"><value>調整をリセット</value></data>
+  <data name="Scene3DSceneTransformInvalid" xml:space="preserve"><value>有限な数値を入力してください。スケールは 0 より大きく、各値は許容範囲内である必要があります。</value></data>
+  <data name="Scene3DSelectSavedScene" xml:space="preserve"><value>シーンを切り替え</value></data>
+  <data name="Scene3DUpdateScene" xml:space="preserve"><value>現在のシーンを更新</value></data>
+  <data name="Scene3DCatalogError" xml:space="preserve"><value>シーン一覧を読み込めません：{0}。元のファイルを修復して再起動してください。</value></data>
+  <data name="Scene3DDraftUnavailable" xml:space="preserve"><value>プレビューの準備ができていません。再接続後に配置を適用してください。</value></data>
+  <data name="Scene3DCaptureObserverShot" xml:space="preserve"><value>観察視点からショットを作成</value></data>
+  <data name="Scene3DObserverToShot" xml:space="preserve"><value>観察視点を選択ショットに使用</value></data>
+  <data name="Scene3DObserverToFrame" xml:space="preserve"><value>観察視点を選択キーフレームに使用</value></data>
+  <data name="Scene3DCameraYaw" xml:space="preserve"><value>ヨー (°)</value></data>
+  <data name="Scene3DCameraPitch" xml:space="preserve"><value>ピッチ (°)</value></data>
+  <data name="Scene3DCameraRoll" xml:space="preserve"><value>ロール (°)</value></data>
+  <data name="Scene3DShotDraftApplyError" xml:space="preserve"><value>カメラの下書きを適用できません。ショットや初期カメラへの別の変更、または保存エラーがあります。保存エラーを確認するか、キャンセルして再編集してください。</value></data>
+  <data name="Scene3DConfigurationSource" xml:space="preserve"><value>設定のコピー元シーン</value></data>
+  <data name="Scene3DCopyConfiguration" xml:space="preserve"><value>演出設定を現在のシーンにコピー</value></data>
+  <data name="Scene3DEditorSaveError" xml:space="preserve"><value>編集ツール設定を保存できませんでした：{0}</value></data>
+  <data name="Scene3DInitialCamera" xml:space="preserve"><value>シーンの初期カメラ</value></data>
+  <data name="Scene3DObserverToInitial" xml:space="preserve"><value>観察視点を初期カメラに使用</value></data>
+  <data name="Scene3DObserveInitial" xml:space="preserve"><value>初期カメラを観察</value></data>
+  <data name="Scene3DResetInitial" xml:space="preserve"><value>既定のカメラに戻す</value></data>
+  <data name="Scene3DRestoreInitial" xml:space="preserve"><value>シーンの初期カメラに切り替え</value></data>
+  <data name="Scene3DEditTargetCharacter" xml:space="preserve"><value>キャラクター配置</value></data>
+  <data name="Scene3DEditTargetShot" xml:space="preserve"><value>選択ショットの開始姿勢</value></data>
+  <data name="Scene3DEditTargetFrame" xml:space="preserve"><value>選択キーフレーム</value></data>
+  <data name="Scene3DDirectorBindings" xml:space="preserve"><value>イベントとショットの割り当て</value></data>
+  <data name="Scene3DDirectorPlanMode" xml:space="preserve"><value>イベント演出が有効です。変更は保存後に適用されます。</value></data>
+  <data name="Scene3DLegacyDirectorMode" xml:space="preserve"><value>従来のガイド演出を使用中です。有効化すると既存ショットとトリガーを引き継ぎます。</value></data>
+  <data name="Scene3DEnableDirectorPlan" xml:space="preserve"><value>イベント割り当てを有効化・移行</value></data>
+  <data name="Scene3DRestoreDirectorPlan" xml:space="preserve"><value>既定の演出プランに戻す</value></data>
+  <data name="Scene3DSaveDirectorBindings" xml:space="preserve"><value>イベント割り当てを保存</value></data>
+  <data name="Scene3DBindingEnabled" xml:space="preserve"><value>このイベントを有効にする</value></data>
+  <data name="Scene3DBindingShot" xml:space="preserve"><value>対象ショット</value></data>
+  <data name="Scene3DBindingTransition" xml:space="preserve"><value>トランジション</value></data>
+  <data name="Scene3DBindingTransitionDuration" xml:space="preserve"><value>トランジション時間（ミリ秒）</value></data>
+  <data name="Scene3DBindingEnd" xml:space="preserve"><value>再生終了後</value></data>
+  <data name="Scene3DBindingReturnShot" xml:space="preserve"><value>戻り先ショット（戻る動作で使用）</value></data>
+  <data name="Scene3DBindingHoldDuration" xml:space="preserve"><value>静止ショットの表示時間（ミリ秒）</value></data>
+  <data name="Scene3DManualRecovery" xml:space="preserve"><value>手動操作後の復帰方法</value></data>
+  <data name="Scene3DBindingDisabled" xml:space="preserve"><value>このイベント割り当ては無効です。</value></data>
+  <data name="Scene3DBindingUnavailable" xml:space="preserve"><value>参照ショットが利用できません。参照は保持されています。対象を選び直してください。</value></data>
+  <data name="Scene3DDirectorPlanSaveError" xml:space="preserve"><value>演出プランを保存できません。カメラ設定の保存エラーを確認してください。</value></data>
+  <data name="Scene3DDirectorPlanInvalid" xml:space="preserve"><value>演出プランが無効です：{0}</value></data>
+  <data name="Scene3DTransitionCut" xml:space="preserve"><value>カット</value></data>
+  <data name="Scene3DTransitionSmooth" xml:space="preserve"><value>スムーズ移動</value></data>
+  <data name="Scene3DTransitionFade" xml:space="preserve"><value>フェードアウト・イン</value></data>
+  <data name="Scene3DShotEndHold" xml:space="preserve"><value>最終姿勢を保持</value></data>
+  <data name="Scene3DShotEndReturnShot" xml:space="preserve"><value>指定ショットに戻る</value></data>
+  <data name="Scene3DShotEndResumeAutomatic" xml:space="preserve"><value>自動演出に復帰</value></data>
+  <data name="Scene3DShotEndLoop" xml:space="preserve"><value>ループを継続</value></data>
+  <data name="Scene3DRecoveryAfterCompletion" xml:space="preserve"><value>再生終了後に復帰</value></data>
+  <data name="Scene3DRecoveryManual" xml:space="preserve"><value>手動でのみ復帰</value></data>
+  <data name="Scene3DRecoveryAfterTimeout" xml:space="preserve"><value>設定時間後に復帰</value></data>
+  <data name="Scene3DRecoveryOnNextEvent" xml:space="preserve"><value>次の有効なイベントで復帰</value></data>
+  <data name="Scene3DDirectorEventGuidanceStarted" xml:space="preserve"><value>ガイド開始</value></data>
+  <data name="Scene3DDirectorEventBanMap" xml:space="preserve"><value>マップ禁止開始</value></data>
+  <data name="Scene3DDirectorEventPickMap" xml:space="preserve"><value>マップ選択開始</value></data>
+  <data name="Scene3DDirectorEventPickCamp" xml:space="preserve"><value>陣営選択開始</value></data>
+  <data name="Scene3DDirectorEventBanSur" xml:space="preserve"><value>サバイバー禁止開始</value></data>
+  <data name="Scene3DDirectorEventBanHun" xml:space="preserve"><value>ハンター禁止開始</value></data>
+  <data name="Scene3DDirectorEventPickSur" xml:space="preserve"><value>サバイバー選択開始</value></data>
+  <data name="Scene3DDirectorEventPickHun" xml:space="preserve"><value>ハンター選択開始</value></data>
+  <data name="Scene3DDirectorEventPickSurTalent" xml:space="preserve"><value>サバイバー天賦選択開始</value></data>
+  <data name="Scene3DDirectorEventPickHunTalent" xml:space="preserve"><value>ハンター天賦選択開始</value></data>
+  <data name="Scene3DDirectorEventDistributeChara" xml:space="preserve"><value>キャラクター割り当て</value></data>
+  <data name="Scene3DDirectorEventEndGuidance" xml:space="preserve"><value>ガイド終了</value></data>
+  <data name="Scene3DDirectorEventHunterPicked" xml:space="preserve"><value>ハンター選択完了</value></data>
+  <data name="Scene3DDirectorEventSurvivorsCompleted" xml:space="preserve"><value>サバイバー編成完了</value></data>
+  <data name="Scene3DDirectorEventLineupCompleted" xml:space="preserve"><value>全編成完了</value></data>
+  <data name="Scene3DDirectorEventGameChanged" xml:space="preserve"><value>対戦の切り替え・リセット</value></data>
+  <data name="Scene3DDirectorEventIdle" xml:space="preserve"><value>待機</value></data>
+  <data name="Scene3DDirectorEventManual" xml:space="preserve"><value>手動トリガー</value></data>
+  <data name="Scene3DDirectorEventSurvivor1Picked" xml:space="preserve"><value>サバイバー 1 選択完了</value></data>
+  <data name="Scene3DDirectorEventSurvivor2Picked" xml:space="preserve"><value>サバイバー 2 選択完了</value></data>
+  <data name="Scene3DDirectorEventSurvivor3Picked" xml:space="preserve"><value>サバイバー 3 選択完了</value></data>
+  <data name="Scene3DDirectorEventSurvivor4Picked" xml:space="preserve"><value>サバイバー 4 選択完了</value></data>
+  <data name="Scene3DTriggerSavedBinding" xml:space="preserve"><value>保存済み割り当てを手動実行</value></data>
+  <data name="Scene3DTriggerBindingUnavailable" xml:space="preserve"><value>保存済み割り当てが無効か、ショットが利用できません。有効な割り当てを保存してください。</value></data>
+  <data name="Scene3DSceneDraftInvalid" xml:space="preserve"><value>シーンの下書きが無効です：{0}</value></data>
+  <data name="Scene3DWorkbenchEditMode" xml:space="preserve"><value>シーン編集モード</value></data>
+  <data name="Scene3DWorkbenchDirectorMode" xml:space="preserve"><value>演出モード</value></data>
+  <data name="Scene3DResetProperty" xml:space="preserve"><value>この値をリセット</value></data>
+  <data name="Scene3DTabDirector" xml:space="preserve"><value>演出</value></data>
+  <data name="Scene3DTabLineup" xml:space="preserve"><value>編成</value></data>
+  <data name="Scene3DTabScene" xml:space="preserve"><value>シーン</value></data>
+  <data name="Scene3DTabEnvironment" xml:space="preserve"><value>環境</value></data>
+  <data name="Scene3DLineupDetails" xml:space="preserve"><value>編成の同期情報</value></data>
+  <data name="Scene3DShotProperties" xml:space="preserve"><value>ショット・キーフレーム設定</value></data>
+  <data name="Scene3DLiveCamera" xml:space="preserve"><value>ライブカメラとプリセット</value></data>
+  <data name="Scene3DLegacyPresets" xml:space="preserve"><value>従来のガイド演出プリセット</value></data>
+  <data name="Scene3DResourceManagement" xml:space="preserve"><value>素材とランタイムの管理</value></data>
+  <data name="Scene3DLightingOptions" xml:space="preserve"><value>ライティング</value></data>
+  <data name="Scene3DSkyOptions" xml:space="preserve"><value>空と背景</value></data>
+  <data name="Scene3DResizeProperties" xml:space="preserve"><value>設定パネルの幅を調整</value></data>
+  <data name="Scene3DEditShotInViewport" xml:space="preserve"><value>ビューポートでショット開始姿勢を編集</value></data>
+  <data name="Scene3DEditFrameInViewport" xml:space="preserve"><value>ビューポートでキーフレームを編集</value></data>
+  <data name="Scene3DWorkbenchTitle" xml:space="preserve"><value>3D 配信ワークベンチ</value></data>
+  <data name="Scene3DWorkbenchFloat" xml:space="preserve"><value>ワークベンチを別ウィンドウで開く</value></data>
+  <data name="Scene3DWorkbenchDock" xml:space="preserve"><value>メインウィンドウに戻す</value></data>
+  <data name="Scene3DCameraModeFree" xml:space="preserve"><value>自由カメラ</value></data>
+  <data name="Scene3DCameraModePath" xml:space="preserve"><value>パス再生</value></data>
+  <data name="Scene3DCameraModeShot" xml:space="preserve"><value>ショット再生</value></data>
+  <data name="Scene3DEnvironmentDraftHint" xml:space="preserve"><value>照明は即時プレビューされます。天気・空の設定はプレビュー後、上部の「変更を適用」で確定します。キャンセルで環境の変更を破棄します。</value></data>
+  <data name="Scene3DWeatherPreview" xml:space="preserve"><value>天気をプレビュー</value></data>
+  <data name="Scene3DSkyPreview" xml:space="preserve"><value>空をプレビュー</value></data>
+  <data name="Scene3DEnvironmentPreviewError" xml:space="preserve"><value>環境のプレビューに失敗しました：{0}</value></data>
+  <data name="Scene3DSkyNone" xml:space="preserve"><value>空の画像は未設定です</value></data>
+  <data name="Scene3DDraftStorageError" xml:space="preserve"><value>シーンの下書きを保存できませんでした。設定エラーを確認してください：{0}</value></data>
+  <data name="Scene3DWeatherBindSky" xml:space="preserve"><value>この天気に切り替えるとき現在の空を使用</value></data>
+  <data name="Scene3DBackgroundLegacy" xml:space="preserve"><value>既存の背景設定を使用</value></data>
+  <data name="Scene3DBackgroundSolid" xml:space="preserve"><value>単色</value></data>
+  <data name="Scene3DBackgroundTransparent" xml:space="preserve"><value>透明</value></data>
+  <data name="Scene3DBackgroundType" xml:space="preserve"><value>背景の種類</value></data>
+  <data name="Scene3DBackgroundColor" xml:space="preserve"><value>背景色（#RRGGBB）</value></data>
+  <data name="Scene3DBackgroundInvalid" xml:space="preserve"><value>有効な #RRGGBB の背景色を入力してください。</value></data>
+  <data name="Scene3DTargetNone" xml:space="preserve"><value>ターゲットなし（向きを保持）</value></data>
+  <data name="Scene3DTargetSurvivors" xml:space="preserve"><value>サバイバーの中心</value></data>
+  <data name="Scene3DTargetLineup" xml:space="preserve"><value>全員の中心</value></data>
+  <data name="Scene3DTargetPoint" xml:space="preserve"><value>シーン座標</value></data>
+  <data name="Scene3DShotTarget" xml:space="preserve"><value>構図／周回ターゲット</value></data>
+  <data name="Scene3DTrackTarget" xml:space="preserve"><value>移動中にターゲットを追従</value></data>
+  <data name="Scene3DTargetSurvivor1" xml:space="preserve"><value>サバイバー 1</value></data>
+  <data name="Scene3DTargetSurvivor2" xml:space="preserve"><value>サバイバー 2</value></data>
+  <data name="Scene3DTargetSurvivor3" xml:space="preserve"><value>サバイバー 3</value></data>
+  <data name="Scene3DTargetSurvivor4" xml:space="preserve"><value>サバイバー 4</value></data>
+  <data name="Scene3DTargetHunter" xml:space="preserve"><value>ハンター</value></data>
+  <data name="Scene3DBackgroundImageRequired" xml:space="preserve"><value>先に背景画像をインポートしてください。</value></data>
+  <data name="Scene3DPreviewPlay" xml:space="preserve"><value>プレビュー再生</value></data>
+  <data name="Scene3DPreviewPause" xml:space="preserve"><value>プレビュー一時停止</value></data>
+  <data name="Scene3DPreviewStop" xml:space="preserve"><value>先頭に戻る</value></data>
+  <data name="Scene3DPrivateShotPreview" xml:space="preserve"><value>観察カメラのタイムラインプレビュー</value></data>
+  <data name="Scene3DPreviewLoop" xml:space="preserve"><value>プレビューをループ</value></data>
+  <data name="Scene3DPreviewTimeFormat" xml:space="preserve"><value>{0:F2} / {1:F2} 秒</value></data>
+  <data name="Scene3DPreviewDurationInvalid" xml:space="preserve"><value>ショットが長すぎます。キーフレームの時間を短くしてください。</value></data>
+  <data name="Scene3DShotPlaybackDefaults" xml:space="preserve"><value>ショットの再生初期設定</value></data>
+  <data name="Scene3DUseShotPlayback" xml:space="preserve"><value>直接再生でショット設定を使用（イベントは個別設定）</value></data>
+  <data name="Scene3DBindingTransitionEasing" xml:space="preserve"><value>切り替えのイージング</value></data>
+  <data name="Scene3DShotPlaybackInvalid" xml:space="preserve"><value>再生設定が無効か、戻り先ショットがありません。設定を修正して保存してください。</value></data>
+  <data name="Scene3DEasingLinear" xml:space="preserve"><value>リニア</value></data>
+  <data name="Scene3DEasingSineIn" xml:space="preserve"><value>サイン · イン</value></data>
+  <data name="Scene3DEasingSineOut" xml:space="preserve"><value>サイン · アウト</value></data>
+  <data name="Scene3DEasingSineInOut" xml:space="preserve"><value>サイン · イン／アウト</value></data>
+  <data name="Scene3DEasingCubicIn" xml:space="preserve"><value>キュービック · イン</value></data>
+  <data name="Scene3DEasingCubicOut" xml:space="preserve"><value>キュービック · アウト</value></data>
+  <data name="Scene3DEasingCubicInOut" xml:space="preserve"><value>キュービック · イン／アウト</value></data>
+  <data name="Scene3DEasingBackIn" xml:space="preserve"><value>バック · イン</value></data>
+  <data name="Scene3DEasingBackOut" xml:space="preserve"><value>バック · アウト</value></data>
+  <data name="Scene3DEasingBackInOut" xml:space="preserve"><value>バック · イン／アウト</value></data>
+  <data name="Scene3DEasingQuadraticIn" xml:space="preserve"><value>二次 · イン</value></data>
+  <data name="Scene3DEasingQuadraticOut" xml:space="preserve"><value>二次 · アウト</value></data>
+  <data name="Scene3DEasingQuadraticInOut" xml:space="preserve"><value>二次 · イン／アウト</value></data>
+  <data name="Scene3DEasingQuinticIn" xml:space="preserve"><value>五次 · イン</value></data>
+  <data name="Scene3DEasingQuinticOut" xml:space="preserve"><value>五次 · アウト</value></data>
+  <data name="Scene3DEasingQuinticInOut" xml:space="preserve"><value>五次 · イン／アウト</value></data>
+  <data name="Scene3DRenderClientError" xml:space="preserve"><value>{0} 個のプレビュー／出力でモデルの読み込みに失敗しました（{1} 個は読み込み済み）。</value></data>
+  <data name="Scene3DPreviewEntrance" xml:space="preserve"><value>登場をプレビュー</value></data>
+  <data name="Scene3DReplayEntrance" xml:space="preserve"><value>登場を再生</value></data>
+  <data name="Scene3DAnimationDraftHint" xml:space="preserve"><value>登場設定とアニメーションは編集画面でプレビューされます。変更を適用すると配信に反映されます。</value></data>
+  <data name="Scene3DNewPathName" xml:space="preserve"><value>カメラパス</value></data>
+  <data name="Scene3DNewShotName" xml:space="preserve"><value>ショット</value></data>
+  <data name="Scene3DNoSlot" xml:space="preserve"><value>スロット未選択</value></data>
+  <data name="Scene3DPausePath" xml:space="preserve"><value>カメラ移動を一時停止</value></data>
+  <data name="Scene3DPlayPath" xml:space="preserve"><value>カメラ移動を再生</value></data>
+  <data name="Scene3DGuideEditing" xml:space="preserve"><value>編集中：{0} · {1}</value></data>
+  <data name="Scene3DGuideStart" xml:space="preserve"><value>開始</value></data>
+  <data name="Scene3DGuideEnd" xml:space="preserve"><value>終了</value></data>
+  <data name="Scene3DGuideSurvivorPick" xml:space="preserve"><value>サバイバー {0} の選択</value></data>
+  <data name="Scene3DGuideHunterPick" xml:space="preserve"><value>ハンターの選択</value></data>
+  <data name="Scene3DGuideIdle" xml:space="preserve"><value>待機カメラ {0}</value></data>
+  <data name="Scene3DIconCamera24" xml:space="preserve"><value>カメラ</value></data>
+  <data name="Scene3DIconPlay24" xml:space="preserve"><value>再生</value></data>
+  <data name="Scene3DIconStop24" xml:space="preserve"><value>停止</value></data>
+  <data name="Scene3DIconArrowUpRight24" xml:space="preserve"><value>登場</value></data>
+  <data name="Scene3DIconImage24" xml:space="preserve"><value>背景</value></data>
+  <data name="Scene3DIconFolderOpen24" xml:space="preserve"><value>シーン</value></data>
+  <data name="Scene3DIconArrowReset24" xml:space="preserve"><value>復元</value></data>
+  <data name="Scene3DIconEdit24" xml:space="preserve"><value>編集</value></data>
+  <data name="Scene3DTriggerNone" xml:space="preserve"><value>自動トリガーなし</value></data>
+  <data name="Scene3DFiniteNumberRequired" xml:space="preserve"><value>有効な有限数を入力してください。</value></data>
+  <data name="Scene3DShotNumbersInvalid" xml:space="preserve"><value>ショットに無効な数値があります。位置、視野角、移動量を確認してください。</value></data>
+  <data name="Scene3DCameraInputHelp" xml:space="preserve"><value>左ドラッグ：視点回転 · 右/中ドラッグ：平行移動 · ホイール：前後移動 · ビューポートにカーソルを置いて WASD 移動、Q/E 昇降、Shift 加速</value></data>
+  <data name="Scene3DCharacterFollowHint" xml:space="preserve"><value>BP で選択したキャラを対応スロットへ自動で読み込みます。手動選択は一時的で、次回の BP 選択時にスロットが更新されます。</value></data>
+  <data name="Scene3DShowModel" xml:space="preserve"><value>シーンモデルを表示</value></data>
+  <data name="Scene3DImportCharacter" xml:space="preserve"><value>選択スロットへ glTF/GLB をインポート</value></data>
+  <data name="Scene3DClearSlot" xml:space="preserve"><value>スロットをクリア</value></data>
+  <data name="Scene3DMovementSpeed" xml:space="preserve"><value>移動速度</value></data>
+  <data name="Scene3DCameraPosition" xml:space="preserve"><value>位置</value></data>
+  <data name="Scene3DCameraLookDirection" xml:space="preserve"><value>向き</value></data>
+  <data name="Scene3DApplyCamera" xml:space="preserve"><value>カメラを適用</value></data>
+  <data name="Scene3DInvalidCamera" xml:space="preserve"><value>有限の座標、ゼロ以外の向き、0°～180°の視野角を入力してください。</value></data>
+  <data name="Scene3DCharacterLineup" xml:space="preserve"><value>キャラ編成（生存者4＋ハンター1）</value></data>
+  <data name="Scene3DAutoFollowBp" xml:space="preserve"><value>BP に自動追従</value></data>
+  <data name="Scene3DRenderingOptions" xml:space="preserve"><value>レンダリング品質</value></data>
+  <data name="Scene3DShadowsEnabled" xml:space="preserve"><value>リアルタイムシャドウ</value></data>
+  <data name="Scene3DExposure" xml:space="preserve"><value>露出</value></data>
+  <data name="Scene3DBloom" xml:space="preserve"><value>ブルーム</value></data>
+  <data name="Scene3DAO" xml:space="preserve"><value>GTAO アンビエントオクルージョン</value></data>
+  <data name="Scene3DDepthOfField" xml:space="preserve"><value>被写界深度</value></data>
+  <data name="Scene3DColorGrading" xml:space="preserve"><value>カラーグレーディング</value></data>
+  <data name="Scene3DToneMapping" xml:space="preserve"><value>トーンマッピング</value></data>
+  <data name="Scene3DResetRenderSettings" xml:space="preserve"><value>レンダリング設定を初期化</value></data>
+  <data name="Scene3DCustomQualityHint" xml:space="preserve"><value>カスタム画質（Custom 設定時のみ適用）</value></data>
+  <data name="Scene3DShadowMapSize" xml:space="preserve"><value>シャドウマップサイズ</value></data>
+  <data name="Scene3DShadowLightLimit" xml:space="preserve"><value>影を落とすライト数</value></data>
+  <data name="Scene3DAOSamples" xml:space="preserve"><value>GTAO サンプル数</value></data>
+  <data name="Scene3DAODenoiseSamples" xml:space="preserve"><value>GTAO ノイズ除去サンプル数</value></data>
+  <data name="Scene3DPostProcessingScale" xml:space="preserve"><value>後処理解像度比</value></data>
+  <data name="Scene3DCustomBloomAllowed" xml:space="preserve"><value>Bloom を許可</value></data>
+  <data name="Scene3DCustomDofAllowed" xml:space="preserve"><value>被写界深度を許可</value></data>
+  <data name="Scene3DCustomPointShadowAllowed" xml:space="preserve"><value>点光源の影を許可</value></data>
+  <data name="Scene3DAutoFocus" xml:space="preserve"><value>キャラクターに自動フォーカス</value></data>
+  <data name="Scene3DDofFocusManual" xml:space="preserve"><value>手動距離</value></data>
+  <data name="Scene3DDofFocusShot" xml:space="preserve"><value>現在のカメラ目標</value></data>
+  <data name="Scene3DDofFocusSurvivors" xml:space="preserve"><value>サバイバー編成の中心</value></data>
+  <data name="Scene3DDofFocusLineup" xml:space="preserve"><value>全編成の中心</value></data>
+  <data name="Scene3DDofFocusSlot" xml:space="preserve"><value>キャラクタースロット</value></data>
+  <data name="Scene3DDofFocusPoint" xml:space="preserve"><value>カスタム座標</value></data>
+  <data name="Scene3DShotDof" xml:space="preserve"><value>このカメラの被写界深度</value></data>
+  <data name="Scene3DShotDofInherit" xml:space="preserve"><value>シーン設定を継承</value></data>
+  <data name="Scene3DShotDofOff" xml:space="preserve"><value>オフ</value></data>
+  <data name="Scene3DShotDofAuto" xml:space="preserve"><value>カメラ目標に自動フォーカス</value></data>
+  <data name="Scene3DShotDofManual" xml:space="preserve"><value>手動フォーカス距離</value></data>
+  <data name="Scene3DFocusDistance" xml:space="preserve"><value>焦点距離</value></data>
+  <data name="Scene3DFocusSurvivor1" xml:space="preserve"><value>サバイバー 1</value></data>
+  <data name="Scene3DFocusSurvivor2" xml:space="preserve"><value>サバイバー 2</value></data>
+  <data name="Scene3DFocusSurvivor3" xml:space="preserve"><value>サバイバー 3</value></data>
+  <data name="Scene3DFocusSurvivor4" xml:space="preserve"><value>サバイバー 4</value></data>
+  <data name="Scene3DFocusHunter" xml:space="preserve"><value>ハンター</value></data>
+  <data name="Scene3DAOIntensity" xml:space="preserve"><value>遮蔽強度</value></data>
+  <data name="Scene3DEnvironmentImport" xml:space="preserve"><value>環境設定をインポート</value></data>
+  <data name="Scene3DEnvironmentExport" xml:space="preserve"><value>環境設定をエクスポート</value></data>
+  <data name="Scene3DEnvironmentPackageFilter" xml:space="preserve"><value>Scene3D 環境設定|*.json</value></data>
+  <data name="Scene3DEnvironmentPackageError" xml:space="preserve"><value>環境ファイルまたは相対リソースを読み込めません。JSON とリソースフォルダーを確認してください。</value></data>
+  <data name="Scene3DEnvironmentSidecarPrompt" xml:space="preserve"><value>シーンと同じフォルダーに environment.json が見つかりました。現在のシーンに適用しますか？</value></data>
+  <data name="Scene3DImportSceneDraftPrompt" xml:space="preserve"><value>シーンをインポートまたは更新すると、未適用のワークベンチ編集が取り消されます。続行しますか？</value></data>
+  <data name="Scene3DNativeLights" xml:space="preserve"><value>シーン内蔵ライト</value></data>
+  <data name="Scene3DNativeLightApply" xml:space="preserve"><value>内蔵ライトの設定を適用</value></data>
+  <data name="Scene3DNativeLightRestore" xml:space="preserve"><value>すべての元の値に戻す</value></data>
+  <data name="Scene3DNativeLightRestoreSelected" xml:space="preserve"><value>選択したライトを戻す</value></data>
+  <data name="Scene3DAORadius" xml:space="preserve"><value>サンプル半径</value></data>
+  <data name="Scene3DBloomThreshold" xml:space="preserve"><value>ブルームしきい値</value></data>
+  <data name="Scene3DBloomRadius" xml:space="preserve"><value>ブルーム半径</value></data>
+  <data name="Scene3DDofAperture" xml:space="preserve"><value>絞り</value></data>
+  <data name="Scene3DDofBlur" xml:space="preserve"><value>最大ぼかし</value></data>
+  <data name="Scene3DVignette" xml:space="preserve"><value>ビネット</value></data>
+  <data name="Scene3DContrast" xml:space="preserve"><value>コントラスト</value></data>
+  <data name="Scene3DSaturation" xml:space="preserve"><value>彩度</value></data>
+  <data name="Scene3DToneMappingNone" xml:space="preserve"><value>なし</value></data>
+  <data name="Scene3DToneMappingLinear" xml:space="preserve"><value>リニア</value></data>
+  <data name="Scene3DToneMappingReinhard" xml:space="preserve"><value>Reinhard</value></data>
+  <data name="Scene3DToneMappingCineon" xml:space="preserve"><value>Cineon</value></data>
+  <data name="Scene3DToneMappingACES" xml:space="preserve"><value>ACES Filmic</value></data>
+  <data name="Scene3DToneMappingAgX" xml:space="preserve"><value>AgX</value></data>
+  <data name="Scene3DToneMappingNeutral" xml:space="preserve"><value>Neutral</value></data>
+  <data name="Scene3DPreviewQuality" xml:space="preserve"><value>ワークベンチ品質</value></data>
+  <data name="Scene3DOutputQuality" xml:space="preserve"><value>OBS 出力品質</value></data>
+  <data name="Scene3DQualityPerformance" xml:space="preserve"><value>パフォーマンス優先</value></data>
+  <data name="Scene3DQualityBalanced" xml:space="preserve"><value>バランス</value></data>
+  <data name="Scene3DQualityStatusWaiting" xml:space="preserve"><value>ワークベンチのプレビューから有効なレンダリング状態を待っています。</value></data>
+  <data name="Scene3DQualityStatusFormat" xml:space="preserve"><value>プレビュー実効品質：{0}、ピクセル比 {1:F2}、シャドウマップ {2}、GPU 最大テクスチャ {3}。{4}{5}</value></data>
+  <data name="Scene3DEffectStatus" xml:space="preserve"><value>{0}：{1}</value></data>
+  <data name="Scene3DEffectLimitedByQuality" xml:space="preserve"><value>{0}（品質制限により一時的に無効）</value></data>
+  <data name="Scene3DEffectOn" xml:space="preserve"><value>有効</value></data>
+  <data name="Scene3DEffectOff" xml:space="preserve"><value>無効</value></data>
+  <data name="Scene3DPostProcessingReady" xml:space="preserve"><value>ポストプロセスを利用できます。</value></data>
+  <data name="Scene3DPostProcessingUnavailable" xml:space="preserve"><value>HDR ポストプロセス非対応のため、基本レンダリングに切り替えました。</value></data>
+  <data name="Scene3DQualityHigh" xml:space="preserve"><value>高画質</value></data>
+  <data name="Scene3DQualityExtreme" xml:space="preserve"><value>最高画質</value></data>
+  <data name="Scene3DQualityCustom" xml:space="preserve"><value>カスタム</value></data>
+  <data name="Scene3DShadowResolution" xml:space="preserve"><value>シャドウ解像度</value></data>
+  <data name="Scene3DShadowNormalBias" xml:space="preserve"><value>法線バイアス</value></data>
+  <data name="Scene3DShadowBias" xml:space="preserve"><value>シャドウバイアス</value></data>
+  <data name="Scene3DShadowRadius" xml:space="preserve"><value>ソフトシャドウ半径</value></data>
+  <data name="Scene3DShadowIntensity" xml:space="preserve"><value>シャドウ強度</value></data>
+  <data name="Scene3DShadowCoverage" xml:space="preserve"><value>シャドウ範囲</value></data>
+  <data name="Scene3DShadowAdvanced" xml:space="preserve"><value>シャドウ範囲の詳細設定</value></data>
+  <data name="Scene3DShadowCenterMode" xml:space="preserve"><value>シャドウ中心モード</value></data>
+  <data name="Scene3DShadowCenterAuto" xml:space="preserve"><value>キャラクター配置に追従</value></data>
+  <data name="Scene3DShadowCenterManual" xml:space="preserve"><value>中心を手動指定</value></data>
+  <data name="Scene3DShadowNear" xml:space="preserve"><value>シャドウ近クリップ距離</value></data>
+  <data name="Scene3DShadowFar" xml:space="preserve"><value>シャドウ遠クリップ距離</value></data>
+  <data name="Scene3DBloomStrength" xml:space="preserve"><value>ブルーム強度</value></data>
+  <data name="Scene3DVignetteStrength" xml:space="preserve"><value>ビネット強度</value></data>
+  <data name="Scene3DVignetteRadius" xml:space="preserve"><value>ビネット範囲</value></data>
+  <data name="Scene3DVignetteSoftness" xml:space="preserve"><value>ビネットの柔らかさ</value></data>
+  <data name="Scene3DColorTemperature" xml:space="preserve"><value>色温度</value></data>
+  <data name="Scene3DHueShift" xml:space="preserve"><value>色相シフト</value></data>
+  <data name="Scene3DFogOptions" xml:space="preserve"><value>シーンのフォグ</value></data>
+  <data name="Scene3DFogMode" xml:space="preserve"><value>フォグの種類</value></data>
+  <data name="Scene3DFogNone" xml:space="preserve"><value>なし</value></data>
+  <data name="Scene3DFogLinear" xml:space="preserve"><value>リニアフォグ</value></data>
+  <data name="Scene3DFogExponential" xml:space="preserve"><value>指数フォグ</value></data>
+  <data name="Scene3DFogColor" xml:space="preserve"><value>フォグ色（#RRGGBB）</value></data>
+  <data name="Scene3DFogNear" xml:space="preserve"><value>フォグ開始距離</value></data>
+  <data name="Scene3DFogFar" xml:space="preserve"><value>フォグ終了距離</value></data>
+  <data name="Scene3DFogDensity" xml:space="preserve"><value>フォグ密度</value></data>
+  <data name="Scene3DLightingMode" xml:space="preserve"><value>照明ソース</value></data>
+  <data name="Scene3DNativeLightingMissing" xml:space="preserve"><value>このシーンにはシーン内蔵ライトがありません。</value></data>
+  <data name="Scene3DNativeLightingDisabled" xml:space="preserve"><value>このシーンのシーン内蔵ライトはすべて無効です。</value></data>
+  <data name="Scene3DEnableDefaultLighting" xml:space="preserve"><value>標準ステージ照明を有効化</value></data>
+  <data name="Scene3DLightingCustom" xml:space="preserve"><value>ソフトウェアカスタム</value></data>
+  <data name="Scene3DLightingAuto" xml:space="preserve"><value>シーンに合わせて自動選択</value></data>
+  <data name="Scene3DLightingNative" xml:space="preserve"><value>シーン内蔵</value></data>
+  <data name="Scene3DLightingMixed" xml:space="preserve"><value>ミックス</value></data>
+  <data name="Scene3DLightEnabled" xml:space="preserve"><value>有効</value></data>
+  <data name="Scene3DLightName" xml:space="preserve"><value>名前</value></data>
+  <data name="Scene3DLightType" xml:space="preserve"><value>種類</value></data>
+  <data name="Scene3DLightColor" xml:space="preserve"><value>色</value></data>
+  <data name="Scene3DLightGroundColor" xml:space="preserve"><value>地面色</value></data>
+  <data name="Scene3DLightIntensity" xml:space="preserve"><value>強度</value></data>
+  <data name="Scene3DLightAdd" xml:space="preserve"><value>ライトを追加</value></data>
+  <data name="Scene3DLightCopy" xml:space="preserve"><value>選択したライトを複製</value></data>
+  <data name="Scene3DLightRemove" xml:space="preserve"><value>選択項目を削除</value></data>
+  <data name="Scene3DLightApply" xml:space="preserve"><value>ライトを適用</value></data>
+  <data name="Scene3DInvalidLights" xml:space="preserve"><value>ライト名、種類、色、強度、座標を確認してください。</value></data>
+  <data name="Scene3DLightDistance" xml:space="preserve"><value>距離</value></data>
+  <data name="Scene3DLightAngle" xml:space="preserve"><value>角度</value></data>
+  <data name="Scene3DLightTargetX" xml:space="preserve"><value>ターゲット X</value></data>
+  <data name="Scene3DLightTargetY" xml:space="preserve"><value>ターゲット Y</value></data>
+  <data name="Scene3DLightTargetZ" xml:space="preserve"><value>ターゲット Z</value></data>
+  <data name="Scene3DLightingPreset" xml:space="preserve"><value>照明プリセット</value></data>
+  <data name="Scene3DEnvironmentPreset" xml:space="preserve"><value>環境プリセット</value></data>
+  <data name="Scene3DEnvironmentPresetStage" xml:space="preserve"><value>標準ステージ</value></data>
+  <data name="Scene3DEnvironmentPresetWarm" xml:space="preserve"><value>映画風ウォーム</value></data>
+  <data name="Scene3DEnvironmentPresetNight" xml:space="preserve"><value>クールナイト</value></data>
+  <data name="Scene3DEnvironmentPresetStudio" xml:space="preserve"><value>ソフトスタジオ</value></data>
+  <data name="Scene3DEnvironmentPresetSunset" xml:space="preserve"><value>屋外サンセット</value></data>
+  <data name="Scene3DEnvironmentPresetNatural" xml:space="preserve"><value>クリアナチュラル</value></data>
+  <data name="Scene3DSavedEnvironmentPresets" xml:space="preserve"><value>保存済み環境プリセット</value></data>
+  <data name="Scene3DEnvironmentPresetName" xml:space="preserve"><value>プリセット名</value></data>
+  <data name="Scene3DEnvironmentPresetSave" xml:space="preserve"><value>現在の環境を保存</value></data>
+  <data name="Scene3DEnvironmentPresetApply" xml:space="preserve"><value>選択したプリセットを適用</value></data>
+  <data name="Scene3DEnvironmentPresetDelete" xml:space="preserve"><value>選択したプリセットを削除</value></data>
+  <data name="Scene3DEnvironmentPresetSaveError" xml:space="preserve"><value>80 文字以内の名前を入力し、環境設定が有効であることを確認してください。各シーンには最大 32 件まで保存できます。</value></data>
+  <data name="Scene3DEnvironmentPresetApplyError" xml:space="preserve"><value>この環境プリセットには無効または未対応の値が含まれています。</value></data>
+  <data name="Scene3DLightingPresetStage" xml:space="preserve"><value>標準ステージ</value></data>
+  <data name="Scene3DLightingPresetStudio" xml:space="preserve"><value>ソフトスタジオ</value></data>
+  <data name="Scene3DLightingPresetSunset" xml:space="preserve"><value>暖かな夕焼け</value></data>
+  <data name="Scene3DLightingPresetNight" xml:space="preserve"><value>涼しい夜景</value></data>
+  <data name="Scene3DLightingPresetDrama" xml:space="preserve"><value>ドラマチックなコントラスト</value></data>
+  <data name="Scene3DLightDecay" xml:space="preserve"><value>減衰</value></data>
+  <data name="Scene3DLightPenumbra" xml:space="preserve"><value>半影</value></data>
+</root>

@@ -106,6 +106,12 @@ public interface IFrontedWindowService
     Task<bool> RestartWindowForTransparencyChangeAsync(string fullWindowType);
 
     /// <summary>
+    /// 重建当前已打开的前台窗口，使新的呈现模式（A8 硬件透明 / 旧分层窗口）立即生效。
+    /// </summary>
+    /// <returns>全部已打开窗口重建完成的任务。</returns>
+    Task RestartOpenWindowsForPresentationChangeAsync();
+
+    /// <summary>
     /// 获取已注册前台窗口的当前宽高，窗口未打开时返回 <c>null</c>。
     /// </summary>
     /// <param name="fullWindowType">窗口布局标识，例如 <c>BpWindow</c>。</param>

@@ -1,10 +1,11 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Threading;
 using neo_bpsys_wpf.Controls.Modern.Scrolling;
+using neo_bpsys_wpf.Controls.Modern.Navigation;
 using neo_bpsys_wpf.Core;
 using neo_bpsys_wpf.Core.Helpers;
 using neo_bpsys_wpf.Helpers;
@@ -22,6 +23,7 @@ namespace neo_bpsys_wpf.Views.Windows;
 /// </summary>
 public partial class FrontedBehaviorAnimationEditorWindow : FluentWindow
 {
+    private readonly Helpers.LocalTabNavigation _tabs;
     private readonly ITutorialRunner? _tutorialRunner;
     private FrontedBehaviorAnimationHelpWindow? _helpWindow;
     private bool _forceClose;
@@ -40,6 +42,7 @@ public partial class FrontedBehaviorAnimationEditorWindow : FluentWindow
     {
         _tutorialRunner = tutorialRunner;
         InitializeComponent();
+        _tabs = new Helpers.LocalTabNavigation(AnimationTabs, LocalFrame);
         WindowBackdropThemeHelper.Attach(this);
         DataContext = viewModel;
         Title = viewModel.Title;
@@ -47,10 +50,12 @@ public partial class FrontedBehaviorAnimationEditorWindow : FluentWindow
         Type[] views = [typeof(AnimationStageZeroView), typeof(AnimationStageOneView), typeof(AnimationStageTwoView)];
         for (var index = 0; index < viewModel.Stages.Count; index++)
         {
-            AnimationTabs.MenuItems.Add(new NavigationViewItem(
-                viewModel.Stages[index].DisplayName,
-                SymbolRegular.EditSettings24,
-                views[index]));
+            AnimationTabs.MenuItems.Add(new ModernNavigationViewItem
+            {
+                Content = viewModel.Stages[index].DisplayName,
+                Icon = SymbolRegular.EditSettings24,
+                TargetPageType = views[index]
+            });
         }
 
         Loaded += async (_, _) =>
@@ -58,10 +63,10 @@ public partial class FrontedBehaviorAnimationEditorWindow : FluentWindow
             var token = _tutorialLifetime.Token;
             try
             {
-                AnimationTabs.SelectFirstItemIfNoneSelected();
+                _tabs.SelectFirstItemIfNoneSelected();
                 await Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.ContextIdle, token);
                 await Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Render, token);
-                if (!IsVisible || AnimationTabs.SelectedItem == null)
+                if (!IsVisible || AnimationTabs.SelectedEntry is null)
                 {
                     return;
                 }

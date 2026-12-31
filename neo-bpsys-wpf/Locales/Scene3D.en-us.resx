@@ -1,0 +1,735 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms</value>
+  </resheader>
+  <data name="Scene3DSetupTitle" xml:space="preserve">
+    <value>3D resources</value>
+  </data>
+  <data name="Scene3DEnableFeature" xml:space="preserve">
+    <value>Enable 3D scenes</value>
+  </data>
+  <data name="Scene3DCharacters" xml:space="preserve">
+    <value>Character models</value>
+  </data>
+  <data name="Scene3DDownloadModels" xml:space="preserve">
+    <value>Download models</value>
+  </data>
+  <data name="Scene3DUpdateModels" xml:space="preserve">
+    <value>Update models</value>
+  </data>
+  <data name="Scene3DRetryModels" xml:space="preserve">
+    <value>Retry failed models</value>
+  </data>
+  <data name="Scene3DCancelDownload" xml:space="preserve">
+    <value>Cancel download</value>
+  </data>
+  <data name="Scene3DModelCount" xml:space="preserve">
+    <value>Downloaded {0} / {1} characters</value>
+  </data>
+  <data name="Scene3DPreparingDownload" xml:space="preserve">
+    <value>Checking character resources…</value>
+  </data>
+  <data name="Scene3DDownloadFileProgress" xml:space="preserve">
+    <value>{0}/{1} · {2} · Current file {3:F1} MiB ({4:F1} MiB/s)</value>
+  </data>
+  <data name="Scene3DDownloadCountProgress" xml:space="preserve">
+    <value>{0}/{1} · {2}</value>
+  </data>
+  <data name="Scene3DDownloadCompleted" xml:space="preserve">
+    <value>Character models are up to date and available offline.</value>
+  </data>
+  <data name="Scene3DDownloadCancelled" xml:space="preserve">
+    <value>Download cancelled. Completed characters remain available.</value>
+  </data>
+  <data name="Scene3DDownloadFailed" xml:space="preserve">
+    <value>Download failed. Retry to continue. Completed characters remain available.</value>
+  </data>
+  <data name="Scene3DDownloadPartialFailure" xml:space="preserve">
+    <value>{0} character downloads failed. Retry to continue; other characters were saved.</value>
+  </data>
+  <data name="Scene3DDownloadError" xml:space="preserve">
+    <value>Character model download failed: {0}</value>
+  </data>
+  <data name="Scene3DModelMissing" xml:space="preserve">
+    <value>This character model has not been downloaded.</value>
+  </data>
+  <data name="Scene3DModelLoadFailed" xml:space="preserve">
+    <value>Character model failed to load. Update models and retry.</value>
+  </data>
+  <data name="Scene3DScene" xml:space="preserve">
+    <value>Scene</value>
+  </data>
+  <data name="Scene3DDefaultScene" xml:space="preserve">
+    <value>Default scene</value>
+  </data>
+  <data name="Scene3DDefaultModel" xml:space="preserve">
+    <value>Default model (The Mourning Theatre)</value>
+  </data>
+  <data name="Scene3DImportScene" xml:space="preserve">
+    <value>Import scene (GLB / PMX)</value>
+  </data>
+  <data name="Scene3DRestoreScene" xml:space="preserve">
+    <value>Restore default scene</value>
+  </data>
+  <data name="Scene3DMoreScenes" xml:space="preserve">
+    <value>Get more scenes</value>
+  </data>
+  <data name="Scene3DSceneTutorial" xml:space="preserve">
+    <value>Scene import tutorial</value>
+  </data>
+  <data name="Scene3DSceneFilter" xml:space="preserve">
+    <value>3D scenes (*.glb;*.pmx)|*.glb;*.pmx</value>
+  </data>
+  <data name="Scene3DSimplifyPrompt" xml:space="preserve">
+    <value>This scene contains {0:N0} triangles, {1:N0} vertices and {2} material parts.
+
+Simplify meshes for better performance? The target is approximately 200,000 triangles.</value>
+  </data>
+  <data name="Scene3DSceneImportError" xml:space="preserve">
+    <value>Scene could not be loaded. The previous scene is unchanged: {0}</value>
+  </data>
+  <data name="Scene3DSceneRestoreError" xml:space="preserve">
+    <value>The saved scene could not be restored; showing the default floor: {0}</value>
+  </data>
+  <data name="Scene3DSettingsError" xml:space="preserve">
+    <value>Could not save settings: {0}</value>
+  </data>
+  <data name="Scene3DLinkError" xml:space="preserve">
+    <value>Could not open link: {0}</value>
+  </data>
+  <data name="Scene3DCalibrationHint" xml:space="preserve">
+    <value>Adjust the position, rotation and scale of the five slots. Sample characters appear when downloaded; otherwise edit slot coordinates first. Reconfigure camera moves afterwards.</value>
+  </data>
+  <data name="Scene3DFinishCalibration" xml:space="preserve">
+    <value>Finish calibration</value>
+  </data>
+  <data name="Scene3DRecalibrate" xml:space="preserve">
+    <value>Recalibrate character positions</value>
+  </data>
+  <data name="Scene3DHunterSlot" xml:space="preserve">
+    <value>Hunter</value>
+  </data>
+  <data name="Scene3DSurvivorSlot" xml:space="preserve">
+    <value>Survivor {0}</value>
+  </data>
+  <data name="Scene3DCameraViews" xml:space="preserve">
+    <value>Camera views</value>
+  </data>
+  <data name="Scene3DViewFront" xml:space="preserve">
+    <value>Front view</value>
+  </data>
+  <data name="Scene3DViewLeft" xml:space="preserve">
+    <value>Left view</value>
+  </data>
+  <data name="Scene3DViewRight" xml:space="preserve">
+    <value>Right view</value>
+  </data>
+  <data name="Scene3DViewAbove" xml:space="preserve">
+    <value>Overhead view</value>
+  </data>
+  <data name="Scene3DViewWide" xml:space="preserve">
+    <value>Wide view</value>
+  </data>
+  <data name="Scene3DWebRetry" xml:space="preserve"><value>Recheck / retry</value></data>
+  <data name="Scene3DWebInstallRuntime" xml:space="preserve"><value>Install ASP.NET Core Runtime</value></data>
+  <data name="Scene3DWebRuntimePage" xml:space="preserve"><value>Runtime download page</value></data>
+  <data name="Scene3DWebPause" xml:space="preserve"><value>Pause</value></data>
+  <data name="Scene3DWebResume" xml:space="preserve"><value>Resume</value></data>
+  <data name="Scene3DWebOpen" xml:space="preserve"><value>Open output in browser</value></data>
+  <data name="Scene3DWebCopy" xml:space="preserve"><value>Copy OBS browser source URL</value></data>
+  <data name="Scene3DWebDisabled" xml:space="preserve"><value>Enable 3D to display the workbench.</value></data>
+  <data name="Scene3DWebRuntimeMissing" xml:space="preserve"><value>3D output requires ASP.NET Core Runtime 10 (x64). Install it, then recheck.</value></data>
+  <data name="Scene3DWebViewMissing" xml:space="preserve"><value>WebView2 Runtime is missing. Install it from the official Microsoft WebView2 download page.</value></data>
+  <data name="Scene3DWebStarting" xml:space="preserve"><value>Starting 3D web output…</value></data>
+  <data name="Scene3DWebRestart" xml:space="preserve"><value>Runtime installed. Restart the app using the title bar.</value></data>
+  <data name="Scene3DWebInstalling" xml:space="preserve"><value>Setting up runtime…</value></data>
+  <data name="Scene3DWebSettings" xml:space="preserve"><value>Web output settings</value></data>
+  <data name="Scene3DWebTransparent" xml:space="preserve"><value>Transparent background</value></data>
+  <data name="Scene3DWebPort" xml:space="preserve"><value>Port (1024–65535; restart output to apply)</value></data>
+  <data name="Scene3DWebPreviewFps" xml:space="preserve"><value>Preview FPS (1–120)</value></data>
+  <data name="Scene3DWebOutputFps" xml:space="preserve"><value>Output FPS (1–120)</value></data>
+  <data name="Scene3DWebRestartHost" xml:space="preserve"><value>Restart web output</value></data>
+  <data name="Scene3DWorkbenchPosition" xml:space="preserve"><value>Selected slot position</value></data>
+  <data name="Scene3DWorkbenchRotation" xml:space="preserve"><value>Rotation</value></data>
+  <data name="Scene3DWorkbenchScale" xml:space="preserve"><value>Scale</value></data>
+  <data name="Scene3DWorkbenchResetSlot" xml:space="preserve"><value>Reset selected slot</value></data>
+  <data name="Scene3DWorkbenchSmartBp" xml:space="preserve"><value>SmartBP integration</value></data>
+  <data name="Scene3DWorkbenchCameraOutput" xml:space="preserve"><value>Camera and web output</value></data>
+  <data name="Scene3DWorkbenchCameraOutputHelp" xml:space="preserve"><value>Mouse, WASD and timeline camera changes synchronize with the OBS browser source.</value></data>
+  <data name="Scene3DWorkbenchShots" xml:space="preserve"><value>Camera shots</value></data>
+  <data name="Scene3DWorkbenchShotsHelp" xml:space="preserve"><value>Save the current camera as a shot. Activating a shot plays its movement, rotation and zoom.</value></data>
+  <data name="Scene3DWorkbenchCaptureShot" xml:space="preserve"><value>Capture current camera</value></data>
+  <data name="Scene3DWorkbenchActivateShot" xml:space="preserve"><value>Activate shot</value></data>
+  <data name="Scene3DWorkbenchStop" xml:space="preserve"><value>Stop</value></data>
+  <data name="Scene3DWorkbenchDelete" xml:space="preserve"><value>Delete</value></data>
+  <data name="Scene3DWorkbenchName" xml:space="preserve"><value>Name</value></data>
+  <data name="Scene3DWorkbenchTrigger" xml:space="preserve"><value>Trigger action</value></data>
+  <data name="Scene3DWorkbenchTriggerHelp" xml:space="preserve"><value>Select an action to play this shot when the game guide reaches it. None disables automatic triggering.</value></data>
+  <data name="Scene3DWorkbenchStartCamera" xml:space="preserve"><value>Starting camera</value></data>
+  <data name="Scene3DWorkbenchFov" xml:space="preserve"><value>Field of view</value></data>
+  <data name="Scene3DWorkbenchUseCurrentCamera" xml:space="preserve"><value>Use current camera</value></data>
+  <data name="Scene3DWorkbenchEnableKeyframes" xml:space="preserve"><value>Enable keyframes (move or turn the camera before adding)</value></data>
+  <data name="Scene3DWorkbenchKeyframePrefix" xml:space="preserve"><value>Keyframe </value></data>
+  <data name="Scene3DWorkbenchAdd" xml:space="preserve"><value>Add</value></data>
+  <data name="Scene3DWorkbenchPositionPrefix" xml:space="preserve"><value>Position </value></data>
+  <data name="Scene3DWorkbenchFacingPrefix" xml:space="preserve"><value>Facing </value></data>
+  <data name="Scene3DWorkbenchFovPrefix" xml:space="preserve"><value>FOV </value></data>
+  <data name="Scene3DWorkbenchEasing" xml:space="preserve"><value>Easing</value></data>
+  <data name="Scene3DWorkbenchTransition" xml:space="preserve"><value>Transition (ms)</value></data>
+  <data name="Scene3DWorkbenchEffects" xml:space="preserve"><value>Camera effects (combined)</value></data>
+  <data name="Scene3DWorkbenchAnimation" xml:space="preserve"><value>Animation</value></data>
+  <data name="Scene3DWorkbenchDuration" xml:space="preserve"><value>Duration</value></data>
+  <data name="Scene3DWorkbenchAmplitude" xml:space="preserve"><value>Amplitude</value></data>
+  <data name="Scene3DWorkbenchLoop" xml:space="preserve"><value>Loop</value></data>
+  <data name="Scene3DWorkbenchSaveShot" xml:space="preserve"><value>Save shot settings</value></data>
+  <data name="Scene3DWorkbenchLighting" xml:space="preserve"><value>Lighting</value></data>
+  <data name="Scene3DWorkbenchLightingHelp" xml:space="preserve"><value>Adjust light intensity and warmth. Changes are saved and synchronized with web output.</value></data>
+  <data name="Scene3DWorkbenchAmbient" xml:space="preserve"><value>Ambient</value></data>
+  <data name="Scene3DWorkbenchKeyLight" xml:space="preserve"><value>Key</value></data>
+  <data name="Scene3DWorkbenchFillLight" xml:space="preserve"><value>Fill</value></data>
+  <data name="Scene3DWorkbenchRimLight" xml:space="preserve"><value>Rim</value></data>
+  <data name="Scene3DWorkbenchPointLight" xml:space="preserve"><value>Point</value></data>
+  <data name="Scene3DWorkbenchWarmth" xml:space="preserve"><value>Warmth</value></data>
+  <data name="Scene3DWorkbenchResetLighting" xml:space="preserve"><value>Reset lighting</value></data>
+  <data name="Scene3DWorkbenchBackground" xml:space="preserve"><value>Background image</value></data>
+  <data name="Scene3DWorkbenchBackgroundHelp" xml:space="preserve"><value>Choose a background image. Changes are saved and synchronized with web output.</value></data>
+  <data name="Scene3DWorkbenchChooseBackground" xml:space="preserve"><value>Choose background image</value></data>
+  <data name="Scene3DWorkbenchClear" xml:space="preserve"><value>Clear</value></data>
+  <data name="Scene3DWorkbenchGuide" xml:space="preserve"><value>Automatic game camera</value></data>
+  <data name="Scene3DWorkbenchGuideHelp" xml:space="preserve"><value>Character picks trigger camera moves; idle scenes cycle randomly. Automatic moves resume after a finite manual shot. Resume manually for static or looping shots. Free camera control resumes after the configured inactivity delay. Automatic switching pauses from area selection onward.</value></data>
+  <data name="Scene3DWorkbenchSceneChanged" xml:space="preserve"><value>Scene changed. Adjust a preset below and click Apply to enable automatic camera moves again.</value></data>
+  <data name="Scene3DWorkbenchSwitchingPaused" xml:space="preserve"><value>Automatic switching paused (area selection or later)</value></data>
+  <data name="Scene3DWorkbenchManualControl" xml:space="preserve"><value>Manual control</value></data>
+  <data name="Scene3DResumeAutomatic" xml:space="preserve"><value>Resume automatic camera</value></data>
+  <data name="Scene3DWorkbenchEnableGuide" xml:space="preserve"><value>Enable game camera guide</value></data>
+  <data name="Scene3DWorkbenchIdleCycle" xml:space="preserve"><value>Cycle random moves while idle</value></data>
+  <data name="Scene3DWorkbenchIdleInterval" xml:space="preserve"><value>Idle interval (ms)</value></data>
+  <data name="Scene3DWorkbenchPickDuration" xml:space="preserve"><value>Pick camera duration (ms)</value></data>
+  <data name="Scene3DWorkbenchIdleDuration" xml:space="preserve"><value>Random camera duration (ms)</value></data>
+  <data name="Scene3DWorkbenchRecoveryDelay" xml:space="preserve"><value>Free camera recovery delay (ms)</value></data>
+  <data name="Scene3DWorkbenchPresetHelp" xml:space="preserve"><value>Edit each preset's start and end keyframes (X/Y/Z, yaw, pitch, FOV), then click Apply.</value></data>
+  <data name="Scene3DWorkbenchPresetEditHelp" xml:space="preserve"><value>Move with WASD/QE, drag left to turn and right to pan. Parameters update live. Automatic camera moves pause during editing. Click the same edit button to stop, or Apply to save and finish.</value></data>
+  <data name="Scene3DWorkbenchPickPresets" xml:space="preserve"><value>Pick presets (survivors 1–4 / hunter)</value></data>
+  <data name="Scene3DWorkbenchApply" xml:space="preserve"><value>Apply</value></data>
+  <data name="Scene3DWorkbenchEditStart" xml:space="preserve"><value>Edit start (WASD/QE/mouse)</value></data>
+  <data name="Scene3DWorkbenchEditEnd" xml:space="preserve"><value>Edit end</value></data>
+  <data name="Scene3DWorkbenchStartFields" xml:space="preserve"><value>Start: X / Y / Z / yaw / pitch / FOV</value></data>
+  <data name="Scene3DWorkbenchEndFields" xml:space="preserve"><value>End: X / Y / Z / yaw / pitch / FOV</value></data>
+  <data name="Scene3DWorkbenchIdleMoves" xml:space="preserve"><value>Idle random moves</value></data>
+  <data name="Scene3DImageFilter" xml:space="preserve"><value>Images (*.png;*.jpg;*.jpeg;*.bmp;*.webp)|*.png;*.jpg;*.jpeg;*.bmp;*.webp|All files (*.*)|*.*</value></data>
+  <data name="Scene3DChooseSky" xml:space="preserve"><value>Choose background image</value></data>
+  <data name="Scene3DSkyError" xml:space="preserve"><value>Could not set background image: {0}</value></data>
+  <data name="Scene3DErrorTitle" xml:space="preserve"><value>Error</value></data>
+  <data name="Scene3DSelectSlotFirst" xml:space="preserve"><value>Select a character slot first.</value></data>
+  <data name="Scene3DCharacterImportTitle" xml:space="preserve"><value>Import character model</value></data>
+  <data name="Scene3DCharacterFilter" xml:space="preserve"><value>3D models (*.gltf;*.glb)|*.gltf;*.glb|glTF 2.0 (*.gltf)|*.gltf|GLB (*.glb)|*.glb|All files (*.*)|*.*</value></data>
+  <data name="Scene3DCharacterLoadError" xml:space="preserve"><value>Model load failed: {0}</value></data>
+  <data name="Scene3DWebPreviewRatio" xml:space="preserve"><value>Preview pixel ratio limit (0.25–2)</value></data>
+  <data name="Scene3DWebOutputRatio" xml:space="preserve"><value>Output pixel ratio limit (0.25–2)</value></data>
+  <data name="Scene3DEntranceEffect" xml:space="preserve"><value>Character entrance effect</value></data>
+  <data name="Scene3DEntranceRise" xml:space="preserve"><value>Rise</value></data>
+  <data name="Scene3DEntranceBurnDissolve" xml:space="preserve"><value>Burning paper reveal</value></data>
+  <data name="Scene3DSelectPmxResources" xml:space="preserve"><value>Select the PMX resource folder (including textures)</value></data>
+  <data name="Scene3DEntranceFade" xml:space="preserve"><value>Fade in</value></data>
+  <data name="Scene3DEntranceScale" xml:space="preserve"><value>Scale in</value></data>
+  <data name="Scene3DEntranceDirect" xml:space="preserve"><value>Appear immediately</value></data>
+  <data name="Scene3DEntranceDuration" xml:space="preserve"><value>Entrance duration (ms, 100–30000)</value></data>
+  <data name="Scene3DEntranceEasing" xml:space="preserve"><value>Entrance easing</value></data>
+  <data name="Scene3DEntranceLinear" xml:space="preserve"><value>Linear</value></data>
+  <data name="Scene3DEntranceSine" xml:space="preserve"><value>Sine in and out</value></data>
+  <data name="Scene3DEntranceCubic" xml:space="preserve"><value>Cubic in and out</value></data>
+  <data name="Scene3DEntrancePlayAnimation" xml:space="preserve"><value>Play entrance skeletal animation</value></data>
+  <data name="Scene3DIdleClip" xml:space="preserve"><value>Idle animation clip</value></data>
+  <data name="Scene3DEntranceClip" xml:space="preserve"><value>Entrance animation clip</value></data>
+  <data name="Scene3DNoEntranceClip" xml:space="preserve"><value>No separate entrance clip</value></data>
+  <data name="Scene3DUnnamedClip" xml:space="preserve"><value>Animation {0}</value></data>
+  <data name="Scene3DWeatherTitle" xml:space="preserve"><value>Weather</value></data>
+  <data name="Scene3DWeatherPreset" xml:space="preserve"><value>Weather preset</value></data>
+  <data name="Scene3DWeatherName" xml:space="preserve"><value>Custom preset name</value></data>
+  <data name="Scene3DWeatherType" xml:space="preserve"><value>Weather type</value></data>
+  <data name="Scene3DWeatherClear" xml:space="preserve"><value>Clear</value></data>
+  <data name="Scene3DWeatherRain" xml:space="preserve"><value>Rain</value></data>
+  <data name="Scene3DWeatherSnow" xml:space="preserve"><value>Snow</value></data>
+  <data name="Scene3DWeatherIntensity" xml:space="preserve"><value>Precipitation intensity (0–1)</value></data>
+  <data name="Scene3DWeatherSpeed" xml:space="preserve"><value>Fall speed (0.1–40)</value></data>
+  <data name="Scene3DWeatherWindX" xml:space="preserve"><value>X wind speed (-20–20)</value></data>
+  <data name="Scene3DWeatherWindZ" xml:space="preserve"><value>Z wind speed (-20–20)</value></data>
+  <data name="Scene3DWeatherAmbient" xml:space="preserve"><value>Ambient light multiplier (0–2)</value></data>
+  <data name="Scene3DWeatherFog" xml:space="preserve"><value>Fog density (0–0.1)</value></data>
+  <data name="Scene3DWeatherApply" xml:space="preserve"><value>Apply</value></data>
+  <data name="Scene3DWeatherSave" xml:space="preserve"><value>Save preset</value></data>
+  <data name="Scene3DWeatherCopy" xml:space="preserve"><value>Copy preset</value></data>
+  <data name="Scene3DWeatherDelete" xml:space="preserve"><value>Delete preset</value></data>
+  <data name="Scene3DWeatherReset" xml:space="preserve"><value>Restore defaults</value></data>
+  <data name="Scene3DWeatherInvalid" xml:space="preserve"><value>Check the parameter ranges; a name is also required when saving a preset.</value></data>
+  <data name="Scene3DDirectorOpen" xml:space="preserve"><value>Open director console</value></data>
+  <data name="Scene3DDirectorTitle" xml:space="preserve"><value>3D Director Console</value></data>
+  <data name="Scene3DDirectorDefault" xml:space="preserve"><value>Default layout</value></data>
+  <data name="Scene3DDirectorShot0" xml:space="preserve"><value>Wide shot</value></data>
+  <data name="Scene3DDirectorShot1" xml:space="preserve"><value>Survivor 1</value></data>
+  <data name="Scene3DDirectorShot2" xml:space="preserve"><value>Survivor 2</value></data>
+  <data name="Scene3DDirectorShot3" xml:space="preserve"><value>Survivor 3</value></data>
+  <data name="Scene3DDirectorShot4" xml:space="preserve"><value>Survivor 4</value></data>
+  <data name="Scene3DDirectorShot5" xml:space="preserve"><value>Hunter close-up</value></data>
+  <data name="Scene3DDirectorShot6" xml:space="preserve"><value>Orbit</value></data>
+  <data name="Scene3DDirectorShot7" xml:space="preserve"><value>Lineup</value></data>
+  <data name="Scene3DDirectorShot8" xml:space="preserve"><value>Slow push</value></data>
+  <data name="Scene3DDirectorShot9" xml:space="preserve"><value>Stage lateral reveal</value></data>
+  <data name="Scene3DDirectorShot10" xml:space="preserve"><value>Wide slow push</value></data>
+  <data name="Scene3DDirectorShot11" xml:space="preserve"><value>Angle to front</value></data>
+  <data name="Scene3DDirectorShot12" xml:space="preserve"><value>Gentle height reveal</value></data>
+  <data name="Scene3DDirectorShot13" xml:space="preserve"><value>Stage arc tour</value></data>
+  <data name="Scene3DDirectorActionShot" xml:space="preserve"><value>Camera shot</value></data>
+  <data name="Scene3DDirectorActionStop" xml:space="preserve"><value>Stop camera</value></data>
+  <data name="Scene3DDirectorActionPauseAutomatic" xml:space="preserve"><value>Pause automatic camera</value></data>
+  <data name="Scene3DDirectorActionResumeAutomatic" xml:space="preserve"><value>Resume automatic camera</value></data>
+  <data name="Scene3DDirectorActionReplayCharacter" xml:space="preserve"><value>Replay entrance</value></data>
+  <data name="Scene3DDirectorActionWeather" xml:space="preserve"><value>Weather</value></data>
+  <data name="Scene3DDirectorActionToggleScene" xml:space="preserve"><value>Toggle scene</value></data>
+  <data name="Scene3DDirectorActionToggleBackground" xml:space="preserve"><value>Toggle transparent background</value></data>
+  <data name="Scene3DDirectorLayoutName" xml:space="preserve"><value>Layout name</value></data>
+  <data name="Scene3DDirectorColumns" xml:space="preserve"><value>Columns</value></data>
+  <data name="Scene3DDirectorNewLayout" xml:space="preserve"><value>New layout</value></data>
+  <data name="Scene3DDirectorCopyLayout" xml:space="preserve"><value>Copy layout</value></data>
+  <data name="Scene3DDirectorDeleteLayout" xml:space="preserve"><value>Delete layout</value></data>
+  <data name="Scene3DDirectorButtonName" xml:space="preserve"><value>Button name</value></data>
+  <data name="Scene3DDirectorAction" xml:space="preserve"><value>Action</value></data>
+  <data name="Scene3DDirectorTarget" xml:space="preserve"><value>Target</value></data>
+  <data name="Scene3DDirectorIcon" xml:space="preserve"><value>Icon (Symbol name)</value></data>
+  <data name="Scene3DDirectorColor" xml:space="preserve"><value>Accent color</value></data>
+  <data name="Scene3DDirectorThemeColor" xml:space="preserve"><value>Theme</value></data>
+  <data name="Scene3DDirectorBlue" xml:space="preserve"><value>Blue</value></data>
+  <data name="Scene3DDirectorGreen" xml:space="preserve"><value>Green</value></data>
+  <data name="Scene3DDirectorOrange" xml:space="preserve"><value>Orange</value></data>
+  <data name="Scene3DDirectorRed" xml:space="preserve"><value>Red</value></data>
+  <data name="Scene3DDirectorCopyButton" xml:space="preserve"><value>Copy button</value></data>
+  <data name="Scene3DDirectorDeleteButton" xml:space="preserve"><value>Delete button</value></data>
+  <data name="Scene3DDirectorAddButton" xml:space="preserve"><value>Add button</value></data>
+  <data name="Scene3DDirectorNewButton" xml:space="preserve"><value>New button</value></data>
+  <data name="Scene3DDirectorStop" xml:space="preserve"><value>Stop</value></data>
+  <data name="Scene3DDirectorEdit" xml:space="preserve"><value>Edit</value></data>
+  <data name="Scene3DDirectorSave" xml:space="preserve"><value>Save</value></data>
+  <data name="Scene3DDirectorCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Scene3DDirectorReset" xml:space="preserve"><value>Restore defaults</value></data>
+  <data name="Scene3DDirectorInvalid" xml:space="preserve"><value>Check layout and button names and whether the configuration directory is writable.</value></data>
+  <data name="Scene3DDirectorLoadError" xml:space="preserve"><value>Could not read layouts; the original file was preserved. Edit and save a new layout.</value></data>
+  <data name="Scene3DDirectorUnavailable" xml:space="preserve"><value>Unavailable</value></data>
+  <data name="Scene3DDirectorOffline" xml:space="preserve"><value>Web output offline</value></data>
+  <data name="Scene3DDirectorNoShot" xml:space="preserve"><value>Free camera</value></data>
+  <data name="Scene3DDirectorManual" xml:space="preserve"><value>Manual control</value></data>
+  <data name="Scene3DDirectorPaused" xml:space="preserve"><value>Automatic switching paused</value></data>
+  <data name="Scene3DDirectorAuto" xml:space="preserve"><value>Automatic camera</value></data>
+  <data name="Scene3DDirectorAllCharacters" xml:space="preserve"><value>All characters</value></data>
+  <data name="Scene3DDirectorLoop" xml:space="preserve"><value>Looping</value></data>
+  <data name="Scene3DModelUnavailable" xml:space="preserve"><value>No matching model available</value></data>
+  <data name="Scene3DNoCharacter" xml:space="preserve"><value>No character selected</value></data>
+  <data name="Scene3DShotMotionNone" xml:space="preserve"><value>Static</value></data>
+  <data name="Scene3DShotMotionDolly" xml:space="preserve"><value>Dolly</value></data>
+  <data name="Scene3DShotMotionOrbit" xml:space="preserve"><value>Horizontal orbit</value></data>
+  <data name="Scene3DShotMotionZoom" xml:space="preserve"><value>Field-of-view zoom</value></data>
+  <data name="Scene3DShotMotionPan" xml:space="preserve"><value>Pan</value></data>
+  <data name="Scene3DShotMotionTruck" xml:space="preserve"><value>Horizontal truck</value></data>
+  <data name="Scene3DShotMotionPedestal" xml:space="preserve"><value>Vertical pedestal</value></data>
+  <data name="Scene3DShotDuplicate" xml:space="preserve"><value>Duplicate shot</value></data>
+  <data name="Scene3DShotCopyName" xml:space="preserve"><value>{0} (copy)</value></data>
+  <data name="Scene3DKeyframeInsert" xml:space="preserve"><value>Insert current view</value></data>
+  <data name="Scene3DKeyframeCopy" xml:space="preserve"><value>Duplicate</value></data>
+  <data name="Scene3DKeyframeUp" xml:space="preserve"><value>Move up</value></data>
+  <data name="Scene3DKeyframeDown" xml:space="preserve"><value>Move down</value></data>
+  <data name="Scene3DKeyframeJump" xml:space="preserve"><value>Go to view</value></data>
+  <data name="Scene3DKeyframeLoop" xml:space="preserve"><value>Loop keyframes</value></data>
+  <data name="Scene3DKeyframeSpherical" xml:space="preserve"><value>Smooth full camera orientation</value></data>
+  <data name="Scene3DShotStorageError" xml:space="preserve"><value>Could not read or save camera shots: {0}. A file that could not be read will not be overwritten.</value></data>
+  <data name="Scene3DResourceWarning" xml:space="preserve"><value>Scene or background resource unavailable: {0}</value></data>
+  <data name="Scene3DBeginSceneDraft" xml:space="preserve"><value>Edit scene</value></data>
+  <data name="Scene3DApplySceneDraft" xml:space="preserve"><value>Apply changes</value></data>
+  <data name="Scene3DCancelSceneDraft" xml:space="preserve"><value>Cancel editing</value></data>
+  <data name="Scene3DEditMove" xml:space="preserve"><value>Move</value></data>
+  <data name="Scene3DEditRotate" xml:space="preserve"><value>Rotate</value></data>
+  <data name="Scene3DEditScale" xml:space="preserve"><value>Scale</value></data>
+  <data name="Scene3DEditWorld" xml:space="preserve"><value>World</value></data>
+  <data name="Scene3DEditLocal" xml:space="preserve"><value>Local</value></data>
+  <data name="Scene3DEditGrid" xml:space="preserve"><value>Grid</value></data>
+  <data name="Scene3DEditSnap" xml:space="preserve"><value>Snap</value></data>
+  <data name="Scene3DEditAngleSnap" xml:space="preserve"><value>Rotation snap (degrees)</value></data>
+  <data name="Scene3DEditSnapInvalid" xml:space="preserve"><value>Enter a valid snap distance (0–1000) and angle (0–180); snapping is disabled while invalid.</value></data>
+  <data name="Scene3DSkyProjection" xml:space="preserve"><value>Image projection</value></data>
+  <data name="Scene3DSkyFlat" xml:space="preserve"><value>2D background</value></data>
+  <data name="Scene3DSkyPanorama" xml:space="preserve"><value>360° panorama</value></data>
+  <data name="Scene3DSkyUseEnvironment" xml:space="preserve"><value>Enable environment lighting and reflections</value></data>
+  <data name="Scene3DSkyRotation" xml:space="preserve"><value>Rotation (-180 to 180°)</value></data>
+  <data name="Scene3DSkyBrightness" xml:space="preserve"><value>Background brightness (0–5)</value></data>
+  <data name="Scene3DSkyEnvironmentIntensity" xml:space="preserve"><value>Environment intensity (0–5)</value></data>
+  <data name="Scene3DSkyInvalidOptions" xml:space="preserve"><value>Enter valid values within the indicated ranges.</value></data>
+  <data name="Scene3DSkyApplyOptions" xml:space="preserve"><value>Apply background settings</value></data>
+  <data name="Scene3DSkyImportFilter" xml:space="preserve"><value>Images (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp</value></data>
+  <data name="Scene3DHdrEnvironmentSource" xml:space="preserve"><value>Environment source</value></data>
+  <data name="Scene3DHdrSource" xml:space="preserve"><value>HDR environment</value></data>
+  <data name="Scene3DHdrBackground" xml:space="preserve"><value>Use HDR as background</value></data>
+  <data name="Scene3DHdrImport" xml:space="preserve"><value>Import HDR</value></data>
+  <data name="Scene3DHdrNone" xml:space="preserve"><value>No HDR imported</value></data>
+  <data name="Scene3DHdrFilter" xml:space="preserve"><value>Radiance HDR (*.hdr)|*.hdr</value></data>
+  <data name="Scene3DCubeTitle" xml:space="preserve"><value>Cube skybox</value></data>
+  <data name="Scene3DCubeHelp" xml:space="preserve"><value>Select a square image for each direction. For folder import use px, nx, py, ny, pz, nz.</value></data>
+  <data name="Scene3DCubeCount" xml:space="preserve"><value>{0}/6 faces selected</value></data>
+  <data name="Scene3DCubeImportAll" xml:space="preserve"><value>Import folder</value></data>
+  <data name="Scene3DCubeFolderInvalid" xml:space="preserve"><value>The folder must contain one image each named px, nx, py, ny, pz and nz.</value></data>
+  <data name="Scene3DCubeIncomplete" xml:space="preserve"><value>Select all six faces.</value></data>
+  <data name="Scene3DCubeConflict" xml:space="preserve"><value>HDR and cube backgrounds cannot both be enabled.</value></data>
+  <data name="Scene3DSceneCatalog" xml:space="preserve"><value>Imported scenes</value></data>
+  <data name="Scene3DSceneTransform" xml:space="preserve"><value>Scene alignment</value></data>
+  <data name="Scene3DSceneTransformHint" xml:space="preserve"><value>Adjust the whole GLB or PMX scene position, orientation, and scale. Character slots are not changed.</value></data>
+  <data name="Scene3DSceneTransformScale" xml:space="preserve"><value>Uniform scale</value></data>
+  <data name="Scene3DSceneTransformApply" xml:space="preserve"><value>Apply alignment</value></data>
+  <data name="Scene3DSceneTransformReset" xml:space="preserve"><value>Reset alignment</value></data>
+  <data name="Scene3DSceneTransformInvalid" xml:space="preserve"><value>Enter finite values. Scale must be greater than 0 and all values must be within the allowed range.</value></data>
+  <data name="Scene3DSelectSavedScene" xml:space="preserve"><value>Select scene</value></data>
+  <data name="Scene3DUpdateScene" xml:space="preserve"><value>Update current scene file</value></data>
+  <data name="Scene3DCatalogError" xml:space="preserve"><value>Could not read the scene catalog: {0}. The original file is preserved; repair it and restart.</value></data>
+  <data name="Scene3DDraftUnavailable" xml:space="preserve"><value>Preview is not ready. Wait for reconnection before applying positions.</value></data>
+  <data name="Scene3DCaptureObserverShot" xml:space="preserve"><value>Create shot from observer</value></data>
+  <data name="Scene3DObserverToShot" xml:space="preserve"><value>Use observer for selected shot</value></data>
+  <data name="Scene3DObserverToFrame" xml:space="preserve"><value>Use observer for selected keyframe</value></data>
+  <data name="Scene3DCameraYaw" xml:space="preserve"><value>Yaw (°)</value></data>
+  <data name="Scene3DCameraPitch" xml:space="preserve"><value>Pitch (°)</value></data>
+  <data name="Scene3DCameraRoll" xml:space="preserve"><value>Roll (°)</value></data>
+  <data name="Scene3DShotDraftApplyError" xml:space="preserve"><value>Camera drafts were not applied. A shot or initial camera changed elsewhere, or the configuration could not be saved. Check the storage error, or cancel and edit again.</value></data>
+  <data name="Scene3DConfigurationSource" xml:space="preserve"><value>Configuration source scene</value></data>
+  <data name="Scene3DCopyConfiguration" xml:space="preserve"><value>Copy director configuration to current scene</value></data>
+  <data name="Scene3DEditorSaveError" xml:space="preserve"><value>Could not save editor preferences: {0}</value></data>
+  <data name="Scene3DInitialCamera" xml:space="preserve"><value>Scene initial camera</value></data>
+  <data name="Scene3DObserverToInitial" xml:space="preserve"><value>Use observer as initial camera</value></data>
+  <data name="Scene3DObserveInitial" xml:space="preserve"><value>Observe initial camera</value></data>
+  <data name="Scene3DResetInitial" xml:space="preserve"><value>Reset to default camera</value></data>
+  <data name="Scene3DRestoreInitial" xml:space="preserve"><value>Take scene initial camera</value></data>
+  <data name="Scene3DEditTargetCharacter" xml:space="preserve"><value>Character transform</value></data>
+  <data name="Scene3DEditTargetShot" xml:space="preserve"><value>Selected shot start</value></data>
+  <data name="Scene3DEditTargetFrame" xml:space="preserve"><value>Selected keyframe</value></data>
+  <data name="Scene3DDirectorBindings" xml:space="preserve"><value>Event and shot bindings</value></data>
+  <data name="Scene3DDirectorPlanMode" xml:space="preserve"><value>Event director enabled. Save to apply changes.</value></data>
+  <data name="Scene3DLegacyDirectorMode" xml:space="preserve"><value>Using legacy guidance. Enabling event direction retains shots and migrates existing triggers.</value></data>
+  <data name="Scene3DEnableDirectorPlan" xml:space="preserve"><value>Enable and migrate bindings</value></data>
+  <data name="Scene3DRestoreDirectorPlan" xml:space="preserve"><value>Restore default director plan</value></data>
+  <data name="Scene3DSaveDirectorBindings" xml:space="preserve"><value>Save event bindings</value></data>
+  <data name="Scene3DBindingEnabled" xml:space="preserve"><value>Enable this event</value></data>
+  <data name="Scene3DBindingShot" xml:space="preserve"><value>Target shot</value></data>
+  <data name="Scene3DBindingTransition" xml:space="preserve"><value>Transition</value></data>
+  <data name="Scene3DBindingTransitionDuration" xml:space="preserve"><value>Transition duration (ms)</value></data>
+  <data name="Scene3DBindingEnd" xml:space="preserve"><value>After playback</value></data>
+  <data name="Scene3DBindingReturnShot" xml:space="preserve"><value>Return shot (for return behavior)</value></data>
+  <data name="Scene3DBindingHoldDuration" xml:space="preserve"><value>Static shot display duration (ms)</value></data>
+  <data name="Scene3DManualRecovery" xml:space="preserve"><value>Manual takeover recovery</value></data>
+  <data name="Scene3DBindingDisabled" xml:space="preserve"><value>This event binding is disabled.</value></data>
+  <data name="Scene3DBindingUnavailable" xml:space="preserve"><value>A referenced shot is unavailable. Choose a target; the reference has been retained.</value></data>
+  <data name="Scene3DDirectorPlanSaveError" xml:space="preserve"><value>Director plan was not saved. Check the camera configuration storage error.</value></data>
+  <data name="Scene3DDirectorPlanInvalid" xml:space="preserve"><value>Invalid director plan: {0}</value></data>
+  <data name="Scene3DTransitionCut" xml:space="preserve"><value>Cut</value></data>
+  <data name="Scene3DTransitionSmooth" xml:space="preserve"><value>Smooth movement</value></data>
+  <data name="Scene3DTransitionFade" xml:space="preserve"><value>Fade out and in</value></data>
+  <data name="Scene3DShotEndHold" xml:space="preserve"><value>Hold final pose</value></data>
+  <data name="Scene3DShotEndReturnShot" xml:space="preserve"><value>Return to a shot</value></data>
+  <data name="Scene3DShotEndResumeAutomatic" xml:space="preserve"><value>Resume automatic direction</value></data>
+  <data name="Scene3DShotEndLoop" xml:space="preserve"><value>Keep looping</value></data>
+  <data name="Scene3DRecoveryAfterCompletion" xml:space="preserve"><value>After playback completes</value></data>
+  <data name="Scene3DRecoveryManual" xml:space="preserve"><value>Manual recovery only</value></data>
+  <data name="Scene3DRecoveryAfterTimeout" xml:space="preserve"><value>After configured timeout</value></data>
+  <data name="Scene3DRecoveryOnNextEvent" xml:space="preserve"><value>On the next valid event</value></data>
+  <data name="Scene3DDirectorEventGuidanceStarted" xml:space="preserve"><value>Guidance started</value></data>
+  <data name="Scene3DDirectorEventBanMap" xml:space="preserve"><value>Map ban phase</value></data>
+  <data name="Scene3DDirectorEventPickMap" xml:space="preserve"><value>Map selection phase</value></data>
+  <data name="Scene3DDirectorEventPickCamp" xml:space="preserve"><value>Camp selection phase</value></data>
+  <data name="Scene3DDirectorEventBanSur" xml:space="preserve"><value>Survivor ban phase</value></data>
+  <data name="Scene3DDirectorEventBanHun" xml:space="preserve"><value>Hunter ban phase</value></data>
+  <data name="Scene3DDirectorEventPickSur" xml:space="preserve"><value>Survivor selection phase</value></data>
+  <data name="Scene3DDirectorEventPickHun" xml:space="preserve"><value>Hunter selection phase</value></data>
+  <data name="Scene3DDirectorEventPickSurTalent" xml:space="preserve"><value>Survivor talent phase</value></data>
+  <data name="Scene3DDirectorEventPickHunTalent" xml:space="preserve"><value>Hunter talent phase</value></data>
+  <data name="Scene3DDirectorEventDistributeChara" xml:space="preserve"><value>Assign characters</value></data>
+  <data name="Scene3DDirectorEventEndGuidance" xml:space="preserve"><value>Guidance completed</value></data>
+  <data name="Scene3DDirectorEventHunterPicked" xml:space="preserve"><value>Hunter selected</value></data>
+  <data name="Scene3DDirectorEventSurvivorsCompleted" xml:space="preserve"><value>Survivor lineup completed</value></data>
+  <data name="Scene3DDirectorEventLineupCompleted" xml:space="preserve"><value>Full lineup completed</value></data>
+  <data name="Scene3DDirectorEventGameChanged" xml:space="preserve"><value>Game changed or reset</value></data>
+  <data name="Scene3DDirectorEventIdle" xml:space="preserve"><value>Idle</value></data>
+  <data name="Scene3DDirectorEventManual" xml:space="preserve"><value>Manual trigger</value></data>
+  <data name="Scene3DDirectorEventSurvivor1Picked" xml:space="preserve"><value>Survivor 1 selected</value></data>
+  <data name="Scene3DDirectorEventSurvivor2Picked" xml:space="preserve"><value>Survivor 2 selected</value></data>
+  <data name="Scene3DDirectorEventSurvivor3Picked" xml:space="preserve"><value>Survivor 3 selected</value></data>
+  <data name="Scene3DDirectorEventSurvivor4Picked" xml:space="preserve"><value>Survivor 4 selected</value></data>
+  <data name="Scene3DTriggerSavedBinding" xml:space="preserve"><value>Manually trigger saved binding</value></data>
+  <data name="Scene3DTriggerBindingUnavailable" xml:space="preserve"><value>The saved binding is disabled or its shot is unavailable. Save a valid binding first.</value></data>
+  <data name="Scene3DSceneDraftInvalid" xml:space="preserve"><value>Invalid scene draft: {0}</value></data>
+  <data name="Scene3DWorkbenchEditMode" xml:space="preserve"><value>Scene edit mode</value></data>
+  <data name="Scene3DWorkbenchDirectorMode" xml:space="preserve"><value>Director mode</value></data>
+  <data name="Scene3DResetProperty" xml:space="preserve"><value>Reset this value</value></data>
+  <data name="Scene3DTabDirector" xml:space="preserve"><value>Director</value></data>
+  <data name="Scene3DTabLineup" xml:space="preserve"><value>Lineup</value></data>
+  <data name="Scene3DTabScene" xml:space="preserve"><value>Scene</value></data>
+  <data name="Scene3DTabEnvironment" xml:space="preserve"><value>Environment</value></data>
+  <data name="Scene3DLineupDetails" xml:space="preserve"><value>Lineup synchronization</value></data>
+  <data name="Scene3DShotProperties" xml:space="preserve"><value>Shot and keyframe properties</value></data>
+  <data name="Scene3DLiveCamera" xml:space="preserve"><value>Live camera and presets</value></data>
+  <data name="Scene3DLegacyPresets" xml:space="preserve"><value>Legacy guidance presets</value></data>
+  <data name="Scene3DResourceManagement" xml:space="preserve"><value>Resources and runtimes</value></data>
+  <data name="Scene3DLightingOptions" xml:space="preserve"><value>Lighting</value></data>
+  <data name="Scene3DSkyOptions" xml:space="preserve"><value>Sky and background</value></data>
+  <data name="Scene3DResizeProperties" xml:space="preserve"><value>Resize properties panel</value></data>
+  <data name="Scene3DEditShotInViewport" xml:space="preserve"><value>Edit shot start in viewport</value></data>
+  <data name="Scene3DEditFrameInViewport" xml:space="preserve"><value>Edit keyframe in viewport</value></data>
+  <data name="Scene3DWorkbenchTitle" xml:space="preserve"><value>3D broadcast workbench</value></data>
+  <data name="Scene3DWorkbenchFloat" xml:space="preserve"><value>Open workbench in a window</value></data>
+  <data name="Scene3DWorkbenchDock" xml:space="preserve"><value>Dock back to main window</value></data>
+  <data name="Scene3DCameraModeFree" xml:space="preserve"><value>Free camera</value></data>
+  <data name="Scene3DCameraModePath" xml:space="preserve"><value>Path playback</value></data>
+  <data name="Scene3DCameraModeShot" xml:space="preserve"><value>Shot playback</value></data>
+  <data name="Scene3DEnvironmentDraftHint" xml:space="preserve"><value>Lighting previews immediately. Preview weather and sky parameters, then use Apply changes above to commit. Cancel discards environment edits.</value></data>
+  <data name="Scene3DWeatherPreview" xml:space="preserve"><value>Preview weather</value></data>
+  <data name="Scene3DSkyPreview" xml:space="preserve"><value>Preview sky</value></data>
+  <data name="Scene3DEnvironmentPreviewError" xml:space="preserve"><value>Environment preview failed: {0}</value></data>
+  <data name="Scene3DSkyNone" xml:space="preserve"><value>No sky image selected</value></data>
+  <data name="Scene3DDraftStorageError" xml:space="preserve"><value>Scene draft could not be saved. Check the configuration error: {0}</value></data>
+  <data name="Scene3DWeatherBindSky" xml:space="preserve"><value>Use the current sky when switching to this weather</value></data>
+  <data name="Scene3DBackgroundLegacy" xml:space="preserve"><value>Keep existing background settings</value></data>
+  <data name="Scene3DBackgroundSolid" xml:space="preserve"><value>Solid color</value></data>
+  <data name="Scene3DBackgroundTransparent" xml:space="preserve"><value>Transparent</value></data>
+  <data name="Scene3DBackgroundType" xml:space="preserve"><value>Background type</value></data>
+  <data name="Scene3DBackgroundColor" xml:space="preserve"><value>Background color (#RRGGBB)</value></data>
+  <data name="Scene3DBackgroundInvalid" xml:space="preserve"><value>Enter a valid #RRGGBB background color.</value></data>
+  <data name="Scene3DTargetNone" xml:space="preserve"><value>No target (keep orientation)</value></data>
+  <data name="Scene3DTargetSurvivors" xml:space="preserve"><value>Survivor lineup center</value></data>
+  <data name="Scene3DTargetLineup" xml:space="preserve"><value>Full lineup center</value></data>
+  <data name="Scene3DTargetPoint" xml:space="preserve"><value>Scene coordinates</value></data>
+  <data name="Scene3DShotTarget" xml:space="preserve"><value>Framing / orbit target</value></data>
+  <data name="Scene3DTrackTarget" xml:space="preserve"><value>Keep looking at target during motion</value></data>
+  <data name="Scene3DTargetSurvivor1" xml:space="preserve"><value>Survivor 1</value></data>
+  <data name="Scene3DTargetSurvivor2" xml:space="preserve"><value>Survivor 2</value></data>
+  <data name="Scene3DTargetSurvivor3" xml:space="preserve"><value>Survivor 3</value></data>
+  <data name="Scene3DTargetSurvivor4" xml:space="preserve"><value>Survivor 4</value></data>
+  <data name="Scene3DTargetHunter" xml:space="preserve"><value>Hunter</value></data>
+  <data name="Scene3DBackgroundImageRequired" xml:space="preserve"><value>Import a background image first.</value></data>
+  <data name="Scene3DPreviewPlay" xml:space="preserve"><value>Play preview</value></data>
+  <data name="Scene3DPreviewPause" xml:space="preserve"><value>Pause preview</value></data>
+  <data name="Scene3DPreviewStop" xml:space="preserve"><value>Return to start</value></data>
+  <data name="Scene3DPrivateShotPreview" xml:space="preserve"><value>Observer camera timeline preview</value></data>
+  <data name="Scene3DPreviewLoop" xml:space="preserve"><value>Loop preview</value></data>
+  <data name="Scene3DPreviewTimeFormat" xml:space="preserve"><value>{0:F2} / {1:F2} s</value></data>
+  <data name="Scene3DPreviewDurationInvalid" xml:space="preserve"><value>The shot is too long. Reduce keyframe durations.</value></data>
+  <data name="Scene3DShotPlaybackDefaults" xml:space="preserve"><value>Shot playback defaults</value></data>
+  <data name="Scene3DUseShotPlayback" xml:space="preserve"><value>Use shot settings for direct playback (events have separate settings)</value></data>
+  <data name="Scene3DBindingTransitionEasing" xml:space="preserve"><value>Transition easing</value></data>
+  <data name="Scene3DShotPlaybackInvalid" xml:space="preserve"><value>Playback settings are invalid or the return shot is unavailable. Correct the settings and save.</value></data>
+  <data name="Scene3DEasingLinear" xml:space="preserve"><value>Linear</value></data>
+  <data name="Scene3DEasingSineIn" xml:space="preserve"><value>Sine · ease in</value></data>
+  <data name="Scene3DEasingSineOut" xml:space="preserve"><value>Sine · ease out</value></data>
+  <data name="Scene3DEasingSineInOut" xml:space="preserve"><value>Sine · ease in/out</value></data>
+  <data name="Scene3DEasingCubicIn" xml:space="preserve"><value>Cubic · ease in</value></data>
+  <data name="Scene3DEasingCubicOut" xml:space="preserve"><value>Cubic · ease out</value></data>
+  <data name="Scene3DEasingCubicInOut" xml:space="preserve"><value>Cubic · ease in/out</value></data>
+  <data name="Scene3DEasingBackIn" xml:space="preserve"><value>Back · ease in</value></data>
+  <data name="Scene3DEasingBackOut" xml:space="preserve"><value>Back · ease out</value></data>
+  <data name="Scene3DEasingBackInOut" xml:space="preserve"><value>Back · ease in/out</value></data>
+  <data name="Scene3DEasingQuadraticIn" xml:space="preserve"><value>Quadratic · ease in</value></data>
+  <data name="Scene3DEasingQuadraticOut" xml:space="preserve"><value>Quadratic · ease out</value></data>
+  <data name="Scene3DEasingQuadraticInOut" xml:space="preserve"><value>Quadratic · ease in/out</value></data>
+  <data name="Scene3DEasingQuinticIn" xml:space="preserve"><value>Quintic · ease in</value></data>
+  <data name="Scene3DEasingQuinticOut" xml:space="preserve"><value>Quintic · ease out</value></data>
+  <data name="Scene3DEasingQuinticInOut" xml:space="preserve"><value>Quintic · ease in/out</value></data>
+  <data name="Scene3DRenderClientError" xml:space="preserve"><value>Model loading failed in {0} preview/output clients ({1} loaded).</value></data>
+  <data name="Scene3DPreviewEntrance" xml:space="preserve"><value>Preview entrance</value></data>
+  <data name="Scene3DReplayEntrance" xml:space="preserve"><value>Replay entrance</value></data>
+  <data name="Scene3DAnimationDraftHint" xml:space="preserve"><value>Entrance settings and animation clips preview in the editor. Apply changes to use them on air.</value></data>
+  <data name="Scene3DNewPathName" xml:space="preserve"><value>My camera path</value></data>
+  <data name="Scene3DNewShotName" xml:space="preserve"><value>My shot</value></data>
+  <data name="Scene3DNoSlot" xml:space="preserve"><value>No slot selected</value></data>
+  <data name="Scene3DPausePath" xml:space="preserve"><value>Pause motion</value></data>
+  <data name="Scene3DPlayPath" xml:space="preserve"><value>Play motion</value></data>
+  <data name="Scene3DGuideEditing" xml:space="preserve"><value>Editing: {0} · {1}</value></data>
+  <data name="Scene3DGuideStart" xml:space="preserve"><value>Start</value></data>
+  <data name="Scene3DGuideEnd" xml:space="preserve"><value>End</value></data>
+  <data name="Scene3DGuideSurvivorPick" xml:space="preserve"><value>Survivor {0} pick</value></data>
+  <data name="Scene3DGuideHunterPick" xml:space="preserve"><value>Hunter pick</value></data>
+  <data name="Scene3DGuideIdle" xml:space="preserve"><value>Idle motion {0}</value></data>
+  <data name="Scene3DIconCamera24" xml:space="preserve"><value>Camera</value></data>
+  <data name="Scene3DIconPlay24" xml:space="preserve"><value>Play</value></data>
+  <data name="Scene3DIconStop24" xml:space="preserve"><value>Stop</value></data>
+  <data name="Scene3DIconArrowUpRight24" xml:space="preserve"><value>Entrance</value></data>
+  <data name="Scene3DIconImage24" xml:space="preserve"><value>Background</value></data>
+  <data name="Scene3DIconFolderOpen24" xml:space="preserve"><value>Scene</value></data>
+  <data name="Scene3DIconArrowReset24" xml:space="preserve"><value>Restore</value></data>
+  <data name="Scene3DIconEdit24" xml:space="preserve"><value>Edit</value></data>
+  <data name="Scene3DTriggerNone" xml:space="preserve"><value>No automatic trigger</value></data>
+  <data name="Scene3DFiniteNumberRequired" xml:space="preserve"><value>Enter a valid finite number.</value></data>
+  <data name="Scene3DShotNumbersInvalid" xml:space="preserve"><value>The shot contains invalid numbers. Check its pose, field of view, and motion amplitude.</value></data>
+  <data name="Scene3DCameraInputHelp" xml:space="preserve"><value>Left-drag: look around · Right/middle-drag: pan · Wheel: dolly · Hover over the viewport and use WASD to move, Q/E to rise or lower, Shift to move faster</value></data>
+  <data name="Scene3DCharacterFollowHint" xml:space="preserve"><value>Characters picked in BP load into their slots automatically. Manual choices are temporary and the next BP pick updates that slot.</value></data>
+  <data name="Scene3DShowModel" xml:space="preserve"><value>Show scene model</value></data>
+  <data name="Scene3DImportCharacter" xml:space="preserve"><value>Import glTF/GLB into selected slot</value></data>
+  <data name="Scene3DClearSlot" xml:space="preserve"><value>Clear slot</value></data>
+  <data name="Scene3DMovementSpeed" xml:space="preserve"><value>Move speed</value></data>
+  <data name="Scene3DCameraPosition" xml:space="preserve"><value>Position</value></data>
+  <data name="Scene3DCameraLookDirection" xml:space="preserve"><value>Look direction</value></data>
+  <data name="Scene3DApplyCamera" xml:space="preserve"><value>Apply camera</value></data>
+  <data name="Scene3DInvalidCamera" xml:space="preserve"><value>Enter finite coordinates, a non-zero look direction, and a FOV between 0° and 180°.</value></data>
+  <data name="Scene3DCharacterLineup" xml:space="preserve"><value>Lineup (4 Survivors + 1 Hunter)</value></data>
+  <data name="Scene3DAutoFollowBp" xml:space="preserve"><value>Follow BP automatically</value></data>
+  <data name="Scene3DRenderingOptions" xml:space="preserve"><value>Render quality</value></data>
+  <data name="Scene3DShadowsEnabled" xml:space="preserve"><value>Real-time shadows</value></data>
+  <data name="Scene3DExposure" xml:space="preserve"><value>Exposure</value></data>
+  <data name="Scene3DBloom" xml:space="preserve"><value>Bloom</value></data>
+  <data name="Scene3DAO" xml:space="preserve"><value>GTAO ambient occlusion</value></data>
+  <data name="Scene3DDepthOfField" xml:space="preserve"><value>Depth of field</value></data>
+  <data name="Scene3DColorGrading" xml:space="preserve"><value>Color grading</value></data>
+  <data name="Scene3DToneMapping" xml:space="preserve"><value>Tone mapping</value></data>
+  <data name="Scene3DResetRenderSettings" xml:space="preserve"><value>Restore rendering defaults</value></data>
+  <data name="Scene3DCustomQualityHint" xml:space="preserve"><value>Custom quality (used only by the Custom preset)</value></data>
+  <data name="Scene3DShadowMapSize" xml:space="preserve"><value>Shadow map size</value></data>
+  <data name="Scene3DShadowLightLimit" xml:space="preserve"><value>Shadow light limit</value></data>
+  <data name="Scene3DAOSamples" xml:space="preserve"><value>GTAO samples</value></data>
+  <data name="Scene3DAODenoiseSamples" xml:space="preserve"><value>GTAO denoise samples</value></data>
+  <data name="Scene3DPostProcessingScale" xml:space="preserve"><value>Post-processing scale</value></data>
+  <data name="Scene3DCustomBloomAllowed" xml:space="preserve"><value>Allow Bloom</value></data>
+  <data name="Scene3DCustomDofAllowed" xml:space="preserve"><value>Allow depth of field</value></data>
+  <data name="Scene3DCustomPointShadowAllowed" xml:space="preserve"><value>Allow point-light shadows</value></data>
+  <data name="Scene3DAutoFocus" xml:space="preserve"><value>Autofocus on character</value></data>
+  <data name="Scene3DDofFocusManual" xml:space="preserve"><value>Manual distance</value></data>
+  <data name="Scene3DDofFocusShot" xml:space="preserve"><value>Current shot target</value></data>
+  <data name="Scene3DDofFocusSurvivors" xml:space="preserve"><value>Survivor lineup center</value></data>
+  <data name="Scene3DDofFocusLineup" xml:space="preserve"><value>Full lineup center</value></data>
+  <data name="Scene3DDofFocusSlot" xml:space="preserve"><value>Selected character slot</value></data>
+  <data name="Scene3DDofFocusPoint" xml:space="preserve"><value>Custom world point</value></data>
+  <data name="Scene3DShotDof" xml:space="preserve"><value>Shot depth of field</value></data>
+  <data name="Scene3DShotDofInherit" xml:space="preserve"><value>Inherit scene</value></data>
+  <data name="Scene3DShotDofOff" xml:space="preserve"><value>Off</value></data>
+  <data name="Scene3DShotDofAuto" xml:space="preserve"><value>Autofocus on shot target</value></data>
+  <data name="Scene3DShotDofManual" xml:space="preserve"><value>Manual focus distance</value></data>
+  <data name="Scene3DFocusDistance" xml:space="preserve"><value>Focus distance</value></data>
+  <data name="Scene3DFocusSurvivor1" xml:space="preserve"><value>Survivor 1</value></data>
+  <data name="Scene3DFocusSurvivor2" xml:space="preserve"><value>Survivor 2</value></data>
+  <data name="Scene3DFocusSurvivor3" xml:space="preserve"><value>Survivor 3</value></data>
+  <data name="Scene3DFocusSurvivor4" xml:space="preserve"><value>Survivor 4</value></data>
+  <data name="Scene3DFocusHunter" xml:space="preserve"><value>Hunter</value></data>
+  <data name="Scene3DAOIntensity" xml:space="preserve"><value>Occlusion strength</value></data>
+  <data name="Scene3DEnvironmentImport" xml:space="preserve"><value>Import environment</value></data>
+  <data name="Scene3DEnvironmentExport" xml:space="preserve"><value>Export environment</value></data>
+  <data name="Scene3DEnvironmentPackageFilter" xml:space="preserve"><value>Scene3D environment configuration|*.json</value></data>
+  <data name="Scene3DEnvironmentPackageError" xml:space="preserve"><value>The environment file or one of its relative resources could not be read. Check the JSON and resource folder.</value></data>
+  <data name="Scene3DEnvironmentSidecarPrompt" xml:space="preserve"><value>An environment.json file was found beside the scene. Apply it to the current scene?</value></data>
+  <data name="Scene3DImportSceneDraftPrompt" xml:space="preserve"><value>Importing or updating the scene will cancel the uncommitted workbench draft. Continue?</value></data>
+  <data name="Scene3DNativeLights" xml:space="preserve"><value>Scene native lights</value></data>
+  <data name="Scene3DNativeLightApply" xml:space="preserve"><value>Apply native light overrides</value></data>
+  <data name="Scene3DNativeLightRestore" xml:space="preserve"><value>Restore all original values</value></data>
+  <data name="Scene3DNativeLightRestoreSelected" xml:space="preserve"><value>Restore selected light</value></data>
+  <data name="Scene3DAORadius" xml:space="preserve"><value>Sample radius</value></data>
+  <data name="Scene3DBloomThreshold" xml:space="preserve"><value>Bloom threshold</value></data>
+  <data name="Scene3DBloomRadius" xml:space="preserve"><value>Bloom radius</value></data>
+  <data name="Scene3DDofAperture" xml:space="preserve"><value>Aperture</value></data>
+  <data name="Scene3DDofBlur" xml:space="preserve"><value>Maximum blur</value></data>
+  <data name="Scene3DVignette" xml:space="preserve"><value>Vignette</value></data>
+  <data name="Scene3DContrast" xml:space="preserve"><value>Contrast</value></data>
+  <data name="Scene3DSaturation" xml:space="preserve"><value>Saturation</value></data>
+  <data name="Scene3DToneMappingNone" xml:space="preserve"><value>None</value></data>
+  <data name="Scene3DToneMappingLinear" xml:space="preserve"><value>Linear</value></data>
+  <data name="Scene3DToneMappingReinhard" xml:space="preserve"><value>Reinhard</value></data>
+  <data name="Scene3DToneMappingCineon" xml:space="preserve"><value>Cineon</value></data>
+  <data name="Scene3DToneMappingACES" xml:space="preserve"><value>ACES Filmic</value></data>
+  <data name="Scene3DToneMappingAgX" xml:space="preserve"><value>AgX</value></data>
+  <data name="Scene3DToneMappingNeutral" xml:space="preserve"><value>Neutral</value></data>
+  <data name="Scene3DPreviewQuality" xml:space="preserve"><value>Workbench quality</value></data>
+  <data name="Scene3DOutputQuality" xml:space="preserve"><value>OBS output quality</value></data>
+  <data name="Scene3DQualityPerformance" xml:space="preserve"><value>Performance</value></data>
+  <data name="Scene3DQualityBalanced" xml:space="preserve"><value>Balanced</value></data>
+  <data name="Scene3DQualityStatusWaiting" xml:space="preserve"><value>Waiting for the workbench preview to report its active render settings.</value></data>
+  <data name="Scene3DQualityStatusFormat" xml:space="preserve"><value>Effective preview tier: {0}; pixel ratio {1:F2}, shadow map {2}, GPU max texture {3}. {4} {5}</value></data>
+  <data name="Scene3DEffectStatus" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Scene3DEffectLimitedByQuality" xml:space="preserve"><value>{0} (temporarily disabled by the quality limit)</value></data>
+  <data name="Scene3DEffectOn" xml:space="preserve"><value>on</value></data>
+  <data name="Scene3DEffectOff" xml:space="preserve"><value>off</value></data>
+  <data name="Scene3DPostProcessingReady" xml:space="preserve"><value>Post-processing is available.</value></data>
+  <data name="Scene3DPostProcessingUnavailable" xml:space="preserve"><value>HDR post-processing is unsupported; using direct rendering.</value></data>
+  <data name="Scene3DQualityHigh" xml:space="preserve"><value>High quality</value></data>
+  <data name="Scene3DQualityExtreme" xml:space="preserve"><value>Extreme</value></data>
+  <data name="Scene3DQualityCustom" xml:space="preserve"><value>Custom</value></data>
+  <data name="Scene3DShadowResolution" xml:space="preserve"><value>Shadow resolution</value></data>
+  <data name="Scene3DShadowNormalBias" xml:space="preserve"><value>Normal bias</value></data>
+  <data name="Scene3DShadowBias" xml:space="preserve"><value>Shadow bias</value></data>
+  <data name="Scene3DShadowRadius" xml:space="preserve"><value>Soft shadow radius</value></data>
+  <data name="Scene3DShadowIntensity" xml:space="preserve"><value>Shadow intensity</value></data>
+  <data name="Scene3DShadowCoverage" xml:space="preserve"><value>Shadow coverage</value></data>
+  <data name="Scene3DShadowAdvanced" xml:space="preserve"><value>Advanced shadow bounds</value></data>
+  <data name="Scene3DShadowCenterMode" xml:space="preserve"><value>Shadow center mode</value></data>
+  <data name="Scene3DShadowCenterAuto" xml:space="preserve"><value>Follow character lineup</value></data>
+  <data name="Scene3DShadowCenterManual" xml:space="preserve"><value>Set center manually</value></data>
+  <data name="Scene3DShadowNear" xml:space="preserve"><value>Shadow near plane</value></data>
+  <data name="Scene3DShadowFar" xml:space="preserve"><value>Shadow far plane</value></data>
+  <data name="Scene3DBloomStrength" xml:space="preserve"><value>Bloom strength</value></data>
+  <data name="Scene3DVignetteStrength" xml:space="preserve"><value>Vignette strength</value></data>
+  <data name="Scene3DVignetteRadius" xml:space="preserve"><value>Vignette range</value></data>
+  <data name="Scene3DVignetteSoftness" xml:space="preserve"><value>Vignette softness</value></data>
+  <data name="Scene3DColorTemperature" xml:space="preserve"><value>Color temperature</value></data>
+  <data name="Scene3DHueShift" xml:space="preserve"><value>Hue shift</value></data>
+  <data name="Scene3DFogOptions" xml:space="preserve"><value>Scene fog</value></data>
+  <data name="Scene3DFogMode" xml:space="preserve"><value>Fog type</value></data>
+  <data name="Scene3DFogNone" xml:space="preserve"><value>None</value></data>
+  <data name="Scene3DFogLinear" xml:space="preserve"><value>Linear fog</value></data>
+  <data name="Scene3DFogExponential" xml:space="preserve"><value>Exponential fog</value></data>
+  <data name="Scene3DFogColor" xml:space="preserve"><value>Fog color (#RRGGBB)</value></data>
+  <data name="Scene3DFogNear" xml:space="preserve"><value>Fog start distance</value></data>
+  <data name="Scene3DFogFar" xml:space="preserve"><value>Fog end distance</value></data>
+  <data name="Scene3DFogDensity" xml:space="preserve"><value>Fog density</value></data>
+  <data name="Scene3DLightingMode" xml:space="preserve"><value>Lighting source</value></data>
+  <data name="Scene3DNativeLightingMissing" xml:space="preserve"><value>This scene has no native lights.</value></data>
+  <data name="Scene3DNativeLightingDisabled" xml:space="preserve"><value>All native lights in this scene are disabled.</value></data>
+  <data name="Scene3DEnableDefaultLighting" xml:space="preserve"><value>Enable standard stage lighting</value></data>
+  <data name="Scene3DLightingCustom" xml:space="preserve"><value>Software custom</value></data>
+  <data name="Scene3DLightingAuto" xml:space="preserve"><value>Automatic by scene</value></data>
+  <data name="Scene3DLightingNative" xml:space="preserve"><value>Scene native</value></data>
+  <data name="Scene3DLightingMixed" xml:space="preserve"><value>Mixed</value></data>
+  <data name="Scene3DLightEnabled" xml:space="preserve"><value>On</value></data>
+  <data name="Scene3DLightName" xml:space="preserve"><value>Name</value></data>
+  <data name="Scene3DLightType" xml:space="preserve"><value>Type</value></data>
+  <data name="Scene3DLightColor" xml:space="preserve"><value>Color</value></data>
+  <data name="Scene3DLightGroundColor" xml:space="preserve"><value>Ground color</value></data>
+  <data name="Scene3DLightIntensity" xml:space="preserve"><value>Intensity</value></data>
+  <data name="Scene3DLightAdd" xml:space="preserve"><value>Add light</value></data>
+  <data name="Scene3DLightCopy" xml:space="preserve"><value>Copy selected light</value></data>
+  <data name="Scene3DLightRemove" xml:space="preserve"><value>Remove selected</value></data>
+  <data name="Scene3DLightApply" xml:space="preserve"><value>Apply lights</value></data>
+  <data name="Scene3DInvalidLights" xml:space="preserve"><value>Check the light names, types, colors, intensities, and coordinates.</value></data>
+  <data name="Scene3DLightDistance" xml:space="preserve"><value>Distance</value></data>
+  <data name="Scene3DLightAngle" xml:space="preserve"><value>Angle</value></data>
+  <data name="Scene3DLightTargetX" xml:space="preserve"><value>Target X</value></data>
+  <data name="Scene3DLightTargetY" xml:space="preserve"><value>Target Y</value></data>
+  <data name="Scene3DLightTargetZ" xml:space="preserve"><value>Target Z</value></data>
+  <data name="Scene3DLightingPreset" xml:space="preserve"><value>Lighting preset</value></data>
+  <data name="Scene3DEnvironmentPreset" xml:space="preserve"><value>Environment presets</value></data>
+  <data name="Scene3DEnvironmentPresetStage" xml:space="preserve"><value>Standard stage</value></data>
+  <data name="Scene3DEnvironmentPresetWarm" xml:space="preserve"><value>Cinematic warm</value></data>
+  <data name="Scene3DEnvironmentPresetNight" xml:space="preserve"><value>Cool night</value></data>
+  <data name="Scene3DEnvironmentPresetStudio" xml:space="preserve"><value>Soft studio</value></data>
+  <data name="Scene3DEnvironmentPresetSunset" xml:space="preserve"><value>Outdoor sunset</value></data>
+  <data name="Scene3DEnvironmentPresetNatural" xml:space="preserve"><value>Clear natural</value></data>
+  <data name="Scene3DSavedEnvironmentPresets" xml:space="preserve"><value>Saved environment presets</value></data>
+  <data name="Scene3DEnvironmentPresetName" xml:space="preserve"><value>Preset name</value></data>
+  <data name="Scene3DEnvironmentPresetSave" xml:space="preserve"><value>Save current environment</value></data>
+  <data name="Scene3DEnvironmentPresetApply" xml:space="preserve"><value>Apply selected preset</value></data>
+  <data name="Scene3DEnvironmentPresetDelete" xml:space="preserve"><value>Delete selected preset</value></data>
+  <data name="Scene3DEnvironmentPresetSaveError" xml:space="preserve"><value>Enter a name of up to 80 characters and ensure the current environment is valid. Each scene supports up to 32 presets.</value></data>
+  <data name="Scene3DEnvironmentPresetApplyError" xml:space="preserve"><value>This environment preset contains invalid or unsupported values.</value></data>
+  <data name="Scene3DLightingPresetStage" xml:space="preserve"><value>Standard stage</value></data>
+  <data name="Scene3DLightingPresetStudio" xml:space="preserve"><value>Soft studio</value></data>
+  <data name="Scene3DLightingPresetSunset" xml:space="preserve"><value>Warm sunset</value></data>
+  <data name="Scene3DLightingPresetNight" xml:space="preserve"><value>Cool night</value></data>
+  <data name="Scene3DLightingPresetDrama" xml:space="preserve"><value>Dramatic contrast</value></data>
+  <data name="Scene3DLightDecay" xml:space="preserve"><value>Decay</value></data>
+  <data name="Scene3DLightPenumbra" xml:space="preserve"><value>Penumbra</value></data>
+</root>

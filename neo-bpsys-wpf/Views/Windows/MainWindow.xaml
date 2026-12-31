@@ -11,12 +11,13 @@
     xmlns:local="clr-namespace:neo_bpsys_wpf"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:modernNavigation="clr-namespace:neo_bpsys_wpf.Controls.Modern.Navigation"
+    xmlns:modernFrame="clr-namespace:neo_bpsys_wpf.Controls.Modern.Frame"
     xmlns:motion="clr-namespace:neo_bpsys_wpf.Controls.Modern.Motion"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     xmlns:vm="clr-namespace:neo_bpsys_wpf.ViewModels.Windows"
     Title="{lex:Loc Backend}"
-    Width="1010"
-    Height="800"
+    Width="1080"
+    Height="810"
     d:DataContext="{d:DesignInstance Type=vm:MainWindowViewModel,
                                      IsDesignTimeCreatable=True}"
     lex:LocalizeDictionary.DesignCulture="zh"
@@ -80,11 +81,6 @@
             UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
     <Grid>
-        <i:Interaction.Triggers>
-            <i:EventTrigger EventName="Loaded">
-                <i:ControlStoryboardAction ControlStoryboardOption="Play" Storyboard="{StaticResource StartupLoading}" />
-            </i:EventTrigger>
-        </i:Interaction.Triggers>
         <!--  Snackbar  -->
         <ui:SnackbarPresenter
             x:Name="SnbPre"
@@ -353,10 +349,13 @@
                     FooterMenuItemsSource="{Binding FooterMenuItems}"
                     IsBackButtonVisible="Collapsed"
                     IsPaneOpen="True"
-                    IsPaneToggleVisible="True"
+                    IsPaneToggleVisible="False"
+                    IsSettingsVisible="False"
+                    PaneDisplayMode="Left"
                     MenuItemsSource="{Binding MenuItems}"
-                    OpenPaneLength="200"
-                    PageContentScrollHostMode="Auto" />
+                    OpenPaneLength="200">
+                    <modernFrame:ModernFrame x:Name="RootFrame" ContentScrollHostMode="Auto" />
+                </modernNavigation:ModernNavigationView>
             </Grid>
         </Grid>
         <controls:AnnouncementOverlay Panel.ZIndex="4" DataContext="{Binding AnnouncementCenter}" />

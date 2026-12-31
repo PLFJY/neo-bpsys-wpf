@@ -1,4 +1,4 @@
-using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using neo_bpsys_wpf.Core;
 using neo_bpsys_wpf.Core.Abstractions.Services;
@@ -8,6 +8,7 @@ using neo_bpsys_wpf.Core.Helpers;
 using neo_bpsys_wpf.Core.Models.FrontedLayout;
 using neo_bpsys_wpf.Core.Models.FrontedLayout.Behaviors;
 using neo_bpsys_wpf.Core.Models.FrontedLayout.Registrations;
+using neo_bpsys_wpf.Core.Rendering;
 using neo_bpsys_wpf.Core.Services.FrontedLayout;
 using neo_bpsys_wpf.Helpers;
 using System.Diagnostics;
@@ -303,6 +304,47 @@ public class FrontedWindowService : IFrontedWindowService
     /// <returns>表示异步操作的任务。</returns>
     private async Task ShowAllWindowsSafelyAsync()
     {
+        // 先并行完成所有窗口“源创建前”的布局读取与设置应用，再逐个显示；
+        // 否则每个窗口的布局读取都会排在窗口 Show 之前，串行累加成明显的逐个出现。
+        var preparations = new List<Task>();
+        foreach (var registration in _windowRegistry.GetWindows())
+        {
+            try
+            {
+                if (EnsureWindowCreated(registration.Id) is FrontedWindowBase frontedWindow)
+                {
+                    preparations.Add(frontedWindow.EnsureInitialWindowSettingsAppliedAsync());
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to prepare window {WindowId}", registration.Id);
+            }
+        }
+
+        // 并行准备让所有窗口几乎同时出现；如遇低配机器反而更慢，可用环境变量回到逐个准备。
+        var sequentialStart = Environment.GetEnvironmentVariable("BPSYS_FRONTED_SEQUENTIAL_START") is "1" or "true";
+
+        if (!sequentialStart && preparations.Count > 0)
+        {
+            var prepareStopwatch = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                await Task.WhenAll(preparations);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to prepare fronted windows before showing.");
+            }
+            finally
+            {
+                prepareStopwatch.Stop();
+                Core.Rendering.FrontedRenderDiagnostics.RecordEvent(
+                    "frontedPrepareAll", prepareStopwatch.Elapsed.TotalMilliseconds);
+            }
+        }
+
+        var showStopwatch = System.Diagnostics.Stopwatch.StartNew();
         foreach (var registration in _windowRegistry.GetWindows())
         {
             try
@@ -315,6 +357,10 @@ public class FrontedWindowService : IFrontedWindowService
                 // 单窗口失败不阻止后续窗口。
             }
         }
+
+        showStopwatch.Stop();
+        Core.Rendering.FrontedRenderDiagnostics.RecordEvent(
+            "frontedShowAll", showStopwatch.Elapsed.TotalMilliseconds);
     }
 
     /// <summary>
@@ -440,6 +486,7 @@ public class FrontedWindowService : IFrontedWindowService
     {
         // 入口先规范化为 Canonical ID，整条调用链使用规范化后的值作为缓存键和事件 payload。
         var canonicalId = NormalizeWindowId(windowId);
+        FrontedOpenTrace.Start(canonicalId);
 
         var window = EnsureWindowCreated(canonicalId);
         if (window is null)
@@ -458,13 +505,17 @@ public class FrontedWindowService : IFrontedWindowService
             return;
         }
 
+        FrontedOpenTrace.Mark(canonicalId, "created");
+
         if (window is FrontedWindowBase frontedWindow)
         {
             await frontedWindow.EnsureInitialWindowSettingsAppliedAsync();
         }
 
-        ApplyWindowLayoutOptions(canonicalId, window);
+        FrontedOpenTrace.Mark(canonicalId, "settingsApplied");
+        await ApplyWindowLayoutOptionsAsync(canonicalId, window);
         window.Show();
+        FrontedOpenTrace.Mark(canonicalId, "shown");
         _frontedWindowStates[canonicalId] = true;
         PublishWindowShown(canonicalId);
 
@@ -474,11 +525,17 @@ public class FrontedWindowService : IFrontedWindowService
         }
     }
 
+    // 同时开启所有窗口时，内容渲染会争用 UI 线程；限制并发后各窗口按序填充，
+    // 既保证窗口立刻出现，又避免 9 份控件树同时布局导致整体完成时间退化。
+    private static readonly SemaphoreSlim ContentLoadGate = new(2, 2);
+
     private async Task LoadFrontedContentAfterShowAsync(string windowId, FrontedWindowBase frontedWindow)
     {
+        await ContentLoadGate.WaitAsync();
         try
         {
             await frontedWindow.LoadOrReloadContentAsync(force: false);
+            FrontedOpenTrace.Mark(windowId, "contentLoaded");
         }
         catch (Exception ex)
         {
@@ -487,9 +544,13 @@ public class FrontedWindowService : IFrontedWindowService
                 "Failed to load v3 fronted window content after show. WindowId: {WindowId}",
                 windowId);
         }
+        finally
+        {
+            ContentLoadGate.Release();
+        }
     }
 
-    private void ApplyWindowLayoutOptions(string windowId, Window window)
+    private async Task ApplyWindowLayoutOptionsAsync(string windowId, Window window)
     {
         if (!_windowRegistry.TryGet(windowId, out var registration))
         {
@@ -501,12 +562,23 @@ public class FrontedWindowService : IFrontedWindowService
             return;
         }
 
-        if (!File.Exists(_windowLayoutOptionsService.GetUserOptionsPath(registration.Id)))
+        // 选项服务内部需要同步读取包状态与选项 JSON；放到池线程执行，
+        // 避免 XAML 前台窗口显示前在 UI 线程做文件 IO。
+        var options = await Task.Run(() =>
+        {
+            if (!File.Exists(_windowLayoutOptionsService.GetUserOptionsPath(registration.Id)))
+            {
+                return null;
+            }
+
+            return _windowLayoutOptionsService.LoadOptions(registration.Id);
+        });
+
+        if (options is null)
         {
             return;
         }
 
-        var options = _windowLayoutOptionsService.LoadOptions(registration.Id);
         try
         {
             window.AllowsTransparency = options.AllowTransparency;
@@ -685,7 +757,7 @@ public class FrontedWindowService : IFrontedWindowService
             await frontedWindow.EnsureInitialWindowSettingsAppliedAsync();
         }
 
-        ApplyWindowLayoutOptions(windowId, newWindow);
+        await ApplyWindowLayoutOptionsAsync(windowId, newWindow);
         newWindow.Show();
         _frontedWindowStates[windowId] = true;
         PublishWindowShown(windowId);
@@ -696,6 +768,30 @@ public class FrontedWindowService : IFrontedWindowService
         }
 
         return true;
+    }
+
+    /// <inheritdoc />
+    public async Task RestartOpenWindowsForPresentationChangeAsync()
+    {
+        var openWindowIds = _frontedWindowStates
+            .Where(pair => pair.Value)
+            .Select(pair => pair.Key)
+            .ToArray();
+
+        foreach (var windowId in openWindowIds)
+        {
+            try
+            {
+                await RestartWindowForTransparencyChangeAsync(windowId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "Failed to restart fronted window after presentation mode change. WindowId: {WindowId}",
+                    windowId);
+            }
+        }
     }
 
     private static void CloseFrontedWindowInstance(Window window)
@@ -802,6 +898,7 @@ public class FrontedWindowService : IFrontedWindowService
             {
                 var requestedTransparency = await frontedWindow.GetRequestedAllowsTransparencyAsync();
                 if (requestedTransparency.HasValue
+                    && !frontedWindow.UsesHardwareAlphaPresentation
                     && requestedTransparency.Value != frontedWindow.AllowsTransparency)
                 {
                     await RestartWindowForTransparencyChangeAsync(registration.Id);

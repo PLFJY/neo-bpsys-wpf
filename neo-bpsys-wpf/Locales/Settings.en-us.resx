@@ -400,10 +400,7 @@
     <value>Page transition animation</value>
   </data>
   <data name="PageTransitionAnimationDescription" xml:space="preserve">
-    <value>When disabled, switching between backend pages skips the transition animation and switches instantly. Restart the app for changes to take effect.</value>
-  </data>
-  <data name="PageTransitionAnimationRestart" xml:space="preserve">
-    <value>Restart to apply</value>
+    <value>Standard: original Windows timing. Fast: shorter transitions for frequent broadcast operations. Off: switch pages immediately and disable app decorative motion. Smooth scrolling is independent. Changes apply immediately.</value>
   </data>
   <data name="ClassicModeRestartRequired" xml:space="preserve">
     <value>Restart the app for backend shell mode changes to take effect. Restart now?</value>
@@ -508,4 +505,7 @@
     <value>Force Smart BP sync game state</value>
   </data>
   <data name="UpdatePending" xml:space="preserve"><value>Update available</value></data>
+  <data name="PageTransitionAnimationStandard" xml:space="preserve"><value>Standard</value></data>
+  <data name="PageTransitionAnimationFast" xml:space="preserve"><value>Fast</value></data>
+  <data name="PageTransitionAnimationOff" xml:space="preserve"><value>Off</value></data>
 </root>

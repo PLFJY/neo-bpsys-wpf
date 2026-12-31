@@ -42,4 +42,12 @@ public class BackendPageInfo(
     /// 页面类型
     /// </summary>
     public Type? PageType { get; internal set; }
+
+    /// <summary>所属导航节点；现有页面默认直接属于根导航。</summary>
+    public string NavigationId { get; set; } = "root";
+
+    /// <summary>同一节点内的排列顺序；相同值保持注册顺序。</summary>
+    public int Order { get; set; }
+
+    internal long RegistrationOrder { get; set; }
 }

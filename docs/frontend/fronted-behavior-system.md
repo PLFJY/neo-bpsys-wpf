@@ -45,7 +45,7 @@ plugin:<PackageId>/<LocalEventId>
 
 `FrontedBehaviorEventCatalog` 是实例级 DI singleton，合并宿主 Attribute events、显式内置 events 与所有 `FrontedBehaviorEventRegistration`。Designer Window、Behavior Panel 和 Graph Animation Editor 使用同一实例，不创建看不到插件 registration 的运行时目录。内置 CLR event 的 `[FrontedBehaviorEvent]` / `[FrontedBehaviorEventPayload]` discovery 继续保留。
 
-插件 publisher 对事件注册和 payload schema 做校验，把枚举规范化为稳定名称，把 Guid/日期规范化为 invariant 字符串，然后构造 `FrontedBehaviorEvent` 并进入已有 `IFrontedEventBus`。WebRenderer 已监听同一总线，因此没有插件专用 IPC 或第二条 runtime event channel。
+插件 publisher 对事件注册和 payload schema 做校验，把枚举规范化为稳定名称，把 Guid/日期规范化为 invariant 字符串，然后构造 `FrontedBehaviorEvent` 并进入已有 `IFrontedEventBus`，不另设插件专用 IPC 或第二条 runtime event channel。
 
 事件描述符使用 `FrontedBehaviorEventUsage` 区分 EventBus 与 Transition 两条运行时链路，不区分 OneShot、Loop Start 和 Loop Stop。普通插件事件统一属于 `EventBus`，因此同一个事件可用于这三种 EventBus 触发位置。Transition 不从 EventBus 消费普通插件事件，而由 `IFrontedTransitionOrchestrator` 驱动；因此插件事件不出现在 Transition selector 中。
 

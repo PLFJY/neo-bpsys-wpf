@@ -266,6 +266,11 @@
         "ImageFileName": "神童.png",
         "BookOrderIndex": 520
     },
+    "出版编辑": {
+        "Camp": "Sur",
+        "ImageFileName": "出版编辑.png",
+        "BookOrderIndex": 530
+    },
     "26号守卫": {
         "Camp": "Hun",
         "ImageFileName": "26号守卫.png",

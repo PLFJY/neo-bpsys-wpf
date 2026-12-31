@@ -21,4 +21,8 @@ public record AssetsInfo
     /// <summary>Release asset size in bytes, used to identify a compatible resumable download.</summary>
     [JsonPropertyName("size")]
     public long Size { get; set; }
+
+    /// <summary>GitHub 提供的资源摘要（形如 <c>sha256:...</c>），用于校验安装包完整性。</summary>
+    [JsonPropertyName("digest")]
+    public string? Digest { get; set; }
 }

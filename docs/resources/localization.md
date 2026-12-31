@@ -24,6 +24,7 @@
 | `Settings` | `Locales.Settings` | 设置页 |
 | `PluginMarket` | `Locales.PluginMarket` | 插件市场 |
 | `TourContent` | `Locales.TourContent` | Tutorial 步骤内容（标题/描述/对话台词）；en-us/ja-jp 暂为中文占位；排除出迁移审计 |
+| `Scene3D` | `Locales.Scene3D` | 3D 场景的角色下载、GLB 导入与资源管理提示 |
 
 `AppI18nDictionaries` 类提供所有字典名常量和 `AllDictionaries` 数组。代码中引用字典名时必须使用常量，不得硬编码字符串。
 
@@ -175,7 +176,7 @@ I18nHelper.GetLocalizedStringFromAnyHostDictionary("SomeKey", culture)
 ### 运行审计
 
 ```powershell
-dotnet build .\neo-bpsys-wpf.Tests\neo-bpsys-wpf.Tests.csproj -p:WebRendererSkipWebBuild=true
+dotnet build .\neo-bpsys-wpf.Tests\neo-bpsys-wpf.Tests.csproj
 dotnet .\neo-bpsys-wpf.Tests\bin\Debug\net10.0-windows10.0.20348\neo-bpsys-wpf.Tests.dll -class '*I18nResourceAuditTest'
 ```
 

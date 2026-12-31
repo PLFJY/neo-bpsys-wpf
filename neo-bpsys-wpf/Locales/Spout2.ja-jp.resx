@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Spout2" xml:space="preserve">
+    <value>Spout2 ブリッジ</value>
+  </data>
+  <data name="Title" xml:space="preserve">
+    <value>Spout2 ブリッジ</value>
+  </data>
+  <data name="Description" xml:space="preserve">
+    <value>ソフトウェア内のすべてのフロント出力ウィンドウを Spout2 共有テクスチャとして OBS に送信し、OBS の Spout2 プラグインでキャプチャソースとして利用できるようにします。</value>
+  </data>
+  <data name="WarningTitle" xml:space="preserve">
+    <value>ご利用前に</value>
+  </data>
+  <data name="WarningText" xml:space="preserve">
+    <value>本機に OBS と Spout2 OBS プラグイン（obs-spout2-plugin）をインストールし、OBS のレンダラーを Direct3D 11 に設定してください。送信ウィンドウと OBS は同じ GPU 上にある必要があります。</value>
+  </data>
+  <data name="ErrorTitle" xml:space="preserve">
+    <value>Spout2 出力エラー</value>
+  </data>
+  <data name="TargetFpsLabel" xml:space="preserve">
+    <value>目標フレームレート</value>
+  </data>
+  <data name="OffscreenLabel" xml:space="preserve">
+    <value>オフスクリーン描画</value>
+  </data>
+  <data name="OffscreenHint" xml:space="preserve">
+    <value>有効にするとフロント ウィンドウを画面外へ移動して非アクティブのまま表示し、ハードウェア グラフィックス キャプチャで Spout2 へ送信し続けます。この設定をオフにするか出力を停止すると、ウィンドウは即座に復元されます。</value>
+  </data>
+  <data name="OutputEnabledLabel" xml:space="preserve">
+    <value>出力</value>
+  </data>
+  <data name="OutputEnabledHint" xml:space="preserve">
+    <value>Spout2 の総合出力スイッチです。起動時にキャプチャ セッションを作成してカクつきを避けるため、既定ではオフです。オンにすると、下の有効なウィンドウ一覧に従って出力します。</value>
+  </data>
+  <data name="OutputResolutionLabel" xml:space="preserve">
+    <value>出力解像度</value>
+  </data>
+  <data name="OutputResolutionHint" xml:space="preserve">
+    <value>720p（1280×720）、1080p（1920×1080、既定）、1440p（2560×1440）。16:9 以外のウィンドウは縦横比を保って縮小・拡大し、中央に配置して黒帯を入れます。</value>
+  </data>
+  <data name="EnableAll" xml:space="preserve">
+    <value>すべて有効化</value>
+  </data>
+  <data name="DisableAll" xml:space="preserve">
+    <value>すべて無効化</value>
+  </data>
+  <data name="Refresh" xml:space="preserve">
+    <value>ウィンドウ一覧を更新</value>
+  </data>
+  <data name="NoWindows" xml:space="preserve">
+    <value>登録されているフロント ウィンドウはありません。</value>
+  </data>
+  <data name="StateDisabled" xml:space="preserve">
+    <value>無効</value>
+  </data>
+  <data name="StateNotOpened" xml:space="preserve">
+    <value>ウィンドウ未オープン</value>
+  </data>
+  <data name="StateHidden" xml:space="preserve">
+    <value>ウィンドウ非表示（一時停止）</value>
+  </data>
+  <data name="StateMinimized" xml:space="preserve">
+    <value>ウィンドウ最小化（一時停止）</value>
+  </data>
+  <data name="StateStarting" xml:space="preserve">
+    <value>起動中</value>
+  </data>
+  <data name="StateStreaming" xml:space="preserve">
+    <value>出力中</value>
+  </data>
+  <data name="StateStopped" xml:space="preserve">
+    <value>停止</value>
+  </data>
+  <data name="StateFaulted" xml:space="preserve">
+    <value>出力エラー</value>
+  </data>
+  <data name="StateUnsupported" xml:space="preserve">
+    <value>このシステムはウィンドウ グラフィックス キャプチャに対応していません</value>
+  </data>
+  <data name="ContentUnavailable" xml:space="preserve">
+    <value>ウィンドウにレンダリング可能なレイアウト コンテンツがないため、オフスクリーン出力できません。</value>
+  </data>
+  <data name="StateWaitingRetry" xml:space="preserve">
+    <value>再試行待ち</value>
+  </data>
+  <data name="StateOutputDisabled" xml:space="preserve">
+    <value>出力オフ</value>
+  </data>
+  <data name="SummaryFormat" xml:space="preserve">
+    <value>{0} 個のウィンドウが有効、{1} 個を出力中</value>
+  </data>
+  <data name="SummaryOutputOffFormat" xml:space="preserve">
+    <value>出力オフ（{0} 個のウィンドウが有効）</value>
+  </data>
+  <data name="DetailSizeFormat" xml:space="preserve">
+    <value>{0}×{1}</value>
+  </data>
+  <data name="DetailFpsFormat" xml:space="preserve">
+    <value>{0:0.0} FPS</value>
+  </data>
+  <data name="DetailAdapterFormat" xml:space="preserve">
+    <value>GPU: {0}</value>
+  </data>
+  <data name="ServiceErrorDll" xml:space="preserve">
+    <value>SpoutBridge.dll を読み込めません。アプリケーション ディレクトリにネイティブ DLL があること、およびシステムが Windows 10 1903 以降であることを確認してください。</value>
+  </data>
+  <data name="ServiceErrorCreate" xml:space="preserve">
+    <value>ウィンドウ出力を開始できません。</value>
+  </data>
+  <data name="ServiceErrorStatus" xml:space="preserve">
+    <value>ウィンドウ出力の状態を取得できません。</value>
+  </data>
+  <data name="SettingsSaveError" xml:space="preserve">
+    <value>Spout2 ブリッジの設定を保存できません: {0}</value>
+  </data>
+  <data name="NativeFaultFormat" xml:space="preserve">
+    <value>出力を停止しました: {0}</value>
+  </data>
+  <data name="NativeUnsupported" xml:space="preserve">
+    <value>このシステムは Windows.Graphics.Capture または Direct3D 11 に対応していません。</value>
+  </data>
+</root>

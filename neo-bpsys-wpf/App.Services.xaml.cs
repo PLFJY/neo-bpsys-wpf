@@ -1,9 +1,12 @@
+using neo_bpsys_wpf.Core.Services.Runtime;
+using System.IO;
 using System.Net.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Extensions.Registry;
+using neo_bpsys_wpf.Core;
 using neo_bpsys_wpf.Core.Models.FrontedLayout;
 using neo_bpsys_wpf.Core.Models.FrontedLayout.Behaviors;
 using neo_bpsys_wpf.Core.Services;
@@ -15,6 +18,7 @@ using neo_bpsys_wpf.Services.Abstractions;
 using neo_bpsys_wpf.Services;
 using neo_bpsys_wpf.Services.FrontedDesigner;
 using neo_bpsys_wpf.Services.SmartBpModule;
+using neo_bpsys_wpf.Services.Spout2;
 using neo_bpsys_wpf.ProductTour;
 using neo_bpsys_wpf.Tutorial;
 using neo_bpsys_wpf.ViewModels;
@@ -76,9 +80,10 @@ public partial class App
         // 进程权限检测（供 FocusKeeper 等需要跨进程注入的插件使用）
         services.AddSingleton<IElevationService, ElevationService>();
 
-        // Service containing navigation, same as INavigationWindow... but without window
+        // App-owned navigation service, independent of WPF-UI's NavigationView contract.
         services.AddSingleton<Services.NavigationService>();
-        services.AddSingleton<INavigationService>(sp => sp.GetRequiredService<Services.NavigationService>());
+        services.AddSingleton<IBackendNavigationService>(sp => sp.GetRequiredService<Services.NavigationService>());
+        services.AddSingleton<INavigationService, WpfUiNavigationServiceAdapter>();
 
         // SharedDataServices
         services.AddSingleton<ISharedDataService, SharedDataService>();
@@ -87,8 +92,8 @@ public partial class App
         services.AddSingleton<IMatchScoreService, MatchScoreService>();
 
         // HomeTeam window with navigation
-        services.AddSingleton<INavigationWindow, MainWindow>(sp => new MainWindow(
-            sp.GetRequiredService<INavigationService>(),
+        services.AddSingleton<MainWindow>(sp => new MainWindow(
+            sp.GetRequiredService<IBackendNavigationService>(),
             sp.GetRequiredService<IInfoBarService>(),
             sp.GetRequiredService<ISnackbarService>(),
             sp.GetRequiredService<IContentDialogService>(),
@@ -111,7 +116,8 @@ public partial class App
         services.AddSingleton<FrontedCharacterTransitionQueue>();
         services.AddSingleton<ICharacterTransitionQueue>(sp => sp.GetRequiredService<FrontedCharacterTransitionQueue>());
         services.AddSingleton<IFrontedCharacterPresentationService>(sp => sp.GetRequiredService<FrontedCharacterTransitionQueue>());
-        services.AddSingleton<ICharacterSelectionService, CharacterSelectionService>();
+        services.AddSingleton<CharacterSelectionService>();
+        services.AddSingleton<ICharacterSelectionService>(sp => sp.GetRequiredService<CharacterSelectionService>());
 
         //Tool Services
         services.AddSingleton<IFilePickerService, FilePickerService>();
@@ -131,6 +137,11 @@ public partial class App
             sp.GetRequiredService<SmartBpAutoRecognitionGlobalControl>());
         services.AddSingleton<ISmartBpAutoRecognitionGlobalControlSink>(sp =>
             sp.GetRequiredService<SmartBpAutoRecognitionGlobalControl>());
+        services.AddSingleton<SmartBpLivePhaseService>();
+        services.AddSingleton<ISmartBpLivePhaseProvider>(sp =>
+            sp.GetRequiredService<SmartBpLivePhaseService>());
+        services.AddSingleton<ISmartBpLivePhaseSink>(sp =>
+            sp.GetRequiredService<SmartBpLivePhaseService>());
 
         //Additional Feature Services
         services.AddSingleton<IGameGuidanceService, GameGuidanceService>();
@@ -139,8 +150,12 @@ public partial class App
         services.AddSingleton<FrontedLayoutPackageLegacyConverter>();
         services.AddSingleton<ILegacyV2StartupMigrationService, LegacyV2StartupMigrationService>();
         services.AddSingleton<ISettingsHostService, SettingsHostService>();
-        services.AddSingleton<IWebLocalizationProvider, WebRendererLocalizationBridge>();
-        services.AddSingleton<IWebGameProgressProvider, WebGameProgressProvider>();
+        services.AddSingleton<ISpout2WindowBridgeService>(sp => new Spout2WindowBridgeService(
+            sp.GetRequiredService<IFrontedWindowService>(),
+            sp.GetRequiredService<IFrontedWindowRegistry>(),
+            sp.GetRequiredService<ILogger<Spout2WindowBridgeService>>(),
+            PrepareSpout2SettingsPath()));
+        services.AddHostedService<Spout2WindowBridgeHostedService>();
         services.AddSingleton<IFrontedImageSafetyService, FrontedImageSafetyService>();
         services.AddSingleton<IFrontedResourceResolver, FrontedResourceResolver>();
         services.AddSingleton<IFrontedLocalResourceStore, FrontedLocalResourceStore>();
@@ -282,6 +297,7 @@ public partial class App
         services.AddBackendPage<FrontManagePage, FrontManagePageViewModel>();
         services.AddBackendPage<PluginPage, PluginPageViewModel>();
         services.AddBackendPage<SmartBpPage, SmartBpPageViewModel>();
+        services.AddBackendPage<Spout2WindowBridgePage, Spout2WindowBridgePageViewModel>();
 
         // 注册内置 v3 Layout 前台窗口（Canonical ID = LocalId，无 PackageId）
         services.AddFrontedV3LayoutWindow("BpWindow", isBuiltIn: true);
@@ -293,7 +309,26 @@ public partial class App
         services.AddFrontedV3LayoutWindow("BpOverviewWindow", isBuiltIn: true);
         services.AddFrontedV3LayoutWindow("MapV2Window", isBuiltIn: true);
 
+        // Web Renderer 等独立 Web Host 共用的运行时。
+        services.AddAspNetCoreRuntime();
+
         PluginService.InitializePlugins(context, services);
+    }
+
+    private static string PrepareSpout2SettingsPath()
+    {
+        Directory.CreateDirectory(AppConstants.AppDataPath);
+        var settingsPath = Path.Combine(AppConstants.AppDataPath, "Spout2WindowBridgeSettings.json");
+        var legacySettingsPath = Path.Combine(
+            AppConstants.PluginConfigsPath,
+            "neo_bpsys_wpf.Spout2WindowBridge",
+            "Spout2WindowBridgeSettings.json");
+        if (!File.Exists(settingsPath) && File.Exists(legacySettingsPath))
+        {
+            File.Copy(legacySettingsPath, settingsPath);
+        }
+
+        return settingsPath;
     }
 }
 

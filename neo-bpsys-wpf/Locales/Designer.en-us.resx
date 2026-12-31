@@ -4111,4 +4111,7 @@
   <data name="Designer.PropertyDescription.StatusBadgeStatusText">
     <value>Text displayed in the status badge.</value>
   </data>
+  <data name="GlobalEvent" xml:space="preserve">
+    <value>Global</value>
+  </data>
 </root>

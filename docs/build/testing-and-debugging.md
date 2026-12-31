@@ -2,12 +2,12 @@
 
 ## 测试现状
 
-`neo-bpsys-wpf.Tests` 使用 xunit.v3（当前包版本 4.0.2）、Moq 和 Microsoft.NET.Test.Sdk，引用主 WPF、SmartBP、SDK、示例插件、生成器及 WebRenderer/Host 项目。现有测试覆盖 SmartBP 识别规则与状态协调、比分、v3 布局、BPUI 包安全及插件契约。测试维护边界见 [testing-guidelines.md](testing-guidelines.md)。
+`neo-bpsys-wpf.Tests` 使用 xunit.v3（当前包版本 4.0.2）、Moq 和 Microsoft.NET.Test.Sdk，引用主 WPF、SmartBP、SDK、示例插件、生成器、Scene3D Host 及 V3SourceGenerator 项目。现有测试覆盖 SmartBP 识别规则与状态协调、比分、v3 布局、BPUI 包安全及插件契约。测试维护边界见 [testing-guidelines.md](testing-guidelines.md)。
 
 当前 .NET 10 SDK 可直接构建后使用 xUnit runner：
 
 ```powershell
-dotnet build .\neo-bpsys-wpf.Tests\neo-bpsys-wpf.Tests.csproj -p:WebRendererSkipWebBuild=true
+dotnet build .\neo-bpsys-wpf.Tests\neo-bpsys-wpf.Tests.csproj
 dotnet .\neo-bpsys-wpf.Tests\bin\Debug\net10.0-windows10.0.20348\neo-bpsys-wpf.Tests.dll
 ```
 
@@ -68,7 +68,7 @@ Debug 加载不进行远端 manifest 检查，也不强制比较模块版本。
 ```powershell
 $env:RUN_SMARTBP_NATIVE_TESTS = '1'
 $env:SMARTBP_NATIVE_MODULE_ROOT = 'C:\path\to\SmartBpModule'
-dotnet build .\neo-bpsys-wpf.Tests\neo-bpsys-wpf.Tests.csproj -p:WebRendererSkipWebBuild=true
+dotnet build .\neo-bpsys-wpf.Tests\neo-bpsys-wpf.Tests.csproj
 dotnet .\neo-bpsys-wpf.Tests\bin\Debug\net10.0-windows10.0.20348\neo-bpsys-wpf.Tests.dll -trait 'Category=NativeIntegration'
 ```
 

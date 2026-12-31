@@ -30,7 +30,7 @@ README 中的定位是：基于 .NET WPF、面向第五人格民间赛直播的 
 | 前台窗口 / FrontedWindow | 通过 registry 创建的独立 WPF 输出窗口，内置 v3 使用通用配置 host，用于 OBS 捕获 |
 | 宿主 | 主应用 `neo-bpsys-wpf`，负责构建 Host、注册服务、加载插件 |
 
-维护 WPF 前台时不要引入 DOM/CSS/浏览器路由假设。WebRenderer 是独立的实验性插件输出，不能据此重新解释 FrontedWindow。
+维护 WPF 前台时不要引入 DOM/CSS/浏览器路由假设；前台窗口始终是独立的 WPF 输出窗口。
 
 ## 用户场景
 

@@ -1,0 +1,205 @@
+<Page
+    x:Class="neo_bpsys_wpf.Views.Pages.Spout2WindowBridgePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:lex="http://wpflocalizeextension.codeplex.com"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    xmlns:vm="clr-namespace:neo_bpsys_wpf.ViewModels.Pages"
+    d:DataContext="{d:DesignInstance Type=vm:Spout2WindowBridgePageViewModel,
+                                     IsDesignTimeCreatable=True}"
+    lex:ResxLocalizationProvider.DefaultAssembly="neo-bpsys-wpf"
+    lex:ResxLocalizationProvider.DefaultDictionary="neo_bpsys_wpf.Locales.Spout2"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+    mc:Ignorable="d">
+
+    <Page.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+    </Page.Resources>
+
+    <StackPanel Margin="10">
+
+        <!--  标题  -->
+        <TextBlock
+            FontSize="20"
+            FontWeight="SemiBold"
+            Text="{lex:Loc Title}" />
+        <TextBlock
+            Margin="0,6,0,14"
+            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+            Text="{lex:Loc Description}"
+            TextWrapping="Wrap" />
+
+        <!--  使用前须知  -->
+        <ui:InfoBar
+            Margin="0,0,0,12"
+            IsClosable="False"
+            IsOpen="True"
+            Message="{lex:Loc WarningText}"
+            Severity="Warning"
+            Title="{lex:Loc WarningTitle}" />
+
+        <!--  服务级错误  -->
+        <ui:InfoBar
+            Margin="0,0,0,12"
+            IsClosable="False"
+            IsOpen="{Binding HasError, Mode=OneWay}"
+            Message="{Binding ErrorMessage, Mode=OneWay}"
+            Severity="Error"
+            Title="{lex:Loc ErrorTitle}" />
+
+        <!--  全局控制  -->
+        <WrapPanel Margin="0,0,0,8">
+            <StackPanel
+                Margin="0,0,16,8"
+                VerticalAlignment="Center"
+                Orientation="Horizontal">
+                <TextBlock
+                    Margin="0,0,8,0"
+                    VerticalAlignment="Center"
+                    Text="{lex:Loc OutputEnabledLabel}"
+                    ToolTip="{lex:Loc OutputEnabledHint}" />
+                <ui:ToggleSwitch
+                    IsChecked="{Binding IsOutputEnabled, Mode=TwoWay}"
+                    ToolTip="{lex:Loc OutputEnabledHint}" />
+            </StackPanel>
+            <StackPanel
+                Margin="0,0,16,8"
+                VerticalAlignment="Center"
+                Orientation="Horizontal">
+                <TextBlock
+                    Margin="0,0,8,0"
+                    VerticalAlignment="Center"
+                    Text="{lex:Loc TargetFpsLabel}" />
+                <ComboBox
+                    Width="90"
+                    ItemsSource="{Binding TargetFpsOptions, Mode=OneWay}"
+                    SelectedItem="{Binding TargetFps, Mode=TwoWay}" />
+            </StackPanel>
+            <StackPanel
+                Margin="0,0,16,8"
+                VerticalAlignment="Center"
+                Orientation="Horizontal">
+                <TextBlock
+                    Margin="0,0,8,0"
+                    VerticalAlignment="Center"
+                    Text="{lex:Loc OutputResolutionLabel}"
+                    ToolTip="{lex:Loc OutputResolutionHint}" />
+                <ComboBox
+                    Width="100"
+                    DisplayMemberPath="DisplayName"
+                    ItemsSource="{Binding OutputResolutionOptions, Mode=OneWay}"
+                    SelectedItem="{Binding OutputResolution, Mode=TwoWay}"
+                    ToolTip="{lex:Loc OutputResolutionHint}" />
+            </StackPanel>
+            <StackPanel
+                Margin="0,0,16,8"
+                VerticalAlignment="Center"
+                Orientation="Horizontal">
+                <TextBlock
+                    Margin="0,0,8,0"
+                    VerticalAlignment="Center"
+                    Text="{lex:Loc OffscreenLabel}"
+                    ToolTip="{lex:Loc OffscreenHint}" />
+                <ui:ToggleSwitch
+                    IsChecked="{Binding UseOffscreenRendering, Mode=TwoWay}"
+                    ToolTip="{lex:Loc OffscreenHint}" />
+            </StackPanel>
+            <ui:Button
+                Margin="0,0,8,8"
+                Command="{Binding EnableAllCommand}"
+                Content="{lex:Loc EnableAll}"
+                Icon="{ui:SymbolIcon Symbol=ShareScreenStart24}"
+                IsEnabled="{Binding HasWindows, Mode=OneWay}" />
+            <ui:Button
+                Margin="0,0,8,8"
+                Command="{Binding DisableAllCommand}"
+                Content="{lex:Loc DisableAll}"
+                Icon="{ui:SymbolIcon Symbol=Dismiss24}"
+                IsEnabled="{Binding HasWindows, Mode=OneWay}" />
+            <ui:Button
+                Margin="0,0,8,8"
+                Command="{Binding RefreshCommand}"
+                Content="{lex:Loc Refresh}"
+                Icon="{ui:SymbolIcon Symbol=ArrowSync24}" />
+        </WrapPanel>
+
+        <!--  状态摘要  -->
+        <TextBlock
+            Margin="0,0,0,10"
+            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+            Text="{Binding SummaryText, Mode=OneWay}" />
+
+        <!--  无窗口提示  -->
+        <TextBlock
+            Margin="0,4,0,12"
+            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+            Text="{lex:Loc NoWindows}"
+            TextWrapping="Wrap"
+            Visibility="{Binding HasNoWindows, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+
+        <!--  窗口列表  -->
+        <ItemsControl ItemsSource="{Binding Windows, Mode=OneWay}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <ui:Card Margin="0,0,0,8" Padding="12">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock
+                                        FontSize="15"
+                                        FontWeight="SemiBold"
+                                        Text="{Binding DisplayName, Mode=OneWay}" />
+                                    <Border
+                                        Margin="8,0,0,0"
+                                        Padding="6,1"
+                                        Background="{DynamicResource ControlFillColorSecondaryBrush}"
+                                        CornerRadius="4">
+                                        <TextBlock
+                                            FontSize="12"
+                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                            Text="{Binding StatusText, Mode=OneWay}" />
+                                    </Border>
+                                </StackPanel>
+                                <TextBlock
+                                    Margin="0,3,0,0"
+                                    FontSize="12"
+                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                    Text="{Binding WindowId, Mode=OneWay}" />
+                                <TextBlock
+                                    Margin="0,2,0,0"
+                                    FontSize="12"
+                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                    Text="{Binding SenderName, Mode=OneWay}" />
+                                <TextBlock
+                                    Margin="0,4,0,0"
+                                    FontSize="12"
+                                    Text="{Binding DetailText, Mode=OneWay}"
+                                    Visibility="{Binding HasDetail, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+                                <TextBlock
+                                    Margin="0,4,0,0"
+                                    Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                                    Text="{Binding ErrorMessage, Mode=OneWay}"
+                                    TextWrapping="Wrap"
+                                    Visibility="{Binding HasError, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+
+                            <ui:ToggleSwitch
+                                Grid.Column="1"
+                                Margin="12,0,0,0"
+                                VerticalAlignment="Top"
+                                IsChecked="{Binding IsEnabled, Mode=TwoWay}" />
+                        </Grid>
+                    </ui:Card>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+    </StackPanel>
+</Page>

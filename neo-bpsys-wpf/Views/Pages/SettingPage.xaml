@@ -409,10 +409,12 @@
                         Text="{lex:Loc PageTransitionAnimationDescription}"
                         TextWrapping="Wrap" />
                 </StackPanel>
-                <ui:ToggleSwitch
-                    Grid.Column="1"
-                    VerticalAlignment="Center"
-                    IsChecked="{Binding IsPageTransitionAnimationEnabled, Mode=TwoWay}" />
+                <ComboBox Grid.Column="1" VerticalAlignment="Center" MinWidth="120"
+                    SelectedValuePath="Tag" SelectedValue="{Binding PageTransitionAnimationMode, Mode=TwoWay}">
+                    <ComboBoxItem Tag="{x:Static enums:PageTransitionAnimationMode.Standard}" Content="{lex:Loc PageTransitionAnimationStandard}" />
+                    <ComboBoxItem Tag="{x:Static enums:PageTransitionAnimationMode.Fast}" Content="{lex:Loc PageTransitionAnimationFast}" />
+                    <ComboBoxItem Tag="{x:Static enums:PageTransitionAnimationMode.Disabled}" Content="{lex:Loc PageTransitionAnimationOff}" />
+                </ComboBox>
             </Grid>
         </Border>
 

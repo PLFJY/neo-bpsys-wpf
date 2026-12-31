@@ -18,7 +18,6 @@ using Windows.Graphics;
 using Windows.Graphics.Capture;
 using Windows.Graphics.DirectX;
 using Windows.Graphics.DirectX.Direct3D11;
-using Wpf.Ui;
 
 namespace neo_bpsys_wpf.Services;
 
@@ -26,7 +25,7 @@ namespace neo_bpsys_wpf.Services;
 /// 窗口捕获服务。
 /// 该服务统一负责窗口枚举、WGC 捕获生命周期管理、最新帧缓存以及预览窗口展示。
 /// </summary>
-public partial class WindowCaptureService(ILogger<WindowCaptureService> logger, INavigationService navigationService) : IWindowCaptureService, IDisposable
+public partial class WindowCaptureService(ILogger<WindowCaptureService> logger, IBackendNavigationService navigationService) : IWindowCaptureService, IDisposable
 {
     private readonly Lock _captureResourceLock = new();
     private int _captureGeneration;
@@ -35,7 +34,7 @@ public partial class WindowCaptureService(ILogger<WindowCaptureService> logger, 
     private const int WgcHwndInteropMinimumBuild = 18362; // Windows 10 1903
 
     private readonly ILogger<WindowCaptureService> _logger = logger;
-    private readonly INavigationService _navigationService = navigationService;
+    private readonly IBackendNavigationService _navigationService = navigationService;
 
     // 捕获线程会写入 _currentFrame，UI 线程会读取 _currentFrame。
     // 使用 Lock 保证读写一致性，避免帧对象在替换瞬间出现竞争。

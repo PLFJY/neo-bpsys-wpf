@@ -130,6 +130,39 @@ public static class FrontedFontResourceHelper
     /// <param name="resourceResolver">用于 bpui 字体路径的可选资源解析器。</param>
     /// <param name="logger">用于无效值的可选日志记录器。</param>
     /// <returns>安全的 WPF 字体系列。</returns>
+    /// <summary>字体对象缓存上限；字体对象不可变，可在多个控件间安全复用。</summary>
+    private const int MaxCachedFontFamilies = 128;
+
+    private static readonly object FontCacheGate = new();
+    private static readonly Dictionary<string, FontFamily> FontFamilyCache = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// 按解析后的字体标识复用 <see cref="FontFamily"/>，避免每个文本控件重复解析 URI 与字体族名。
+    /// 字体对象创建后只读，复用不改变渲染结果。
+    /// </summary>
+    /// <param name="cacheKey">解析后的字体标识。</param>
+    /// <param name="factory">首次创建字体对象的工厂。</param>
+    /// <returns>缓存的字体对象。</returns>
+    private static FontFamily GetOrCreateFontFamily(string cacheKey, Func<FontFamily> factory)
+    {
+        lock (FontCacheGate)
+        {
+            if (FontFamilyCache.TryGetValue(cacheKey, out var cached))
+            {
+                return cached;
+            }
+
+            if (FontFamilyCache.Count >= MaxCachedFontFamilies)
+            {
+                FontFamilyCache.Clear();
+            }
+
+            var created = factory();
+            FontFamilyCache[cacheKey] = created;
+            return created;
+        }
+    }
+
     public static FontFamily CreateFontFamily(
         string? storedValue,
         IFrontedResourceResolver? resourceResolver = null,
@@ -145,7 +178,9 @@ public static class FrontedFontResourceHelper
             var hashIndex = storedValue.IndexOf('#');
             if (storedValue.Contains("pack://application:,,,", StringComparison.Ordinal) && hashIndex >= 0)
             {
-                return new FontFamily(new Uri(storedValue[..hashIndex]), "./" + storedValue[hashIndex..]);
+                return GetOrCreateFontFamily(
+                    storedValue,
+                    () => new FontFamily(new Uri(storedValue[..hashIndex]), "./" + storedValue[hashIndex..]));
             }
 
             if (storedValue.StartsWith("bpui://", StringComparison.OrdinalIgnoreCase)
@@ -153,10 +188,12 @@ public static class FrontedFontResourceHelper
                 && (resourceResolver ?? new FrontedResourceResolver(NullLogger<FrontedResourceResolver>.Instance))
                     .ResolveFilePath(storedValue[..hashIndex]) is { } fontPath)
             {
-                return new FontFamily(new Uri(Path.GetDirectoryName(fontPath)! + Path.DirectorySeparatorChar), "./" + storedValue[hashIndex..]);
+                return GetOrCreateFontFamily(
+                    fontPath + "|" + storedValue[hashIndex..],
+                    () => new FontFamily(new Uri(Path.GetDirectoryName(fontPath)! + Path.DirectorySeparatorChar), "./" + storedValue[hashIndex..]));
             }
 
-            return new FontFamily(storedValue);
+            return GetOrCreateFontFamily(storedValue, () => new FontFamily(storedValue));
         }
         catch (Exception ex)
         {

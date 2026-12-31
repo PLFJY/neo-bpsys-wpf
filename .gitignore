@@ -284,6 +284,7 @@ FakesAssemblies/
 # Node.js Tools for Visual Studio
 .ntvs_analysis.dat
 node_modules/
+neo-bpsys-wpf.Scene3D.Host/Web/dist/
 
 # Visual Studio 6 build log
 *.plg
@@ -377,3 +378,9 @@ diff.txt
 # (committed canonical binaries live in third_party/7zip/win-x64/)
 third_party/7zip/.cache/
 third_party/7zip/.extract/
+
+
+# OS metadata
+.DS_Store
+Thumbs.db
+Desktop.ini

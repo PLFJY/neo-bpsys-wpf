@@ -66,7 +66,7 @@ public static class ListTransitions
             list.Unloaded += Unloaded;
             if (list.IsLoaded) Attach();
         }
-        private bool Animate => SystemParameters.ClientAreaAnimation && RenderCapability.Tier > 0;
+        private bool Animate => neo_bpsys_wpf.Controls.Modern.Motion.ApplicationMotion.IsEnabled && RenderCapability.Tier > 0;
         private void Loaded(object sender, RoutedEventArgs e) => Attach();
         private void Attach()
         {

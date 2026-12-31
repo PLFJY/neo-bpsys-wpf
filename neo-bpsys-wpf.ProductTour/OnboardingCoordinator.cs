@@ -29,6 +29,7 @@ public sealed class OnboardingCoordinator : IOnboardingCoordinator
     /// <summary>标准首次运行流程 id。</summary>
     public const string FirstRunFlowId = "Flow.FirstRun.StandardBp";
 
+    private readonly TutorialActivity _activity;
     private readonly ITutorialStateManager _tutorialStateManager;
     private readonly ITutorialRunner _tutorialRunner;
     private readonly ITutorialStateStore _stateStore;
@@ -53,7 +54,9 @@ public sealed class OnboardingCoordinator : IOnboardingCoordinator
     /// <param name="textProvider">固定 UI 文本提供程序。</param>
     /// <param name="avatarProvider">教程头像提供程序。</param>
     /// <param name="options">产品导览显示选项。</param>
+    /// <param name="sessionSuppression">本次会话的跳过设置。</param>
     /// <param name="logger">日志记录器。</param>
+    /// <param name="activity">跨窗口共享的教程播放状态。</param>
     public OnboardingCoordinator(
         ITutorialStateManager tutorialStateManager,
         ITutorialRunner tutorialRunner,
@@ -65,8 +68,10 @@ public sealed class OnboardingCoordinator : IOnboardingCoordinator
         ITutorialAvatarProvider avatarProvider,
         ProductTourOptions options,
         ITutorialSessionSuppression sessionSuppression,
-        ILogger<OnboardingCoordinator> logger)
+        ILogger<OnboardingCoordinator> logger,
+        TutorialActivity activity)
     {
+        _activity = activity;
         _tutorialStateManager = tutorialStateManager;
         _tutorialRunner = tutorialRunner;
         _stateStore = stateStore;
@@ -100,40 +105,75 @@ public sealed class OnboardingCoordinator : IOnboardingCoordinator
         var host = OverlayHost.GetHostPanel(owner);
         var languageOptions = await _languageService.GetLanguageOptionsAsync(cancellationToken);
         var overlay = new FirstRunWelcomeOverlay(_textProvider, _options, _avatarProvider, languageOptions, _languageService, _sessionSuppression);
-        host.Children.Add(overlay);
-        overlay.SkipConfirmed += async (_, choice) =>
+        cancellationToken.ThrowIfCancellationRequested();
+        var scope = new TutorialActivity.Scope(_activity);
+        CancellationTokenRegistration registration = default;
+
+        void Dismiss()
         {
-            try
+            registration.Dispose();
+            owner.Closed -= OnClosed;
+            overlay.SkipConfirmed -= OnSkip;
+            overlay.StartRequested -= OnStart;
+            host.Children.Remove(overlay);
+        }
+
+        void OnClosed(object? sender, EventArgs args)
+        {
+            using (scope) Dismiss();
+        }
+
+        async void OnSkip(object? sender, TutorialSkipChoice choice)
+        {
+            using (scope)
             {
-                if (choice == TutorialSkipChoice.SkipPermanently)
+                try
                 {
-                    await MarkFirstRunHandledAsync(cancellationToken);
+                    Dismiss();
+                    if (choice == TutorialSkipChoice.SkipPermanently)
+                        await MarkFirstRunHandledAsync(cancellationToken);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Failed to persist first-run skip state.");
                 }
             }
-            catch (Exception ex)
-            {
-                // 事件是 async void；保存失败不能把异常抛到 Dispatcher，也不能让遮罩卡住。
-                _logger.LogError(ex, "Failed to persist first-run skip state.");
-            }
-            finally
-            {
-                host.Children.Remove(overlay);
-            }
-        };
-        overlay.StartRequested += async (_, languageOptionId) =>
+        }
+
+        async void OnStart(object? sender, string languageOptionId)
         {
-            host.Children.Remove(overlay);
-            try
+            // 保持欢迎作用域直到 Flow 返回，覆盖语言切换和排队等待。
+            using (scope)
             {
-                await _languageService.ApplyLanguageAsync(languageOptionId, cancellationToken);
-                await _tutorialRunner.RunFlowAsync(owner, FirstRunFlowId, force: true, cancellationToken);
+                try
+                {
+                    Dismiss();
+                    await _languageService.ApplyLanguageAsync(languageOptionId, cancellationToken);
+                    await _tutorialRunner.RunFlowAsync(owner, FirstRunFlowId, force: true, cancellationToken);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Failed to run first-run tutorial flow.");
+                }
             }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Failed to run first-run tutorial flow.");
-            }
-        };
-        await overlay.FadeInAsync();
+        }
+
+        try
+        {
+            scope.Start();
+            owner.Closed += OnClosed;
+            overlay.SkipConfirmed += OnSkip;
+            overlay.StartRequested += OnStart;
+            host.Children.Add(overlay);
+            registration = cancellationToken.Register(() =>
+                owner.Dispatcher.InvokeAsync(() => OnClosed(owner, EventArgs.Empty)));
+            await overlay.FadeInAsync();
+        }
+        catch
+        {
+            OnClosed(owner, EventArgs.Empty);
+            throw;
+        }
     }
 
     /// <inheritdoc />

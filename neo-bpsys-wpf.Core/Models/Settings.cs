@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using neo_bpsys_wpf.Core.Abstractions;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Enums;
+using neo_bpsys_wpf.Core.Helpers;
 using System.Globalization;
 using System.Text.Json.Serialization;
 
@@ -17,7 +18,7 @@ public partial class Settings : ObservableObjectBase
     /// <summary>
     /// 主设置配置版本
     /// </summary>
-    public int? Version { get; set; } = 3;
+    public int? Version { get; set; } = SettingsConfigVersionHelper.CurrentSettingsVersion;
 
     /// <summary>
     /// 是否在更新后显示提示信息。
@@ -40,15 +41,61 @@ public partial class Settings : ObservableObjectBase
     /// </summary>
     public bool IsClassicMode { get; set; } = false;
 
+    /// <summary>是否启用 3D 工作台及对局联动；无需预先安装角色资源。</summary>
+    public bool IsScene3DEnabled { get; set; }
+
+    /// <summary>独立 3D Web Host 的回环监听端口。</summary>
+    public int Scene3DPort { get; set; } = 19528;
+
+    /// <summary>Web 输出是否使用透明背景。</summary>
+    public bool Scene3DTransparentBackground { get; set; }
+
+    /// <summary>工作台预览目标帧率。</summary>
+    public int Scene3DPreviewFps { get; set; } = 30;
+
+    /// <summary>OBS 输出目标帧率。</summary>
+    public int Scene3DOutputFps { get; set; } = 60;
+
+    /// <summary>工作台预览渲染质量档位；Custom 保持单独的帧率与像素倍率配置。</summary>
+    public string Scene3DPreviewQualityPreset { get; set; } = "Balanced";
+
+    /// <summary>OBS 输出渲染质量档位；Custom 保持单独的帧率与像素倍率配置。</summary>
+    public string Scene3DOutputQualityPreset { get; set; } = "Balanced";
+
+    /// <summary>预览渲染像素倍率上限（0.25 至 2）。</summary>
+    public double Scene3DPreviewPixelRatio { get; set; } = 1;
+
+    /// <summary>输出渲染像素倍率上限（0.25 至 2）。</summary>
+    public double Scene3DOutputPixelRatio { get; set; } = 2;
+    /// <summary>工作台自定义渲染质量参数。</summary>
+    public Scene3DCustomRenderQuality Scene3DPreviewCustomQuality { get; set; } = new();
+    /// <summary>OBS 输出自定义渲染质量参数。</summary>
+    public Scene3DCustomRenderQuality Scene3DOutputCustomQuality { get; set; } = new() { ShadowMapSize = 2048, ShadowLightLimit = 2, PostProcessingScale = 0.85 };
+
+    /// <summary>当前托管 GLB 场景文件名；空值表示程序化默认场景。</summary>
+    public string? Scene3DSceneFile { get; set; }
+
+    /// <summary>场景目录的稳定 ID；旧配置和默认场景为空。</summary>
+    public string? Scene3DSceneId { get; set; }
+
+    /// <summary>场景导演配置版本：0 为原全局文件，1 为按稳定场景身份独立保存。</summary>
+    public int Scene3DConfigurationVersion { get; set; }
+
+
+    /// <summary>当前导入场景的原始名称。</summary>
+    public string? Scene3DSceneName { get; set; }
+
+    /// <summary>保留旧配置中的简化选项；Three.js 后端直接加载原始 GLB，不应用 CPU 简化。</summary>
+    public bool Scene3DSimplifyScene { get; set; }
+
     /// <summary>
     /// 是否将 <c>.bpui</c> 布局包文件关联到本应用。
     /// </summary>
     public bool AssociateBpuiFiles { get; set; } = true;
 
-    /// <summary>
-    /// 是否启用后台页面切换时的过渡动画。关闭后页面切换将立即完成。
-    /// </summary>
-    public bool IsPageTransitionAnimationEnabled { get; set; } = true;
+    /// <summary>页面转场速度及应用自有装饰动画开关；首次初始化由设置服务持久化。</summary>
+    [ObservableProperty]
+    public partial PageTransitionAnimationMode PageTransitionAnimationMode { get; set; } = PageTransitionAnimationMode.Standard;
 
     /// <summary>
     /// 对局状态文件的输出目录。为空时，保存前需要由用户选择目录。
@@ -135,6 +182,12 @@ public partial class Settings : ObservableObjectBase
         false;
 #endif
 
+    /// <summary>
+    /// 是否启用 WPF-A8 硬件透明窗口（仅作用于 v3 前台窗口）。默认开启。
+    /// 开关位于前台管理页「前台窗口」页签底部；切换后自动重建已打开的前台窗口使其生效。
+    /// </summary>
+    public bool IsHardwareAlphaFrontedEnabled { get; set; } = true;
+
     private LanguageKey _language = LanguageKey.System;
 
     private CultureInfo _cultureInfo = SystemCulture;
@@ -166,4 +219,25 @@ public partial class Settings : ObservableObjectBase
         get => _cultureInfo;
         private set => SetProperty(ref _cultureInfo, value);
     }
+}
+
+/// <summary>设备端 Custom 渲染质量上限；场景美术设置与此参数独立。</summary>
+public sealed class Scene3DCustomRenderQuality
+{
+    /// <summary>阴影贴图边长，须为支持的 2 次幂大小。</summary>
+    public int ShadowMapSize { get; set; } = 1024;
+    /// <summary>允许同时产生阴影的光源数量。</summary>
+    public int ShadowLightLimit { get; set; } = 1;
+    /// <summary>GTAO 主采样数。</summary>
+    public int AoSamples { get; set; } = 8;
+    /// <summary>GTAO 降噪采样数。</summary>
+    public int AoDenoiseSamples { get; set; } = 8;
+    /// <summary>后处理内部渲染比例，基础场景仍按输出像素比绘制。</summary>
+    public double PostProcessingScale { get; set; } = 0.75;
+    /// <summary>允许 Bloom 效果生效。</summary>
+    public bool BloomAllowed { get; set; } = true;
+    /// <summary>允许景深效果生效。</summary>
+    public bool DofAllowed { get; set; } = true;
+    /// <summary>允许点光源阴影。</summary>
+    public bool PointShadowAllowed { get; set; }
 }

@@ -4113,4 +4113,7 @@
   <data name="Designer.PropertyDescription.StatusBadgeStatusText">
     <value>状态徽章中显示的文字。</value>
   </data>
+  <data name="GlobalEvent" xml:space="preserve">
+    <value>全局</value>
+  </data>
 </root>

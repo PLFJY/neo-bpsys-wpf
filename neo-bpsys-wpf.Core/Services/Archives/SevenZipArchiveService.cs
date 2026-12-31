@@ -86,7 +86,7 @@ public sealed class SevenZipArchiveService : IArchiveService
 
         // 解压前安全列表检查
         var normalizedDestination = NormalizeDirectoryPath(destinationDirectory);
-        ValidateArchiveEntries(listOutput, normalizedDestination);
+        ValidateArchiveEntries(listOutput, normalizedDestination, archivePath);
 
         Directory.CreateDirectory(destinationDirectory);
 
@@ -106,10 +106,11 @@ public sealed class SevenZipArchiveService : IArchiveService
             "-sccUTF-8",
         };
 
+        // 直接转发而不是用 Progress<T>:Progress<T> 会把回调异步投递到构造时的同步上下文,
+        // 让“解压完成”与“最后一次进度到达”产生竞态。调用方需要 UI 线程时应自行用 Progress<T> 包装。
         var progressAdapter = progress is null
             ? null
-            : new Progress<(int Percentage, string? CurrentFile)>(p =>
-                progress.Report(new ArchiveProgress(p.Percentage, p.CurrentFile)));
+            : new ForwardingProgress(progress);
 
         SevenZipProcessRunner.SevenZipProcessResult result;
         try
@@ -150,6 +151,15 @@ public sealed class SevenZipArchiveService : IArchiveService
         ValidateNoReparsePoints(destinationDirectory);
 
         return format;
+    }
+
+    /// <summary>把 7z 进度元组同步转发给调用方的 <see cref="ArchiveProgress"/> 报告器。</summary>
+    private sealed class ForwardingProgress(IProgress<ArchiveProgress> inner)
+        : IProgress<(int Percentage, string? CurrentFile)>
+    {
+        /// <inheritdoc />
+        public void Report((int Percentage, string? CurrentFile) value)
+            => inner.Report(new ArchiveProgress(value.Percentage, value.CurrentFile));
     }
 
     /// <summary>
@@ -289,25 +299,54 @@ public sealed class SevenZipArchiveService : IArchiveService
     /// <summary>
     /// 验证归档条目路径安全性。拒绝绝对路径、驱动器前缀、.. 穿越和符号链接条目。
     /// </summary>
-    private static void ValidateArchiveEntries(string listOutput, string normalizedDestination)
+    private static void ValidateArchiveEntries(string listOutput, string normalizedDestination, string archivePath)
     {
-        // 7z l -slt 输出按空行分块。归档级信息块(含 Type = 字段)和条目块混合在一起,
-        // 需要跳过归档级块(其 Path 字段是归档本身的绝对路径,不是条目路径)。
+        // 7z l -slt 的条目名是未转义的原始文本：攻击者可在文件名里塞入 CRLF + "Type = ..."，
+        // 让按空行分块的解析把真实条目拆开、或把条目块伪装成归档级信息块而跳过校验。
+        // 因此解析必须失败关闭：任何无法确定归属的块都直接拒绝，而不是 continue。
         var blocks = listOutput.Split(["\r\n\r\n", "\n\n"], StringSplitOptions.RemoveEmptyEntries);
+        var normalizedArchivePath = Path.GetFullPath(archivePath);
+        var entryCount = 0;
 
         foreach (var block in blocks)
         {
-            // 归档级信息块包含 Type = 字段(如 "Type = 7z"),跳过它
+            var entryPath = ExtractFieldValue(block, "Path");
             var archiveType = ExtractFieldValue(block, "Type");
-            if (archiveType is not null)
+
+            if (entryPath is null)
             {
+                // 归档级信息块之后的孤立 "Type = ..." 或任何字段块都说明列表被文件名污染，拒绝。
+                if (archiveType is not null || block.Contains(" = ", StringComparison.Ordinal))
+                {
+                    throw new InvalidDataException(
+                        $"Ambiguous 7z listing block; refusing to extract untrusted archive. Archive: {archivePath}");
+                }
+
                 continue;
             }
 
-            var entryPath = ExtractFieldValue(block, "Path");
-            if (entryPath is null)
+            if (entryPath.Any(char.IsControl))
             {
-                continue; // 不是条目块(可能是分隔符或其他信息)
+                throw new InvalidDataException(
+                    $"Archive entry path contains control characters and was rejected: {archivePath}");
+            }
+
+            if (archiveType is not null)
+            {
+                // 归档自身的头块；Path 必须正是被解压的归档，否则就是被文件名伪造的头。
+                // 7-Zip 会按调用参数原样回显路径，相对路径需按归档所在目录解析后再比较。
+                var resolvedHeaderPath = Path.IsPathRooted(entryPath)
+                    ? Path.GetFullPath(entryPath)
+                    : Path.GetFullPath(Path.Combine(
+                        Path.GetDirectoryName(normalizedArchivePath) ?? string.Empty,
+                        entryPath));
+                if (!string.Equals(resolvedHeaderPath, normalizedArchivePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException(
+                        $"7z listing header does not match the archive being extracted. Archive: {archivePath}");
+                }
+
+                continue;
             }
 
             // 验证路径安全性(与原实现的 GetSafeDestinationPath 等价)
@@ -321,6 +360,14 @@ public sealed class SevenZipArchiveService : IArchiveService
                 throw new IOException(
                     $"Archive entry is a symbolic link or reparse point and was rejected: {entryPath}");
             }
+
+            entryCount++;
+        }
+
+        if (entryCount == 0 && !string.IsNullOrWhiteSpace(listOutput))
+        {
+            throw new InvalidDataException(
+                $"No archive entries could be validated; refusing to extract. Archive: {archivePath}");
         }
     }
 
@@ -369,6 +416,12 @@ public sealed class SevenZipArchiveService : IArchiveService
             throw new IOException("Archive entry path is empty.");
         }
 
+        if (entryKey.Any(char.IsControl))
+        {
+            // 含 CR/LF 的条目名会让 slt 解析与实际条目名不一致，直接失败关闭。
+            throw new IOException("Archive entry path contains control characters.");
+        }
+
         var normalizedEntryKey = entryKey.Replace('\\', Path.DirectorySeparatorChar)
             .Replace('/', Path.DirectorySeparatorChar);
         if (Path.IsPathRooted(normalizedEntryKey) || HasWindowsDrivePrefix(normalizedEntryKey))
@@ -379,7 +432,13 @@ public sealed class SevenZipArchiveService : IArchiveService
         var segments = normalizedEntryKey.Split(
             Path.DirectorySeparatorChar,
             StringSplitOptions.RemoveEmptyEntries);
-        if (segments.Any(segment => segment == ".."))
+        // Windows 会在 Win32 层裁剪段尾的点与空格、并解析冒号（ADS/驱动器相对）。
+        // 因此除了字面 ".."，还必须拒绝会被规范化成上跳或跨卷的段，避免 7z 解压逃逸目标目录。
+        if (segments.Any(static segment =>
+                segment == ".."
+                || segment.EndsWith('.')
+                || segment.EndsWith(' ')
+                || segment.Contains(':')))
         {
             throw new IOException($"Archive entry path contains traversal: {entryKey}");
         }

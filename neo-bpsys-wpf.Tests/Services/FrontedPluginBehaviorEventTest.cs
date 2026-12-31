@@ -10,7 +10,6 @@ using neo_bpsys_wpf.Core.Services.FrontedLayout;
 using neo_bpsys_wpf.Core.Services.Registry;
 using neo_bpsys_wpf.ExamplePlugin;
 using neo_bpsys_wpf.ExamplePlugin.ViewModels;
-using neo_bpsys_wpf.WebRenderer.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -148,44 +147,6 @@ public sealed class FrontedPluginBehaviorEventTest
         Assert.Throws<InvalidOperationException>(() => publisher.Publish(
             "ShowCard",
             new Dictionary<string, object?> { ["PlayerIndex"] = "2", ["Camp"] = Camp.Sur }));
-    }
-
-    [Fact]
-    public void PluginPublisherFlowsThroughEventBusToWebRendererWithoutPluginChannel()
-    {
-        using var eventBus = new FrontedEventBus();
-        var services = new ServiceCollection();
-        services.AddSingleton<IFrontedEventBus>(eventBus);
-        using (FrontedPluginRegistrationContext.BeginScope("example.overlay"))
-        {
-            services.AddFrontedBehaviorEvents<PluginA>(events =>
-                events.Add("ShowCard", definition => definition
-                    .AddPayload<int>("PlayerIndex", "Player index")
-                    .AddPayload<Camp>("Camp", "Camp")));
-        }
-
-        using var provider = services.BuildServiceProvider();
-        var sharedData = new Mock<ISharedDataService>();
-        sharedData.SetupGet(service => service.CurrentGame).Returns(new Game(
-            new Team(Camp.Sur, TeamType.HomeTeam),
-            new Team(Camp.Hun, TeamType.AwayTeam),
-            GameProgress.Free));
-        using var webPublisher = new WebRendererRuntimeStatePublisher(sharedData.Object, eventBus);
-        WebBehaviorEventMessage? webEvent = null;
-        webPublisher.BehaviorEventPublished += (_, value) => webEvent = value;
-        webPublisher.SetClientCount(1);
-        var pluginPublisher = provider.GetRequiredService<IFrontedBehaviorEventPublisher<PluginA>>();
-
-        pluginPublisher.Publish(
-            "ShowCard",
-            new Dictionary<string, object?> { ["PlayerIndex"] = 2, ["Camp"] = Camp.Sur });
-
-        Assert.NotNull(webEvent);
-        Assert.Equal("plugin:example.overlay/ShowCard", webEvent.EventType);
-        Assert.Equal("Plugin:example.overlay", webEvent.Source);
-        Assert.Equal(2, webEvent.Payload["PlayerIndex"]);
-        Assert.Equal("Sur", webEvent.Payload["Camp"]);
-        Assert.Empty(webEvent.Diagnostics);
     }
 
     [Fact]

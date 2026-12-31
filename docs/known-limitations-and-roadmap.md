@@ -24,11 +24,9 @@
 
 Behavior 的 Queue/AllowParallel 重入和 LoopPolicy.AutoReverse 当前未实现执行语义；枚举/字段存在不等于能力可用，见[Behavior runtime](frontend/fronted-behavior-system.md)。
 
-## 插件与 WebRenderer
+## 插件
 
 插件是全信任代码，启动时在 Host build 前加载；安装/更新后通常需重启，无热加载。apiVersion 与 SDK 源码提交分别表示兼容契约和构建来源，见 [SDK](plugin/plugin-development.md)与[宿主](plugin/plugin-system.md)。
-
-WebRenderer 是额外的实验性插件输出，不改变 WPF 前台的定位；需独立 ASP.NET Core runtime，插件控件缺 Web adapter 时显示 unsupported。LAN 模式无认证，WPF 仍是唯一业务 commit 所有者。协议、安全与构建入口见[架构](plugin/web-renderer-experimental.md)。Team/Member 的 Core 异步下载已与 Web URI/sidecar 下载分成两条实际链路，不能把后者的地址过滤和大小限制推定为前者也具备。
 
 ## 公告网络边界
 

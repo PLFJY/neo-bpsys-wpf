@@ -2,6 +2,7 @@
     x:Class="neo_bpsys_wpf.Views.Pages.HomePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:cv="clr-namespace:neo_bpsys_wpf.Converters"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:lex="http://wpflocalizeextension.codeplex.com"
     xmlns:local="clr-namespace:neo_bpsys_wpf.Views.Pages"
@@ -18,115 +19,129 @@
     lex:ResxLocalizationProvider.DefaultDictionary="neo_bpsys_wpf.Locales.Shell"
     Foreground="{DynamicResource TextFillColorTertiaryBrush}"
     mc:Ignorable="d">
+    <Page.Resources>
+        <cv:BooleanToReverseVisibilityConverter x:Key="BooleanToReverseVisibilityConverter" />
+    </Page.Resources>
     <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-
-        <Border
-            Grid.Row="0"
-            VerticalAlignment="Top"
-            CornerRadius="4">
-            <Grid>
-                <Image Source="/Assets/HomePageHeader.png" />
-                <StackPanel
-                    Margin="35,0,0,35"
-                    HorizontalAlignment="Left"
-                    VerticalAlignment="Bottom">
-                    <TextBlock
-                        FontSize="25"
-                        Foreground="White"
-                        Text="neo-bpsys-wpf" />
-                    <TextBlock
-                        Margin="0,10,0,0"
-                        FontSize="15"
-                        Foreground="White"
-                        Text="{lex:Loc AModernIdentityVBPSoftware}" />
-                    <StackPanel Margin="0,10,0,0" Orientation="Horizontal">
-                        <ui:HyperlinkButton NavigateUri="https://bpsys.plfjy.top/">
-                            <StackPanel Orientation="Horizontal">
-                                <ui:SymbolIcon
-                                    Margin="0,0,0,0"
-                                    FontSize="20"
-                                    Foreground="LightGray"
-                                    Symbol="Link24" />
-                                <TextBlock
-                                    Margin="5,0,0,0"
-                                    VerticalAlignment="Center"
-                                    FontSize="12"
-                                    Foreground="LightGray"
-                                    Text="{lex:Loc OfficialWebsite}" />
-                            </StackPanel>
-                        </ui:HyperlinkButton>
-                        <ui:HyperlinkButton NavigateUri="https://docs.bpsys.plfjy.top/">
-                            <StackPanel Orientation="Horizontal">
-                                <ui:SymbolIcon
-                                    Margin="0,0,0,0"
-                                    FontSize="20"
-                                    Foreground="LightGray"
-                                    Symbol="Link24" />
-                                <TextBlock
-                                    Margin="5,0,0,0"
-                                    VerticalAlignment="Center"
-                                    FontSize="12"
-                                    Foreground="LightGray"
-                                    Text="{lex:Loc Documentations}" />
-                            </StackPanel>
-                        </ui:HyperlinkButton>
+        <Grid x:Name="HomeContentRoot">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Border
+                Grid.Row="0"
+                VerticalAlignment="Top"
+                CornerRadius="4">
+                <Grid>
+                    <Image Source="/Assets/HomePageHeader.png" />
+                    <StackPanel
+                        Margin="35,0,0,35"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Bottom">
+                        <TextBlock
+                            FontSize="25"
+                            Foreground="White"
+                            Text="neo-bpsys-wpf" />
+                        <TextBlock
+                            Margin="0,10,0,0"
+                            FontSize="15"
+                            Foreground="White"
+                            Text="{lex:Loc AModernIdentityVBPSoftware}" />
+                        <StackPanel Margin="0,10,0,0" Orientation="Horizontal">
+                            <ui:HyperlinkButton NavigateUri="https://bpsys.plfjy.top/">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon
+                                        Margin="0,0,0,0"
+                                        FontSize="20"
+                                        Foreground="LightGray"
+                                        Symbol="Link24" />
+                                    <TextBlock
+                                        Margin="5,0,0,0"
+                                        VerticalAlignment="Center"
+                                        FontSize="12"
+                                        Foreground="LightGray"
+                                        Text="{lex:Loc OfficialWebsite}" />
+                                </StackPanel>
+                            </ui:HyperlinkButton>
+                            <ui:HyperlinkButton NavigateUri="https://docs.bpsys.plfjy.top/">
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:SymbolIcon
+                                        Margin="0,0,0,0"
+                                        FontSize="20"
+                                        Foreground="LightGray"
+                                        Symbol="Link24" />
+                                    <TextBlock
+                                        Margin="5,0,0,0"
+                                        VerticalAlignment="Center"
+                                        FontSize="12"
+                                        Foreground="LightGray"
+                                        Text="{lex:Loc Documentations}" />
+                                </StackPanel>
+                            </ui:HyperlinkButton>
+                        </StackPanel>
                     </StackPanel>
-                </StackPanel>
-            </Grid>
-        </Border>
+                </Grid>
+            </Border>
 
-        <ui:CardExpander
-            Grid.Row="1"
-            Margin="10,10,10,0"
-            VerticalAlignment="Stretch"
-            IsExpanded="{Binding IsExpanded}">
-            <ui:CardExpander.Header>
-                <StackPanel Orientation="Horizontal">
-                    <ui:SymbolIcon FontSize="20" Symbol="SlideTextMultiple24" />
-                    <TextBlock Margin="10,0,0,0" Text="{lex:Loc ReleaseNotes}" />
-                </StackPanel>
-            </ui:CardExpander.Header>
-            <md:MarkdownViewer
-                MinHeight="0"
+            <ui:CardExpander
+                Grid.Row="1"
+                Margin="10,10,10,0"
                 VerticalAlignment="Stretch"
-                FontFamily="{StaticResource NotoSans}"
-                Markdown="{Binding ReleaseNotes}"
-                PreviewMouseWheel="ReleaseNotesMarkdownViewer_OnPreviewMouseWheel" />
-        </ui:CardExpander>
-        <Grid
-            Grid.Row="1"
+                IsExpanded="{Binding IsExpanded}">
+                <ui:CardExpander.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon FontSize="20" Symbol="SlideTextMultiple24" />
+                        <TextBlock Margin="10,0,0,0" Text="{lex:Loc ReleaseNotes}" />
+                    </StackPanel>
+                </ui:CardExpander.Header>
+                <md:MarkdownViewer
+                    MinHeight="0"
+                    VerticalAlignment="Stretch"
+                    FontFamily="{StaticResource NotoSans}"
+                    Markdown="{Binding ReleaseNotes}"
+                    PreviewMouseWheel="ReleaseNotesMarkdownViewer_OnPreviewMouseWheel" />
+            </ui:CardExpander>
+        </Grid>
+        <ui:Button
             Margin="0,0,26,22"
             HorizontalAlignment="Right"
             VerticalAlignment="Bottom"
-            Panel.ZIndex="1">
-            <ui:Button
-                Command="{Binding AnnouncementCenter.OpenCommand}"
-                Content="{lex:Loc Announcements}"
-                Icon="{ui:SymbolIcon Symbol=Alert24}" />
-            <Border
-                Height="20"
-                MinWidth="20"
-                Margin="0,-9,-9,0"
-                Padding="4,1"
-                HorizontalAlignment="Right"
-                VerticalAlignment="Top"
-                Panel.ZIndex="2"
-                Background="{DynamicResource AccentFillColorDefaultBrush}"
-                CornerRadius="10"
-                IsHitTestVisible="False"
-                Visibility="{Binding AnnouncementCenter.HasUnseenAnnouncements, Converter={StaticResource BoolToVisibilityConverter}}">
-                <TextBlock
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center"
-                    FontSize="11"
-                    FontWeight="SemiBold"
-                    Foreground="White"
-                    Text="{Binding AnnouncementCenter.UnseenCount}" />
-            </Border>
-        </Grid>
+            Panel.ZIndex="998"
+            Command="{Binding AnnouncementCenter.OpenCommand}">
+            <StackPanel Orientation="Horizontal">
+                <Grid
+                    Width="16"
+                    Height="16"
+                    Margin="0,0,8,0">
+                    <ui:SymbolIcon Symbol="Alert24" Visibility="{Binding AnnouncementCenter.IsRefreshing, Converter={StaticResource BooleanToReverseVisibilityConverter}}" />
+                    <ui:ProgressRing
+                        Width="16"
+                        Height="16"
+                        IsIndeterminate="{Binding AnnouncementCenter.IsRefreshing}"
+                        Visibility="{Binding AnnouncementCenter.IsRefreshing, Converter={StaticResource BoolToVisibilityConverter}}" />
+                </Grid>
+                <TextBlock VerticalAlignment="Center" Text="{lex:Loc Announcements}" />
+            </StackPanel>
+        </ui:Button>
+        <Border
+            Height="20"
+            MinWidth="20"
+            Margin="0,-9,-9,0"
+            Padding="4,1"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Top"
+            Panel.ZIndex="999"
+            Background="{DynamicResource AccentFillColorDefaultBrush}"
+            CornerRadius="10"
+            IsHitTestVisible="False"
+            Visibility="{Binding AnnouncementCenter.HasUnseenAnnouncements, Converter={StaticResource BoolToVisibilityConverter}}">
+            <TextBlock
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                FontSize="11"
+                FontWeight="SemiBold"
+                Foreground="White"
+                Text="{Binding AnnouncementCenter.UnseenCount}" />
+        </Border>
     </Grid>
 </Page>

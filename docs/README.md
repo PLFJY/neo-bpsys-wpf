@@ -36,12 +36,19 @@
 | manifest / 包身份 / URI / 依赖 / ZIP 安全 / 导入导出 | [BPUI 包规范](frontend/bpui-package-v3.md) |
 | 旧 Config 与 BPUI 转换 / 字段映射 / 启动迁移 | [Legacy 迁移](frontend/legacy-fronted-layout-migration.md) |
 
+## 3D 资源
+
+当前宿主暂不注册 3D 模块，以下文档保留供维护参考。
+
+用户操作见 [3D 场景导入教程](user/scene3d-import.md)，渲染环境配置契约见 [Scene3D 渲染环境](scene3d/rendering.md)，维护与下载契约见 [更新与下载](build/updater-and-downloads.md#3d-角色模型与场景资源)。
+
 ## 后台、插件与资源
 
 | 工作范围 | 主文档 / 职责 |
 | --- | --- |
 | 后台注册与宿主入口 | [后台页面与导航](backend/backend-pages-and-navigation.md) |
 | Modern 菜单与 LocalTabs | [ModernNavigationView](backend/modern-navigation-view.md) |
+| 独立左右分栏与 pane 模式 | [ModernSplitView](backend/modern-split-view.md) |
 | Page 承载 / journal / 转场 / 默认滚动宿主 | [ModernFrame](backend/modern-frame.md) |
 | 滚轮 / 触摸 / Self ownership / Guidance 目标滚动 | [平滑滚动](backend/modern-smooth-scrolling.md) |
 | Classic Shell / 共享 VM / 弹窗生命周期 | [Classic](backend/classic-mode.md) |
@@ -50,7 +57,6 @@
 | 插件作者公开 API / 示例 / ABI 兼容 | [Plugin SDK](plugin/plugin-development.md) |
 | 插件宿主发现、加载、DI 与信任模型 | [插件系统](plugin/plugin-system.md) |
 | 市场索引、镜像、队列与安装消费 | [插件市场](plugin/plugin-market.md) |
-| Web sidecar 协议与资产安全 | [WebRenderer 架构](plugin/web-renderer-experimental.md)；构建运行见[插件 README](../Built-inPlugins/neo-bpsys-wpf.WebRenderer/README.md) |
 | resx / 字典 / i18n 调用 / 文化回退 | [本地化](resources/localization.md) |
 | 图片 / 字体 / 输出文件与缓存 | [素材资源](resources/resources-localization-and-assets.md) |
 | Settings / AppData / 模块路径与迁移 | [设置与用户数据](resources/settings-paths-and-data.md) |
@@ -73,7 +79,7 @@
 - [前台源码阅读地图](frontend/fronted-window-system-deep-dive.md)：沿调用链定位，不是第二份运行时规格。
 - [历史控件蓝图映射](frontend/reference/legacy-v3-control-blueprint-map.md)：固定旧 release 的命名/属性差异证据，仅修改迁移时查阅。
 - [内存与生命周期诊断](build/memory-baseline-and-diagnostics.md)：复现场景和分进程采集，不是待完成阶段计划。
-- 内置插件 [TeamJsonMaker](../Built-inPlugins/neo-bpsys-wpf.TeamJsonMaker/README.md)、[GameStopwatch](../Built-inPlugins/neo-bpsys-wpf.GameStopwatch/README.md)、[FocusKeeper](../Built-inPlugins/neo-bpsys-wpf.FocusKeeper/README.md) 保留各自独立数据或原生生命周期说明。
+- 内置插件 [TeamJsonMaker](../Built-inPlugins/neo-bpsys-wpf.TeamJsonMaker/README.md)、[GameStopwatch](../Built-inPlugins/neo-bpsys-wpf.GameStopwatch/README.md)、[FocusKeeper](../Built-inPlugins/neo-bpsys-wpf.FocusKeeper/README.md) 保留各自独立数据或原生生命周期说明；Spout2 桥接已内置到主程序。
 
 ## 维护方式
 

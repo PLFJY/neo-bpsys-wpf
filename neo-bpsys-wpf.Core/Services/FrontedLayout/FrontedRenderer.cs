@@ -675,6 +675,80 @@ public class FrontedRenderer(
         }
     }
 
+    /// <inheritdoc />
+    public Task PrewarmImagesAsync(FrontedWindowConfig config, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+
+        var requests = CollectImageRequests(config);
+        if (requests.Count == 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        // 线程池解码：缓存命中或首次解码都不占用 UI 线程；失败由渲染路径兜底。
+        return Task.Run(
+            () =>
+            {
+                foreach (var (path, purpose, decodePixelWidth) in requests)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    try
+                    {
+                        if (decodePixelWidth > 0 && resourceResolver is FrontedResourceResolver sizedResolver)
+                        {
+                            sizedResolver.ResolveImage(path, purpose, decodePixelWidth);
+                        }
+                        else
+                        {
+                            resourceResolver.ResolveImage(path, purpose);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.LogDebug(ex, "Fronted 图片预解码失败，渲染时将回退为同步解码。Path: {Path}", path);
+                    }
+                }
+            },
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// 收集一次渲染会用到的图片请求；解码宽度必须与渲染路径一致，否则会生成第二份缓存条目。
+    /// </summary>
+    private static List<(string Path, FrontedImagePurpose Purpose, int DecodePixelWidth)> CollectImageRequests(
+        FrontedWindowConfig config)
+    {
+        var requests = new List<(string, FrontedImagePurpose, int)>();
+
+        if (!string.IsNullOrWhiteSpace(config.CanvasSettings?.BackgroundImage))
+        {
+            requests.Add((config.CanvasSettings.BackgroundImage!, FrontedImagePurpose.Background, 0));
+        }
+
+        if (config.ControlLayout?.Controls is not { Count: > 0 } controls)
+        {
+            return requests;
+        }
+
+        foreach (var control in controls.Values)
+        {
+            if (control is not ImageFrontedControlConfig imageConfig
+                || string.IsNullOrWhiteSpace(imageConfig.ImagePath)
+                || !string.IsNullOrWhiteSpace(imageConfig.BindingPath))
+            {
+                continue;
+            }
+
+            requests.Add((
+                imageConfig.ImagePath!,
+                FrontedImagePurpose.UiElement,
+                ImageFrontedControlLayoutHelper.ResolveDecodePixelWidth(imageConfig)));
+        }
+
+        return requests;
+    }
+
     private ImageBrush? CreateBackground(string? backgroundImage, double canvasWidth, double canvasHeight)
     {
         var imageSource = resourceResolver.ResolveImage(backgroundImage, FrontedImagePurpose.Background);

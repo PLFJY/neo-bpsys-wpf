@@ -47,6 +47,7 @@ public partial class SmartBpModuleContentViewModel : ViewModelBase, IDisposable
     private readonly ITesseractDataAssetManager _tesseractDataAssetManager = null!;
     private readonly IRapidOcrModelAssetManager _rapidOcrModelAssetManager = null!;
     private readonly ISmartBpAutoRecognitionGlobalControlSink _autoRecognitionGlobalControl = null!;
+    private readonly ISmartBpLivePhaseSink? _livePhaseSink;
     private readonly ISmartBpOcrBpRecognitionService _ocrBpRecognitionService = null!;
     private readonly ISmartBpModuleStorageProvider _smartBpModuleStorage = null!;
     private readonly IGameDataRecognitionDebugState _gameDataRecognitionDebugState = null!;
@@ -103,6 +104,7 @@ public partial class SmartBpModuleContentViewModel : ViewModelBase, IDisposable
         ITesseractDataAssetManager tesseractDataAssetManager,
         IRapidOcrModelAssetManager rapidOcrModelAssetManager,
         ISmartBpAutoRecognitionGlobalControlSink autoRecognitionGlobalControl,
+        ISmartBpLivePhaseSink? livePhaseSink,
         ISmartBpOcrBpRecognitionService ocrBpRecognitionService,
         ISmartBpModuleStorageProvider smartBpModuleStorage,
         IGameDataRecognitionDebugState gameDataRecognitionDebugState,
@@ -132,6 +134,7 @@ public partial class SmartBpModuleContentViewModel : ViewModelBase, IDisposable
         _tesseractDataAssetManager = tesseractDataAssetManager;
         _rapidOcrModelAssetManager = rapidOcrModelAssetManager;
         _autoRecognitionGlobalControl = autoRecognitionGlobalControl;
+        _livePhaseSink = livePhaseSink;
         _ocrBpRecognitionService = ocrBpRecognitionService;
         _smartBpModuleStorage = smartBpModuleStorage;
         _gameDataRecognitionDebugState = gameDataRecognitionDebugState;

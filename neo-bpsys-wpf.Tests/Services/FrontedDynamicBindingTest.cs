@@ -1,5 +1,4 @@
 using Moq;
-using neo_bpsys_wpf.WebRenderer.Services;
 using neo_bpsys_wpf.Core.Abstractions.Services;
 using neo_bpsys_wpf.Core.Enums;
 using neo_bpsys_wpf.Core.Models;
@@ -133,28 +132,6 @@ public sealed class FrontedDynamicBindingTest
             state.Recalculate(isBo3Mode: true);
             Assert.Equal("0", text.Text);
         });
-    }
-
-    [Fact]
-    public void WebRendererResolverUsesTheSameDynamicIndexSyntax()
-    {
-        var game = CreateGame(GameProgress.Game4FirstHalf, "One", "Two");
-        SetHalf(game.MatchScore.GetHalf(GameProgress.Game4FirstHalf, isBo3Mode: false)!, GameResult.Escape4);
-        SetHalf(game.MatchScore.GetHalf(GameProgress.Game3OvertimeFirstHalf, isBo3Mode: true)!, GameResult.Out4);
-        var sharedData = new Mock<ISharedDataService>();
-        sharedData.SetupGet(service => service.CurrentGame).Returns(game);
-
-        game.MatchScore.Recalculate(isBo3Mode: false);
-        var bo5 = WebRendererBindingPathResolver.Resolve(
-            sharedData.Object,
-            "CurrentGame.MatchScore.HalfByProgress[CurrentGame.GameProgress].SurMinorScore");
-        game.MatchScore.Recalculate(isBo3Mode: true);
-        var bo3 = WebRendererBindingPathResolver.Resolve(
-            sharedData.Object,
-            "CurrentGame.MatchScore.HalfByProgress[CurrentGame.GameProgress].SurMinorScore");
-
-        Assert.Equal(5, bo5.Value);
-        Assert.Equal(0, bo3.Value);
     }
 
     private static Game CreateGame(GameProgress progress, string firstName, string secondName)

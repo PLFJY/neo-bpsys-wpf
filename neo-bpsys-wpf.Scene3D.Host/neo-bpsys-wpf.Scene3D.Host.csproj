@@ -1,0 +1,28 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\WebHosting\StaticClientVerifier.cs" Link="StaticClientVerifier.Shared.cs" />
+    <Content Remove="Web\**" />
+    <None Remove="Web\node_modules\**;Web\dist\**" />
+  </ItemGroup>
+  <Target Name="BuildScene3DClient" BeforeTargets="Build">
+    <Error Condition="'$(Configuration)' != 'Debug' And '$(Scene3DSkipWebBuild)' == 'true'" Text="Official Scene3D builds must build the web client from source." />
+    <RemoveDir Directories="Web\dist;$(OutDir)wwwroot" Condition="'$(Scene3DSkipWebBuild)' != 'true'" />
+    <Exec Command="pnpm install --frozen-lockfile" WorkingDirectory="Web" Condition="'$(Scene3DSkipWebBuild)' != 'true'" />
+    <Exec Command="pnpm run build" WorkingDirectory="Web" Condition="'$(Scene3DSkipWebBuild)' != 'true'" />
+    <Error Condition="!Exists('Web\dist\index.html') Or !Exists('Web\dist\decoders\draco\draco_decoder.wasm') Or !Exists('Web\dist\decoders\basis\basis_transcoder.wasm')" Text="Scene3D client or local decoder assets are missing." />
+    <ItemGroup><Scene3DClient Include="Web\dist\**\*" /></ItemGroup>
+    <Copy SourceFiles="@(Scene3DClient)" DestinationFiles="@(Scene3DClient->'$(OutDir)wwwroot\%(RecursiveDir)%(Filename)%(Extension)')" />
+  </Target>
+  <Target Name="PublishScene3DClient" AfterTargets="Publish">
+    <RemoveDir Directories="$(PublishDir)wwwroot" />
+    <ItemGroup><Scene3DPublishedClient Include="Web\dist\**\*" /></ItemGroup>
+    <Copy SourceFiles="@(Scene3DPublishedClient)" DestinationFiles="@(Scene3DPublishedClient->'$(PublishDir)wwwroot\%(RecursiveDir)%(Filename)%(Extension)')" />
+  </Target>
+</Project>

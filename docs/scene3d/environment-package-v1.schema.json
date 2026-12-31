@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neo-bpsys-wpf.local/schemas/scene3d-environment-package-v1.schema.json",
+  "title": "Scene3D Environment Package v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "rendering", "lighting", "sky"],
+  "properties": {
+    "version": { "const": 1 },
+    "rendering": { "$ref": "rendering-settings-v1.schema.json" },
+    "lighting": {
+      "type": "object", "additionalProperties": false,
+      "required": ["ambient", "key", "fill", "rim", "spot", "warmth"],
+      "properties": {
+        "ambient": { "type": "number", "minimum": 0, "maximum": 100 },
+        "key": { "type": "number", "minimum": 0, "maximum": 100 },
+        "fill": { "type": "number", "minimum": 0, "maximum": 100 },
+        "rim": { "type": "number", "minimum": 0, "maximum": 100 },
+        "spot": { "type": "number", "minimum": 0, "maximum": 100 },
+        "warmth": { "type": "number", "minimum": -1, "maximum": 1 }
+      }
+    },
+    "sky": {
+      "type": "object", "additionalProperties": false,
+      "required": ["backgroundKind", "color", "image", "isPanorama", "useEnvironment", "rotation", "backgroundIntensity", "environmentIntensity", "hdr", "useHdrEnvironment", "showHdrBackground", "cube", "showCubeBackground", "useCubeEnvironment"],
+      "properties": {
+        "backgroundKind": { "enum": ["Solid", "Transparent", "Image", "Panorama", "Cube", "Hdr", null] },
+        "color": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "image": { "$ref": "#/$defs/resource" },
+        "isPanorama": { "type": "boolean" }, "useEnvironment": { "type": "boolean" },
+        "rotation": { "type": "number", "minimum": -180, "maximum": 180 },
+        "backgroundIntensity": { "type": "number", "minimum": 0, "maximum": 5 },
+        "environmentIntensity": { "type": "number", "minimum": 0, "maximum": 5 },
+        "hdr": { "$ref": "#/$defs/resource" },
+        "useHdrEnvironment": { "type": "boolean" }, "showHdrBackground": { "type": "boolean" },
+        "cube": { "type": "array", "minItems": 6, "maxItems": 6, "items": { "$ref": "#/$defs/resource" } },
+        "showCubeBackground": { "type": "boolean" }, "useCubeEnvironment": { "type": "boolean" }
+      }
+    }
+  },
+  "$defs": {
+    "resource": { "type": ["string", "null"], "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))(?![A-Za-z]:)[A-Za-z0-9._/-]+$" }
+  }
+}

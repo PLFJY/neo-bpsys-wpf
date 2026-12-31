@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Spout2" xml:space="preserve">
+    <value>Spout2 Bridge</value>
+  </data>
+  <data name="Title" xml:space="preserve">
+    <value>Spout2 Bridge</value>
+  </data>
+  <data name="Description" xml:space="preserve">
+    <value>Send all frontend output windows to OBS as Spout2 shared textures for use as capture sources with the OBS Spout2 plugin.</value>
+  </data>
+  <data name="WarningTitle" xml:space="preserve">
+    <value>Before You Begin</value>
+  </data>
+  <data name="WarningText" xml:space="preserve">
+    <value>OBS and the Spout2 OBS plugin (obs-spout2-plugin) must be installed locally, and OBS must use the Direct3D 11 renderer; the sending window and OBS must be on the same GPU.</value>
+  </data>
+  <data name="ErrorTitle" xml:space="preserve">
+    <value>Spout2 Output Error</value>
+  </data>
+  <data name="TargetFpsLabel" xml:space="preserve">
+    <value>Target Frame Rate</value>
+  </data>
+  <data name="OffscreenLabel" xml:space="preserve">
+    <value>Offscreen Rendering</value>
+  </data>
+  <data name="OffscreenHint" xml:space="preserve">
+    <value>Moves frontend windows off-screen without activating them and keeps sending them to Spout2 with hardware graphics capture. Turning off this option or stopping output restores the windows immediately.</value>
+  </data>
+  <data name="OutputEnabledLabel" xml:space="preserve">
+    <value>Output</value>
+  </data>
+  <data name="OutputEnabledHint" xml:space="preserve">
+    <value>Master Spout2 output switch. It is off by default after startup to avoid startup lag from creating capture sessions; once enabled, output follows the enabled windows below.</value>
+  </data>
+  <data name="OutputResolutionLabel" xml:space="preserve">
+    <value>Output Resolution</value>
+  </data>
+  <data name="OutputResolutionHint" xml:space="preserve">
+    <value>720p (1280×720), 1080p (1920×1080, default), or 1440p (2560×1440). Windows not in 16:9 are scaled proportionally and centered with letterboxing.</value>
+  </data>
+  <data name="EnableAll" xml:space="preserve">
+    <value>Enable All</value>
+  </data>
+  <data name="DisableAll" xml:space="preserve">
+    <value>Disable All</value>
+  </data>
+  <data name="Refresh" xml:space="preserve">
+    <value>Refresh Windows</value>
+  </data>
+  <data name="NoWindows" xml:space="preserve">
+    <value>No frontend windows are registered.</value>
+  </data>
+  <data name="StateDisabled" xml:space="preserve">
+    <value>Disabled</value>
+  </data>
+  <data name="StateNotOpened" xml:space="preserve">
+    <value>Window not open</value>
+  </data>
+  <data name="StateHidden" xml:space="preserve">
+    <value>Window hidden (paused)</value>
+  </data>
+  <data name="StateMinimized" xml:space="preserve">
+    <value>Window minimized (paused)</value>
+  </data>
+  <data name="StateStarting" xml:space="preserve">
+    <value>Starting</value>
+  </data>
+  <data name="StateStreaming" xml:space="preserve">
+    <value>Streaming</value>
+  </data>
+  <data name="StateStopped" xml:space="preserve">
+    <value>Stopped</value>
+  </data>
+  <data name="StateFaulted" xml:space="preserve">
+    <value>Output error</value>
+  </data>
+  <data name="StateUnsupported" xml:space="preserve">
+    <value>This system does not support window graphics capture</value>
+  </data>
+  <data name="ContentUnavailable" xml:space="preserve">
+    <value>The window has no renderable layout content to output off-screen.</value>
+  </data>
+  <data name="StateWaitingRetry" xml:space="preserve">
+    <value>Waiting to retry</value>
+  </data>
+  <data name="StateOutputDisabled" xml:space="preserve">
+    <value>Output off</value>
+  </data>
+  <data name="SummaryFormat" xml:space="preserve">
+    <value>{0} windows enabled, {1} streaming</value>
+  </data>
+  <data name="SummaryOutputOffFormat" xml:space="preserve">
+    <value>Output off ({0} windows enabled)</value>
+  </data>
+  <data name="DetailSizeFormat" xml:space="preserve">
+    <value>{0}×{1}</value>
+  </data>
+  <data name="DetailFpsFormat" xml:space="preserve">
+    <value>{0:0.0} FPS</value>
+  </data>
+  <data name="DetailAdapterFormat" xml:space="preserve">
+    <value>GPU: {0}</value>
+  </data>
+  <data name="ServiceErrorDll" xml:space="preserve">
+    <value>Unable to load SpoutBridge.dll. Make sure the native DLL is present in the application directory and the system is Windows 10 1903 or later.</value>
+  </data>
+  <data name="ServiceErrorCreate" xml:space="preserve">
+    <value>Unable to start window output.</value>
+  </data>
+  <data name="ServiceErrorStatus" xml:space="preserve">
+    <value>Unable to read window output status.</value>
+  </data>
+  <data name="SettingsSaveError" xml:space="preserve">
+    <value>Unable to save Spout2 Bridge settings: {0}</value>
+  </data>
+  <data name="NativeFaultFormat" xml:space="preserve">
+    <value>Output stopped: {0}</value>
+  </data>
+  <data name="NativeUnsupported" xml:space="preserve">
+    <value>Windows.Graphics.Capture or Direct3D 11 is not supported on this system.</value>
+  </data>
+</root>

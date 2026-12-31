@@ -66,6 +66,8 @@
 
 ## 启动链路
 
+宿主可通过单例 `TutorialActivity.IsRunning` 和 `RunningChanged` 观察播放状态。欢迎界面到 Flow、序列内各包及父子窗口交接期间保持活动，单纯排队和已完成请求不计入。该状态不参与教程跳过策略。
+
 首次 Welcome 不是普通弹窗，也不在 `MainWindow.Loaded` 立即显示。它由 `MainWindow` 在 `StartupLoading` storyboard 完成后调用 `IOnboardingCoordinator.ShowFirstRunWelcomeAsync(owner)`，视觉上必须续接启动加载状态。
 
 维护 Welcome UI 时遵循以下约束：
@@ -113,7 +115,7 @@ Guide Character 通过 `ITutorialAvatarProvider` 注入。ProductTour 库只定�
 | `TargetKind` | 解析方式 |
 | --- | --- |
 | `Name` | 使用 `TargetName`，优先 `owner.FindName(...)`，再递归 VisualTree |
-| `NavigationItem` | 使用 `TargetKey`，在真实 `ModernNavigationView` / `NavigationViewItem` 生成的 VisualTree 中匹配 `TargetPageType.FullName`、`Tag`、`TargetPageTag`、`Id`，最后才 fallback 到显示文本 |
+| `NavigationItem` | 使用 `TargetKey`，导航宿主可通过 `ITutorialNavigationTargetHost` 先展开目标祖先、打开 Minimal Pane 或 Top Overflow；随后在生成的 VisualTree 中匹配 `TargetPageType.FullName`、`Tag`、`TargetPageTag`、`Id`，最后才 fallback 到显示文本 |
 | `DescendantType` | 可选先用 `TargetName` 找 host，再在 host 下查找第一个 `GetType().FullName == TargetKey` 的 `FrameworkElement` |
 | `ElementTag` | 使用 `TargetKey` 匹配 `FrameworkElement.Tag` 字符串，适合 DataTemplate 内无法稳定命名但有稳定业务 ID 的按钮 |
 

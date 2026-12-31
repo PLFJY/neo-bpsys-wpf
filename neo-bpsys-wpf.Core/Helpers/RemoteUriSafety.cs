@@ -1,4 +1,6 @@
+using System.IO;
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 
 namespace neo_bpsys_wpf.Core.Helpers;
@@ -54,6 +56,51 @@ internal static class RemoteUriSafety
         catch (OperationCanceledException)
         {
             throw;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 连接级地址固定：真正建立 TCP 连接前重新解析并校验地址，随后只连接本次校验通过的 IP，
+    /// 避免「解析校验」与「实际连接」之间发生 DNS 重绑定（CWE-918 TOCTOU）。
+    /// </summary>
+    /// <param name="context">HTTP 连接上下文，提供目标主机与端口。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>已建立的网络流。</returns>
+    internal static async ValueTask<Stream> ConnectPinnedAsync(SocketsHttpConnectionContext context, CancellationToken cancellationToken)
+    {
+        var addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, cancellationToken).ConfigureAwait(false);
+        if (addresses.Length == 0 || addresses.Any(address => !IsPublicAddress(address)))
+        {
+            throw new InvalidOperationException("Remote host is not a public address.");
+        }
+
+        var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+        try
+        {
+            await socket.ConnectAsync(addresses, context.DnsEndPoint.Port, cancellationToken).ConfigureAwait(false);
+            return new NetworkStream(socket, ownsSocket: true);
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// 检测系统是否配置了代理。代理模式下连接目标是代理而不是源主机，DNS 由代理完成，
+    /// 客户端无法固定源站 IP，此时只能在请求前做地址校验。
+    /// </summary>
+    /// <returns>系统代理对 HTTPS 生效时返回 <see langword="true"/>。</returns>
+    internal static bool IsSystemProxyConfigured()
+    {
+        try
+        {
+            return HttpClient.DefaultProxy.GetProxy(new Uri("https://remote-image.invalid/")) is not null;
         }
         catch
         {

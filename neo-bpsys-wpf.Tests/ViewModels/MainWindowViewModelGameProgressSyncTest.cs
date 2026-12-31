@@ -98,7 +98,7 @@ public sealed class MainWindowViewModelGameProgressSyncTest
         var settings = new Mock<ISettingsHostService>();
         settings.SetupGet(value => value.Settings).Returns(new Settings());
         return new AnnouncementCenterViewModel(service.Object, settings.Object,
-            NullLogger<AnnouncementCenterViewModel>.Instance);
+            NullLogger<AnnouncementCenterViewModel>.Instance, new TutorialActivity());
     }
 
     private static Mock<ISharedDataService> CreateSharedDataService(Game game)
