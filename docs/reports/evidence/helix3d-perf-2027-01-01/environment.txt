@@ -1,0 +1,113 @@
+﻿=== Date (UTC) ===
+2027-01-01T12:05:24.3851427Z
+
+=== OS ===
+Caption     : Microsoft Windows 11 专业版
+Version     : 10.0.26300
+BuildNumber : 26300
+
+=== CPU ===
+Name                      : 13th Gen Intel(R) Core(TM) i9-13980HX
+NumberOfCores             : 24
+NumberOfLogicalProcessors : 32
+MaxClockSpeed             : 2200
+
+=== GPU (Win32_VideoController) ===
+Name                               DriverVersion DriverDate          AdapterRAM CurrentHorizontalResolution CurrentVert
+                                                                                                            icalResolut
+                                                                                                            ion        
+----                               ------------- ----------          ---------- --------------------------- -----------
+MuMu Virtual Display Adapter       20.36.41.498  2026/3/12 11:00:00                                                    
+OrayIddDriver Device               17.50.19.949  2025/6/11 10:00:00                                                    
+Parsec Virtual Display Adapter     0.45.0.0      2024/1/25 11:00:00                                                    
+GameViewer Virtual Display Adapter 15.6.5.199    2026/2/28 11:00:00                                                    
+Intel(R) UHD Graphics              32.0.101.7092 2026/9/3 10:00:00   2147479552                                        
+NVIDIA GeForce RTX 4080 Laptop GPU 32.0.16.2147  2026/11/28 11:00:00 4293918720 2560                        1600
+
+=== GPU (nvidia-smi) ===
+name, memory.total [MiB], driver_version, power.limit [W], power.default_limit [W], power.max_limit [W], clocks.max.sm [MHz], clocks.max.memory [MHz], clocks.current.sm [MHz], clocks.current.memory [MHz], utilization.gpu [%], memory.used [MiB], temperature.gpu
+NVIDIA GeForce RTX 4080 Laptop GPU, 12282 MiB, 621.47, [N/A], 150.00 W, 175.00 W, 3105 MHz, 9001 MHz, 210 MHz, 810 MHz, 4 %, 1747 MiB, 52.88
+
+=== Memory ===
+Manufacturer    Capacity Speed ConfiguredClockSpeed
+------------    -------- ----- --------------------
+SK Hynix     34359738368  4800                 4800
+
+=== Display/DPI ===
+
+
+=== dotnet ===
+11.0.101
+
+=== git ===
+4ba4f75fb4660e8d05b9eb7cad76eb71808412b8
+ M Built-inPlugins/neo-bpsys-wpf.Helix3D/Controls/HelixSceneView.xaml.cs
+ M Built-inPlugins/neo-bpsys-wpf.Helix3D/Views/Helix3DEditorWindow.xaml.cs
+ M Built-inPlugins/neo-bpsys-wpf.Helix3D/Views/Helix3DFrontWindow.xaml.cs
+?? docs/reports/evidence/helix3d-perf-2027-01-01/
+
+=== Helix3D manifest ===
+id: top.plfjy.bpsys.Helix3D
+name: Helix3D
+description: 鍦?BP 涓睍绀哄彲缂栬緫鐨勮鑹?3D 鍦烘櫙銆?
+entranceAssembly: "neo-bpsys-wpf.Helix3D.dll"
+url: https://github.com/helix-toolkit/helix-toolkit-nex
+version: 1.0.0.0
+apiVersion: 3.0.0.0
+author: neo-bpsys-wpf
+icon: icon.png
+
+=== Helix3D project packages ===
+<TargetFramework>net10.0-windows</TargetFramework>
+<UseWPF>true</UseWPF>
+<Platforms>AnyCPU;x64</Platforms>
+<PackageReference Include="HelixToolkit.Nex.Wpf" Version="1.5.0" />
+<PackageReference Include="HelixToolkit.Nex.glTF" Version="1.5.0" />
+<PackageReference Include="HelixToolkit.Nex.Textures.SkiaSharp" Version="1.5.0" />
+<PackageReference Include="HelixToolkit.Nex.Textures.Tiff" Version="1.5.0" />
+<PackageReference Include="AssimpNetter" Version="6.0.6" />
+<PackageReference Include="PixiEditor.ColorPicker" Version="3.4.2.3" />
+
+=== Settings (benchmark config) ===
+{
+  "AssetLibraryPath": "C:\\Users\\wszwb\\AppData\\Local\\neo-bpsys-wpf\\Helix3D\\Library",
+  "Resolution": "P1440",
+  "MaxFps": 60,
+  "ShadowEnabled": true,
+  "Graphics": {
+    "Quality": "Ultra",
+    "RenderScale": 1.25,
+    "AntiAliasing": "Smaa",
+    "Shadows": "Ultra",
+    "SsaoEnabled": true,
+    "SsaoQuality": "Ultra",
+    "SsaoIntensity": 1,
+    "SsaoRadius": 0.55,
+    "SsaoBias": 0.015,
+    "SsaoPower": 1.5,
+    "SsaoSamples": 32,
+    "SsaoHalfResolution": false,
+    "SsaoBlur": true,
+    "BloomEnabled": true,
+    "BloomIntensity": 0.18,
+    "BloomThreshold": 1,
+    "BloomBlurPasses": 5,
+    "BloomDownsample": 2,
+    "Exposure": 0.95,
+    "TransparentMode": 0,
+    "Background": {
+      "R": 0.035,
+      "G": 0.045,
+      "B": 0.065,
+      "A": 1
+    }
+  },
+  "ActivePackageId": "aca2a442f36b41f7a721c4696114c098",
+  "AlwaysOnTop": false
+}
+
+=== Display ===
+Primary display 2560x1600 @ 240 Hz, Windows DPI scaling 150% (144 DPI). Benchmark window client 2560x1440 physical pixels (1706.67x960 DIP @1.5 DPI).
+
+=== Benchmark notes ===
+HelixViewport uses D3DImage WPF interop; RequiresCopy=false (Direct Vulkan->D3D11 shared texture import). Benchmark frozen config at config/settings.json (Ultra, P1440, MaxFps=60).

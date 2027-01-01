@@ -90,6 +90,8 @@ public partial class Helix3DEditorWindow : Window
         _initialized = true;
         AttachContextMenus();
         Scene.GraphicsSettings = package.Scene.GraphicsOverride ?? settings.Settings.Graphics;
+        Scene.MaxFps = settings.Settings.MaxFps;
+        _settings.Saved += OnSettingsSaved;
         Loaded += OnLoaded;
         Loaded += (_, _) =>
         {
@@ -171,6 +173,7 @@ public partial class Helix3DEditorWindow : Window
         if (_closed) return;
         LogInfo($"editor closed package={_package.Id}");
         _closed = true;
+        _settings.Saved -= OnSettingsSaved;
         _angleTimer.Stop();
         _actionPreviewTimer.Stop();
         Scene.ModelPicked -= OnModelPicked;
@@ -186,6 +189,15 @@ public partial class Helix3DEditorWindow : Window
         _editorPreview.Clear();
         _previewBase.Clear();
         _characterCatalog = null;
+    }
+
+    private void OnSettingsSaved()
+    {
+        if (_closed) return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (!_closed) Scene.MaxFps = _settings.Settings.MaxFps;
+        });
     }
 
     private void DisposeDockViews()

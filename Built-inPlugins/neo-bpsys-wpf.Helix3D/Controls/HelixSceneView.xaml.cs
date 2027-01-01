@@ -1,9 +1,13 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using HelixToolkit.Nex.Wpf;
 using neo_bpsys_wpf.Helix3D.Services;
 using System.Numerics;
 
@@ -18,6 +22,44 @@ public partial class HelixSceneView : UserControl
     private string _axesKey = "";
     private readonly List<(Point Center, Vector3 Direction)> _viewAxisTargets = [];
     private bool _axesDragging;
+    private EventHandler? _viewportCompositionHandler;
+    private bool _framePacingAttached;
+    private long _lastPacedFrameTimestamp;
+    private TimeSpan _lastPacedRenderingTime = TimeSpan.MinValue;
+    private int _framePacingLimit;
+    private readonly DispatcherTimer _debugTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly Dictionary<string, PerformanceCounter> _gpuCounters = new(StringComparer.Ordinal);
+    private bool _showDebugOverlay;
+    private long _debugFrameCount;
+    private long _debugLastFrameCount;
+    private long _debugLastTimestamp;
+    private readonly object _gpuCounterLock = new();
+    private int _debugSampling;
+    private long _debugGpuBits = BitConverter.DoubleToInt64Bits(double.NaN);
+    private long _debugCpuBits;
+    private long _debugMemoryBits;
+    private long _sampleCpuTimestamp;
+    private TimeSpan _sampleCpuTime;
+    private long _debugLastGpuRefresh;
+    private string _gpuInstancesKey = "";
+    private bool _debugGpuUnavailable;
+
+    /// <summary>
+    /// 最高渲染帧率（0 表示不限制）。该限制通过接管 <see cref="HelixViewport"/> 自身的合成帧回调实现，
+    /// 不改变其会话、引擎与故障恢复流程。
+    /// </summary>
+    public int MaxFps
+    {
+        get => _framePacingLimit;
+        set
+        {
+            var limit = value < 0 ? 0 : value;
+            if (_framePacingLimit == limit) return;
+            _framePacingLimit = limit;
+            _lastPacedFrameTimestamp = 0;
+            _lastPacedRenderingTime = TimeSpan.MinValue;
+        }
+    }
     private Point _axesLast;
     private bool _initialized;
     private bool _disposed;
@@ -62,8 +104,50 @@ public partial class HelixSceneView : UserControl
     /// <summary>Shows the short model and light counters in editor views.</summary>
     public bool ShowStatusOverlay { get; set; } = true;
 
+    /// <summary>Shows the live FPS, frame time, memory and resource usage panel on top of the viewport.</summary>
+    public bool ShowDebugOverlay
+    {
+        get => _showDebugOverlay;
+        set
+        {
+            if (_showDebugOverlay == value) return;
+            _showDebugOverlay = value;
+            if (_disposed) return;
+            DebugPanel.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+            if (value)
+            {
+                UpdateDebugTimerState();
+            }
+            else
+            {
+                _debugTimer.Stop();
+                StopDebugSampling();
+            }
+        }
+    }
+
     /// <summary>Enables pointer orbit, pan and zoom. Live output disables user camera input.</summary>
-    public bool IsInteractive { get; set; } = true;
+    public bool IsInteractive
+    {
+        get => _isInteractive;
+        set
+        {
+            if (_isInteractive == value) return;
+            _isInteractive = value;
+            // 非交互视图（前台输出窗口）不需要 33ms 的编辑器叠加层刷新定时器；
+            // 交互视图才启动它，避免无意义的主线程唤醒。
+            if (value)
+            {
+                if (!_disposed) _axesTimer.Start();
+            }
+            else
+            {
+                _axesTimer.Stop();
+            }
+            if (_initialized && !_disposed) Viewport.IsHitTestVisible = value;
+        }
+    }
+    private bool _isInteractive = true;
 
     /// <summary>Shows a short status or error in the viewport overlay.</summary>
     public string RendererStatus
@@ -738,7 +822,233 @@ public partial class HelixSceneView : UserControl
         _axesTimer.Tick += (_, _) => UpdateLightOverlay();
         _axesTimer.Tick += (_, _) => UpdateCameraOverlay();
         _axesTimer.Tick += (_, _) => UpdateGizmo();
-        _axesTimer.Start();
+        if (IsInteractive) _axesTimer.Start();
+        Viewport.BeforeRender += OnDebugBeforeRender;
+        _debugTimer.Tick += (_, _) => OnDebugTimerTick();
+        Loaded += (_, _) => { AttachFramePacing(); UpdateDebugTimerState(); };
+        Unloaded += (_, _) => { DetachFramePacing(); _debugTimer.Stop(); StopDebugSampling(); };
+    }
+
+    private void OnDebugBeforeRender(object? sender, object? e)
+    {
+        if (_showDebugOverlay) _debugFrameCount++;
+    }
+
+    private void UpdateDebugTimerState()
+    {
+        if (_disposed || !_showDebugOverlay || !IsLoaded)
+        {
+            _debugTimer.Stop();
+            return;
+        }
+        _debugLastFrameCount = _debugFrameCount;
+        _debugLastTimestamp = Stopwatch.GetTimestamp();
+        _debugLastGpuRefresh = 0;
+        Interlocked.Exchange(ref _debugGpuBits, BitConverter.DoubleToInt64Bits(double.NaN));
+        Interlocked.Exchange(ref _debugCpuBits, 0);
+        Interlocked.Exchange(ref _debugMemoryBits, 0);
+        _sampleCpuTimestamp = 0;
+        _debugTimer.Start();
+    }
+
+    private void StopDebugSampling()
+    {
+        lock (_gpuCounterLock)
+        {
+            _gpuInstancesKey = "";
+            foreach (var counter in _gpuCounters.Values) counter.Dispose();
+            _gpuCounters.Clear();
+            _debugGpuUnavailable = false;
+        }
+    }
+
+    private void OnDebugTimerTick()
+    {
+        if (_disposed || !_showDebugOverlay) return;
+        try
+        {
+            var now = Stopwatch.GetTimestamp();
+            var elapsed = (now - _debugLastTimestamp) / (double)Stopwatch.Frequency;
+            if (elapsed <= 0) return;
+            var frames = _debugFrameCount - _debugLastFrameCount;
+            _debugLastFrameCount = _debugFrameCount;
+            _debugLastTimestamp = now;
+            var fps = frames / elapsed;
+            var frameMs = frames > 0 ? 1000.0 / fps : 0.0;
+            var drawCalls = Viewport.RenderContext?.Statistics.DrawCalls ?? 0;
+            var gpu = BitConverter.Int64BitsToDouble(Interlocked.Read(ref _debugGpuBits));
+            var cpu = BitConverter.Int64BitsToDouble(Interlocked.Read(ref _debugCpuBits));
+            var memoryMb = BitConverter.Int64BitsToDouble(Interlocked.Read(ref _debugMemoryBits));
+            var inv = CultureInfo.InvariantCulture;
+            var gpuText = double.IsNaN(gpu) ? "—" : gpu.ToString("0", inv) + "%";
+            DebugText.Text =
+                $"FPS {fps.ToString("0.0", inv)}   帧时间 {frameMs.ToString("0.0", inv)} ms   Draw Call {drawCalls}\n" +
+                $"GPU {gpuText}   CPU {cpu.ToString("0.0", inv)}%   内存 {memoryMb.ToString("0", inv)} MB";
+            if (Interlocked.CompareExchange(ref _debugSampling, 1, 0) == 0)
+                _ = Task.Run(SampleDebugStats);
+        }
+        catch
+        {
+            // 调试浮层失败不能影响渲染主流程。
+        }
+    }
+
+    private void SampleDebugStats()
+    {
+        try
+        {
+            if (_disposed || !_showDebugOverlay) return;
+            var now = Stopwatch.GetTimestamp();
+            try
+            {
+                using var process = Process.GetCurrentProcess();
+                process.Refresh();
+                var memoryMb = process.WorkingSet64 / (1024.0 * 1024.0);
+                var cpuNow = process.TotalProcessorTime;
+                var cpu = 0.0;
+                if (_sampleCpuTimestamp != 0)
+                {
+                    var cpuElapsed = (now - _sampleCpuTimestamp) / (double)Stopwatch.Frequency;
+                    if (cpuElapsed > 0)
+                        cpu = (cpuNow - _sampleCpuTime).TotalSeconds / cpuElapsed / Math.Max(1, Environment.ProcessorCount) * 100.0;
+                }
+                _sampleCpuTime = cpuNow;
+                _sampleCpuTimestamp = now;
+                Interlocked.Exchange(ref _debugCpuBits, BitConverter.DoubleToInt64Bits(Math.Clamp(cpu, 0.0, 100.0)));
+                Interlocked.Exchange(ref _debugMemoryBits, BitConverter.DoubleToInt64Bits(Math.Max(0.0, memoryMb)));
+            }
+            catch
+            {
+                // 进程采样失败时保留上一次值。
+            }
+            var gpu = ProbeGpuUsage(now);
+            Interlocked.Exchange(ref _debugGpuBits, BitConverter.DoubleToInt64Bits(gpu));
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _debugSampling, 0);
+        }
+    }
+
+    private double ProbeGpuUsage(long now)
+    {
+        lock (_gpuCounterLock)
+        {
+            if (_debugGpuUnavailable) return double.NaN;
+            try
+            {
+                if (now - _debugLastGpuRefresh > Stopwatch.Frequency * 2)
+                {
+                    _debugLastGpuRefresh = now;
+                    RefreshGpuCounters();
+                }
+                if (_gpuCounters.Count == 0) return double.NaN;
+                var max = 0.0;
+                foreach (var counter in _gpuCounters.Values)
+                {
+                    var value = counter.NextValue();
+                    if (value > max) max = value;
+                }
+                return Math.Clamp(max, 0.0, 100.0);
+            }
+            catch (Exception ex)
+            {
+                _debugGpuUnavailable = true;
+                SceneRenderer.DbgWarning("GPU 占用采样不可用，调试浮层将隐藏该指标", ex);
+                _gpuInstancesKey = "";
+                foreach (var counter in _gpuCounters.Values) counter.Dispose();
+                _gpuCounters.Clear();
+                return double.NaN;
+            }
+        }
+    }
+
+    private void RefreshGpuCounters()
+    {
+        var category = new PerformanceCounterCategory("GPU Engine");
+        var pidTag = $"pid_{Environment.ProcessId}_";
+        var names = category.GetInstanceNames()
+            .Where(name => name.Contains(pidTag, StringComparison.Ordinal))
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
+        var key = string.Join("|", names);
+        if (key == _gpuInstancesKey) return;
+        foreach (var counter in _gpuCounters.Values) counter.Dispose();
+        _gpuCounters.Clear();
+        _gpuInstancesKey = key;
+        foreach (var name in names)
+        {
+            try { _gpuCounters[name] = new PerformanceCounter("GPU Engine", "Utilization Percentage", name, true); }
+            catch { }
+        }
+    }
+
+    /// <summary>
+    /// 把视口在 CompositionTarget.Rendering 上的回调改为由本控件按 MaxFps 节流转发。反射目标为
+    /// HelixToolkit.Nex.Wpf 1.5.0 的私有方法；找不到时保持上游原有行为，不影响渲染。
+    /// </summary>
+    private void AttachFramePacing()
+    {
+        if (_disposed || _framePacingAttached) return;
+        try
+        {
+            var method = typeof(HelixViewport).GetMethod("OnCompositionRendering", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (method is null || method.GetParameters().Length != 2) return;
+            _viewportCompositionHandler = (EventHandler)Delegate.CreateDelegate(typeof(EventHandler), Viewport, method);
+            CompositionTarget.Rendering -= _viewportCompositionHandler;
+            CompositionTarget.Rendering += OnPacedCompositionRendering;
+            _framePacingAttached = true;
+        }
+        catch (Exception ex)
+        {
+            _viewportCompositionHandler = null;
+            SceneRenderer.DbgWarning("帧率限制初始化失败，回退到无限制渲染", ex);
+        }
+    }
+
+    private void DetachFramePacing()
+    {
+        if (!_framePacingAttached) return;
+        _framePacingAttached = false;
+        CompositionTarget.Rendering -= OnPacedCompositionRendering;
+        if (_viewportCompositionHandler is not null)
+            CompositionTarget.Rendering -= _viewportCompositionHandler;
+        _viewportCompositionHandler = null;
+        _lastPacedFrameTimestamp = 0;
+        _lastPacedRenderingTime = TimeSpan.MinValue;
+    }
+
+    private void OnPacedCompositionRendering(object? sender, EventArgs e)
+    {
+        if (_disposed || _viewportCompositionHandler is null) return;
+        // 会话重建时上游会重新订阅自己的回调，这里持续移除，保证只有一个入口在节流。
+        CompositionTarget.Rendering -= _viewportCompositionHandler;
+        var limit = _framePacingLimit;
+        if (limit <= 0)
+        {
+            _lastPacedFrameTimestamp = 0;
+            _viewportCompositionHandler(sender, e);
+            return;
+        }
+        if (e is RenderingEventArgs args)
+        {
+            if (args.RenderingTime == _lastPacedRenderingTime) return;
+        }
+        var now = Stopwatch.GetTimestamp();
+        var interval = (long)(Stopwatch.Frequency / (double)limit);
+        // 以“上一实际渲染帧”为基准判断是否超过帧率上限；容差用于吸收合成帧落点与调度抖动。
+        var tolerance = Math.Max((long)(Stopwatch.Frequency * 0.001), interval / 10);
+        if (_lastPacedFrameTimestamp != 0 && now - _lastPacedFrameTimestamp < interval - tolerance)
+        {
+            // 不能只是丢弃合成帧：HelixViewport 在上游回调里调用 InvalidateVisual 维持 WPF 的
+            // 渲染循环，跳过上游后若也不标记脏区，WPF 将停止派发 Rendering，造成周期性的长帧。
+            // 这里只重新呈现上一帧（不重绘 3D），保持循环与呈现节奏。
+            Viewport.InvalidateVisual();
+            return;
+        }
+        _lastPacedFrameTimestamp = now;
+        if (e is RenderingEventArgs accepted) _lastPacedRenderingTime = accepted.RenderingTime;
+        _viewportCompositionHandler(sender, e);
     }
 
     private bool EnsureInitialized()
@@ -762,7 +1072,9 @@ public partial class HelixSceneView : UserControl
             Viewport.Engine = _renderer.Engine;
             Viewport.ViewportClient = _renderer.ViewportClient;
             Viewport.CameraController = null;
+            AttachFramePacing();
             Viewport.IsHitTestVisible = IsInteractive;
+            if (IsInteractive) _axesTimer.Start(); else _axesTimer.Stop();
             _renderer.RendererChanged -= ApplyRendererEffect;
             _renderer.RendererChanged += ApplyRendererEffect;
             _renderer.ShaderStatusChanged -= OnShaderStatusChanged;
@@ -1202,6 +1514,7 @@ public partial class HelixSceneView : UserControl
     {
         if (_disposed) return;
         _disposed = true;
+        DetachFramePacing();
         _axesTimer.Stop();
         ResetInteraction();
         Viewport.EngineFaulted -= OnViewportEngineFault;

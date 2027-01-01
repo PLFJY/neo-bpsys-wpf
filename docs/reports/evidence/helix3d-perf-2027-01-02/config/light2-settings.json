@@ -1,0 +1,36 @@
+{
+  "AssetLibraryPath": "C:\\Users\\wszwb\\AppData\\Local\\neo-bpsys-wpf\\Helix3D\\Library",
+  "Resolution": "P1440",
+  "MaxFps": 60,
+  "ShadowEnabled": true,
+  "Graphics": {
+    "Quality": "Ultra",
+    "RenderScale": 0.25,
+    "AntiAliasing": "Off",
+    "Shadows": "Off",
+    "SsaoEnabled": false,
+    "SsaoQuality": "Ultra",
+    "SsaoIntensity": 1,
+    "SsaoRadius": 0.55,
+    "SsaoBias": 0.015,
+    "SsaoPower": 1.5,
+    "SsaoSamples": 32,
+    "SsaoHalfResolution": false,
+    "SsaoBlur": true,
+    "BloomEnabled": false,
+    "BloomIntensity": 0.18,
+    "BloomThreshold": 1,
+    "BloomBlurPasses": 5,
+    "BloomDownsample": 2,
+    "Exposure": 0.95,
+    "TransparentMode": 0,
+    "Background": {
+      "R": 0.035,
+      "G": 0.045,
+      "B": 0.065,
+      "A": 1
+    }
+  },
+  "ActivePackageId": "aca2a442f36b41f7a721c4696114c098",
+  "AlwaysOnTop": false
+}

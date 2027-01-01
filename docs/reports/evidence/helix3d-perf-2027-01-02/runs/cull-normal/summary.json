@@ -1,0 +1,1 @@
+{"name": "cull-normal", "avgFps": 51.27, "low1": 22.64, "p95": 21.15, "p99": 39.49, "meanMs": 19.51, "maxMs": 47.55, "gpuAvg": 91.0, "gpuPeak": 96.0, "vramAvg": 2493.4, "vramPeak": 2494.0, "power": 42.8, "smMHz": 792.0, "temp": 57.8, "cpu": 20.6, "nGpu": 5, "requiresCopy": false}

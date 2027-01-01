@@ -1,0 +1,4672 @@
+{
+  "FormatVersion": "v0",
+  "Id": "aca2a442f36b41f7a721c4696114c098",
+  "Name": "\u9ED8\u8BA43D\u5305",
+  "Description": "\u4F7F\u7528\u8F6F\u4EF6\u5185\u7F6E\u573A\u666F\u3002",
+  "CreatedUtc": "2026-12-19T04:45:54.8629724Z",
+  "UpdatedUtc": "2027-01-01T10:10:21.8390414Z",
+  "Scene": {
+    "Id": "default-scene",
+    "Name": "\u65B0\u573A\u666F",
+    "Renderers": [
+      {
+        "Id": "ff2abcfc405c4f5f8e989ed4c6d54463",
+        "Name": "\u539F\u7247",
+        "Enabled": true,
+        "Nodes": [
+          {
+            "Id": "a43ed871073d4b6b96e979adc234e67b",
+            "Type": "Output",
+            "X": 1016.97327,
+            "Y": 96.55334,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {
+              "Exposure": 0,
+              "Contrast": 1,
+              "Saturation": 1,
+              "Temperature": 0,
+              "Tint": 0,
+              "Vignette": 0,
+              "Grain": 0,
+              "Pixelate": 0,
+              "Invert": 0,
+              "Scanline": 0,
+              "Sepia": 0,
+              "Gamma": 1
+            },
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "2d8e90af02354da29f8e0cc07abc8ab6",
+            "Type": "Image",
+            "X": 40,
+            "Y": 120,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "b8e7e80dbc3649e8adc3e959bedba683",
+            "Type": "Saturation",
+            "X": 491.06003,
+            "Y": 117.493324,
+            "Value": 1,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {
+              "Value": 1.1
+            },
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "c4570f90653240c2a14cd60b3d0d34e1",
+            "Type": "Brightness",
+            "X": 766.18,
+            "Y": 123.18,
+            "Value": 1,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {
+              "Value": 0.95
+            },
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          }
+        ],
+        "Links": [
+          {
+            "FromNode": "2d8e90af02354da29f8e0cc07abc8ab6",
+            "ToNode": "b8e7e80dbc3649e8adc3e959bedba683",
+            "ToPort": "A"
+          },
+          {
+            "FromNode": "b8e7e80dbc3649e8adc3e959bedba683",
+            "ToNode": "c4570f90653240c2a14cd60b3d0d34e1",
+            "ToPort": "A"
+          },
+          {
+            "FromNode": "c4570f90653240c2a14cd60b3d0d34e1",
+            "ToNode": "a43ed871073d4b6b96e979adc234e67b",
+            "ToPort": "Image"
+          }
+        ],
+        "ActiveOutputNodeId": "a43ed871073d4b6b96e979adc234e67b",
+        "LegacyMigrated": true,
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 1,
+          "G": 1,
+          "B": 1,
+          "A": 1
+        },
+        "Metallic": 0.05,
+        "Roughness": 0.55,
+        "Ambient": 0.35,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      },
+      {
+        "Id": "1f3922a6d2ea4b5786bc1d021c2403df",
+        "Name": "\u7535\u5F71",
+        "Enabled": true,
+        "Nodes": [
+          {
+            "Id": "2873da5f637e4605a50511be1e6b8ce4",
+            "Type": "Output",
+            "X": 550,
+            "Y": 120,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {
+              "Exposure": 0.08,
+              "Contrast": 1.15,
+              "Saturation": 0.8,
+              "Temperature": -0.08,
+              "Tint": 0.02,
+              "Vignette": 0.35,
+              "Grain": 0.05,
+              "Pixelate": 0,
+              "Invert": 0,
+              "Scanline": 0,
+              "Sepia": 0,
+              "Gamma": 1.02
+            },
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "2eda75b7408f4f0397d9538aa537e104",
+            "Type": "Image",
+            "X": 40,
+            "Y": 120,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          }
+        ],
+        "Links": [
+          {
+            "FromNode": "2eda75b7408f4f0397d9538aa537e104",
+            "ToNode": "2873da5f637e4605a50511be1e6b8ce4",
+            "ToPort": "Image"
+          }
+        ],
+        "ActiveOutputNodeId": "",
+        "LegacyMigrated": true,
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 1,
+          "G": 1,
+          "B": 1,
+          "A": 1
+        },
+        "Metallic": 0.05,
+        "Roughness": 0.55,
+        "Ambient": 0.35,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      },
+      {
+        "Id": "f26f87858979403abf08fb58c8385847",
+        "Name": "\u6696\u9633",
+        "Enabled": true,
+        "Nodes": [
+          {
+            "Id": "bee7de0e4f9f49edbccec4d9a6484d4c",
+            "Type": "Output",
+            "X": 550,
+            "Y": 120,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {
+              "Exposure": 0.12,
+              "Contrast": 1.05,
+              "Saturation": 1.12,
+              "Temperature": 0.18,
+              "Tint": 0.04,
+              "Vignette": 0.25,
+              "Grain": 0.03,
+              "Pixelate": 0,
+              "Invert": 0,
+              "Scanline": 0.04,
+              "Sepia": 0,
+              "Gamma": 1
+            },
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "d79dbb7fdcff4a74870c77dfab44ece8",
+            "Type": "Image",
+            "X": 40,
+            "Y": 120,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          }
+        ],
+        "Links": [
+          {
+            "FromNode": "d79dbb7fdcff4a74870c77dfab44ece8",
+            "ToNode": "bee7de0e4f9f49edbccec4d9a6484d4c",
+            "ToPort": "Image"
+          }
+        ],
+        "ActiveOutputNodeId": "",
+        "LegacyMigrated": true,
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 1,
+          "G": 1,
+          "B": 1,
+          "A": 1
+        },
+        "Metallic": 0.05,
+        "Roughness": 0.55,
+        "Ambient": 0.35,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      },
+      {
+        "Id": "ff89ce5b1b51435a875b17e0137eba5a",
+        "Name": "\u51B7\u8C03",
+        "Enabled": true,
+        "Nodes": [
+          {
+            "Id": "cc26a5b37bc24897ac0319c06467708f",
+            "Type": "Output",
+            "X": 550,
+            "Y": 120,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {
+              "Exposure": 0.02,
+              "Contrast": 1.12,
+              "Saturation": 0.88,
+              "Temperature": -0.18,
+              "Tint": -0.03,
+              "Vignette": 0.3,
+              "Grain": 0.02,
+              "Pixelate": 0,
+              "Invert": 0,
+              "Scanline": 0,
+              "Sepia": 0,
+              "Gamma": 1
+            },
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "98399c261b31428590ff8e52cd989843",
+            "Type": "Image",
+            "X": 40,
+            "Y": 120,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          }
+        ],
+        "Links": [
+          {
+            "FromNode": "98399c261b31428590ff8e52cd989843",
+            "ToNode": "cc26a5b37bc24897ac0319c06467708f",
+            "ToPort": "Image"
+          }
+        ],
+        "ActiveOutputNodeId": "",
+        "LegacyMigrated": true,
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 1,
+          "G": 1,
+          "B": 1,
+          "A": 1
+        },
+        "Metallic": 0.05,
+        "Roughness": 0.55,
+        "Ambient": 0.35,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      },
+      {
+        "Id": "1bd87bad629d4295bb25c5cf27a850fb",
+        "Name": "\u590D\u53E4",
+        "Enabled": true,
+        "Nodes": [
+          {
+            "Id": "ce5f8c841b03448c932c2dbf9039f7a6",
+            "Type": "Output",
+            "X": 550,
+            "Y": 120,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {
+              "Exposure": 0.04,
+              "Contrast": 0.95,
+              "Saturation": 0.7,
+              "Temperature": 0.12,
+              "Tint": 0,
+              "Vignette": 0.48,
+              "Grain": 0.12,
+              "Pixelate": 0,
+              "Invert": 0,
+              "Scanline": 0.65,
+              "Sepia": 0.2,
+              "Gamma": 1
+            },
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "e8a8849558114064ac8a2de2f391d966",
+            "Type": "Image",
+            "X": 40,
+            "Y": 120,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          }
+        ],
+        "Links": [
+          {
+            "FromNode": "e8a8849558114064ac8a2de2f391d966",
+            "ToNode": "ce5f8c841b03448c932c2dbf9039f7a6",
+            "ToPort": "Image"
+          }
+        ],
+        "ActiveOutputNodeId": "",
+        "LegacyMigrated": true,
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 1,
+          "G": 1,
+          "B": 1,
+          "A": 1
+        },
+        "Metallic": 0.05,
+        "Roughness": 0.55,
+        "Ambient": 0.35,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      },
+      {
+        "Id": "350b5030e9734ce9a491db0b3f84f4d0",
+        "Name": "\u50CF\u7D20",
+        "Enabled": true,
+        "Nodes": [
+          {
+            "Id": "86d37eb83d634f32a558f3337cb0da6b",
+            "Type": "Output",
+            "X": 550,
+            "Y": 120,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {
+              "Exposure": 0.02,
+              "Contrast": 1.08,
+              "Saturation": 1.05,
+              "Temperature": 0.03,
+              "Tint": 0,
+              "Vignette": 0.22,
+              "Grain": 0.04,
+              "Pixelate": 0.25,
+              "Invert": 0,
+              "Scanline": 0,
+              "Sepia": 0,
+              "Gamma": 1
+            },
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "0f886355c4f44495ae3fceb715704934",
+            "Type": "Image",
+            "X": 40,
+            "Y": 120,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          }
+        ],
+        "Links": [
+          {
+            "FromNode": "0f886355c4f44495ae3fceb715704934",
+            "ToNode": "86d37eb83d634f32a558f3337cb0da6b",
+            "ToPort": "Image"
+          }
+        ],
+        "ActiveOutputNodeId": "",
+        "LegacyMigrated": true,
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 1,
+          "G": 1,
+          "B": 1,
+          "A": 1
+        },
+        "Metallic": 0.05,
+        "Roughness": 0.55,
+        "Ambient": 0.35,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      }
+    ],
+    "ActiveRendererId": "ff2abcfc405c4f5f8e989ed4c6d54463",
+    "Models": [
+      {
+        "Id": "builtin-stage",
+        "Name": "\u5185\u7F6E\u573A\u666F",
+        "AssetId": "builtin:default-stage",
+        "Transform": {
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        "Visible": true,
+        "CastShadow": true,
+        "ReceiveShadow": true,
+        "EmissiveEnabled": false,
+        "EmissiveColor": {
+          "R": 0.5137255,
+          "G": 0.42745098,
+          "B": 0.31764707,
+          "A": 1
+        },
+        "EmissiveStrength": 1,
+        "BaseBrightness": 0,
+        "IsCharacter": false,
+        "AutoFit": false,
+        "ShaderMix": [
+          {
+            "ShaderId": "025a2360df5c46e19ebcc1a87b74cb7f",
+            "Weight": 1
+          },
+          {
+            "ShaderId": "40b6241e28794b009c1dbb75449e39b2",
+            "Weight": 1
+          }
+        ],
+        "Nodes": {}
+      },
+      {
+        "Id": "c8b800c45a3040f6b9a1bb62e0c24e89",
+        "Name": "\u660E\u6666\u7089",
+        "AssetId": "70e47f51bf6b40f3880ae0379aa7435a",
+        "Transform": {
+          "Position": {
+            "X": -0.98700863,
+            "Y": -0.7123762,
+            "Z": -2.7658653
+          },
+          "Rotation": {
+            "X": -0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        "Visible": true,
+        "CastShadow": true,
+        "ReceiveShadow": true,
+        "EmissiveEnabled": false,
+        "EmissiveColor": {
+          "R": 1,
+          "G": 0.72,
+          "B": 0.34,
+          "A": 1
+        },
+        "EmissiveStrength": 1,
+        "BaseBrightness": 1,
+        "IsCharacter": false,
+        "AutoFit": true,
+        "ShaderMix": [
+          {
+            "ShaderId": "025a2360df5c46e19ebcc1a87b74cb7f",
+            "Weight": 1
+          }
+        ],
+        "Nodes": {}
+      }
+    ],
+    "Groups": [
+      {
+        "Id": "c6af5d4568554e0a8dc9574cebbe39b6",
+        "Name": "\u89D2\u8272",
+        "Category": "characters",
+        "ParentId": "",
+        "MemberIds": [
+          "editor-preview:sur:0",
+          "editor-preview:sur:1",
+          "editor-preview:sur:2",
+          "editor-preview:sur:3",
+          "editor-preview:hunter"
+        ],
+        "Transform": {
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        "ShaderMix": [
+          {
+            "ShaderId": "c78f5d73becc4de3be0e0855da3f8ef4",
+            "Weight": 1
+          }
+        ]
+      },
+      {
+        "Id": "eeadc6aa61e34d87a390da6abc9f0bc5",
+        "Name": "\u5206\u7EC4 1",
+        "Category": "models",
+        "ParentId": "",
+        "MemberIds": [
+          "builtin-stage"
+        ],
+        "Transform": {
+          "Position": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Rotation": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "Scale": {
+            "X": 1,
+            "Y": 1,
+            "Z": 1
+          }
+        },
+        "ShaderMix": []
+      }
+    ],
+    "Lights": [
+      {
+        "Id": "9e737bb7c77a49f7a2b48678cb4e23c2",
+        "Name": "\u4E3B\u5149",
+        "Kind": "Directional",
+        "Enabled": true,
+        "Position": {
+          "X": 3,
+          "Y": 3.9885526,
+          "Z": 0.075823784
+        },
+        "Direction": {
+          "X": -0.45,
+          "Y": -1,
+          "Z": 0.55
+        },
+        "Color": {
+          "R": 1,
+          "G": 1,
+          "B": 1,
+          "A": 1
+        },
+        "Intensity": 1.8,
+        "Range": 20,
+        "InnerAngle": 18,
+        "OuterAngle": 32,
+        "CastShadows": true
+      },
+      {
+        "Id": "e83fad033611473ca2448be80b857d3c",
+        "Name": "\u73AF\u5883\u8865\u5149",
+        "Kind": "Point",
+        "Enabled": false,
+        "Position": {
+          "X": -1.5,
+          "Y": 1.5,
+          "Z": -1.6
+        },
+        "Direction": {
+          "X": -0.4,
+          "Y": -1,
+          "Z": -0.5
+        },
+        "Color": {
+          "R": 1,
+          "G": 0.64,
+          "B": 0.48,
+          "A": 1
+        },
+        "Intensity": 1.8,
+        "Range": 7,
+        "InnerAngle": 18,
+        "OuterAngle": 32,
+        "CastShadows": true
+      },
+      {
+        "Id": "097d97b58415443e9b45cd59ef8114a4",
+        "Name": "\u65B0\u5149\u6E90",
+        "Kind": "Spot",
+        "Enabled": false,
+        "Position": {
+          "X": 7.1787252,
+          "Y": 2.606664,
+          "Z": -2.0842288
+        },
+        "Direction": {
+          "X": -1.0619516,
+          "Y": -0.46712554,
+          "Z": 0.25308242
+        },
+        "Color": {
+          "R": 1,
+          "G": 1,
+          "B": 1,
+          "A": 1
+        },
+        "Intensity": 20,
+        "Range": 300,
+        "InnerAngle": 18,
+        "OuterAngle": 50,
+        "CastShadows": true
+      }
+    ],
+    "CameraShots": [
+      {
+        "Id": "1ec2d26a11fc48f993f4ddbd52daac43",
+        "Name": "\u6B63\u9762",
+        "Mode": "Static",
+        "Position": {
+          "X": -0.70453167,
+          "Y": 2.1949155,
+          "Z": -11.205249
+        },
+        "Target": {
+          "X": 1.0657197,
+          "Y": 2.2922292,
+          "Z": 0.3070364
+        },
+        "Fov": 60,
+        "FocalLength": 0,
+        "Exposure": 0,
+        "WhiteBalance": 6500,
+        "Aperture": 2.8,
+        "Magnification": 1,
+        "Speed": 0.25,
+        "Amplitude": 28,
+        "Trigger": "Idle",
+        "Duration": 0,
+        "Enabled": true
+      }
+    ],
+    "ActiveCameraShotId": "1ec2d26a11fc48f993f4ddbd52daac43",
+    "Animations": [
+      {
+        "Id": "81ac465ed9d540fe97302a24775c3d6a",
+        "Name": "\u51FA\u573A",
+        "TargetId": "",
+        "Trigger": "Entrance",
+        "Loop": false,
+        "Duration": 1.6,
+        "Speed": 1,
+        "Breath": 0,
+        "Bob": 0,
+        "Sway": 0,
+        "EntranceDistance": 0.8,
+        "NodeRotations": {},
+        "Enabled": true
+      },
+      {
+        "Id": "b17523b064e540749035c70e4d262141",
+        "Name": "\u9009\u5B9A\u4EAE\u76F8",
+        "TargetId": "",
+        "Trigger": "SelectionLock",
+        "Loop": false,
+        "Duration": 1,
+        "Speed": 1,
+        "Breath": 0.025,
+        "Bob": 0.04,
+        "Sway": 4,
+        "EntranceDistance": 0.15,
+        "NodeRotations": {},
+        "Enabled": true
+      }
+    ],
+    "Keyframes": [
+      {
+        "Id": "b9bd34d794c8409e8854fe43ee3c244e",
+        "Name": "\u6A21\u578B \u00B7 \u5C0F\u523B",
+        "Target": "model:9522de83029a46c382d8e0f0b4c11b0a",
+        "Enabled": true,
+        "Duration": 5,
+        "Loop": false,
+        "BlendWeight": 1,
+        "Tracks": [
+          {
+            "Property": "position",
+            "ValueType": "vector",
+            "Keys": [
+              {
+                "Time": 0,
+                "Value": 0,
+                "Vector": {
+                  "X": -0.3782815,
+                  "Y": -0.1331125,
+                  "Z": -2.1845238
+                },
+                "Color": {
+                  "R": 1,
+                  "G": 1,
+                  "B": 1,
+                  "A": 1
+                },
+                "Easing": "Linear",
+                "BezierX1": 0.25,
+                "BezierY1": 0.1,
+                "BezierX2": 0.75,
+                "BezierY2": 0.9,
+                "Amplitude": 1,
+                "Frequency": 3,
+                "Damping": 0.35
+              }
+            ],
+            "DisplayName": "\u4F4D\u7F6E"
+          },
+          {
+            "Property": "rotation",
+            "ValueType": "vector",
+            "Keys": [
+              {
+                "Time": 0,
+                "Value": 0,
+                "Vector": {
+                  "X": -8.0041275E-08,
+                  "Y": 40.64111,
+                  "Z": 1.2406005
+                },
+                "Color": {
+                  "R": 1,
+                  "G": 1,
+                  "B": 1,
+                  "A": 1
+                },
+                "Easing": "SmoothStep",
+                "BezierX1": 0.25,
+                "BezierY1": 0.1,
+                "BezierX2": 0.75,
+                "BezierY2": 0.9,
+                "Amplitude": 1,
+                "Frequency": 3,
+                "Damping": 0.35
+              }
+            ],
+            "DisplayName": "\u65CB\u8F6C"
+          }
+        ]
+      },
+      {
+        "Id": "af282d9d52a3408cae76c18fe707f3b7",
+        "Name": "\u6A21\u578B \u00B7 \u201C\u751C\u6709\u871C\u7089\u201D",
+        "Target": "model:32b147ae4eed4c40bcdfb2f9904e2418",
+        "Enabled": true,
+        "Duration": 5,
+        "Loop": false,
+        "BlendWeight": 1,
+        "Tracks": [
+          {
+            "Property": "rotation",
+            "ValueType": "vector",
+            "Keys": [
+              {
+                "Time": 0,
+                "Value": 0,
+                "Vector": {
+                  "X": -0.0302298,
+                  "Y": 30.735542,
+                  "Z": 0.27972034
+                },
+                "Color": {
+                  "R": 1,
+                  "G": 1,
+                  "B": 1,
+                  "A": 1
+                },
+                "Easing": "Linear",
+                "BezierX1": 0.25,
+                "BezierY1": 0.1,
+                "BezierX2": 0.75,
+                "BezierY2": 0.9,
+                "Amplitude": 1,
+                "Frequency": 3,
+                "Damping": 0.35
+              }
+            ],
+            "DisplayName": "\u65CB\u8F6C"
+          }
+        ]
+      }
+    ],
+    "Shaders": [
+      {
+        "Id": "025a2360df5c46e19ebcc1a87b74cb7f",
+        "Name": "Natural",
+        "Enabled": true,
+        "Nodes": [
+          {
+            "Id": "9ed60e34e551461382253377fa9a81c9",
+            "Type": "Output",
+            "X": 1029.9062,
+            "Y": 22.743948,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "97bfef737fb140108d62eea5f5dce4f5",
+            "Type": "Image",
+            "X": 115.098,
+            "Y": 19.762003,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "075aea087b9c454b91adefc70515f417",
+            "Type": "Gamma",
+            "X": 466.85098,
+            "Y": -9.224798,
+            "Value": 1,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {
+              "Value": 0.7
+            },
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "36d5d0a14e0c43b6899389661bad8532",
+            "Type": "Scalar",
+            "X": 330.158,
+            "Y": 261.90332,
+            "Value": 0.05,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "573ab970a1154af08cf19ddb9b578578",
+            "Type": "Scalar",
+            "X": 532.51276,
+            "Y": 365.81183,
+            "Value": 0.35,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "18251e8d02284ac18953a4d3faaa9e26",
+            "Type": "Scalar",
+            "X": 650.81946,
+            "Y": 514.82697,
+            "Value": 1,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "61be9bf1fe4740e6ace3c3ac7e4e20d1",
+            "Type": "Highlight",
+            "X": 748.3059,
+            "Y": 25.775309,
+            "Value": 1,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {
+              "Value": 1
+            },
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          }
+        ],
+        "Links": [
+          {
+            "FromNode": "97bfef737fb140108d62eea5f5dce4f5",
+            "ToNode": "075aea087b9c454b91adefc70515f417",
+            "ToPort": "A"
+          },
+          {
+            "FromNode": "36d5d0a14e0c43b6899389661bad8532",
+            "ToNode": "9ed60e34e551461382253377fa9a81c9",
+            "ToPort": "Metallic"
+          },
+          {
+            "FromNode": "573ab970a1154af08cf19ddb9b578578",
+            "ToNode": "9ed60e34e551461382253377fa9a81c9",
+            "ToPort": "Ambient"
+          },
+          {
+            "FromNode": "18251e8d02284ac18953a4d3faaa9e26",
+            "ToNode": "9ed60e34e551461382253377fa9a81c9",
+            "ToPort": "Opacity"
+          },
+          {
+            "FromNode": "075aea087b9c454b91adefc70515f417",
+            "ToNode": "61be9bf1fe4740e6ace3c3ac7e4e20d1",
+            "ToPort": "A"
+          },
+          {
+            "FromNode": "61be9bf1fe4740e6ace3c3ac7e4e20d1",
+            "ToNode": "9ed60e34e551461382253377fa9a81c9",
+            "ToPort": "BaseColor"
+          }
+        ],
+        "ActiveOutputNodeId": "9ed60e34e551461382253377fa9a81c9",
+        "LegacyMigrated": true,
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 1,
+          "G": 1,
+          "B": 1,
+          "A": 1
+        },
+        "Metallic": 0.05,
+        "Roughness": 0.55,
+        "Ambient": 0.35,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      },
+      {
+        "Id": "77bf7c0f927f400e95f6c866a8d07739",
+        "Name": "Soft",
+        "Enabled": true,
+        "Nodes": [
+          {
+            "Id": "11e24db7a3ca4af8bf40191ab2594877",
+            "Type": "Output",
+            "X": 560,
+            "Y": 140,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "b77734d2c8d74b06a980089f022d42ce",
+            "Type": "Color",
+            "X": 40,
+            "Y": 80,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "6d3631db69db42e5b79b32b3db793bfc",
+            "Type": "Scalar",
+            "X": 220,
+            "Y": 80,
+            "Value": 0.02,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "af30df9317384ff8bdb08af9ed0e220a",
+            "Type": "Scalar",
+            "X": 400,
+            "Y": 80,
+            "Value": 0.82,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "eba7980086c740b0a8c41e48ae0b47ee",
+            "Type": "Scalar",
+            "X": 580,
+            "Y": 80,
+            "Value": 0.3675,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "290846ebf8f743869e6868d45f099d7b",
+            "Type": "Scalar",
+            "X": 760,
+            "Y": 80,
+            "Value": 1,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          }
+        ],
+        "Links": [
+          {
+            "FromNode": "b77734d2c8d74b06a980089f022d42ce",
+            "ToNode": "11e24db7a3ca4af8bf40191ab2594877",
+            "ToPort": "BaseColor"
+          },
+          {
+            "FromNode": "6d3631db69db42e5b79b32b3db793bfc",
+            "ToNode": "11e24db7a3ca4af8bf40191ab2594877",
+            "ToPort": "Metallic"
+          },
+          {
+            "FromNode": "af30df9317384ff8bdb08af9ed0e220a",
+            "ToNode": "11e24db7a3ca4af8bf40191ab2594877",
+            "ToPort": "Roughness"
+          },
+          {
+            "FromNode": "eba7980086c740b0a8c41e48ae0b47ee",
+            "ToNode": "11e24db7a3ca4af8bf40191ab2594877",
+            "ToPort": "Ambient"
+          },
+          {
+            "FromNode": "290846ebf8f743869e6868d45f099d7b",
+            "ToNode": "11e24db7a3ca4af8bf40191ab2594877",
+            "ToPort": "Opacity"
+          }
+        ],
+        "ActiveOutputNodeId": "",
+        "LegacyMigrated": true,
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 1,
+          "G": 1,
+          "B": 1,
+          "A": 1
+        },
+        "Metallic": 0.05,
+        "Roughness": 0.55,
+        "Ambient": 0.35,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      },
+      {
+        "Id": "1117a09e728a434cba9be681e42b0d66",
+        "Name": "Bronze",
+        "Enabled": true,
+        "Nodes": [
+          {
+            "Id": "46b7c37282a14f08a7cbac11d3641efa",
+            "Type": "Output",
+            "X": 560,
+            "Y": 140,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "38de7f78bfc0444581114f521a51c216",
+            "Type": "Color",
+            "X": 40,
+            "Y": 80,
+            "Value": 0.5,
+            "Color": {
+              "R": 0.78,
+              "G": 0.56,
+              "B": 0.36,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "c9dee4644c5446079c5e13deda2b8c70",
+            "Type": "Scalar",
+            "X": 220,
+            "Y": 80,
+            "Value": 0.68,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "981d5ea9d6da425b9124e44bb0521b66",
+            "Type": "Scalar",
+            "X": 400,
+            "Y": 80,
+            "Value": 0.28,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "73ff15696b834db1a3766693044958ca",
+            "Type": "Scalar",
+            "X": 580,
+            "Y": 80,
+            "Value": 0.315,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "52871e2f810e41e8b9392d54384f6944",
+            "Type": "Scalar",
+            "X": 760,
+            "Y": 80,
+            "Value": 1,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          }
+        ],
+        "Links": [
+          {
+            "FromNode": "38de7f78bfc0444581114f521a51c216",
+            "ToNode": "46b7c37282a14f08a7cbac11d3641efa",
+            "ToPort": "BaseColor"
+          },
+          {
+            "FromNode": "c9dee4644c5446079c5e13deda2b8c70",
+            "ToNode": "46b7c37282a14f08a7cbac11d3641efa",
+            "ToPort": "Metallic"
+          },
+          {
+            "FromNode": "981d5ea9d6da425b9124e44bb0521b66",
+            "ToNode": "46b7c37282a14f08a7cbac11d3641efa",
+            "ToPort": "Roughness"
+          },
+          {
+            "FromNode": "73ff15696b834db1a3766693044958ca",
+            "ToNode": "46b7c37282a14f08a7cbac11d3641efa",
+            "ToPort": "Ambient"
+          },
+          {
+            "FromNode": "52871e2f810e41e8b9392d54384f6944",
+            "ToNode": "46b7c37282a14f08a7cbac11d3641efa",
+            "ToPort": "Opacity"
+          }
+        ],
+        "ActiveOutputNodeId": "",
+        "LegacyMigrated": true,
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 1,
+          "G": 1,
+          "B": 1,
+          "A": 1
+        },
+        "Metallic": 0.05,
+        "Roughness": 0.55,
+        "Ambient": 0.35,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      },
+      {
+        "Id": "22bcc6ebd9884735bbbdfed11b81c66d",
+        "Name": "Night",
+        "Enabled": true,
+        "Nodes": [
+          {
+            "Id": "51b73537d0d8474cb8ad3397ca4c3122",
+            "Type": "Output",
+            "X": 560,
+            "Y": 140,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "ed2e65d5d2b84585aeaa5a75bef56412",
+            "Type": "Color",
+            "X": 40,
+            "Y": 80,
+            "Value": 0.5,
+            "Color": {
+              "R": 0.42,
+              "G": 0.55,
+              "B": 0.82,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "30b4c7ffbd5346979df7c3083cf84727",
+            "Type": "Scalar",
+            "X": 220,
+            "Y": 80,
+            "Value": 0.2,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "4f5cfe984bdc4ee192e0fa4a6ee5f3fb",
+            "Type": "Scalar",
+            "X": 400,
+            "Y": 80,
+            "Value": 0.45,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "4a9bc6cd368d4351905dfb92f01f3e88",
+            "Type": "Scalar",
+            "X": 580,
+            "Y": 80,
+            "Value": 0.2275,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "b95f578081c241b4915f72dc44fe1da5",
+            "Type": "Scalar",
+            "X": 760,
+            "Y": 80,
+            "Value": 1,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          }
+        ],
+        "Links": [
+          {
+            "FromNode": "ed2e65d5d2b84585aeaa5a75bef56412",
+            "ToNode": "51b73537d0d8474cb8ad3397ca4c3122",
+            "ToPort": "BaseColor"
+          },
+          {
+            "FromNode": "30b4c7ffbd5346979df7c3083cf84727",
+            "ToNode": "51b73537d0d8474cb8ad3397ca4c3122",
+            "ToPort": "Metallic"
+          },
+          {
+            "FromNode": "4f5cfe984bdc4ee192e0fa4a6ee5f3fb",
+            "ToNode": "51b73537d0d8474cb8ad3397ca4c3122",
+            "ToPort": "Roughness"
+          },
+          {
+            "FromNode": "4a9bc6cd368d4351905dfb92f01f3e88",
+            "ToNode": "51b73537d0d8474cb8ad3397ca4c3122",
+            "ToPort": "Ambient"
+          },
+          {
+            "FromNode": "b95f578081c241b4915f72dc44fe1da5",
+            "ToNode": "51b73537d0d8474cb8ad3397ca4c3122",
+            "ToPort": "Opacity"
+          }
+        ],
+        "ActiveOutputNodeId": "",
+        "LegacyMigrated": true,
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 1,
+          "G": 1,
+          "B": 1,
+          "A": 1
+        },
+        "Metallic": 0.05,
+        "Roughness": 0.55,
+        "Ambient": 0.35,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      },
+      {
+        "Id": "e1f7e44961ae4a1fabac2f7664877015",
+        "Name": "Pearl",
+        "Enabled": true,
+        "Nodes": [
+          {
+            "Id": "7589ce5899d445bea1eb6d36020d1f52",
+            "Type": "Output",
+            "X": 560,
+            "Y": 140,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "69bdbb42af5d44199e04608dd53de6e6",
+            "Type": "Color",
+            "X": 40,
+            "Y": 80,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 0.92,
+              "B": 0.95,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "d1af6521f18c489485ddd72612aa534a",
+            "Type": "Scalar",
+            "X": 220,
+            "Y": 80,
+            "Value": 0.35,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "0a830094dcb14144b9526f9247ecbef9",
+            "Type": "Scalar",
+            "X": 400,
+            "Y": 80,
+            "Value": 0.18,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "5c0c673d544047dfb4b61e18cd45e8cd",
+            "Type": "Scalar",
+            "X": 580,
+            "Y": 80,
+            "Value": 0.378,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "4f2144227ac740fbb8ccfe666dbe4b38",
+            "Type": "Scalar",
+            "X": 760,
+            "Y": 80,
+            "Value": 1,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          }
+        ],
+        "Links": [
+          {
+            "FromNode": "69bdbb42af5d44199e04608dd53de6e6",
+            "ToNode": "7589ce5899d445bea1eb6d36020d1f52",
+            "ToPort": "BaseColor"
+          },
+          {
+            "FromNode": "d1af6521f18c489485ddd72612aa534a",
+            "ToNode": "7589ce5899d445bea1eb6d36020d1f52",
+            "ToPort": "Metallic"
+          },
+          {
+            "FromNode": "0a830094dcb14144b9526f9247ecbef9",
+            "ToNode": "7589ce5899d445bea1eb6d36020d1f52",
+            "ToPort": "Roughness"
+          },
+          {
+            "FromNode": "5c0c673d544047dfb4b61e18cd45e8cd",
+            "ToNode": "7589ce5899d445bea1eb6d36020d1f52",
+            "ToPort": "Ambient"
+          },
+          {
+            "FromNode": "4f2144227ac740fbb8ccfe666dbe4b38",
+            "ToNode": "7589ce5899d445bea1eb6d36020d1f52",
+            "ToPort": "Opacity"
+          }
+        ],
+        "ActiveOutputNodeId": "",
+        "LegacyMigrated": true,
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 1,
+          "G": 1,
+          "B": 1,
+          "A": 1
+        },
+        "Metallic": 0.05,
+        "Roughness": 0.55,
+        "Ambient": 0.35,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      },
+      {
+        "Id": "c78f5d73becc4de3be0e0855da3f8ef4",
+        "Name": "\u89D2\u8272",
+        "Enabled": true,
+        "Nodes": [
+          {
+            "Id": "82bf8ef3ab4148169f63a80b819477bc",
+            "Type": "Output",
+            "X": 1383.1917,
+            "Y": 11.632473,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {
+              "Roughness": 0.75,
+              "Ambient": 0.2,
+              "Opacity": 1
+            },
+            "InputColors": {
+              "Emissive": {
+                "R": 0,
+                "G": 0,
+                "B": 0,
+                "A": 1
+              }
+            },
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "0193d85070e94562a85a932ace2da003",
+            "Type": "Image",
+            "X": 165.462,
+            "Y": -13.609997,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "7ebd10855d154450860d39a625267886",
+            "Type": "ColorCurve",
+            "X": 526.5576,
+            "Y": -38.199875,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Curve": {
+              "Master": [
+                {
+                  "X": 0,
+                  "Y": 0.24231482
+                },
+                {
+                  "X": 0.5,
+                  "Y": 0.5
+                },
+                {
+                  "X": 1,
+                  "Y": 0.8349074
+                }
+              ],
+              "Red": [
+                {
+                  "X": 0,
+                  "Y": 0
+                },
+                {
+                  "X": 0.5,
+                  "Y": 0.5
+                },
+                {
+                  "X": 1,
+                  "Y": 1
+                }
+              ],
+              "Green": [
+                {
+                  "X": 0,
+                  "Y": 0
+                },
+                {
+                  "X": 0.5,
+                  "Y": 0.5
+                },
+                {
+                  "X": 1,
+                  "Y": 1
+                }
+              ],
+              "Blue": [
+                {
+                  "X": 0,
+                  "Y": 0
+                },
+                {
+                  "X": 0.5,
+                  "Y": 0.5
+                },
+                {
+                  "X": 1,
+                  "Y": 1
+                }
+              ]
+            },
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "b4aeb4804fa64adabeaefd3995332e2d",
+            "Type": "Highlight",
+            "X": 768.5778,
+            "Y": 6.6444654,
+            "Value": 1,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {
+              "Value": 0.8
+            },
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "1e84cf2b5eb2455b92dce523490642f4",
+            "Type": "Gamma",
+            "X": 1129.597,
+            "Y": 111.857925,
+            "Value": 1,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {
+              "Value": 0.8
+            },
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "47bd87063db246aeaa9b4b4fb585d3da",
+            "Type": "Saturation",
+            "X": 881.9088,
+            "Y": 182.96954,
+            "Value": 1,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {
+              "Value": 2
+            },
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          }
+        ],
+        "Links": [
+          {
+            "FromNode": "0193d85070e94562a85a932ace2da003",
+            "ToNode": "7ebd10855d154450860d39a625267886",
+            "ToPort": "A"
+          },
+          {
+            "FromNode": "7ebd10855d154450860d39a625267886",
+            "ToNode": "b4aeb4804fa64adabeaefd3995332e2d",
+            "ToPort": "A"
+          },
+          {
+            "FromNode": "1e84cf2b5eb2455b92dce523490642f4",
+            "ToNode": "82bf8ef3ab4148169f63a80b819477bc",
+            "ToPort": "BaseColor"
+          },
+          {
+            "FromNode": "b4aeb4804fa64adabeaefd3995332e2d",
+            "ToNode": "47bd87063db246aeaa9b4b4fb585d3da",
+            "ToPort": "A"
+          },
+          {
+            "FromNode": "47bd87063db246aeaa9b4b4fb585d3da",
+            "ToNode": "1e84cf2b5eb2455b92dce523490642f4",
+            "ToPort": "A"
+          }
+        ],
+        "ActiveOutputNodeId": "82bf8ef3ab4148169f63a80b819477bc",
+        "LegacyMigrated": true,
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 1,
+          "G": 1,
+          "B": 1,
+          "A": 1
+        },
+        "Metallic": 0.05,
+        "Roughness": 0.55,
+        "Ambient": 0.35,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      },
+      {
+        "Id": "40b6241e28794b009c1dbb75449e39b2",
+        "Name": "\u7740\u8272\u5668 7",
+        "Enabled": true,
+        "Nodes": [
+          {
+            "Id": "4405b10b911c462c801f5b813a230ba0",
+            "Type": "Output",
+            "X": 560,
+            "Y": 140,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "0f70b049cc6d47748ba50a980a578b89",
+            "Type": "Color",
+            "X": 40,
+            "Y": 80,
+            "Value": 0.5,
+            "Color": {
+              "R": 0.13725491,
+              "G": 0.20392157,
+              "B": 0.07058824,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "83d155107e37444b91be80be80a7cfbe",
+            "Type": "Scalar",
+            "X": 220,
+            "Y": 80,
+            "Value": 0.55,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "67bf140614204851b8780b6c4e1d4805",
+            "Type": "Scalar",
+            "X": 400,
+            "Y": 80,
+            "Value": 0.35,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "e61173d54d5048d180ff89f767ee4f6d",
+            "Type": "Scalar",
+            "X": 580,
+            "Y": 80,
+            "Value": 0.35,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "fbd79b1b59914cb1900df864b58560f0",
+            "Type": "Scalar",
+            "X": 760,
+            "Y": 80,
+            "Value": 1,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          }
+        ],
+        "Links": [
+          {
+            "FromNode": "0f70b049cc6d47748ba50a980a578b89",
+            "ToNode": "4405b10b911c462c801f5b813a230ba0",
+            "ToPort": "BaseColor"
+          },
+          {
+            "FromNode": "83d155107e37444b91be80be80a7cfbe",
+            "ToNode": "4405b10b911c462c801f5b813a230ba0",
+            "ToPort": "Metallic"
+          },
+          {
+            "FromNode": "67bf140614204851b8780b6c4e1d4805",
+            "ToNode": "4405b10b911c462c801f5b813a230ba0",
+            "ToPort": "Roughness"
+          },
+          {
+            "FromNode": "e61173d54d5048d180ff89f767ee4f6d",
+            "ToNode": "4405b10b911c462c801f5b813a230ba0",
+            "ToPort": "Ambient"
+          },
+          {
+            "FromNode": "fbd79b1b59914cb1900df864b58560f0",
+            "ToNode": "4405b10b911c462c801f5b813a230ba0",
+            "ToPort": "Opacity"
+          }
+        ],
+        "ActiveOutputNodeId": "",
+        "LegacyMigrated": true,
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 1,
+          "G": 1,
+          "B": 1,
+          "A": 1
+        },
+        "Metallic": 0.05,
+        "Roughness": 0.55,
+        "Ambient": 0.35,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      },
+      {
+        "Id": "2f7467083d9d4acc949ae563286ec38e",
+        "Name": "\u7740\u8272\u5668 8",
+        "Enabled": true,
+        "Nodes": [
+          {
+            "Id": "2c4641f0565b419db568fb3d8643aca3",
+            "Type": "Output",
+            "X": 560,
+            "Y": 140,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "3d719127382248fd8b25a258ed8ca9de",
+            "Type": "Color",
+            "X": 40,
+            "Y": 80,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "932681571fd2445e829d97b550acce40",
+            "Type": "Saturation",
+            "X": 220,
+            "Y": 80,
+            "Value": 3,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "49ef20502fb5411f8e2e9759ffe5adb9",
+            "Type": "Contrast",
+            "X": 400,
+            "Y": 80,
+            "Value": 2.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "871cb1e1e0314c40a6a4dcb604c53b50",
+            "Type": "Brightness",
+            "X": 580,
+            "Y": 80,
+            "Value": 1.3,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "60e4a23c9e584d748749c9152a0124c1",
+            "Type": "Highlight",
+            "X": 760,
+            "Y": 80,
+            "Value": 1.2,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "acff97f29ee64e93a7bf183969f018ed",
+            "Type": "ColorCurve",
+            "X": 940,
+            "Y": 80,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Curve": {
+              "Master": [
+                {
+                  "X": 0,
+                  "Y": 0
+                },
+                {
+                  "X": 0.42982456,
+                  "Y": 0.21296297
+                },
+                {
+                  "X": 0.65497077,
+                  "Y": 0.4212963
+                },
+                {
+                  "X": 1,
+                  "Y": 0.587963
+                }
+              ],
+              "Red": [
+                {
+                  "X": 0,
+                  "Y": 0
+                },
+                {
+                  "X": 0.53801167,
+                  "Y": 0.5694444
+                },
+                {
+                  "X": 1,
+                  "Y": 0.8703704
+                }
+              ],
+              "Green": [
+                {
+                  "X": 0,
+                  "Y": 0
+                },
+                {
+                  "X": 0.5116959,
+                  "Y": 0.5138889
+                },
+                {
+                  "X": 1,
+                  "Y": 0.837963
+                }
+              ],
+              "Blue": [
+                {
+                  "X": 0,
+                  "Y": 0
+                },
+                {
+                  "X": 0.5877193,
+                  "Y": 0.5509259
+                },
+                {
+                  "X": 0.95614034,
+                  "Y": 0.6481481
+                }
+              ]
+            },
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "a26a3b821d754f97a8b3a4c31a366f35",
+            "Type": "Scalar",
+            "X": 1120,
+            "Y": 80,
+            "Value": 0.05,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "a6f4e836a41c4446b34f21c3f3ba812f",
+            "Type": "Scalar",
+            "X": 1300,
+            "Y": 80,
+            "Value": 0.7,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "f76ae88488e54de4b38490370f7941fb",
+            "Type": "Scalar",
+            "X": 1480,
+            "Y": 80,
+            "Value": 0.1,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "9f0b365c1c614424a8b844c203b78809",
+            "Type": "Scalar",
+            "X": 1660,
+            "Y": 80,
+            "Value": 1,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          }
+        ],
+        "Links": [
+          {
+            "FromNode": "3d719127382248fd8b25a258ed8ca9de",
+            "ToNode": "932681571fd2445e829d97b550acce40",
+            "ToPort": "A"
+          },
+          {
+            "FromNode": "932681571fd2445e829d97b550acce40",
+            "ToNode": "49ef20502fb5411f8e2e9759ffe5adb9",
+            "ToPort": "A"
+          },
+          {
+            "FromNode": "49ef20502fb5411f8e2e9759ffe5adb9",
+            "ToNode": "871cb1e1e0314c40a6a4dcb604c53b50",
+            "ToPort": "A"
+          },
+          {
+            "FromNode": "871cb1e1e0314c40a6a4dcb604c53b50",
+            "ToNode": "60e4a23c9e584d748749c9152a0124c1",
+            "ToPort": "A"
+          },
+          {
+            "FromNode": "60e4a23c9e584d748749c9152a0124c1",
+            "ToNode": "acff97f29ee64e93a7bf183969f018ed",
+            "ToPort": "A"
+          },
+          {
+            "FromNode": "acff97f29ee64e93a7bf183969f018ed",
+            "ToNode": "2c4641f0565b419db568fb3d8643aca3",
+            "ToPort": "BaseColor"
+          },
+          {
+            "FromNode": "a26a3b821d754f97a8b3a4c31a366f35",
+            "ToNode": "2c4641f0565b419db568fb3d8643aca3",
+            "ToPort": "Metallic"
+          },
+          {
+            "FromNode": "a6f4e836a41c4446b34f21c3f3ba812f",
+            "ToNode": "2c4641f0565b419db568fb3d8643aca3",
+            "ToPort": "Roughness"
+          },
+          {
+            "FromNode": "f76ae88488e54de4b38490370f7941fb",
+            "ToNode": "2c4641f0565b419db568fb3d8643aca3",
+            "ToPort": "Ambient"
+          },
+          {
+            "FromNode": "9f0b365c1c614424a8b844c203b78809",
+            "ToNode": "2c4641f0565b419db568fb3d8643aca3",
+            "ToPort": "Opacity"
+          }
+        ],
+        "ActiveOutputNodeId": "",
+        "LegacyMigrated": true,
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 1,
+          "G": 1,
+          "B": 1,
+          "A": 1
+        },
+        "Metallic": 0.05,
+        "Roughness": 0.55,
+        "Ambient": 0.35,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      },
+      {
+        "Id": "e42faa4d45024145aa3431238d6c0a38",
+        "Name": "\u7089\u5B50",
+        "Enabled": true,
+        "Nodes": [
+          {
+            "Id": "ce570b227f334466a206ed3f783c46ac",
+            "Type": "Output",
+            "X": 560,
+            "Y": 140,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "521dfe950dff41729337c772c06fd224",
+            "Type": "Color",
+            "X": 40,
+            "Y": 80,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "952ff4e86af04868a61221e5b7a2c955",
+            "Type": "Saturation",
+            "X": 220,
+            "Y": 80,
+            "Value": 1.2,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "76adb0f1392c4a25a066ee32ecd8529a",
+            "Type": "Brightness",
+            "X": 400,
+            "Y": 80,
+            "Value": 3,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "8e57f126bd56488a8d0585e53e89a2ae",
+            "Type": "Highlight",
+            "X": 580,
+            "Y": 80,
+            "Value": 2,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "963f27d2218c48959e50bae1f6ad9746",
+            "Type": "ColorCurve",
+            "X": 760,
+            "Y": 80,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Curve": {
+              "Master": [
+                {
+                  "X": 0,
+                  "Y": 0.41666666
+                },
+                {
+                  "X": 0.45614034,
+                  "Y": 0.7731481
+                },
+                {
+                  "X": 1,
+                  "Y": 1
+                }
+              ],
+              "Red": [
+                {
+                  "X": 0,
+                  "Y": 0.49074075
+                },
+                {
+                  "X": 0.48245615,
+                  "Y": 0.7083333
+                },
+                {
+                  "X": 1,
+                  "Y": 1
+                }
+              ],
+              "Green": [
+                {
+                  "X": 0,
+                  "Y": 0
+                },
+                {
+                  "X": 0.5,
+                  "Y": 0.5
+                },
+                {
+                  "X": 1,
+                  "Y": 1
+                }
+              ],
+              "Blue": [
+                {
+                  "X": 0,
+                  "Y": 0
+                },
+                {
+                  "X": 0.5,
+                  "Y": 0.5
+                },
+                {
+                  "X": 1,
+                  "Y": 1
+                }
+              ]
+            },
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "bf592a0412e2420d9e3d656f150f1b69",
+            "Type": "Scalar",
+            "X": 940,
+            "Y": 80,
+            "Value": 0.5,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "2228ce1a535f44a786e121922cfec385",
+            "Type": "Scalar",
+            "X": 1120,
+            "Y": 80,
+            "Value": 0.55,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "d80e1a9a959140128c92533949741db3",
+            "Type": "Scalar",
+            "X": 1300,
+            "Y": 80,
+            "Value": 0.35,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          },
+          {
+            "Id": "1f426102e06d482b94748d41c1628793",
+            "Type": "Scalar",
+            "X": 1480,
+            "Y": 80,
+            "Value": 1,
+            "Color": {
+              "R": 1,
+              "G": 1,
+              "B": 1,
+              "A": 1
+            },
+            "Color2": {
+              "R": 0.2,
+              "G": 0.45,
+              "B": 1,
+              "A": 1
+            },
+            "InputValues": {},
+            "InputColors": {},
+            "Text": "",
+            "Width": 220,
+            "Height": 120
+          }
+        ],
+        "Links": [
+          {
+            "FromNode": "521dfe950dff41729337c772c06fd224",
+            "ToNode": "952ff4e86af04868a61221e5b7a2c955",
+            "ToPort": "A"
+          },
+          {
+            "FromNode": "952ff4e86af04868a61221e5b7a2c955",
+            "ToNode": "76adb0f1392c4a25a066ee32ecd8529a",
+            "ToPort": "A"
+          },
+          {
+            "FromNode": "76adb0f1392c4a25a066ee32ecd8529a",
+            "ToNode": "8e57f126bd56488a8d0585e53e89a2ae",
+            "ToPort": "A"
+          },
+          {
+            "FromNode": "8e57f126bd56488a8d0585e53e89a2ae",
+            "ToNode": "963f27d2218c48959e50bae1f6ad9746",
+            "ToPort": "A"
+          },
+          {
+            "FromNode": "963f27d2218c48959e50bae1f6ad9746",
+            "ToNode": "ce570b227f334466a206ed3f783c46ac",
+            "ToPort": "BaseColor"
+          },
+          {
+            "FromNode": "bf592a0412e2420d9e3d656f150f1b69",
+            "ToNode": "ce570b227f334466a206ed3f783c46ac",
+            "ToPort": "Metallic"
+          },
+          {
+            "FromNode": "2228ce1a535f44a786e121922cfec385",
+            "ToNode": "ce570b227f334466a206ed3f783c46ac",
+            "ToPort": "Roughness"
+          },
+          {
+            "FromNode": "d80e1a9a959140128c92533949741db3",
+            "ToNode": "ce570b227f334466a206ed3f783c46ac",
+            "ToPort": "Ambient"
+          },
+          {
+            "FromNode": "1f426102e06d482b94748d41c1628793",
+            "ToNode": "ce570b227f334466a206ed3f783c46ac",
+            "ToPort": "Opacity"
+          }
+        ],
+        "ActiveOutputNodeId": "",
+        "LegacyMigrated": true,
+        "Preset": "Natural",
+        "AssetId": "",
+        "Source": "",
+        "FileName": "material.frag",
+        "Tint": {
+          "R": 1,
+          "G": 1,
+          "B": 1,
+          "A": 1
+        },
+        "Metallic": 0.05,
+        "Roughness": 0.55,
+        "Ambient": 0.35,
+        "TextureAssetId": "",
+        "Curve": {
+          "Master": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Red": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Green": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ],
+          "Blue": [
+            {
+              "X": 0,
+              "Y": 0
+            },
+            {
+              "X": 0.5,
+              "Y": 0.5
+            },
+            {
+              "X": 1,
+              "Y": 1
+            }
+          ]
+        },
+        "HueShift": 0,
+        "Contrast": 1,
+        "Highlight": 1,
+        "Saturation": 1,
+        "Brightness": 1
+      }
+    ],
+    "Shader": {
+      "Id": "025a2360df5c46e19ebcc1a87b74cb7f",
+      "Name": "Natural",
+      "Enabled": true,
+      "Nodes": [
+        {
+          "Id": "9ed60e34e551461382253377fa9a81c9",
+          "Type": "Output",
+          "X": 1029.9062,
+          "Y": 22.743948,
+          "Value": 0.5,
+          "Color": {
+            "R": 1,
+            "G": 1,
+            "B": 1,
+            "A": 1
+          },
+          "Color2": {
+            "R": 0.2,
+            "G": 0.45,
+            "B": 1,
+            "A": 1
+          },
+          "InputValues": {},
+          "InputColors": {},
+          "Text": "",
+          "Width": 220,
+          "Height": 120
+        },
+        {
+          "Id": "97bfef737fb140108d62eea5f5dce4f5",
+          "Type": "Image",
+          "X": 115.098,
+          "Y": 19.762003,
+          "Value": 0.5,
+          "Color": {
+            "R": 1,
+            "G": 1,
+            "B": 1,
+            "A": 1
+          },
+          "Color2": {
+            "R": 0.2,
+            "G": 0.45,
+            "B": 1,
+            "A": 1
+          },
+          "InputValues": {},
+          "InputColors": {},
+          "Text": "",
+          "Width": 220,
+          "Height": 120
+        },
+        {
+          "Id": "075aea087b9c454b91adefc70515f417",
+          "Type": "Gamma",
+          "X": 466.85098,
+          "Y": -9.224798,
+          "Value": 1,
+          "Color": {
+            "R": 1,
+            "G": 1,
+            "B": 1,
+            "A": 1
+          },
+          "Color2": {
+            "R": 0.2,
+            "G": 0.45,
+            "B": 1,
+            "A": 1
+          },
+          "InputValues": {
+            "Value": 0.7
+          },
+          "InputColors": {},
+          "Text": "",
+          "Width": 220,
+          "Height": 120
+        },
+        {
+          "Id": "36d5d0a14e0c43b6899389661bad8532",
+          "Type": "Scalar",
+          "X": 330.158,
+          "Y": 261.90332,
+          "Value": 0.05,
+          "Color": {
+            "R": 1,
+            "G": 1,
+            "B": 1,
+            "A": 1
+          },
+          "Color2": {
+            "R": 0.2,
+            "G": 0.45,
+            "B": 1,
+            "A": 1
+          },
+          "InputValues": {},
+          "InputColors": {},
+          "Text": "",
+          "Width": 220,
+          "Height": 120
+        },
+        {
+          "Id": "573ab970a1154af08cf19ddb9b578578",
+          "Type": "Scalar",
+          "X": 532.51276,
+          "Y": 365.81183,
+          "Value": 0.35,
+          "Color": {
+            "R": 1,
+            "G": 1,
+            "B": 1,
+            "A": 1
+          },
+          "Color2": {
+            "R": 0.2,
+            "G": 0.45,
+            "B": 1,
+            "A": 1
+          },
+          "InputValues": {},
+          "InputColors": {},
+          "Text": "",
+          "Width": 220,
+          "Height": 120
+        },
+        {
+          "Id": "18251e8d02284ac18953a4d3faaa9e26",
+          "Type": "Scalar",
+          "X": 650.81946,
+          "Y": 514.82697,
+          "Value": 1,
+          "Color": {
+            "R": 1,
+            "G": 1,
+            "B": 1,
+            "A": 1
+          },
+          "Color2": {
+            "R": 0.2,
+            "G": 0.45,
+            "B": 1,
+            "A": 1
+          },
+          "InputValues": {},
+          "InputColors": {},
+          "Text": "",
+          "Width": 220,
+          "Height": 120
+        },
+        {
+          "Id": "61be9bf1fe4740e6ace3c3ac7e4e20d1",
+          "Type": "Highlight",
+          "X": 748.3059,
+          "Y": 25.775309,
+          "Value": 1,
+          "Color": {
+            "R": 1,
+            "G": 1,
+            "B": 1,
+            "A": 1
+          },
+          "Color2": {
+            "R": 0.2,
+            "G": 0.45,
+            "B": 1,
+            "A": 1
+          },
+          "InputValues": {
+            "Value": 1
+          },
+          "InputColors": {},
+          "Text": "",
+          "Width": 220,
+          "Height": 120
+        }
+      ],
+      "Links": [
+        {
+          "FromNode": "97bfef737fb140108d62eea5f5dce4f5",
+          "ToNode": "075aea087b9c454b91adefc70515f417",
+          "ToPort": "A"
+        },
+        {
+          "FromNode": "36d5d0a14e0c43b6899389661bad8532",
+          "ToNode": "9ed60e34e551461382253377fa9a81c9",
+          "ToPort": "Metallic"
+        },
+        {
+          "FromNode": "573ab970a1154af08cf19ddb9b578578",
+          "ToNode": "9ed60e34e551461382253377fa9a81c9",
+          "ToPort": "Ambient"
+        },
+        {
+          "FromNode": "18251e8d02284ac18953a4d3faaa9e26",
+          "ToNode": "9ed60e34e551461382253377fa9a81c9",
+          "ToPort": "Opacity"
+        },
+        {
+          "FromNode": "075aea087b9c454b91adefc70515f417",
+          "ToNode": "61be9bf1fe4740e6ace3c3ac7e4e20d1",
+          "ToPort": "A"
+        },
+        {
+          "FromNode": "61be9bf1fe4740e6ace3c3ac7e4e20d1",
+          "ToNode": "9ed60e34e551461382253377fa9a81c9",
+          "ToPort": "BaseColor"
+        }
+      ],
+      "ActiveOutputNodeId": "9ed60e34e551461382253377fa9a81c9",
+      "LegacyMigrated": true,
+      "Preset": "Natural",
+      "AssetId": "",
+      "Source": "",
+      "FileName": "material.frag",
+      "Tint": {
+        "R": 1,
+        "G": 1,
+        "B": 1,
+        "A": 1
+      },
+      "Metallic": 0.05,
+      "Roughness": 0.55,
+      "Ambient": 0.35,
+      "TextureAssetId": "",
+      "Curve": {
+        "Master": [
+          {
+            "X": 0,
+            "Y": 0
+          },
+          {
+            "X": 0.5,
+            "Y": 0.5
+          },
+          {
+            "X": 1,
+            "Y": 1
+          }
+        ],
+        "Red": [
+          {
+            "X": 0,
+            "Y": 0
+          },
+          {
+            "X": 0.5,
+            "Y": 0.5
+          },
+          {
+            "X": 1,
+            "Y": 1
+          }
+        ],
+        "Green": [
+          {
+            "X": 0,
+            "Y": 0
+          },
+          {
+            "X": 0.5,
+            "Y": 0.5
+          },
+          {
+            "X": 1,
+            "Y": 1
+          }
+        ],
+        "Blue": [
+          {
+            "X": 0,
+            "Y": 0
+          },
+          {
+            "X": 0.5,
+            "Y": 0.5
+          },
+          {
+            "X": 1,
+            "Y": 1
+          }
+        ]
+      },
+      "HueShift": 0,
+      "Contrast": 1,
+      "Highlight": 1,
+      "Saturation": 1,
+      "Brightness": 1
+    },
+    "ActiveShaderId": "025a2360df5c46e19ebcc1a87b74cb7f",
+    "CharacterTransform": {
+      "Position": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      }
+    },
+    "CharacterOverrides": {
+      "editor-preview:hunter": {
+        "Position": {
+          "X": -3.9947128,
+          "Y": 0.47000733,
+          "Z": -3.2071927
+        },
+        "Rotation": {
+          "X": 0,
+          "Y": 0,
+          "Z": 0
+        },
+        "Scale": {
+          "X": 1,
+          "Y": 1,
+          "Z": 1
+        }
+      },
+      "editor-preview:sur:3": {
+        "Position": {
+          "X": -3.3667958,
+          "Y": 0.49856406,
+          "Z": -2.0019395
+        },
+        "Rotation": {
+          "X": 0,
+          "Y": 0,
+          "Z": 0
+        },
+        "Scale": {
+          "X": 1,
+          "Y": 1,
+          "Z": 1
+        }
+      },
+      "editor-preview:sur:1": {
+        "Position": {
+          "X": 0.31618658,
+          "Y": 0.50583106,
+          "Z": -3.103987
+        },
+        "Rotation": {
+          "X": 0,
+          "Y": 0,
+          "Z": 0
+        },
+        "Scale": {
+          "X": 1,
+          "Y": 1,
+          "Z": 1
+        }
+      },
+      "editor-preview:sur:0": {
+        "Position": {
+          "X": 1.4707973,
+          "Y": 0.51023924,
+          "Z": -2.790225
+        },
+        "Rotation": {
+          "X": 0,
+          "Y": 0,
+          "Z": 0
+        },
+        "Scale": {
+          "X": 1,
+          "Y": 1,
+          "Z": 1
+        }
+      },
+      "editor-preview:sur:2": {
+        "Position": {
+          "X": -0.85971946,
+          "Y": 0.52539843,
+          "Z": -2.985802
+        },
+        "Rotation": {
+          "X": 0,
+          "Y": 0,
+          "Z": 0
+        },
+        "Scale": {
+          "X": 1,
+          "Y": 1,
+          "Z": 1
+        }
+      }
+    },
+    "CharacterShaderMixes": {
+      "survivor:0": [
+        {
+          "ShaderId": "c78f5d73becc4de3be0e0855da3f8ef4",
+          "Weight": 1
+        }
+      ],
+      "survivor:1": [
+        {
+          "ShaderId": "c78f5d73becc4de3be0e0855da3f8ef4",
+          "Weight": 1
+        }
+      ],
+      "hunter": [
+        {
+          "ShaderId": "c78f5d73becc4de3be0e0855da3f8ef4",
+          "Weight": 1
+        }
+      ],
+      "survivor:2": [
+        {
+          "ShaderId": "c78f5d73becc4de3be0e0855da3f8ef4",
+          "Weight": 1
+        }
+      ],
+      "survivor:3": [
+        {
+          "ShaderId": "c78f5d73becc4de3be0e0855da3f8ef4",
+          "Weight": 1
+        }
+      ]
+    },
+    "CharacterBaseBrightness": {
+      "editor-preview:sur:0": 0.2,
+      "editor-preview:sur:1": 0.2,
+      "editor-preview:sur:2": 0.15,
+      "editor-preview:sur:3": 0.5,
+      "editor-preview:hunter": 0.3
+    },
+    "BaseBrightnessVersion": 1,
+    "PreviewCharacters": {
+      "editor-preview:sur:1": "\u91CE\u4EBA.png",
+      "editor-preview:sur:2": "\u4F63\u5175.png",
+      "editor-preview:sur:0": "\u9003\u8131\u5927\u5E08.png",
+      "editor-preview:hunter": "\u5BBF\u4F1E\u4E4B\u9B42.png",
+      "editor-preview:sur:3": "\u90AE\u5DEE.png"
+    },
+    "BackgroundMode": "Black",
+    "Up": {
+      "X": 0,
+      "Y": 1,
+      "Z": 0
+    }
+  },
+  "AssetIds": [
+    "70e47f51bf6b40f3880ae0379aa7435a"
+  ],
+  "AssetFiles": {}
+}

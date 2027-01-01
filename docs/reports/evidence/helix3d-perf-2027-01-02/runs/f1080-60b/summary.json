@@ -1,0 +1,1 @@
+{"name": "f1080-60b", "avgFps": 50.57, "low1": 21.52, "p95": 21.03, "p99": 43.03, "meanMs": 19.77, "maxMs": 49.14, "gpuAvg": 95.5, "gpuPeak": 97.0, "vramAvg": 2493.3, "vramPeak": 2494.0, "power": 42.9, "smMHz": 795.0, "temp": 59.1, "cpu": 17.8, "nGpu": 6, "requiresCopy": false}

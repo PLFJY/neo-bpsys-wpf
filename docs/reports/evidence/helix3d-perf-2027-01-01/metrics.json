@@ -1,0 +1,652 @@
+{
+  "generatedBy": "analyze.py",
+  "runs": {
+    "baseline": {
+      "measure": {
+        "seconds": 60,
+        "startUtc": "2027-01-01T10:56:55.2773585+00:00",
+        "endUtc": "2027-01-01T10:57:55.2912748+00:00",
+        "startTimestamp": 163099604335,
+        "endTimestamp": 163699743480,
+        "frequency": 10000000,
+        "frameCount": 2321
+      },
+      "warmup": {
+        "seconds": 10,
+        "startUtc": "2027-01-01T10:56:45.2523399+00:00",
+        "endUtc": "2027-01-01T10:56:55.2767085+00:00",
+        "frames": 372
+      },
+      "frameStats": {
+        "avgFps": 38.69272305573899,
+        "fps1Low": 20.331391066704995,
+        "frameTimeMeanMs": 25.846006462731594,
+        "frameTimeMinMs": 16.2287,
+        "frameTimeMaxMs": 60.7918,
+        "p50Ms": 25.6545,
+        "p95Ms": 29.4367,
+        "p99Ms": 45.6482,
+        "worst1PercentFrames": 23,
+        "worst1PercentMeanMs": 49.18502608695652
+      },
+      "drawCalls": {
+        "avg": 276,
+        "min": 276,
+        "max": 276,
+        "last": 276,
+        "samples": 2321
+      },
+      "requiresCopy": false,
+      "renderTargetPx": {
+        "width": 3200,
+        "height": 1800
+      },
+      "maxFpsSetting": 60,
+      "gpu": {
+        "windowSamples": 232,
+        "windowStartUtc": "2027-01-01T10:56:55.5153715Z",
+        "windowEndUtc": "2027-01-01T10:57:55.1637870Z",
+        "gpuUtilPct": {
+          "samples": 232,
+          "mean": 94.216,
+          "median": 96.0,
+          "min": 66.0,
+          "max": 98.0,
+          "p95": 97.0,
+          "last30Mean": 94.333
+        },
+        "vramUsedMiB": {
+          "samples": 232,
+          "mean": 2417.073,
+          "median": 2413.0,
+          "min": 2411.0,
+          "max": 2453.0,
+          "p95": 2450.0,
+          "last30Mean": 2411.0
+        },
+        "powerW": {
+          "samples": 232,
+          "mean": 48.233,
+          "median": 47.98,
+          "min": 45.36,
+          "max": 54.07,
+          "p95": 52.64,
+          "last30Mean": 47.6
+        },
+        "tempC": {
+          "samples": 232,
+          "mean": 63.568,
+          "median": 63.775,
+          "min": 61.35,
+          "max": 64.61,
+          "p95": 64.32,
+          "last30Mean": 64.16
+        },
+        "smClockMHz": {
+          "samples": 232,
+          "mean": 890.302,
+          "median": 885.0,
+          "min": 780.0,
+          "max": 1125.0,
+          "p95": 1065.0,
+          "last30Mean": 857.5
+        },
+        "memClockMHz": {
+          "samples": 232,
+          "mean": 9101.0,
+          "median": 9101.0,
+          "min": 9101.0,
+          "max": 9101.0,
+          "p95": 9101.0,
+          "last30Mean": 9101.0
+        },
+        "systemCpuPct": null
+      },
+      "frames": {
+        "samples": 2321,
+        "mean": 25.846,
+        "median": 25.654,
+        "p95": 29.437,
+        "p99": 45.648,
+        "max": 60.792,
+        "stdev": 3.861,
+        "cvPercent": 14.94,
+        "over20ms": 2288,
+        "over25ms": 1421,
+        "over30ms": 98,
+        "over33ms": 69,
+        "over40ms": 42,
+        "over50ms": 8,
+        "spikeGapMode": [
+          [
+            545.0,
+            8
+          ],
+          [
+            559.0,
+            5
+          ],
+          [
+            546.0,
+            4
+          ],
+          [
+            548.0,
+            4
+          ],
+          [
+            544.0,
+            4
+          ],
+          [
+            558.0,
+            3
+          ],
+          [
+            561.0,
+            3
+          ],
+          [
+            560.0,
+            2
+          ]
+        ],
+        "perSecondAvgFpsMin": 33.52,
+        "perSecondAvgFpsMax": 47.06
+      },
+      "threads": {
+        "windowSamples": 273,
+        "processCpuPct": null,
+        "threads": {
+          "samples": 273,
+          "mean": 66.707,
+          "median": 66.0,
+          "min": 61.0,
+          "max": 83.0,
+          "p95": 83.0,
+          "last30Mean": 61.6
+        },
+        "workingSetMiB": {
+          "samples": 273,
+          "mean": 456.371,
+          "median": 458.1,
+          "min": 450.4,
+          "max": 459.3,
+          "p95": 459.1,
+          "last30Mean": 458.253
+        },
+        "privateMiB": {
+          "samples": 273,
+          "mean": 1035.873,
+          "median": 1037.3,
+          "min": 1029.9,
+          "max": 1038.8,
+          "p95": 1038.8,
+          "last30Mean": 1037.31
+        }
+      }
+    },
+    "optimized": {
+      "measure": {
+        "seconds": 60,
+        "startUtc": "2027-01-01T12:03:06.0454944+00:00",
+        "endUtc": "2027-01-01T12:04:06.0550929+00:00",
+        "startTimestamp": 202807285692,
+        "endTimestamp": 203407381661,
+        "frequency": 10000000,
+        "frameCount": 2296
+      },
+      "warmup": {
+        "seconds": 10,
+        "startUtc": "2027-01-01T12:02:56.044585+00:00",
+        "endUtc": "2027-01-01T12:03:06.0452473+00:00",
+        "frames": 448
+      },
+      "frameStats": {
+        "avgFps": 38.27967676600908,
+        "fps1Low": 19.287315252677242,
+        "frameTimeMeanMs": 26.124840069686428,
+        "frameTimeMinMs": 10.4198,
+        "frameTimeMaxMs": 58.4595,
+        "p50Ms": 26.3329,
+        "p95Ms": 31.5208,
+        "p99Ms": 48.3172,
+        "worst1PercentFrames": 23,
+        "worst1PercentMeanMs": 51.847547826086966
+      },
+      "drawCalls": {
+        "avg": 276,
+        "min": 276,
+        "max": 276,
+        "last": 276,
+        "samples": 2296
+      },
+      "requiresCopy": false,
+      "renderTargetPx": {
+        "width": 3200,
+        "height": 1800
+      },
+      "maxFpsSetting": 60,
+      "gpu": {
+        "windowSamples": 232,
+        "windowStartUtc": "2027-01-01T12:03:06.1873263Z",
+        "windowEndUtc": "2027-01-01T12:04:05.8845064Z",
+        "gpuUtilPct": {
+          "samples": 232,
+          "mean": 93.397,
+          "median": 96.0,
+          "min": 46.0,
+          "max": 99.0,
+          "p95": 98.0,
+          "last30Mean": 94.033
+        },
+        "vramUsedMiB": {
+          "samples": 232,
+          "mean": 2462.836,
+          "median": 2459.5,
+          "min": 2435.0,
+          "max": 2510.0,
+          "p95": 2501.0,
+          "last30Mean": 2460.5
+        },
+        "powerW": {
+          "samples": 232,
+          "mean": 48.137,
+          "median": 46.47,
+          "min": 44.55,
+          "max": 69.43,
+          "p95": 55.83,
+          "last30Mean": 46.431
+        },
+        "tempC": {
+          "samples": 232,
+          "mean": 61.48,
+          "median": 61.64,
+          "min": 59.55,
+          "max": 65.73,
+          "p95": 62.76,
+          "last30Mean": 61.851
+        },
+        "smClockMHz": {
+          "samples": 232,
+          "mean": 903.297,
+          "median": 840.0,
+          "min": 780.0,
+          "max": 2160.0,
+          "p95": 1140.0,
+          "last30Mean": 835.5
+        },
+        "memClockMHz": {
+          "samples": 232,
+          "mean": 9101.0,
+          "median": 9101.0,
+          "min": 9101.0,
+          "max": 9101.0,
+          "p95": 9101.0,
+          "last30Mean": 9101.0
+        },
+        "systemCpuPct": {
+          "samples": 232,
+          "mean": 15.364,
+          "median": 15.0,
+          "min": 0.0,
+          "max": 52.9,
+          "p95": 28.3,
+          "last30Mean": 18.933
+        }
+      },
+      "frames": {
+        "samples": 2296,
+        "mean": 26.125,
+        "median": 26.334,
+        "p95": 31.521,
+        "p99": 48.317,
+        "max": 58.459,
+        "stdev": 5.107,
+        "cvPercent": 19.55,
+        "over20ms": 2142,
+        "over25ms": 1399,
+        "over30ms": 207,
+        "over33ms": 92,
+        "over40ms": 62,
+        "over50ms": 15,
+        "spikeGapMode": [
+          [
+            548.0,
+            7
+          ],
+          [
+            546.0,
+            5
+          ],
+          [
+            541.0,
+            5
+          ],
+          [
+            550.0,
+            4
+          ],
+          [
+            545.0,
+            4
+          ],
+          [
+            563.0,
+            3
+          ],
+          [
+            564.0,
+            3
+          ],
+          [
+            554.0,
+            3
+          ]
+        ],
+        "perSecondAvgFpsMin": 32.95,
+        "perSecondAvgFpsMax": 52.34,
+        "gc0Delta": 1,
+        "gc1Delta": 0,
+        "gc2Delta": 0,
+        "submitMs": {
+          "samples": 2296,
+          "mean": 0.648,
+          "median": 0.61,
+          "min": 0.456,
+          "max": 3.737,
+          "p95": 0.889,
+          "last30Mean": 0.648
+        },
+        "prevCompEndMs": {
+          "samples": 2296,
+          "mean": 25.432,
+          "median": 25.676,
+          "min": 2.065,
+          "max": 57.895,
+          "p95": 30.701,
+          "last30Mean": 25.432
+        }
+      },
+      "threads": {
+        "windowSamples": 115,
+        "procCpuMsPerSec": {
+          "samples": 115,
+          "mean": 142.518,
+          "median": 120.8,
+          "min": 0.0,
+          "max": 385.7,
+          "p95": 325.8,
+          "last30Mean": 130.2
+        },
+        "threads": {
+          "samples": 115,
+          "mean": 66.635,
+          "median": 66.0,
+          "min": 61.0,
+          "max": 82.0,
+          "p95": 82.0,
+          "last30Mean": 61.7
+        },
+        "topThreadCpuMsPerSec": {
+          "samples": 115,
+          "mean": 44.717,
+          "median": 31.3,
+          "min": 0.0,
+          "max": 125.0,
+          "p95": 109.4,
+          "last30Mean": 43.77
+        },
+        "workPoints": {
+          "samples": 115,
+          "mean": 0.113,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 2.0,
+          "p95": 1.0,
+          "last30Mean": 0.167
+        },
+        "workingSetMiB": {
+          "samples": 115,
+          "mean": 447.75,
+          "median": 448.9,
+          "min": 442.1,
+          "max": 450.6,
+          "p95": 450.4,
+          "last30Mean": 450.033
+        }
+      }
+    },
+    "optimized-repeat": {
+      "measure": {
+        "seconds": 60,
+        "startUtc": "2027-01-01T12:07:18.4137257+00:00",
+        "endUtc": "2027-01-01T12:08:18.4377994+00:00",
+        "startTimestamp": 205330968005,
+        "endTimestamp": 205931208729,
+        "frequency": 10000000,
+        "frameCount": 2084
+      },
+      "warmup": {
+        "seconds": 10,
+        "startUtc": "2027-01-01T12:07:08.3955798+00:00",
+        "endUtc": "2027-01-01T12:07:18.4135142+00:00",
+        "frames": 370
+      },
+      "frameStats": {
+        "avgFps": 34.73834918628378,
+        "fps1Low": 18.701361432396048,
+        "frameTimeMeanMs": 28.783005806142068,
+        "frameTimeMinMs": 18.6989,
+        "frameTimeMaxMs": 60.5057,
+        "p50Ms": 28.2938,
+        "p95Ms": 33.0423,
+        "p99Ms": 49.956,
+        "worst1PercentFrames": 21,
+        "worst1PercentMeanMs": 53.47204285714286
+      },
+      "drawCalls": {
+        "avg": 276,
+        "min": 276,
+        "max": 276,
+        "last": 276,
+        "samples": 2084
+      },
+      "requiresCopy": false,
+      "renderTargetPx": {
+        "width": 3200,
+        "height": 1800
+      },
+      "maxFpsSetting": 60,
+      "gpu": {
+        "windowSamples": 232,
+        "windowStartUtc": "2027-01-01T12:07:18.5618787Z",
+        "windowEndUtc": "2027-01-01T12:08:18.3898142Z",
+        "gpuUtilPct": {
+          "samples": 232,
+          "mean": 93.332,
+          "median": 96.0,
+          "min": 68.0,
+          "max": 98.0,
+          "p95": 97.0,
+          "last30Mean": 94.3
+        },
+        "vramUsedMiB": {
+          "samples": 232,
+          "mean": 2439.836,
+          "median": 2435.0,
+          "min": 2430.0,
+          "max": 2471.0,
+          "p95": 2467.0,
+          "last30Mean": 2432.267
+        },
+        "powerW": {
+          "samples": 232,
+          "mean": 45.646,
+          "median": 45.44,
+          "min": 44.24,
+          "max": 54.45,
+          "p95": 47.09,
+          "last30Mean": 45.814
+        },
+        "tempC": {
+          "samples": 232,
+          "mean": 60.24,
+          "median": 60.35,
+          "min": 58.52,
+          "max": 61.5,
+          "p95": 61.17,
+          "last30Mean": 61.017
+        },
+        "smClockMHz": {
+          "samples": 232,
+          "mean": 806.315,
+          "median": 795.0,
+          "min": 780.0,
+          "max": 975.0,
+          "p95": 870.0,
+          "last30Mean": 806.5
+        },
+        "memClockMHz": {
+          "samples": 232,
+          "mean": 9101.0,
+          "median": 9101.0,
+          "min": 9101.0,
+          "max": 9101.0,
+          "p95": 9101.0,
+          "last30Mean": 9101.0
+        },
+        "systemCpuPct": {
+          "samples": 232,
+          "mean": 14.765,
+          "median": 14.5,
+          "min": 0.0,
+          "max": 42.3,
+          "p95": 26.3,
+          "last30Mean": 12.267
+        }
+      },
+      "frames": {
+        "samples": 2084,
+        "mean": 28.783,
+        "median": 28.295,
+        "p95": 33.042,
+        "p99": 49.956,
+        "max": 60.506,
+        "stdev": 4.408,
+        "cvPercent": 15.31,
+        "over20ms": 2083,
+        "over25ms": 1928,
+        "over30ms": 253,
+        "over33ms": 104,
+        "over40ms": 79,
+        "over50ms": 20,
+        "spikeGapMode": [
+          [
+            552.0,
+            12
+          ],
+          [
+            556.0,
+            8
+          ],
+          [
+            549.0,
+            6
+          ],
+          [
+            548.0,
+            5
+          ],
+          [
+            546.0,
+            5
+          ],
+          [
+            550.0,
+            5
+          ],
+          [
+            554.0,
+            5
+          ],
+          [
+            562.0,
+            5
+          ]
+        ],
+        "perSecondAvgFpsMin": 33.47,
+        "perSecondAvgFpsMax": 39.51,
+        "gc0Delta": 1,
+        "gc1Delta": 0,
+        "gc2Delta": 0,
+        "submitMs": {
+          "samples": 2084,
+          "mean": 0.628,
+          "median": 0.601,
+          "min": 0.435,
+          "max": 2.499,
+          "p95": 0.805,
+          "last30Mean": 0.628
+        },
+        "prevCompEndMs": {
+          "samples": 2084,
+          "mean": 28.155,
+          "median": 27.675,
+          "min": 18.167,
+          "max": 59.949,
+          "p95": 32.456,
+          "last30Mean": 28.155
+        }
+      },
+      "threads": {
+        "windowSamples": 114,
+        "procCpuMsPerSec": {
+          "samples": 114,
+          "mean": 140.209,
+          "median": 119.55,
+          "min": 0.0,
+          "max": 415.1,
+          "p95": 329.5,
+          "last30Mean": 124.563
+        },
+        "threads": {
+          "samples": 114,
+          "mean": 66.386,
+          "median": 66.0,
+          "min": 60.0,
+          "max": 83.0,
+          "p95": 83.0,
+          "last30Mean": 60.567
+        },
+        "topThreadCpuMsPerSec": {
+          "samples": 114,
+          "mean": 42.773,
+          "median": 31.3,
+          "min": 0.0,
+          "max": 125.0,
+          "p95": 93.8,
+          "last30Mean": 39.07
+        },
+        "workPoints": {
+          "samples": 114,
+          "mean": 0.123,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 2.0,
+          "p95": 1.0,
+          "last30Mean": 0.267
+        },
+        "workingSetMiB": {
+          "samples": 114,
+          "mean": 440.817,
+          "median": 440.9,
+          "min": 434.9,
+          "max": 444.0,
+          "p95": 444.0,
+          "last30Mean": 443.917
+        }
+      }
+    }
+  }
+}

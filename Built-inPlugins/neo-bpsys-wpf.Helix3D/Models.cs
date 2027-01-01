@@ -159,6 +159,8 @@ public sealed class Helix3DSettings
     public ResolutionPreset Resolution { get; set; } = ResolutionPreset.P1080;
     /// <summary>最高帧率。</summary>
     public int MaxFps { get; set; } = 60;
+    /// <summary>前台3D窗口是否显示实时性能调试信息。</summary>
+    public bool DebugMode { get; set; }
     /// <summary>全局阴影开关。</summary>
     public bool ShadowEnabled { get; set; } = true;
     /// <summary>全局渲染质量。</summary>

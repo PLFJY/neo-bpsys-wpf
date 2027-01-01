@@ -1,0 +1,1 @@
+{"name": "pace30", "avgFps": 29.71, "low1": 16.85, "p95": 50.89, "p99": 56.41, "meanMs": 33.65, "maxMs": 62.46, "gpuAvg": 84.0, "gpuPeak": 97.0, "vramAvg": 2465.9, "vramPeak": 2491.0, "power": 41.9, "smMHz": 780.0, "temp": 58.2, "cpu": 3.6, "nGpu": 8, "requiresCopy": false}

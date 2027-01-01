@@ -1,0 +1,1 @@
+{"name": "overlaycheck", "avgFps": 53.95, "low1": 13.18, "p95": 18.76, "p99": 72.58, "meanMs": 18.53, "maxMs": 84.18, "gpuAvg": 73.6, "gpuPeak": 80.0, "vramAvg": 2393.0, "vramPeak": 2393.0, "power": 34.6, "smMHz": 780.0, "temp": 56.2, "cpu": 21.2, "nGpu": 5, "requiresCopy": false}

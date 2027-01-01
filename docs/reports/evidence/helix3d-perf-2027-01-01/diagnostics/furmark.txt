@@ -1,0 +1,20 @@
+[ Demo Quick Stats ]
+- demo                 : FurMark (VK) (built-in: YES)
+- renderer             : NVIDIA GeForce RTX 4080 Laptop GPU
+- 3D API               : Vulkan 1.4.357
+- resolution           : 1920x1080
+- SCORE                : 2488
+- duration             : 12003 ms
+- FPS (min/avg/max)    : 130 / 204 / 214
+- GPU 0: Intel(R) UHD Graphics [8086-A788]
+  .max usage: 0%
+  .max core clock: 650 MHz
+  .min core clock: 550 MHz
+- GPU 1: NVIDIA GeForce RTX 4080 Laptop GPU [10DE-27E0]
+  .max temperature: 86°C
+  .max usage: 95%
+  .max core clock: 2160 MHz
+  .min core clock: 1846 MHz
+- GPU 2: MuMu Virtual Display Adapter [1F2DD-1127559]
+- GPU 3: OrayIddDriver Device [232DD-1127559]
+

@@ -30,6 +30,23 @@
                 MouseLeftButtonUp="OnViewAxesUp" LostMouseCapture="OnViewAxesUp"
                 ToolTip="拖动旋转视角，点击中心吸附最近轴向" />
         <Border
+            x:Name="DebugPanel"
+            IsHitTestVisible="False"
+            Visibility="Collapsed"
+            Margin="12"
+            Padding="10,6"
+            HorizontalAlignment="Left"
+            VerticalAlignment="Top"
+            Background="#CC111827"
+            CornerRadius="4">
+            <TextBlock
+                x:Name="DebugText"
+                Foreground="#E5E7EB"
+                FontFamily="Consolas"
+                FontSize="12"
+                LineHeight="18" />
+        </Border>
+        <Border
             x:Name="StatusPanel"
             IsHitTestVisible="False"
             Margin="15"

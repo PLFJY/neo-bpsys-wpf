@@ -1,0 +1,137 @@
+[08:06:38.855] pid=44476 args out=build/perf-helix3d/runs/light2-720-60-overlay config=D:\bpsys\neo-bpsys-wpf\build\perf-helix3d\config-diag-1080\light2
+[08:06:38.934] settings: Resolution=P720 MaxFps=60 Quality=Ultra RenderScale=0.25 AA=Off Shadows=Off Ssao=False/Ultra/samples=32/half=False Bloom=False/5 Exposure=0.95 ActivePackage=aca2a442f36b41f7a721c4696114c098
+08:06:38.984 info: neo_bpsys_wpf.Helix3D.Services.AssetLibraryService[0]
+      [Helix3D] asset library ready root=C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library assets=107
+08:06:39.054 info: neo_bpsys_wpf.Helix3D.Services.PackageService[0]
+      [Helix3D] package active id=aca2a442f36b41f7a721c4696114c098 name=默认3D包 models=2
+[08:06:39.054] package=aca2a442f36b41f7a721c4696114c098 '默认3D包' models=2 lights=3 shots=1 animations=2 preview=5
+[08:06:39.055] package graphicsOverride=null background=Black
+[08:06:39.079] frame pacing: MaxFps=60
+[08:06:39.322] scene.IsLoaded=True calling LoadSceneAsync...
+08:06:39.458 info: neo_bpsys_wpf.Helix3D.Services.VulkanStartupGuard[0]
+      [Helix3D] 开始 Vulkan 初始化探测，质量设置：{"Quality":3,"RenderScale":0.25,"AntiAliasing":0,"Shadows":0,"SsaoEnabled":false,"SsaoQuality":3,"SsaoIntensity":1,"SsaoRadius":0.55,"SsaoBias":0.015,"SsaoPower":1.5,"SsaoSamples":32,"SsaoHalfResolution":false,"SsaoBlur":true,"BloomEnabled":false,"BloomIntensity":0.18,"BloomThreshold":1,"BloomBlurPasses":5,"BloomDownsample":2,"Exposure":0.95,"TransparentMode":0,"Background":{"R":0.035,"G":0.045,"B":0.065,"A":1}}
+08:06:41.928 info: neo_bpsys_wpf.Helix3D.Services.VulkanStartupGuard[0]
+      [Helix3D] Vulkan 初始化探测成功
+08:06:44.088 info: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] 节点图末端通道已安装于 RenderStage.Output（替换 RenderToFinalNode）
+08:06:44.153 info: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] renderer initialized engine=True world=True
+08:06:44.193 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] model builtin-stage asset=builtin:default-stage path=D:\bpsys\neo-bpsys-wpf\build\perf-helix3d\harness\bin\x64\Release\net10.0-windows\win-x64\Assets\DefaultStage\scene.glb
+[08:06:44.194] loadTask created status=WaitingForActivation
+08:06:44.196 dbug: neo_bpsys_wpf.Helix3D.Services.ModelFilePreprocessor[0]
+      [Helix3D] 原生模型直接预处理：D:\bpsys\neo-bpsys-wpf\build\perf-helix3d\harness\bin\x64\Release\net10.0-windows\win-x64\Assets\DefaultStage\scene.glb
+08:06:44.213 dbug: neo_bpsys_wpf.Helix3D.Services.GltfPreprocessor[0]
+      [Helix3D] GLB 使用已有预处理缓存：D:\bpsys\neo-bpsys-wpf\build\perf-helix3d\harness\bin\x64\Release\net10.0-windows\win-x64\Assets\DefaultStage\scene.helix10.glb
+08:06:44.235 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] tick 1 cam=<-3.846602E-07, 1.2500002, -4.4> target=<0, 1.05, 0> models=0 imported=0 lights=0
+08:06:44.704 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] import success=True root=True children=36
+08:06:45.297 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] model attached total=1
+08:06:45.298 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] model c8b800c45a3040f6b9a1bb62e0c24e89 asset=70e47f51bf6b40f3880ae0379aa7435a path=C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library\models\70e47f51bf6b40f3880ae0379aa7435a\明晦炉.gltf
+08:06:45.298 dbug: neo_bpsys_wpf.Helix3D.Services.ModelFilePreprocessor[0]
+      [Helix3D] 原生模型直接预处理：C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library\models\70e47f51bf6b40f3880ae0379aa7435a\明晦炉.gltf
+08:06:45.301 dbug: neo_bpsys_wpf.Helix3D.Services.GltfPreprocessor[0]
+      [Helix3D] glTF 使用已有预处理缓存：C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library\models\70e47f51bf6b40f3880ae0379aa7435a\明晦炉.helix10.gltf
+08:06:45.399 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] import success=True root=True children=1
+08:06:45.401 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] fit character bounds=<-3.5425935, -4.371231, -3.6483676>..<3.4711075, 4.7027164, 3.3672528> scale=0.2644935
+08:06:45.936 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] model attached total=2
+08:06:45.946 info: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] scene loaded models=2 lights=1 shot=正面
+[08:06:45.948] loadTask awaited done status=RanToCompletion
+[08:06:45.948] scene loaded in 6626ms rendererReady=True faulted=False
+[08:06:45.949] shader status: imageMode=True compiled=True pending=False failed=False rendererId=ff2abcfc405c4f5f8e989ed4c6d54463 failure=; viewportHostEffect=null
+08:06:45.968 dbug: neo_bpsys_wpf.Helix3D.Services.ModelFilePreprocessor[0]
+      [Helix3D] 原生模型直接预处理：C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library\models\23cb7c83730946b28ad1c5de04eeecab\model.glb
+08:06:45.983 dbug: neo_bpsys_wpf.Helix3D.Services.GltfPreprocessor[0]
+      [Helix3D] GLB 使用已有预处理缓存：C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library\models\23cb7c83730946b28ad1c5de04eeecab\model.helix10.glb
+08:06:46.047 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] textures ready for 23cb7c83730946b28ad1c5de04eeecab, diagnostics=10
+08:06:46.051 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] fit character bounds=<-0.09272385, -0.00012215937, -0.092536405>..<0.08665217, 0.45627007, 0.055471648> scale=5.258635
+08:06:46.625 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] runtime character bp:sur:0 asset=23cb7c83730946b28ad1c5de04eeecab attached models=3 configuredX=5.621 wrapper=<5.620797, 0.51023924, -3.340225>
+[08:06:46.626] runtime character bp:sur:0 -> 逃脱大师.png (23cb7c83730946b28ad1c5de04eeecab) pos=(5.621,0.510,-3.340) scale=1.000 bright=0.2 ok=True
+08:06:46.627 dbug: neo_bpsys_wpf.Helix3D.Services.ModelFilePreprocessor[0]
+      [Helix3D] 原生模型直接预处理：C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library\models\fa415e8e7e0a426381cd6d5a9a67eecd\model.gltf
+08:06:46.664 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] textures ready for fa415e8e7e0a426381cd6d5a9a67eecd, diagnostics=8
+08:06:46.665 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] fit character bounds=<-0.15424955, 0.002532912, -0.2519873>..<0.19785684, 0.53410095, 0.25775483> scale=4.514944
+08:06:46.666 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] runtime character bp:sur:1 asset=fa415e8e7e0a426381cd6d5a9a67eecd attached models=4 configuredX=3.416 wrapper=<3.4161868, 0.50583106, -3.653987>
+[08:06:46.667] runtime character bp:sur:1 -> 野人.png (fa415e8e7e0a426381cd6d5a9a67eecd) pos=(3.416,0.506,-3.654) scale=1.100 bright=0.2 ok=True
+08:06:46.667 dbug: neo_bpsys_wpf.Helix3D.Services.ModelFilePreprocessor[0]
+      [Helix3D] 原生模型直接预处理：C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library\models\768a30b8e9d74afea266aa941e2abd79\model.gltf
+08:06:46.673 dbug: neo_bpsys_wpf.Helix3D.Services.GltfPreprocessor[0]
+      [Helix3D] glTF 使用已有预处理缓存：C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library\models\768a30b8e9d74afea266aa941e2abd79\model.helix10.gltf
+08:06:46.701 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] textures ready for 768a30b8e9d74afea266aa941e2abd79, diagnostics=8
+08:06:46.701 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] fit character bounds=<-0.13000618, -0.0008209037, -0.14500046>..<0.09541638, 0.60562086, 0.08680473> scale=3.9575114
+08:06:46.702 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] runtime character bp:sur:2 asset=768a30b8e9d74afea266aa941e2abd79 attached models=5 configuredX=1.19 wrapper=<1.1902807, 0.52539843, -3.535802>
+[08:06:46.702] runtime character bp:sur:2 -> 佣兵.png (768a30b8e9d74afea266aa941e2abd79) pos=(1.190,0.525,-3.536) scale=1.000 bright=0.15 ok=True
+08:06:46.703 dbug: neo_bpsys_wpf.Helix3D.Services.ModelFilePreprocessor[0]
+      [Helix3D] 原生模型直接预处理：C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library\models\d4145cd9cf834a28a9be19aa6ff3b4b4\model.gltf
+08:06:46.704 dbug: neo_bpsys_wpf.Helix3D.Services.GltfPreprocessor[0]
+      [Helix3D] glTF 使用已有预处理缓存：C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library\models\d4145cd9cf834a28a9be19aa6ff3b4b4\model.helix10.gltf
+08:06:46.721 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] textures ready for d4145cd9cf834a28a9be19aa6ff3b4b4, diagnostics=8
+08:06:46.722 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] fit character bounds=<-0.12406271, -0.00089328847, -0.06745042>..<0.107108206, 0.52279633, 0.073226824> scale=4.582867
+08:06:46.724 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] runtime character bp:sur:3 asset=d4145cd9cf834a28a9be19aa6ff3b4b4 attached models=6 configuredX=-2.367 wrapper=<-2.3667955, 0.49856406, -2.5519395>
+[08:06:46.724] runtime character bp:sur:3 -> 邮差.png (d4145cd9cf834a28a9be19aa6ff3b4b4) pos=(-2.367,0.499,-2.552) scale=1.000 bright=0.5 ok=True
+08:06:46.724 dbug: neo_bpsys_wpf.Helix3D.Services.ModelFilePreprocessor[0]
+      [Helix3D] 原生模型直接预处理：C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library\models\886562d74a4346f9a24383944325540f\model.gltf
+08:06:46.726 dbug: neo_bpsys_wpf.Helix3D.Services.GltfPreprocessor[0]
+      [Helix3D] glTF 使用已有预处理缓存：C:\Users\wszwb\AppData\Local\neo-bpsys-wpf\Helix3D\Library\models\886562d74a4346f9a24383944325540f\model.helix10.gltf
+08:06:46.755 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] textures ready for 886562d74a4346f9a24383944325540f, diagnostics=10
+08:06:46.756 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] fit character bounds=<-0.015880875, 5.9202615E-05, -0.169104>..<0.2661255, 0.65172035, 0.08531459> scale=3.6828957
+[08:06:46.757] runtime character bp:hunter -> 宿伞之魂.png (886562d74a4346f9a24383944325540f) pos=(-4.545,0.470,-2.987) scale=1.620 bright=0.3 ok=True
+08:06:46.757 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] runtime character bp:hunter asset=886562d74a4346f9a24383944325540f attached models=7 configuredX=-4.545 wrapper=<-4.544713, 0.47000733, -2.9871926>
+[08:06:46.757] characters: bp:sur:0=逃脱大师.png@23cb7c83730946b28ad1c5de04eeecab:ok, bp:sur:1=野人.png@fa415e8e7e0a426381cd6d5a9a67eecd:ok, bp:sur:2=佣兵.png@768a30b8e9d74afea266aa941e2abd79:ok, bp:sur:3=邮差.png@d4145cd9cf834a28a9be19aa6ff3b4b4:ok, bp:hunter=宿伞之魂.png@886562d74a4346f9a24383944325540f:ok
+[08:06:46.758] fixed shot: Orbit pos=(1.9,2.05,-10.2) target=(1.9,1.25,0) fov=38 speed=0.25 amplitude=28 (period 4s) ; action=null
+[08:06:46.759] viewport found; engine=True client=True
+[08:06:46.759] viewport actual=320.00x180.00 dip; window=853.33x480.00 dip dpi=1.5000 physical=1280.0x720.0; RequiresCopy=False
+08:06:48.184 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] tick 121 cam=<-1.9870726, 2.05, -9.4303055> target=<1.9, 1.25, 0> models=7 imported=7 lights=1
+08:06:50.193 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] tick 241 cam=<5.7504315, 2.05, -9.445326> target=<1.9, 1.25, 0> models=7 imported=7 lights=1
+08:06:52.197 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] tick 361 cam=<-1.9319338, 2.05, -9.452845> target=<1.9, 1.25, 0> models=7 imported=7 lights=1
+[08:06:53.763] warmup done frames=238
+08:06:54.222 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] tick 481 cam=<5.6142583, 2.05, -9.4997> target=<1.9, 1.25, 0> models=7 imported=7 lights=1
+08:06:56.242 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] tick 601 cam=<-1.7182418, 2.05, -9.536683> target=<1.9, 1.25, 0> models=7 imported=7 lights=1
+08:06:58.326 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] tick 721 cam=<5.0775294, 2.05, -9.692435> target=<1.9, 1.25, 0> models=7 imported=7 lights=1
+08:07:00.326 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] tick 841 cam=<-1.276004, 2.05, -9.692936> target=<1.9, 1.25, 0> models=7 imported=7 lights=1
+08:07:02.326 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] tick 961 cam=<5.078737, 2.05, -9.6920395> target=<1.9, 1.25, 0> models=7 imported=7 lights=1
+08:07:04.330 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] tick 1081 cam=<-1.2546343, 2.05, -9.699911> target=<1.9, 1.25, 0> models=7 imported=7 lights=1
+[08:07:05.767] measure done frames=713 RequiresCopy=False
+[08:07:05.773] pacing counters: events=0 accepted=0 rejected=0 frames=713 compTicks=2354 compGapMs=12000.55
+[08:07:05.822] RESULT avgFps=59.46 fps1Low=33.90 p95=17.26ms p99=20.74ms avg=16.82ms max=50.19ms drawCalls=100.0 requiresCopy=False
+[08:07:05.822] MEASURE_UTC 2027-01-01T21:06:53.7640077+00:00 .. 2027-01-01T21:07:05.7670025+00:00
+[08:07:05.822] BENCH_DONE
+08:07:06.372 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] tick 1201 cam=<4.8101163, 2.05, -9.776053> target=<1.9, 1.25, 0> models=7 imported=7 lights=1
+08:07:06.821 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] viewport dispose begin
+08:07:06.838 dbug: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] viewport dispose end
+08:07:06.924 info: neo_bpsys_wpf.Helix3D.Controls.SceneRenderer[0]
+      [Helix3D] renderer disposed

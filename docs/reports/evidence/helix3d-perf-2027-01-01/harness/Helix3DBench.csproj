@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <AssemblyName>Helix3DBench</AssemblyName>
+    <RootNamespace>Helix3DBench</RootNamespace>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+    <NoWarn>$(NoWarn);MSB3270</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Built-inPlugins\neo-bpsys-wpf.Helix3D\neo-bpsys-wpf.Helix3D.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\..\..\Built-inPlugins\neo-bpsys-wpf.Helix3D\bin\Release\net10.0-windows\Assets\characters_catalog.json" Link="Assets\characters_catalog.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\..\Built-inPlugins\neo-bpsys-wpf.Helix3D\bin\Release\net10.0-windows\Assets\DefaultStage\scene.glb" Link="Assets\DefaultStage\scene.glb" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\..\Built-inPlugins\neo-bpsys-wpf.Helix3D\bin\Release\net10.0-windows\Assets\Characters\Butcher\butcher.gltf" Link="Assets\Characters\Butcher\butcher.gltf" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

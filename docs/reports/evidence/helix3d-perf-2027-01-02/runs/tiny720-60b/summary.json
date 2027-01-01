@@ -1,0 +1,1 @@
+{"name": "tiny720-60b", "avgFps": 59.83, "low1": 46.76, "p95": 17.41, "p99": 19.25, "meanMs": 16.71, "maxMs": 30.57, "gpuAvg": 79.0, "gpuPeak": 82.0, "vramAvg": 2388.0, "vramPeak": 2388.0, "power": 36.4, "smMHz": 780.0, "temp": 57.2, "cpu": 22.8, "nGpu": 5, "requiresCopy": false}

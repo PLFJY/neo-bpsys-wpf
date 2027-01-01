@@ -38,6 +38,10 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
     private int _countdownMilestoneIndex;
     private float? _lastSurvivorFocusX;
     private RenderQualitySettings _graphics = new();
+    private bool _resolutionApplied;
+    private int _appliedPixelWidth;
+    private int _appliedPixelHeight;
+    private float _appliedRenderScale;
     private SceneConfig? _scene;
     private readonly ILogger<Helix3DFrontWindow> _log = PluginLogger.For<Helix3DFrontWindow>();
 
@@ -54,6 +58,9 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
         var s = settings.Settings;
         Topmost = s.AlwaysOnTop;
         _graphics = s.Graphics.Clone();
+        Scene.MaxFps = s.MaxFps;
+        Scene.ShowDebugOverlay = s.DebugMode;
+        _settings.Saved += OnSettingsSaved;
         Loaded += OnLoaded;
         Closed += OnClosed;
     }
@@ -69,6 +76,10 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
         var dpi = dpiOverride ?? VisualTreeHelper.GetDpi(this);
         Width = pixelWidth / Math.Max(dpi.DpiScaleX, 0.01);
         Height = pixelHeight / Math.Max(dpi.DpiScaleY, 0.01);
+        _appliedPixelWidth = pixelWidth;
+        _appliedPixelHeight = pixelHeight;
+        _appliedRenderScale = _graphics.RenderScale;
+        _resolutionApplied = true;
         Left = Math.Max(SystemParameters.WorkArea.Left, SystemParameters.WorkArea.Left + (SystemParameters.WorkArea.Width - Width) / 2);
         Top = Math.Max(SystemParameters.WorkArea.Top, SystemParameters.WorkArea.Top + (SystemParameters.WorkArea.Height - Height) / 2);
     }
@@ -142,11 +153,28 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
         }
     }
 
+    private void OnSettingsSaved()
+    {
+        if (_closed) return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_closed) return;
+            var s = _settings.Settings;
+            Scene.MaxFps = s.MaxFps;
+            Scene.ShowDebugOverlay = s.DebugMode;
+            var (width, height) = s.GetResolution();
+            if (!_resolutionApplied || width != _appliedPixelWidth || height != _appliedPixelHeight ||
+                Math.Abs(_graphics.RenderScale - _appliedRenderScale) > 0.0001f)
+                ApplyResolution();
+        });
+    }
+
     private void OnClosed(object? sender, EventArgs e)
     {
         if (_closed) return;
         _closed = true;
         _lifetime.Cancel();
+        _settings.Saved -= OnSettingsSaved;
         if (_subscribed)
         {
             _sharedData.CurrentGameChanged -= OnCurrentGameChanged;

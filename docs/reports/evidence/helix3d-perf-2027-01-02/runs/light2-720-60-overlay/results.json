@@ -1,0 +1,247 @@
+﻿{
+  "generatedAtUtc": "2027-01-01T21:07:05.7824831+00:00",
+  "pid": 44476,
+  "windowDip": {
+    "width": 853.3333333333333,
+    "height": 480,
+    "dpiX": 1.5,
+    "dpiY": 1.5,
+    "physicalWidth": 1280,
+    "physicalHeight": 720
+  },
+  "viewportDip": {
+    "width": 320,
+    "height": 180
+  },
+  "renderScale": 0.25,
+  "renderTargetPx": {
+    "width": 320,
+    "height": 180
+  },
+  "packageId": "aca2a442f36b41f7a721c4696114c098",
+  "packageName": "默认3D包",
+  "resolution": "P720",
+  "maxFpsSetting": 60,
+  "graphics": {
+    "Quality": 3,
+    "RenderScale": 0.25,
+    "AntiAliasing": 0,
+    "Shadows": 0,
+    "SsaoEnabled": false,
+    "SsaoQuality": 3,
+    "SsaoIntensity": 1,
+    "SsaoRadius": 0.55,
+    "SsaoBias": 0.015,
+    "SsaoPower": 1.5,
+    "SsaoSamples": 32,
+    "SsaoHalfResolution": false,
+    "SsaoBlur": true,
+    "BloomEnabled": false,
+    "BloomIntensity": 0.18,
+    "BloomThreshold": 1,
+    "BloomBlurPasses": 5,
+    "BloomDownsample": 2,
+    "Exposure": 0.95,
+    "TransparentMode": 0,
+    "Background": {
+      "R": 0.035,
+      "G": 0.045,
+      "B": 0.065,
+      "A": 1
+    }
+  },
+  "settings": {
+    "AssetLibraryPath": "C:\\Users\\wszwb\\AppData\\Local\\neo-bpsys-wpf\\Helix3D\\Library",
+    "Resolution": 0,
+    "MaxFps": 60,
+    "DebugMode": false,
+    "ShadowEnabled": true,
+    "Graphics": {
+      "Quality": 3,
+      "RenderScale": 0.25,
+      "AntiAliasing": 0,
+      "Shadows": 0,
+      "SsaoEnabled": false,
+      "SsaoQuality": 3,
+      "SsaoIntensity": 1,
+      "SsaoRadius": 0.55,
+      "SsaoBias": 0.015,
+      "SsaoPower": 1.5,
+      "SsaoSamples": 32,
+      "SsaoHalfResolution": false,
+      "SsaoBlur": true,
+      "BloomEnabled": false,
+      "BloomIntensity": 0.18,
+      "BloomThreshold": 1,
+      "BloomBlurPasses": 5,
+      "BloomDownsample": 2,
+      "Exposure": 0.95,
+      "TransparentMode": 0,
+      "Background": {
+        "R": 0.035,
+        "G": 0.045,
+        "B": 0.065,
+        "A": 1
+      }
+    },
+    "ActivePackageId": "aca2a442f36b41f7a721c4696114c098",
+    "AlwaysOnTop": false
+  },
+  "shot": {
+    "Mode": 1,
+    "Position": {
+      "X": 1.9,
+      "Y": 2.05,
+      "Z": -10.2
+    },
+    "Target": {
+      "X": 1.9,
+      "Y": 1.25,
+      "Z": 0
+    },
+    "Fov": 38,
+    "Speed": 0.25,
+    "Amplitude": 28,
+    "periodSeconds": 4
+  },
+  "previewCharacters": {
+    "editor-preview:sur:1": "野人.png",
+    "editor-preview:sur:2": "佣兵.png",
+    "editor-preview:sur:0": "逃脱大师.png",
+    "editor-preview:hunter": "宿伞之魂.png",
+    "editor-preview:sur:3": "邮差.png"
+  },
+  "requiresCopy": false,
+  "warmup": {
+    "seconds": 4,
+    "startUtc": "2027-01-01T21:06:49.7637661+00:00",
+    "endUtc": "2027-01-01T21:06:53.7634902+00:00",
+    "frames": 238
+  },
+  "measure": {
+    "seconds": 12,
+    "startUtc": "2027-01-01T21:06:53.7640077+00:00",
+    "endUtc": "2027-01-01T21:07:05.7670025+00:00",
+    "startTimestamp": 529084470825,
+    "endTimestamp": 529204500759,
+    "frequency": 10000000,
+    "frameCount": 713
+  },
+  "frameStats": {
+    "avgFps": 59.462576730421326,
+    "fps1Low": 33.89917513621415,
+    "frameTimeMeanMs": 16.81841865357643,
+    "frameTimeMinMs": 14.8968,
+    "frameTimeMaxMs": 50.1865,
+    "p50Ms": 16.6658,
+    "p95Ms": 17.2635,
+    "p99Ms": 20.7392,
+    "worst1PercentFrames": 7,
+    "worst1PercentMeanMs": 29.499242857142857
+  },
+  "drawCalls": {
+    "avg": 100,
+    "min": 100,
+    "max": 100,
+    "last": 100,
+    "samples": 713
+  },
+  "rendererReportedFps": 60.005505,
+  "rendererAverageRenderDurationMs": 16.665138,
+  "renderContextWindowSize": {
+    "IsEmpty": false
+  },
+  "perSecond": [
+    {
+      "second": 0,
+      "frames": 58,
+      "avgFps": 58.979118239810916,
+      "maxDtMs": 20.8513,
+      "p95DtMs": 20.3909
+    },
+    {
+      "second": 1,
+      "frames": 60,
+      "avgFps": 59.760688323608115,
+      "maxDtMs": 20.5909,
+      "p95DtMs": 17.1816
+    },
+    {
+      "second": 2,
+      "frames": 59,
+      "avgFps": 59.49736224999258,
+      "maxDtMs": 21.0878,
+      "p95DtMs": 17.7649
+    },
+    {
+      "second": 3,
+      "frames": 60,
+      "avgFps": 59.47522039286356,
+      "maxDtMs": 22.4727,
+      "p95DtMs": 18.4733
+    },
+    {
+      "second": 4,
+      "frames": 56,
+      "avgFps": 56.03459015250114,
+      "maxDtMs": 50.1865,
+      "p95DtMs": 17.8002
+    },
+    {
+      "second": 5,
+      "frames": 60,
+      "avgFps": 60.018209524769816,
+      "maxDtMs": 17.3879,
+      "p95DtMs": 17.1493
+    },
+    {
+      "second": 6,
+      "frames": 60,
+      "avgFps": 59.969961046511806,
+      "maxDtMs": 18.0213,
+      "p95DtMs": 17.0401
+    },
+    {
+      "second": 7,
+      "frames": 60,
+      "avgFps": 60.014979738942834,
+      "maxDtMs": 17.4364,
+      "p95DtMs": 17.153
+    },
+    {
+      "second": 8,
+      "frames": 60,
+      "avgFps": 59.76083712980652,
+      "maxDtMs": 19.0879,
+      "p95DtMs": 17.2248
+    },
+    {
+      "second": 9,
+      "frames": 59,
+      "avgFps": 59.96735133458356,
+      "maxDtMs": 17.72,
+      "p95DtMs": 17.3264
+    },
+    {
+      "second": 10,
+      "frames": 60,
+      "avgFps": 60.02092329386025,
+      "maxDtMs": 17.1248,
+      "p95DtMs": 17.0518
+    },
+    {
+      "second": 11,
+      "frames": 60,
+      "avgFps": 59.99823005221347,
+      "maxDtMs": 19.1324,
+      "p95DtMs": 17.1484
+    },
+    {
+      "second": 12,
+      "frames": 1,
+      "avgFps": 59.58481302285673,
+      "maxDtMs": 16.7828,
+      "p95DtMs": 16.7828
+    }
+  ]
+}

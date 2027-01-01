@@ -1,0 +1,1 @@
+{"name": "cull-lookaway", "avgFps": 44.15, "low1": 29.57, "p95": 32.51, "p99": 33.5, "meanMs": 22.64, "maxMs": 34.37, "gpuAvg": 27.8, "gpuPeak": 33.0, "vramAvg": 2493.2, "vramPeak": 2494.0, "power": 21.7, "smMHz": 633.0, "temp": 55.0, "cpu": 16.0, "nGpu": 5, "requiresCopy": false}

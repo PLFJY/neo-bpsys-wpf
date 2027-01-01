@@ -115,6 +115,7 @@ public partial class Helix3DPage : Page
         CmbShadows.SelectedIndex = ShadowIndex(s.Graphics.Shadows);
         ChkSsao.IsChecked = s.Graphics.SsaoEnabled;
         ChkBloom.IsChecked = s.Graphics.BloomEnabled;
+        ChkDebugMode.IsChecked = s.DebugMode;
         SldExposure.Value = Math.Clamp(s.Graphics.Exposure, SldExposure.Minimum, SldExposure.Maximum);
         TxtExposureValue.Text = s.Graphics.Exposure.ToString("0.00");
         SldExposure.ValueChanged += (_, _) => TxtExposureValue.Text = SldExposure.Value.ToString("0.00");
@@ -542,9 +543,10 @@ public partial class Helix3DPage : Page
         s.ShadowEnabled = s.Graphics.Shadows != ShadowQuality.Off;
         s.Graphics.SsaoEnabled = ChkSsao.IsChecked == true;
         s.Graphics.BloomEnabled = ChkBloom.IsChecked == true;
+        s.DebugMode = ChkDebugMode.IsChecked == true;
         await _settings.SaveAsync();
         LoadGraphicsScope();
-        TxtStatus.Text = "设置已保存，重新打开3D窗口后生效。";
+        TxtStatus.Text = "设置已保存，分辨率、帧率上限与调试信息立即生效，其余渲染项重新打开3D窗口后生效。";
     }
 
     private static int ShadowIndex(ShadowQuality quality) =>

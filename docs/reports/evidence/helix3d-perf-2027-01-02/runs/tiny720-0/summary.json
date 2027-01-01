@@ -1,0 +1,1 @@
+{"name": "tiny720-0", "avgFps": 82.13, "low1": 29.95, "p95": 13.42, "p99": 27.17, "meanMs": 12.18, "maxMs": 38.95, "gpuAvg": 92.2, "gpuPeak": 97.0, "vramAvg": 2410.4, "vramPeak": 2450.0, "power": 39.9, "smMHz": 816.0, "temp": 58.0, "cpu": 20.8, "nGpu": 5, "requiresCopy": false}

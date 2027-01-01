@@ -20,7 +20,7 @@
                 </WrapPanel>
                 <WrapPanel>
                     <TextBlock Margin="0,0,10,8" VerticalAlignment="Center" Text="渲染精度" />
-                    <ComboBox x:Name="CmbQuality" Width="118" Margin="0,0,20,8" /><TextBlock Margin="0,0,10,8" VerticalAlignment="Center" Text="抗锯齿" /><ComboBox x:Name="CmbAntiAliasing" Width="118" Margin="0,0,20,8" /><TextBlock Margin="0,0,10,8" VerticalAlignment="Center" Text="阴影" /><ComboBox x:Name="CmbShadows" Width="126" Margin="0,0,20,8" /><CheckBox x:Name="ChkSsao" Margin="0,0,18,8" Content="环境光遮蔽" /><CheckBox x:Name="ChkBloom" Content="辉光" />
+                    <ComboBox x:Name="CmbQuality" Width="118" Margin="0,0,20,8" /><TextBlock Margin="0,0,10,8" VerticalAlignment="Center" Text="抗锯齿" /><ComboBox x:Name="CmbAntiAliasing" Width="118" Margin="0,0,20,8" /><TextBlock Margin="0,0,10,8" VerticalAlignment="Center" Text="阴影" /><ComboBox x:Name="CmbShadows" Width="126" Margin="0,0,20,8" /><CheckBox x:Name="ChkSsao" Margin="0,0,18,8" Content="环境光遮蔽" /><CheckBox x:Name="ChkBloom" Margin="0,0,18,8" Content="辉光" /><CheckBox x:Name="ChkDebugMode" Margin="0,0,0,8" Content="前台调试信息" ToolTip="开启后，前台3D窗口显示实时 FPS、帧时间、内存与占用信息" />
                 </WrapPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,4,0,12">
                     <TextBlock VerticalAlignment="Center" Margin="0,0,10,0" Text="曝光" /><Slider x:Name="SldExposure" Width="230" Minimum="0.2" Maximum="2.5" TickFrequency="0.05" IsSnapToTickEnabled="True" /><TextBlock x:Name="TxtExposureValue" Margin="10,0,0,0" VerticalAlignment="Center" />
