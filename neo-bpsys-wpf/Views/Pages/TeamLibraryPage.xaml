@@ -1,0 +1,120 @@
+<Page
+    x:Class="neo_bpsys_wpf.Views.Pages.TeamLibraryPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:colorpicker="clr-namespace:ColorPicker;assembly=ColorPicker"
+    xmlns:cv="clr-namespace:neo_bpsys_wpf.Converters"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:deleteControls="clr-namespace:neo_bpsys_wpf.Controls;assembly=neo-bpsys-wpf.Core"
+    xmlns:lex="http://wpflocalizeextension.codeplex.com"
+    xmlns:local="clr-namespace:neo_bpsys_wpf.Views.Pages"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    xmlns:vm="clr-namespace:neo_bpsys_wpf.ViewModels.Pages"
+    Title="TeamLibraryPage"
+    d:DataContext="{d:DesignInstance Type=vm:TeamLibraryPageViewModel,
+                                     IsDesignTimeCreatable=True}"
+    d:DesignHeight="800"
+    d:DesignWidth="1270"
+    lex:ResxLocalizationProvider.DefaultAssembly="neo-bpsys-wpf"
+    lex:ResxLocalizationProvider.DefaultDictionary="neo_bpsys_wpf.Locales.Shell"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+    mc:Ignorable="d">
+
+    <Grid Margin="10,10,0,0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <TextBlock Style="{StaticResource Title}" Text="{lex:Loc TeamLibraryPage}" />
+        <Grid Grid.Row="1" Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="266" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="10*" />
+            </Grid.RowDefinitions>
+            <ui:AutoSuggestBox
+                Width="250"
+                Margin="0,8,0,0"
+                PlaceholderText="搜索队伍" />
+            <ui:ListView Grid.Row="1" />
+            <StackPanel
+                Grid.Column="1"
+                Grid.ColumnSpan="22"
+                Margin="8,0,8,0">
+                <ui:Card>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Image
+                            Width="75"
+                            Height="75"
+                            Margin="8,8,8,8"
+                            d:Source="/Assets/icon.png" />
+
+                        <TextBlock
+                            Grid.Column="1"
+                            Margin="16,0,0,0"
+                            VerticalAlignment="Center"
+                            d:Text="队伍名称"
+                            FontSize="32" />
+
+                        <StackPanel Grid.Column="2" Orientation="Horizontal">
+                            <ui:Button Content="编辑队伍 LOGO" Icon="{ui:SymbolIcon ImageEdit24}" />
+                            <ui:Button
+                                Margin="8,0,0,0"
+                                Content="删除"
+                                Icon="{ui:SymbolIcon Delete24}" />
+                        </StackPanel>
+                    </Grid>
+                </ui:Card>
+                <TextBlock
+                    Margin="0,16,0,0"
+                    Style="{StaticResource SubTitle}"
+                    Text="队伍颜色" />
+                <ui:Card Margin="0,8,0,0">
+                    <StackPanel Orientation="Horizontal">
+                        <colorpicker:PortableColorPicker
+                            Width="60"
+                            Height="30"
+                            SelectedColor="{Binding TeamColorPickerValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            Style="{StaticResource DefaultColorPickerStyle}" />
+                        <ui:TextBox
+                            Width="200"
+                            Margin="8,0,0,0"
+                            d:Text="#FFFFFFF" />
+                        <ui:Button
+                            Margin="8,0,0,0"
+                            Content="确定"
+                            Icon="{ui:SymbolIcon CheckMark24}" />
+                    </StackPanel>
+                </ui:Card>
+                <TextBlock
+                    Margin="0,16,0,0"
+                    Style="{StaticResource SubTitle}"
+                    Text="求生者" />
+
+                <ui:Card Margin="0,8,0,0">
+                    <ItemsControl>
+
+                    </ItemsControl>
+                </ui:Card>
+                <TextBlock
+                    Margin="0,16,0,0"
+                    Style="{StaticResource SubTitle}"
+                    Text="监管者" />
+                <ui:Card Margin="0,8,0,0">
+                    <ItemsControl>
+
+                    </ItemsControl>
+                </ui:Card>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Page>

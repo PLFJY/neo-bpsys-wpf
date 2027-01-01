@@ -1213,4 +1213,7 @@
   <data name="FreeMatch" xml:space="preserve">
     <value>自由对局</value>
   </data>
+  <data name="TeamLibraryPage" xml:space="preserve">
+    <value>队伍库</value>
+  </data>
 </root>

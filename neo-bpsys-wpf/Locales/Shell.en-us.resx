@@ -1206,4 +1206,7 @@
   <data name="FreeMatch" xml:space="preserve">
     <value>Free Match</value>
   </data>
+  <data name="TeamLibraryPage" xml:space="preserve">
+    <value>Team Library</value>
+  </data>
 </root>

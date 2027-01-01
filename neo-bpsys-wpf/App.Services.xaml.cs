@@ -86,6 +86,7 @@ public partial class App
 
         services.AddBackendPage<HomePage, HomePageViewModel>();
         services.AddBackendPage<MatchLibraryPage, MatchLibraryPageViewModel>();
+        services.AddBackendPage<TeamLibraryPage, TeamLibraryPageViewModel>();
 
         services.AddBackendNavigation<MatchManagementWorkspace>();
         services.AddBackendNavigation<MatchControlWorkspace>();

@@ -4,8 +4,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:bp="clr-namespace:neo_bpsys_wpf.Core.Controls;assembly=neo-bpsys-wpf.Core"
     xmlns:core="clr-namespace:neo_bpsys_wpf.Core;assembly=neo-bpsys-wpf.Core"
-    xmlns:local="clr-namespace:neo_bpsys_wpf"
     xmlns:cv="clr-namespace:neo_bpsys_wpf.Converters"
+    xmlns:local="clr-namespace:neo_bpsys_wpf"
     xmlns:markup="clr-namespace:System.Windows.Markup;assembly=PresentationCore"
     xmlns:md="http://schemas.lepo.co/wpfui/2022/xaml/markdown"
     xmlns:themes="clr-namespace:neo_bpsys_wpf.Themes"
@@ -61,6 +61,12 @@
             <Style x:Key="Title" TargetType="TextBlock">
                 <Setter Property="Language" Value="{DynamicResource CurrentLanguage}" />
                 <Setter Property="FontWeight" Value="DemiBold" />
+                <Setter Property="FontSize" Value="24" />
+            </Style>
+
+            <Style x:Key="SubTitle" TargetType="TextBlock">
+                <Setter Property="Language" Value="{DynamicResource CurrentLanguage}" />
+                <Setter Property="FontWeight" Value="Bold" />
                 <Setter Property="FontSize" Value="18" />
             </Style>
         </ResourceDictionary>

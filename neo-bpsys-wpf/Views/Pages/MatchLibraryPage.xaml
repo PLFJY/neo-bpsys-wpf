@@ -10,7 +10,7 @@
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     xmlns:vm="clr-namespace:neo_bpsys_wpf.ViewModels.Pages"
     Title="MatchLibraryPage"
-    d:DataContext="{d:DesignInstance Type=vm:MatchLibraryPageViewModel,
+    d:DataContext="{d:DesignInstance Type=vm:TeamLibraryPageViewModel,
                                      IsDesignTimeCreatable=True}"
     d:DesignHeight="800"
     d:DesignWidth="1270"
@@ -21,7 +21,6 @@
     <Page.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
         <cv:BooleanToReverseVisibilityConverter x:Key="BooleanToReverseVisibilityConverter" />
-        <cv:ImageExistanceToVisibilityConverter x:Key="ImageExistanceToVisibilityConverter" />
     </Page.Resources>
 
     <Grid Margin="10,10,0,0">
@@ -189,20 +188,20 @@
                                     Orientation="Horizontal">
                                     <ui:Button
                                         Command="{Binding DataContext.EditMatchCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                        Content="编辑"
                                         CommandParameter="{Binding}"
+                                        Content="编辑"
                                         Icon="{ui:SymbolIcon Edit24}" />
                                     <ui:Button
                                         Margin="10,0,0,0"
                                         Command="{Binding DataContext.DeleteMatchCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                        Content="克隆"
                                         CommandParameter="{Binding}"
+                                        Content="克隆"
                                         Icon="{ui:SymbolIcon SquareMultiple24}" />
                                     <ui:Button
                                         Margin="10,0,0,0"
                                         Command="{Binding DataContext.DeleteMatchCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                        Content="删除"
                                         CommandParameter="{Binding}"
+                                        Content="删除"
                                         Icon="{ui:SymbolIcon Delete24}" />
                                 </StackPanel>
                                 <TextBlock
