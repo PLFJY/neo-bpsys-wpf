@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
@@ -43,7 +44,7 @@ internal static class GltfPreprocessor
         var stem = Path.GetFileNameWithoutExtension(path);
         // The version suffix keeps caches produced by older preprocessors from
         // shadowing fixes for the generated glTF.
-        var output = Path.Combine(directory, stem + ".helix8.gltf");
+        var output = Path.Combine(directory, stem + ".helix10.gltf");
         try
         {
             if (JsonNode.Parse(source) is not JsonObject root) return path;
@@ -56,12 +57,13 @@ internal static class GltfPreprocessor
                 return output;
             }
             var colorsStripped = StripVertexColors(root);
-            var geometryNormalized = NormalizeGeometryNodes(root);
+            var geometryNormalized = NormalizeGeometryNodes(root, out var windingFlips);
             var changed = colorsStripped || geometryNormalized;
             var images = root["images"] as JsonArray;
             if (images is null)
             {
                 if (!changed) return path;
+                if (windingFlips.Count > 0) RewriteBuffersForWinding(root, windingFlips, directory, stem, null, out _);
                 WriteAllTextAtomic(output, root.ToJsonString());
                 Log.LogInformation("[Helix3D] glTF 预处理完成：source={Source} output={Output} colorsStripped={Colors}", path, output, colorsStripped);
                 return output;
@@ -198,6 +200,7 @@ internal static class GltfPreprocessor
                 }
             }
             if (!changed) return path;
+            if (windingFlips.Count > 0) RewriteBuffersForWinding(root, windingFlips, directory, stem, null, out _);
             WriteAllTextAtomic(output, root.ToJsonString());
             Log.LogInformation("[Helix3D] glTF 预处理完成：source={Source} output={Output} colorsStripped={Colors}", path, output, colorsStripped);
             return output;
@@ -327,8 +330,9 @@ internal static class GltfPreprocessor
     /// character forms in the same file are reduced to the prefixed primary form, and
     /// non-skinned mirrored meshes are marked double sided so culling does not drop them.
     /// </summary>
-    private static bool NormalizeGeometryNodes(JsonObject root)
+    private static bool NormalizeGeometryNodes(JsonObject root, out HashSet<int> windingFlips)
     {
+        windingFlips = new HashSet<int>();
         if (root["nodes"] is not JsonArray nodes) return false;
         var changed = false;
         var jointIndices = new HashSet<int>();
@@ -386,6 +390,9 @@ internal static class GltfPreprocessor
                 // Strip the transform from every skinned mesh node; height fitting now
                 // measures skinned bounds from the skeleton joints instead of node bounds.
                 if (jointIndices.Contains(i) || duplicates.Contains(i)) continue;
+                if (HasNegativeDeterminant(node) && node["mesh"] is JsonValue skinnedMeshValue &&
+                    skinnedMeshValue.TryGetValue<int>(out var skinnedMeshIndex))
+                    windingFlips.Add(skinnedMeshIndex);
                 if (node.Remove("matrix")) changed = true;
                 if (node.Remove("translation")) changed = true;
                 if (node.Remove("rotation")) changed = true;
@@ -409,6 +416,105 @@ internal static class GltfPreprocessor
             }
         }
         return changed;
+    }
+
+    /// <summary>
+    /// Reverses triangle winding for meshes whose skinned node transform was stripped while
+    /// carrying a negative determinant. Removing a mirroring transform without reversing the
+    /// winding turns the outside of the mesh into back faces, which single-sided PBR materials
+    /// then cull, leaving holes that reveal the opposite side of the model.
+    /// </summary>
+    private static void RewriteBuffersForWinding(JsonObject root, HashSet<int> meshes, string directory,
+        string stem, byte[]? glbBuffer, out byte[]? newGlbBuffer)
+    {
+        newGlbBuffer = null;
+        if (root["buffers"] is not JsonArray buffers || root["bufferViews"] is not JsonArray views ||
+            root["accessors"] is not JsonArray accessors) return;
+        var loaded = new Dictionary<int, byte[]>();
+        var dirty = new HashSet<int>();
+
+        byte[]? LoadBuffer(int index)
+        {
+            if (index < 0 || index >= buffers.Count || buffers[index] is not JsonObject buffer) return null;
+            if (loaded.TryGetValue(index, out var existing)) return existing;
+            if (glbBuffer is not null && index == 0 && buffer["uri"] is null)
+            {
+                var glbCopy = (byte[])glbBuffer.Clone();
+                loaded[index] = glbCopy;
+                return glbCopy;
+            }
+            if (buffer["uri"] is not JsonValue uriValue || !uriValue.TryGetValue<string>(out var uri)) return null;
+            byte[]? bytes = null;
+            if (uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+            {
+                var comma = uri.IndexOf(',');
+                if (comma < 0 || !uri[..comma].Contains(";base64", StringComparison.OrdinalIgnoreCase)) return null;
+                try { bytes = Convert.FromBase64String(uri[(comma + 1)..]); }
+                catch (FormatException) { return null; }
+            }
+            else if (Helix3DUtils.TryResolveUnderRoot(directory, uri, out var bufferPath) && File.Exists(bufferPath))
+            {
+                bytes = File.ReadAllBytes(bufferPath);
+            }
+            if (bytes is null) return null;
+            loaded[index] = bytes;
+            return bytes;
+        }
+
+        foreach (var meshIndex in meshes)
+        {
+            if (root["meshes"] is not JsonArray meshArray || meshIndex < 0 || meshIndex >= meshArray.Count ||
+                meshArray[meshIndex] is not JsonObject mesh || mesh["primitives"] is not JsonArray primitives) continue;
+            foreach (var primitive in primitives.OfType<JsonObject>())
+            {
+                var mode = 4;
+                if (primitive["mode"] is JsonValue modeValue && !modeValue.TryGetValue<int>(out mode)) continue;
+                if (mode != 4) continue;
+                if (primitive["indices"] is not JsonValue indicesValue || !indicesValue.TryGetValue<int>(out var accessorIndex) ||
+                    accessorIndex < 0 || accessorIndex >= accessors.Count ||
+                    accessors[accessorIndex] is not JsonObject accessor ||
+                    accessor["bufferView"] is not JsonValue viewValue || !viewValue.TryGetValue<int>(out var viewIndex) ||
+                    viewIndex < 0 || viewIndex >= views.Count || views[viewIndex] is not JsonObject view ||
+                    view["buffer"] is not JsonValue bufferValue || !bufferValue.TryGetValue<int>(out var bufferIndex) ||
+                    accessor["componentType"] is not JsonValue componentValue || !componentValue.TryGetValue<int>(out var componentType) ||
+                    accessor["count"] is not JsonValue countValue || !countValue.TryGetValue<int>(out var count)) continue;
+                var elementSize = componentType switch { 5121 => 1, 5123 => 2, 5125 => 4, _ => 0 };
+                if (elementSize == 0 || count < 3 || count % 3 != 0) continue;
+                var stride = elementSize;
+                if (view["byteStride"] is JsonValue strideValue && strideValue.TryGetValue<int>(out var declaredStride) &&
+                    declaredStride != elementSize) continue;
+                var viewOffset = view["byteOffset"] is JsonValue viewOffsetValue && viewOffsetValue.TryGetValue<int>(out var vo) ? vo : 0;
+                var accessorOffset = accessor["byteOffset"] is JsonValue accessorOffsetValue && accessorOffsetValue.TryGetValue<int>(out var ao) ? ao : 0;
+                var data = LoadBuffer(bufferIndex);
+                if (data is null) continue;
+                var start = (long)viewOffset + accessorOffset;
+                var required = (long)count * stride;
+                if (start < 0 || required < 0 || start + required > data.Length) continue;
+                for (var triangle = 0; triangle < count; triangle += 3)
+                {
+                    var first = (int)(start + (long)(triangle + 1) * stride);
+                    var second = first + stride;
+                    for (var b = 0; b < elementSize; b++)
+                        (data[first + b], data[second + b]) = (data[second + b], data[first + b]);
+                }
+                dirty.Add(bufferIndex);
+            }
+        }
+
+        foreach (var index in dirty)
+        {
+            if (buffers[index] is not JsonObject buffer) continue;
+            var data = loaded[index];
+            if (glbBuffer is not null && index == 0 && buffer["uri"] is null)
+            {
+                newGlbBuffer = data;
+                continue;
+            }
+            var name = $"{stem}.helix10.buf{index}.bin";
+            WriteAllBytesAtomic(Path.Combine(directory, name), data);
+            buffer["uri"] = name;
+            buffer["byteLength"] = data.Length;
+        }
     }
 
     private static void RemoveNodeReferences(JsonObject owner, HashSet<int> removed)
@@ -455,7 +561,7 @@ internal static class GltfPreprocessor
         var directory = Path.GetDirectoryName(path);
         if (string.IsNullOrEmpty(directory)) return path;
         var stem = Path.GetFileNameWithoutExtension(path);
-        var output = Path.Combine(directory, stem + ".helix8.glb");
+        var output = Path.Combine(directory, stem + ".helix10.glb");
         try
         {
             var bytes = File.ReadAllBytes(path);
@@ -474,12 +580,16 @@ internal static class GltfPreprocessor
                 return output;
             }
             var changed = StripVertexColors(root);
-            changed |= NormalizeGeometryNodes(root);
+            changed |= NormalizeGeometryNodes(root, out var windingFlips);
             if (!changed) return path;
             var newJson = Encoding.UTF8.GetBytes(root.ToJsonString());
             var paddedLength = (newJson.Length + 3) & ~3;
             var tailOffset = 20 + jsonLength;
             var tailLength = declared - tailOffset;
+            var tail = new byte[tailLength];
+            Buffer.BlockCopy(bytes, tailOffset, tail, 0, tailLength);
+            if (windingFlips.Count > 0)
+                RewriteBuffersForWinding(root, windingFlips, directory, stem, tail, out tail);
             var newTotal = 12 + 8 + paddedLength + tailLength;
             var result = new byte[newTotal];
             BitConverter.GetBytes(0x46546C67u).CopyTo(result, 0);
@@ -489,7 +599,7 @@ internal static class GltfPreprocessor
             BitConverter.GetBytes(0x4E4F534Au).CopyTo(result, 16);
             newJson.CopyTo(result, 20);
             for (var i = newJson.Length; i < paddedLength; i++) result[20 + i] = 0x20;
-            Buffer.BlockCopy(bytes, tailOffset, result, 20 + paddedLength, tailLength);
+            tail.CopyTo(result, 20 + paddedLength);
             WriteAllBytesAtomic(output, result);
             Log.LogInformation("[Helix3D] GLB 预处理完成：source={Source} output={Output}", path, output);
             return output;

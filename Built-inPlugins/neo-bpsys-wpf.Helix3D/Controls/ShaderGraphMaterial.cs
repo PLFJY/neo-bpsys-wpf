@@ -17,6 +17,7 @@ internal static class ShaderGraphMaterialLibrary
 {
     private static readonly ConcurrentDictionary<string, string> TypeNames = new(StringComparer.Ordinal);
     private static readonly HashSet<string> Registered = new(StringComparer.Ordinal);
+    private static uint _nextGraphTypeId = 100000;
     private static readonly object Sync = new();
     private static readonly ConditionalWeakTable<IPBRMaterialManager, ConcurrentDictionary<string, byte>> Created = new();
 
@@ -36,6 +37,7 @@ internal static class ShaderGraphMaterialLibrary
         if (bindings.Count == 0 || total <= 0) return null;
 
         var snippets = new List<(ShaderBinding Binding, string Code)>();
+        var usesImage = new List<bool>();
         for (var i = 0; i < bindings.Count; i++)
         {
             var binding = bindings[i];
@@ -52,8 +54,10 @@ internal static class ShaderGraphMaterialLibrary
             var code = compiled.FragmentSource
                 .Replace("sg_", "sg" + suffix + "_", StringComparison.Ordinal)
                 .Replace("ModelGraphOutput", "ModelGraphOutput" + suffix, StringComparison.Ordinal)
-                .Replace("evalGraph", "evalGraph" + suffix, StringComparison.Ordinal);
+                .Replace("evalGraph", "evalGraph" + suffix, StringComparison.Ordinal)
+                .Replace("sampleModelAlbedo", "sampleModelAlbedo" + suffix, StringComparison.Ordinal);
             snippets.Add((binding, code));
+            usesImage.Add(UsesImageNode(shader));
         }
 
         var codeBuilder = new StringBuilder();
@@ -62,7 +66,7 @@ internal static class ShaderGraphMaterialLibrary
 
         var output = new StringBuilder();
         output.AppendLine("PBRMaterial material = createPBRMaterial();");
-        output.AppendLine("vec4 graphBase = vec4(0.0);");
+        output.AppendLine("vec4 graphAlbedo = vec4(0.0);");
         output.AppendLine("float graphMetallic = 0.0;");
         output.AppendLine("float graphRoughness = 0.0;");
         output.AppendLine("float graphAmbient = 0.0;");
@@ -74,14 +78,18 @@ internal static class ShaderGraphMaterialLibrary
             var w = weight.ToString("R", CultureInfo.InvariantCulture);
             var suffix = i.ToString(CultureInfo.InvariantCulture);
             output.AppendLine($"{{ ModelGraphOutput{suffix} g = evalGraph{suffix}(fragTexCoord);");
-            output.AppendLine($"  graphBase += g.BaseColor * {w};");
+            // 节点图里显式使用“图像”时，图像就是模型贴图，不能再和材质自带的 albedo 贴图相乘一次；
+            // 没有图像节点时，BaseColor 作为旧式 Tint 乘在完整材质底色上。
+            output.AppendLine(usesImage[i]
+                ? $"  graphAlbedo.rgb += g.BaseColor.rgb * {w};"
+                : $"  graphAlbedo.rgb += g.BaseColor.rgb * {w} * material.albedo.rgb;");
             output.AppendLine($"  graphMetallic += g.Metallic * {w};");
             output.AppendLine($"  graphRoughness += g.Roughness * {w};");
             output.AppendLine($"  graphAmbient += g.Ambient * {w};");
             output.AppendLine($"  graphOpacity += g.Opacity * {w};");
             output.AppendLine($"  graphEmissive += g.Emissive * {w}; }}");
         }
-        output.AppendLine("material.albedo *= graphBase.rgb;");
+        output.AppendLine("material.albedo = graphAlbedo.rgb;");
         output.AppendLine("material.metallic = clamp(graphMetallic, 0.0, 1.0);");
         output.AppendLine("material.roughness = clamp(graphRoughness, 0.0, 1.0);");
         output.AppendLine("material.ambient *= clamp(graphAmbient / 0.35, 0.0, 8.0);");
@@ -103,25 +111,65 @@ internal static class ShaderGraphMaterialLibrary
                 var name = "HelixGraph_" + key;
                 if (!PBRMaterialTypeRegistry.TryGetByName(name, out _))
                 {
-                    PBRMaterialTypeRegistry.Register(name, outputImplementation);
+                    while (PBRMaterialTypeRegistry.HasTypeId(new MaterialTypeId(_nextGraphTypeId)))
+                        _nextGraphTypeId++;
+                    var typeId = _nextGraphTypeId++;
+                    PBRMaterialTypeRegistry.Register(new PBRMaterialRegistration
+                    {
+                        TypeId = new MaterialTypeId(typeId),
+                        Name = name,
+                        // 常规 PBR 材质的 uber 着色器会包含所有已注册类型的输出函数；
+                        // 未定义 HELIX_GRAPH_MATERIAL 时必须退化为无害实现，避免把节点图专用符号带入普通材质。
+                        OutputColorImplementation =
+                            "#if defined(HELIX_GRAPH_MATERIAL)\n" + outputImplementation +
+                            "\n#else\nreturn vec4(1.0);\n#endif",
+                        AdditionalCode = graphCode,
+                        BuilderFunction = n => new GraphPBRMaterial(n, graphCode)
+                    });
                 }
                 return name;
             }
         });
 
         var created = Created.GetOrCreateValue(manager);
-        if (created.ContainsKey(typeName)) return typeName;
+        if (created.ContainsKey(typeName) ||
+            (PBRMaterialTypeRegistry.TryGetByName(typeName, out var existing) &&
+             existing is not null && manager.GetMaterial(existing.TypeId) is not null))
+            return typeName;
         try
         {
             manager.CreateMaterial(typeName, n => new GraphPBRMaterial(n, graphCode));
             created.TryAdd(typeName, 0);
-            return typeName;
         }
         catch (Exception ex)
         {
             failure = "创建模型节点图材质失败：" + ex.Message;
             return null;
         }
+        return typeName;
+    }
+
+    private static bool UsesImageNode(ShaderConfig shader)
+    {
+        var output = shader.Nodes.FirstOrDefault(n => n is not null && n.Id == shader.ActiveOutputNodeId) ??
+                     shader.Nodes.FirstOrDefault(n => n is not null && n.Type == ShaderNodeType.Output);
+        if (output is null) return false;
+        var nodes = shader.Nodes.Where(n => n is not null).ToDictionary(n => n.Id, StringComparer.Ordinal);
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var stack = new Stack<string>();
+        stack.Push(output.Id);
+        while (stack.Count > 0)
+        {
+            var id = stack.Pop();
+            if (!visited.Add(id) || !nodes.TryGetValue(id, out var node)) continue;
+            if (id != output.Id && node.Type == ShaderNodeType.Image) return true;
+            foreach (var link in shader.Links)
+            {
+                if (link.ToNode == id && link.FromNode != id && nodes.ContainsKey(link.FromNode))
+                    stack.Push(link.FromNode);
+            }
+        }
+        return false;
     }
 }
 
@@ -162,6 +210,7 @@ internal sealed class GraphPBRMaterial : PBRMaterial
                     .WithForwardPlus(true)
                     .WithMaterialType(Name)
                     .WithCustomCode(_graphCode)
+                    .WithDefine("HELIX_GRAPH_MATERIAL")
                     .WithDefine("OUTPUT_DRAW_ID");
                 switch (i)
                 {

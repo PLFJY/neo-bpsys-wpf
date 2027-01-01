@@ -144,6 +144,7 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        if (_closed) return;
         _closed = true;
         _lifetime.Cancel();
         if (_subscribed)
@@ -168,6 +169,8 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
         }
         _lifetime.Dispose();
         Scene.DisposeRenderer();
+        _appliedSlots.Clear();
+        _scene = null;
     }
 
     private void OnActivePackageSaved(Helix3DPackage package)
@@ -375,7 +378,9 @@ public partial class Helix3DFrontWindow : FrontedWindowBase
         else if (changed && Scene.Renderer.IsReady)
         {
             var hunterOnly = hunterChanged && !survivorChanged;
-            Scene.Renderer.Trigger(hunterOnly ? AnimationTrigger.SelectionLock : AnimationTrigger.SelectionStart);
+            Scene.Renderer.Trigger(
+                hunterOnly ? AnimationTrigger.SelectionLock : AnimationTrigger.SelectionStart,
+                hunterOnly ? ["bp:hunter"] : null);
             if (hunterOnly && hunterFocusX is float hunterXFocus) Scene.Renderer.SetShotFocus(hunterXFocus);
             else if (!hunterOnly && survivorFocusX is float survivorXFocus) Scene.Renderer.SetShotFocus(survivorXFocus);
         }

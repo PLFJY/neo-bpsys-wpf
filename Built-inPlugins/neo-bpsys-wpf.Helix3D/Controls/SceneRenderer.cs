@@ -68,6 +68,7 @@ public sealed class SceneRenderer : IDisposable
     private readonly List<(Node Node, int Frames)> _retiredNodes = [];
     private readonly Dictionary<MeshNode, MaterialSnapshot> _materialDefaults = [];
     private readonly SemaphoreSlim _loadGate = new(1, 1);
+    private readonly CancellationTokenSource _lifetimeCts = new();
     private readonly object _characterRequestSync = new();
     private readonly Dictionary<string, int> _characterRequestVersions = new(StringComparer.Ordinal);
     private int _characterRequestVersion;
@@ -205,6 +206,7 @@ public sealed class SceneRenderer : IDisposable
     /// <summary>当前视口背景模式。</summary>
     public string BackgroundMode { get; private set; } = "Black";
     private AnimationActionConfig? _action;
+    private HashSet<string>? _actionTargets;
     private float _actionStarted;
     private float _shotStarted;
     private bool _disposed;
@@ -404,13 +406,16 @@ public sealed class SceneRenderer : IDisposable
     /// <summary>Replace scene content from a package and the shared asset library.</summary>
     public async Task LoadSceneAsync(SceneConfig scene, AssetLibraryService assets, CancellationToken ct = default)
     {
-        if (!IsReady) return;
-        await _loadGate.WaitAsync(ct);
+        if (!IsReady || _disposed) return;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetimeCts.Token);
+        var token = linked.Token;
+        await _loadGate.WaitAsync(token);
         try
         {
+            if (_disposed) return;
             if (_sceneLoaded)
             {
-                await ApplySceneUpdatesAsync(scene, assets, ct);
+                await ApplySceneUpdatesAsync(scene, assets, token);
                 return;
             }
             _assetsForRuntime = assets;
@@ -430,9 +435,9 @@ public sealed class SceneRenderer : IDisposable
                 ImportResult? result = null;
                 try
                 {
-                    var preparedPath = await Task.Run(() => ModelFilePreprocessor.Prepare(path, ct), ct);
-                    result = await ImportPreparedAsync(preparedPath, ct);
-                    await result.WhenTexturesReadyAsync().WaitAsync(TextureUploadTimeout, ct);
+                    var preparedPath = await Task.Run(() => ModelFilePreprocessor.Prepare(path, token), token);
+                    result = await ImportPreparedAsync(preparedPath, token);
+                    await result.WhenTexturesReadyAsync().WaitAsync(TextureUploadTimeout, token);
                     if (_disposed)
                     {
                         try { result.Dispose(); } catch { }
@@ -714,7 +719,20 @@ public sealed class SceneRenderer : IDisposable
     /// <summary>刷新模型阴影（生成/接收开关变化后调用）。</summary>
     public void RefreshShadows()
     {
-        if (!_disposed) UpdateShadowLayers();
+        if (_disposed) return;
+        foreach (var slot in _models.Values)
+        {
+            if (slot.Import.RootNode is null) continue;
+            var castShadow = slot.Model.CastShadow && slot.Model.Visible;
+            var stack = new Stack<Node>();
+            stack.Push(slot.Import.RootNode);
+            while (stack.Count > 0)
+            {
+                var node = stack.Pop();
+                if (node is MeshNode { IsMeshValid: true } mesh) mesh.CastShadow = castShadow;
+                foreach (var child in node.Children ?? []) stack.Push(child);
+            }
+        }
     }
 
     /// <summary>Returns editable node names for a loaded model instance.</summary>
@@ -1809,9 +1827,15 @@ public sealed class SceneRenderer : IDisposable
     }
 
     /// <summary>Switch the current animation, optionally restarting it.</summary>
-    public void SetAction(AnimationActionConfig? action, bool restart = false)
+    /// <param name="action">Animation to run, or <see langword="null"/> to stop the current action.</param>
+    /// <param name="restart">Whether the animation timeline restarts immediately.</param>
+    /// <param name="targetModelKeys">Runtime model keys the animation applies to; <see langword="null"/> applies it to every model.</param>
+    public void SetAction(AnimationActionConfig? action, bool restart = false, IReadOnlyCollection<string>? targetModelKeys = null)
     {
         _action = action;
+        _actionTargets = targetModelKeys is { Count: > 0 }
+            ? new HashSet<string>(targetModelKeys, StringComparer.Ordinal)
+            : null;
         if (restart || action is not null) _actionStarted = (float)_clock.Elapsed.TotalSeconds;
     }
 
@@ -2282,8 +2306,22 @@ public sealed class SceneRenderer : IDisposable
             var phase = _action.Loop ? (elapsed % duration) / duration : Math.Clamp(elapsed / duration, 0, 1);
             var envelope = _action.Loop ? 1f : MathF.Sin(phase * MathF.PI);
             var angle = phase * MathF.Tau;
-            foreach (var item in _models.Values)
+            foreach (var (key, item) in _models)
             {
+                if (_actionTargets is not null && !_actionTargets.Contains(key))
+                {
+                    // A scoped action (for example selecting the hunter) must not freeze or
+                    // transform unrelated characters: keep their idle animation and reset any
+                    // residual action offset on the wrapper.
+                    if (item.Model.IsCharacter)
+                    {
+                        item.Wrapper.Transform.Translation = item.BasePosition;
+                        item.Wrapper.Transform.Rotation = TransformValue.ToQuaternion(item.Model.Transform.Rotation);
+                        var baseScale = item.Model.Transform.Scale;
+                        item.Wrapper.Transform.Scale = new Vector3(baseScale.X, baseScale.Y, baseScale.Z);
+                    }
+                    continue;
+                }
                 ApplyPose(item, _action, angle, envelope);
                 if (!item.Model.IsCharacter) continue;
                 var bob = _action.Bob * MathF.Sin(angle) * envelope;
@@ -2306,15 +2344,19 @@ public sealed class SceneRenderer : IDisposable
     private void ApplyIdleClips(float now)
     {
         // Imported character idle clips run continuously while no one-shot/event action is active.
+        var actionAffectsAll = _action is not null && _action.Trigger != AnimationTrigger.Idle && _actionTargets is null;
+        var actionActive = false;
         if (_action is not null && _action.Trigger != AnimationTrigger.Idle)
         {
             var actionElapsed = (now - _actionStarted) * MathF.Max(_action.Speed, .01f);
-            if (_action.Loop || actionElapsed < MathF.Max(_action.Duration, .01f)) return;
+            actionActive = _action.Loop || actionElapsed < MathF.Max(_action.Duration, .01f);
         }
+        if (actionAffectsAll && actionActive) return;
         Span<float> buffer = stackalloc float[4];
-        foreach (var slot in _models.Values)
+        foreach (var (key, slot) in _models)
         {
             if (!slot.Model.Visible) continue;
+            if (actionActive && _actionTargets is not null && _actionTargets.Contains(key)) continue;
             if (slot.NexClip is { Duration: > 0f } nexClip)
             {
                 var elapsed = (now - slot.IdleStarted) % nexClip.Duration;
@@ -2737,11 +2779,13 @@ public sealed class SceneRenderer : IDisposable
     }
 
     /// <summary>Trigger an authored event action and camera.</summary>
-    public void Trigger(AnimationTrigger trigger)
+    /// <param name="trigger">Event trigger to play.</param>
+    /// <param name="targetModelKeys">Runtime model keys the action applies to; <see langword="null"/> applies it to every model.</param>
+    public void Trigger(AnimationTrigger trigger, IReadOnlyCollection<string>? targetModelKeys = null)
     {
         if (_scene is null) return;
         var action = _scene.Animations.FirstOrDefault(a => a.Enabled && a.Trigger == trigger);
-        if (action is not null) SetAction(action, true);
+        if (action is not null) SetAction(action, true, targetModelKeys);
         var shot = _scene.CameraShots.FirstOrDefault(c => c.Enabled && string.Equals(c.Trigger, trigger.ToString(), StringComparison.OrdinalIgnoreCase));
         if (shot is not null) SetShot(shot);
     }
@@ -2821,6 +2865,10 @@ public sealed class SceneRenderer : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        // Abort scene imports that are still waiting for textures or model preprocessing so a
+        // closed window cannot keep a model/texture upload alive after the engine is freed.
+        try { _lifetimeCts.Cancel(); }
+        catch (ObjectDisposedException) { }
         var shaderPass = _shaderGraphPass;
         lock (_shaderSync)
         {
@@ -2891,42 +2939,61 @@ public sealed class SceneRenderer : IDisposable
     private void ApplyNativeShadowSettings(RenderContext context)
     {
         var quality = _quality?.Shadows ?? ShadowQuality.Off;
-        if (_appliedShadowQuality == quality) return;
-        _appliedShadowQuality = quality;
         var shadow = context.ShadowMap;
-        shadow.Enabled = quality != ShadowQuality.Off;
-        shadow.CascadeCount = quality switch
+        if (_appliedShadowQuality != quality)
         {
-            ShadowQuality.Ultra => 4,
-            ShadowQuality.High => 3,
-            ShadowQuality.Medium => 2,
-            _ => 1
-        };
-        shadow.Resolution = quality switch
+            _appliedShadowQuality = quality;
+            shadow.CascadeCount = quality switch
+            {
+                ShadowQuality.Ultra => 4,
+                ShadowQuality.High => 3,
+                ShadowQuality.Medium => 2,
+                _ => 1
+            };
+            shadow.Resolution = quality switch
+            {
+                ShadowQuality.Ultra => 4096u,
+                ShadowQuality.High or ShadowQuality.Medium => 2048u,
+                _ => 1024u
+            };
+            shadow.FilterSamples = quality switch
+            {
+                ShadowQuality.Ultra => 32,
+                ShadowQuality.High => 16,
+                ShadowQuality.Medium => 8,
+                _ => 4
+            };
+            shadow.Softness = quality switch
+            {
+                ShadowQuality.Ultra => 0.09f,
+                ShadowQuality.High => 0.07f,
+                ShadowQuality.Medium => 0.05f,
+                _ => 0.03f
+            };
+            shadow.MaxDistance = 40f;
+            shadow.DepthBias = 1.25f;
+            shadow.SlopeScaledDepthBias = 2f;
+            shadow.NormalBias = 1.5f;
+            shadow.Strength = 0.9f;
+            shadow.FadeFraction = 0.15f;
+        }
+        // ShadowMapNode shadows one directional light. Pick the first enabled directional
+        // light that has shadow casting enabled, counting only enabled directional lights so
+        // the index matches DirectionalLights.Lights. The previous fixed index 0 ignored the
+        // light's cast-shadow flag and produced shadows from the wrong light.
+        uint lightIndex = 0;
+        var hasCaster = false;
+        foreach (var (config, node) in _lights)
         {
-            ShadowQuality.Ultra => 4096u,
-            ShadowQuality.High or ShadowQuality.Medium => 2048u,
-            _ => 1024u
-        };
-        shadow.FilterSamples = quality switch
-        {
-            ShadowQuality.Ultra => 32,
-            ShadowQuality.High => 16,
-            ShadowQuality.Medium => 8,
-            _ => 4
-        };
-        shadow.Softness = quality switch
-        {
-            ShadowQuality.Ultra => 0.09f,
-            ShadowQuality.High => 0.07f,
-            ShadowQuality.Medium => 0.05f,
-            _ => 0.03f
-        };
-        shadow.MaxDistance = 40f;
-        shadow.DepthBias = 1.25f;
-        shadow.SlopeScaledDepthBias = 2f;
-        shadow.NormalBias = 1.5f;
-        shadow.Strength = 0.9f;
-        shadow.FadeFraction = 0.15f;
+            if (!config.Enabled || node is not DirectionalLightNode) continue;
+            if (config.CastShadows)
+            {
+                hasCaster = true;
+                break;
+            }
+            lightIndex++;
+        }
+        shadow.LightIndex = lightIndex;
+        shadow.Enabled = quality != ShadowQuality.Off && hasCaster;
     }
 }

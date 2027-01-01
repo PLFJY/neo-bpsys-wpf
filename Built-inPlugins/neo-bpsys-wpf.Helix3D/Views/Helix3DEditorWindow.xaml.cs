@@ -168,12 +168,24 @@ public partial class Helix3DEditorWindow : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        if (_closed) return;
         LogInfo($"editor closed package={_package.Id}");
         _closed = true;
         _angleTimer.Stop();
         _actionPreviewTimer.Stop();
+        Scene.ModelPicked -= OnModelPicked;
+        Scene.NodePicked -= OnNodePicked;
+        Scene.LightPicked -= OnLightPicked;
+        Scene.CameraPicked -= OnCameraPicked;
+        Scene.SelectionCleared -= OnSelectionCleared;
+        Scene.SceneClicked -= OnSceneClicked;
+        Scene.GizmoDragged -= OnGizmoDragged;
+        Scene.GizmoDragCompleted -= OnGizmoDragCompleted;
         DisposeDockViews();
         Scene.DisposeRenderer();
+        _editorPreview.Clear();
+        _previewBase.Clear();
+        _characterCatalog = null;
     }
 
     private void DisposeDockViews()
@@ -1879,7 +1891,7 @@ public partial class Helix3DEditorWindow : Window
             case ModelInstance model:
                 AddHeader("模型");
                 AddText("名称", () => model.Name, v => model.Name = v);
-                AddCheck("显示", () => model.Visible, v => model.Visible = v);
+                AddCheck("显示", () => model.Visible, v => { model.Visible = v; Scene.Renderer.RefreshShadows(); });
                 AddCheck("生成阴影贴图", () => model.CastShadow, v => { model.CastShadow = v; Scene.Renderer.RefreshShadows(); });
                 var modelShaderPanel = new StackPanel { Orientation = Orientation.Horizontal };
                 modelShaderPanel.Children.Add(new TextBlock
