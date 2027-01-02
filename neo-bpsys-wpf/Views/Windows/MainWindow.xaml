@@ -28,6 +28,7 @@
     RenderOptions.BitmapScalingMode="HighQuality"
     RenderOptions.ClearTypeHint="Enabled"
     WindowStartupLocation="CenterScreen"
+    WindowState="Maximized"
     mc:Ignorable="d">
     <ui:FluentWindow.Resources>
         <ResourceDictionary>

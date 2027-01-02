@@ -29,21 +29,34 @@
         <TextBlock Style="{StaticResource Title}" Text="{lex:Loc TeamLibraryPage}" />
         <Grid Grid.Row="1" Margin="0,8,0,0">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="266" />
+                <ColumnDefinition Width="350" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="10*" />
             </Grid.RowDefinitions>
-            <ui:AutoSuggestBox
-                Width="250"
-                Margin="0,8,0,0"
-                PlaceholderText="搜索队伍" />
-            <ui:ListView Grid.Row="1" />
+            <Grid Margin="0,8,0,0" VerticalAlignment="Top">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ui:AutoSuggestBox Margin="8,0,8,0" PlaceholderText="搜索队伍" />
+                <ui:Button
+                    Grid.Column="1"
+                    Content="新建队伍"
+                    Icon="{ui:SymbolIcon Add24}" />
+            </Grid>
+            <ui:ListView Grid.Row="1" ItemsSource="{Binding TeamList}">
+                <ui:ListView.ItemTemplate>
+                    <DataTemplate>
+
+                    </DataTemplate>
+                </ui:ListView.ItemTemplate>
+            </ui:ListView>
             <StackPanel
+                Grid.RowSpan="2"
                 Grid.Column="1"
-                Grid.ColumnSpan="22"
                 Margin="8,0,8,0">
                 <ui:Card>
                     <Grid>
@@ -66,7 +79,7 @@
                             FontSize="32" />
 
                         <StackPanel Grid.Column="2" Orientation="Horizontal">
-                            <ui:Button Content="编辑队伍 LOGO" Icon="{ui:SymbolIcon ImageEdit24}" />
+                            <ui:Button Content="编辑" Icon="{ui:SymbolIcon Edit24}" />
                             <ui:Button
                                 Margin="8,0,0,0"
                                 Content="删除"
@@ -101,18 +114,110 @@
                     Text="求生者" />
 
                 <ui:Card Margin="0,8,0,0">
-                    <ItemsControl>
-
-                    </ItemsControl>
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <ItemsControl Grid.Row="0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="10,0,10,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <ui:TextBox
+                                            Grid.Column="0"
+                                            PlaceholderText="{lex:Loc PlayerName}"
+                                            Text="{Binding Name}" />
+                                        <ui:Button
+                                            Grid.Column="2"
+                                            Margin="8,0,0,0"
+                                            Command="{Binding RelativeSource={RelativeSource AncestorType=Border}, Path=DataContext.EditMemberDetailsCommand}"
+                                            CommandParameter="{Binding}"
+                                            Content="{lex:Loc More}"
+                                            Icon="{ui:SymbolIcon Symbol=MoreHorizontal24}" />
+                                        <deleteControls:DeleteConfirmationButton
+                                            Grid.Column="3"
+                                            Margin="8,0,0,0"
+                                            ButtonText="{lex:Loc neo-bpsys-wpf:neo_bpsys_wpf.Locales.Common:Delete}"
+                                            Command="{Binding RelativeSource={RelativeSource AncestorType=Border}, Path=DataContext.RemoveSurMemberCommand}"
+                                            CommandParameter="{Binding}">
+                                            <deleteControls:DeleteConfirmationButton.ConfirmationText>
+                                                <MultiBinding Converter="{StaticResource MemberDeleteConfirmationTextConverter}">
+                                                    <lex:BLoc Key="neo-bpsys-wpf:neo_bpsys_wpf.Locales.Team:AreYouSureToDelete" />
+                                                    <Binding Path="Name" />
+                                                </MultiBinding>
+                                            </deleteControls:DeleteConfirmationButton.ConfirmationText>
+                                        </deleteControls:DeleteConfirmationButton>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <ui:Button
+                            Grid.Row="1"
+                            Margin="0,8,0,0"
+                            Content="添加选手"
+                            Icon="{ui:SymbolIcon Add24}" />
+                    </Grid>
                 </ui:Card>
                 <TextBlock
                     Margin="0,16,0,0"
                     Style="{StaticResource SubTitle}"
                     Text="监管者" />
                 <ui:Card Margin="0,8,0,0">
-                    <ItemsControl>
-
-                    </ItemsControl>
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <ItemsControl>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="10,0,10,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <ui:TextBox
+                                            Grid.Column="0"
+                                            PlaceholderText="{lex:Loc PlayerName}"
+                                            Text="{Binding Name}" />
+                                        <ui:Button
+                                            Grid.Column="2"
+                                            Margin="8,0,0,0"
+                                            Command="{Binding RelativeSource={RelativeSource AncestorType=Border}, Path=DataContext.EditMemberDetailsCommand}"
+                                            CommandParameter="{Binding}"
+                                            Content="{lex:Loc More}"
+                                            Icon="{ui:SymbolIcon Symbol=MoreHorizontal24}" />
+                                        <deleteControls:DeleteConfirmationButton
+                                            Grid.Column="3"
+                                            Margin="8,0,0,0"
+                                            ButtonText="{lex:Loc neo-bpsys-wpf:neo_bpsys_wpf.Locales.Common:Delete}"
+                                            Command="{Binding RelativeSource={RelativeSource AncestorType=Border}, Path=DataContext.RemoveHunMemberCommand}"
+                                            CommandParameter="{Binding}">
+                                            <deleteControls:DeleteConfirmationButton.ConfirmationText>
+                                                <MultiBinding Converter="{StaticResource MemberDeleteConfirmationTextConverter}">
+                                                    <lex:BLoc Key="neo-bpsys-wpf:neo_bpsys_wpf.Locales.Team:AreYouSureToDelete" />
+                                                    <Binding Path="Name" />
+                                                </MultiBinding>
+                                            </deleteControls:DeleteConfirmationButton.ConfirmationText>
+                                        </deleteControls:DeleteConfirmationButton>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <ui:Button
+                            Grid.Row="1"
+                            Margin="0,8,0,0"
+                            Content="添加选手"
+                            Icon="{ui:SymbolIcon Add24}" />
+                    </Grid>
                 </ui:Card>
             </StackPanel>
         </Grid>
